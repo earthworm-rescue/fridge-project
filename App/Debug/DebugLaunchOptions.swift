@@ -1,0 +1,46 @@
+#if DEBUG
+import Foundation
+import SwiftData
+
+/// 개발·QA용 실행 인자 (Debug 빌드에서만).
+/// - `-seedSampleItems`: 냉장 재료를 지우고 샘플 재료를 칸마다 넣어요 (유제품·계란 7개 → 장면 6개 · 뱃지 7).
+/// - `-openSpace <fridge|freezer|pantry|seasoning>`: 켜자마자 그 공간 시트를 열어요.
+/// - `-selectItem <재료 키>`: 공간 시트를 열 때 그 재료를 선택해 정보 바를 띄워요.
+/// - `-inMemoryStore`: 저장하지 않는 메모리 저장소로 켜요.
+enum DebugLaunchOptions {
+    static var arguments: [String] { ProcessInfo.processInfo.arguments }
+
+    static func value(after flag: String) -> String? {
+        guard let index = arguments.firstIndex(of: flag), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    static var openSpace: SpaceKey? { value(after: "-openSpace").flatMap(SpaceKey.init(rawValue:)) }
+    static var selectItemKey: String? { value(after: "-selectItem") }
+
+    /// (재료 키, 양) — 앞쪽이 최근에 넣은 것.
+    static let sampleFridgeItems: [(String, Amount)] = [
+        ("milk", .normal), ("unsalted_butter", .plenty), ("egg", .low), ("sliced_cheese", .normal),
+        ("yogurt_cup", .plenty), ("cream_cheese", .low), ("pizza_cheese", .normal),
+        ("water", .plenty), ("cola", .normal), ("orange_juice", .low),
+        ("beef", .normal), ("pork", .low), ("sausage", .plenty),
+        ("tofu", .normal), ("kimchi", .plenty),
+        ("green_onion", .normal), ("carrot", .low), ("tomato", .plenty), ("broccoli", .normal),
+    ]
+
+    @MainActor
+    static func apply(to context: ModelContext) {
+        guard arguments.contains("-seedSampleItems") else { return }
+        let inventory = KitchenInventory(context: context)
+        for item in inventory.items(in: .fridge) { context.delete(item) }
+        let now = Date.now
+        for (index, sample) in sampleFridgeItems.enumerated() {
+            let date = now.addingTimeInterval(-Double(index) * 60)
+            if let item = try? inventory.add(ingredientKey: sample.0, to: .fridge, at: date) {
+                item.amountLevel = sample.1
+            }
+        }
+        try? context.save()
+    }
+}
+#endif

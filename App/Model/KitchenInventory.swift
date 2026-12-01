@@ -1,0 +1,134 @@
+import Foundation
+import SwiftData
+
+/// 보유 재료를 넣고 · 바꾸고 · 빼는 규칙 (기능 명세 3-5).
+/// "한 공간에 같은 재료 하나", "칸 옮기기는 같은 공간 안에서만", "조미료는 양 없음"을 여기서 지켜요.
+@MainActor
+struct KitchenInventory {
+    let context: ModelContext
+    var catalog: IngredientCatalog = .bundled
+
+    enum InventoryError: Error, Equatable {
+        case unknownIngredient(String)
+        case unknownCompartment(space: String, compartment: String)
+    }
+
+    /// 지운 재료를 되돌릴 때 쓰는 값 (실행취소 토스트).
+    struct RemovedItem: Equatable, Sendable {
+        let ingredientKey: String?
+        let customName: String?
+        let spaceKey: String
+        let compartmentKey: String
+        let amount: String?
+        let addedAt: Date
+        let updatedAt: Date
+    }
+
+    // MARK: 읽기
+
+    /// 공간의 칸 (화면 순서).
+    func compartments(in space: SpaceKey) -> [KitchenCompartment] {
+        let key = space.rawValue
+        let descriptor = FetchDescriptor<KitchenCompartment>(
+            predicate: #Predicate { $0.spaceKey == key },
+            sortBy: [SortDescriptor(\.sortIndex)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// 공간의 보유 재료, 최근 담은 순.
+    func items(in space: SpaceKey) -> [OwnedItem] {
+        let key = space.rawValue
+        let descriptor = FetchDescriptor<OwnedItem>(
+            predicate: #Predicate { $0.spaceKey == key },
+            sortBy: [SortDescriptor(\.addedAt, order: .reverse)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    func contains(ingredientKey: String, in space: SpaceKey) -> Bool {
+        items(in: space).contains { $0.ingredientKey == ingredientKey }
+    }
+
+    /// 칸 자동 배정: 재료의 카탈로그 칸 키와 같은 키의 칸이 이 공간에 있으면 그 칸, 없으면 nil (물어봐야 함).
+    func autoCompartmentKey(for ingredientKey: String, in space: SpaceKey) -> String? {
+        guard let ingredient = catalog.ingredient(forKey: ingredientKey) else { return nil }
+        let keys = catalog.space(space.rawValue)?.compartments.map(\.key) ?? []
+        return keys.contains(ingredient.compartment) ? ingredient.compartment : nil
+    }
+
+    private func isValid(compartment: String, in space: SpaceKey) -> Bool {
+        catalog.space(space.rawValue)?.compartments.contains { $0.key == compartment } ?? false
+    }
+
+    // MARK: 쓰기
+
+    /// 재료를 공간에 넣어요. 이미 있으면 아무것도 하지 않고 nil.
+    /// `compartmentKey`를 안 주면 자동 배정하고, 배정할 칸이 없으면 에러예요.
+    @discardableResult
+    func add(ingredientKey: String, to space: SpaceKey, compartmentKey: String? = nil,
+             at date: Date = .now) throws -> OwnedItem? {
+        guard catalog.ingredient(forKey: ingredientKey) != nil else {
+            throw InventoryError.unknownIngredient(ingredientKey)
+        }
+        guard !contains(ingredientKey: ingredientKey, in: space) else { return nil }
+        guard let target = compartmentKey ?? autoCompartmentKey(for: ingredientKey, in: space),
+              isValid(compartment: target, in: space) else {
+            throw InventoryError.unknownCompartment(space: space.rawValue, compartment: compartmentKey ?? "")
+        }
+        let item = OwnedItem(ingredientKey: ingredientKey, spaceKey: space.rawValue, compartmentKey: target,
+                             amount: space.tracksAmount ? Amount.defaultForNewItem : nil, addedAt: date)
+        context.insert(item)
+        try context.save()
+        return item
+    }
+
+    /// 양 바꾸기. 조미료 공간 재료는 항상 nil로 둬요.
+    func setAmount(_ amount: Amount, for item: OwnedItem) throws {
+        guard item.space?.tracksAmount ?? false else { return }
+        guard item.amountLevel != amount else { return }
+        item.amountLevel = amount
+        item.updatedAt = .now
+        try context.save()
+    }
+
+    /// 칸 옮기기 — 같은 공간 안에서만. `addedAt`은 그대로예요.
+    func move(_ item: OwnedItem, to compartmentKey: String) throws {
+        guard let space = item.space, isValid(compartment: compartmentKey, in: space) else {
+            throw InventoryError.unknownCompartment(space: item.spaceKey, compartment: compartmentKey)
+        }
+        guard item.compartmentKey != compartmentKey else { return }
+        item.compartmentKey = compartmentKey
+        item.updatedAt = .now
+        try context.save()
+    }
+
+    /// 삭제 · `다 썼어요` — 지우고, 되돌릴 수 있는 값을 돌려줘요.
+    /// (장보기 목록 담기는 장보기 기능 단계에서 붙여요.)
+    @discardableResult
+    func remove(_ item: OwnedItem) throws -> RemovedItem {
+        let snapshot = RemovedItem(ingredientKey: item.ingredientKey, customName: item.customName,
+                                   spaceKey: item.spaceKey, compartmentKey: item.compartmentKey,
+                                   amount: item.amount, addedAt: item.addedAt, updatedAt: item.updatedAt)
+        context.delete(item)
+        try context.save()
+        return snapshot
+    }
+
+    /// 실행취소: 같은 칸 · 같은 양 · 같은 `addedAt`으로 되돌려요.
+    @discardableResult
+    func restore(_ removed: RemovedItem) throws -> OwnedItem? {
+        if let key = removed.ingredientKey, let space = SpaceKey(rawValue: removed.spaceKey),
+           contains(ingredientKey: key, in: space) {
+            return nil
+        }
+        let item = OwnedItem(ingredientKey: removed.ingredientKey, spaceKey: removed.spaceKey,
+                             compartmentKey: removed.compartmentKey, amount: nil, addedAt: removed.addedAt)
+        item.customName = removed.customName
+        item.amount = removed.amount
+        item.updatedAt = removed.updatedAt
+        context.insert(item)
+        try context.save()
+        return item
+    }
+}

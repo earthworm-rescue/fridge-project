@@ -1,0 +1,147 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import Fridge
+
+@MainActor
+@Suite("Kitchen data model")
+struct KitchenInventoryTests {
+    let container: ModelContainer
+    let context: ModelContext
+    let inventory: KitchenInventory
+
+    init() throws {
+        container = Persistence.memoryContainer()
+        context = ModelContext(container)
+        try KitchenSeeder.seed(into: context)
+        inventory = KitchenInventory(context: context)
+    }
+
+    @Test("시드: 공간 4 · 칸 19, 칸은 자기 공간에 매달려 있어요")
+    func seedCounts() throws {
+        let spaces = try context.fetch(FetchDescriptor<KitchenSpace>())
+        let compartments = try context.fetch(FetchDescriptor<KitchenCompartment>())
+        #expect(spaces.count == 4)
+        #expect(compartments.count == 19)
+        #expect(IngredientCatalog.bundled.ingredients.count == 232)
+        for compartment in compartments {
+            #expect(compartment.space?.key == compartment.spaceKey)
+        }
+        #expect(inventory.compartments(in: .fridge).map(\.key)
+                == ["dairyEgg", "drinks", "meatFish", "vegetablesFruit", "others"])
+        #expect(inventory.compartments(in: .fridge).first?.displayName == "유제품·계란")
+    }
+
+    @Test("시드를 여러 번 해도 늘어나지 않아요")
+    func seedIsIdempotent() throws {
+        try KitchenSeeder.seed(into: context)
+        try KitchenSeeder.seed(into: context)
+        #expect(try context.fetchCount(FetchDescriptor<KitchenSpace>()) == 4)
+        #expect(try context.fetchCount(FetchDescriptor<KitchenCompartment>()) == 19)
+    }
+
+    @Test("동기화로 생긴 중복 공간·칸·재료는 하나만 남아요 (바꾼 이름 · 먼저 넣은 재료 우선)")
+    func syncDuplicatesAreMerged() throws {
+        // 다른 기기가 따로 시드한 것처럼 한 벌 더 넣어요.
+        let other = ModelContext(container)
+        let renamed = KitchenCompartment(spaceKey: "fridge", key: "dairyEgg", displayName: "우유 칸", sortIndex: 0)
+        other.insert(renamed)
+        other.insert(KitchenSpace(key: "fridge", displayName: "냉장", sortIndex: 0))
+        let early = OwnedItem(ingredientKey: "milk", spaceKey: "fridge", compartmentKey: "dairyEgg",
+                              amount: .low, addedAt: Date(timeIntervalSince1970: 100))
+        let late = OwnedItem(ingredientKey: "milk", spaceKey: "fridge", compartmentKey: "dairyEgg",
+                             amount: .plenty, addedAt: Date(timeIntervalSince1970: 200))
+        other.insert(early)
+        other.insert(late)
+        try other.save()
+
+        try KitchenSeeder.removeDuplicates(in: context)
+        try KitchenSeeder.seed(into: context)
+
+        #expect(try context.fetchCount(FetchDescriptor<KitchenSpace>()) == 4)
+        #expect(try context.fetchCount(FetchDescriptor<KitchenCompartment>()) == 19)
+        #expect(inventory.compartments(in: .fridge).first?.displayName == "우유 칸")
+        let milks = inventory.items(in: .fridge).filter { $0.ingredientKey == "milk" }
+        #expect(milks.count == 1)
+        #expect(milks.first?.amountLevel == .low)
+    }
+
+    @Test("냉장 소고기와 냉동 소고기는 따로 기록되고 양도 따로예요")
+    func perSpaceItemsAreSeparate() throws {
+        let fridgeBeef = try #require(try inventory.add(ingredientKey: "beef", to: .fridge))
+        let freezerBeef = try #require(try inventory.add(ingredientKey: "beef", to: .freezer))
+        #expect(fridgeBeef.id != freezerBeef.id)
+        #expect(freezerBeef.compartmentKey == "meatFish")
+        #expect(try context.fetchCount(FetchDescriptor<OwnedItem>()) == 2)
+
+        try inventory.setAmount(.plenty, for: fridgeBeef)
+        #expect(fridgeBeef.amountLevel == .plenty)
+        #expect(freezerBeef.amountLevel == .normal)
+    }
+
+    @Test("같은 공간에 같은 재료는 한 번만 들어가요")
+    func noDuplicateInSameSpace() throws {
+        #expect(try inventory.add(ingredientKey: "milk", to: .fridge) != nil)
+        #expect(try inventory.add(ingredientKey: "milk", to: .fridge) == nil)
+        #expect(inventory.items(in: .fridge).count == 1)
+    }
+
+    @Test("새 재료는 기본 양 보통, 조미료 공간 재료는 양이 항상 비어 있어요")
+    func seasoningHasNoAmount() throws {
+        let catalog = IngredientCatalog.bundled
+        let seasoningKey = try #require(catalog.ingredients.first { $0.space == "seasoning" }?.key)
+        let item = try #require(try inventory.add(ingredientKey: seasoningKey, to: .seasoning))
+        #expect(item.amount == nil)
+        try inventory.setAmount(.plenty, for: item)
+        #expect(item.amount == nil)
+        #expect(item.accessibilityText == item.displayName)
+
+        let milk = try #require(try inventory.add(ingredientKey: "milk", to: .fridge))
+        #expect(milk.amountLevel == .normal)
+        #expect(milk.accessibilityText == "우유, 보통")
+    }
+
+    @Test("칸 자동 배정: 같은 키의 칸이 있으면 그 칸, 없으면 물어봐요")
+    func autoAssignment() throws {
+        #expect(inventory.autoCompartmentKey(for: "frozen_strawberry", in: .fridge) == "vegetablesFruit")
+        #expect(inventory.autoCompartmentKey(for: "milk", in: .pantry) == nil)
+        #expect(throws: KitchenInventory.InventoryError.self) {
+            try inventory.add(ingredientKey: "milk", to: .pantry)
+        }
+        let milk = try #require(try inventory.add(ingredientKey: "milk", to: .pantry, compartmentKey: "snacksTea"))
+        #expect(milk.compartmentKey == "snacksTea")
+    }
+
+    @Test("칸 옮기기는 같은 공간 안에서만, addedAt은 그대로")
+    func moveWithinSpace() throws {
+        let added = Date(timeIntervalSince1970: 1_000)
+        let item = try #require(try inventory.add(ingredientKey: "milk", to: .fridge, at: added))
+        try inventory.move(item, to: "others")
+        #expect(item.compartmentKey == "others")
+        #expect(item.addedAt == added)
+        #expect(item.spaceKey == "fridge")
+
+        #expect(throws: KitchenInventory.InventoryError.self) {
+            try inventory.move(item, to: "snacksIce") // 냉동 칸
+        }
+        #expect(item.compartmentKey == "others")
+    }
+
+    @Test("삭제 후 실행취소하면 같은 칸 · 같은 양 · 같은 순서로 돌아와요")
+    func deleteAndUndo() throws {
+        let added = Date(timeIntervalSince1970: 5_000)
+        let item = try #require(try inventory.add(ingredientKey: "egg", to: .fridge, at: added))
+        try inventory.setAmount(.low, for: item)
+        try inventory.move(item, to: "others")
+
+        let removed = try inventory.remove(item)
+        #expect(inventory.items(in: .fridge).isEmpty)
+
+        let restored = try #require(try inventory.restore(removed))
+        #expect(restored.ingredientKey == "egg")
+        #expect(restored.compartmentKey == "others")
+        #expect(restored.amountLevel == .low)
+        #expect(restored.addedAt == added)
+        #expect(inventory.items(in: .fridge).count == 1)
+    }
+}

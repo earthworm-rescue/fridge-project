@@ -33,6 +33,15 @@ targets:
         UILaunchScreen: {}
         UIUserInterfaceStyle: Light        # 라이트 모드만
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [remote-notification]   # CloudKit 동기화 알림
+    entitlements:
+      path: App/Fridge.entitlements
+      properties:
+        # (임시) 번들 ID가 미정이라 컨테이너도 자리값이에요 (docs/decisions.md).
+        # 서명 없이(CODE_SIGNING_ALLOWED=NO) 빌드하면 권한이 안 들어가고 기기 저장만 써요.
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.example.fridge.app]
+        com.apple.developer.icloud-services: [CloudKit]
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.fridge.app
