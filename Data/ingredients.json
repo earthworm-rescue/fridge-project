@@ -1,0 +1,2659 @@
+{
+  "version": 1,
+  "spaces": [
+    {
+      "key": "fridge",
+      "name": "냉장",
+      "compartments": [
+        {
+          "key": "dairyEgg",
+          "name": "유제품·계란"
+        },
+        {
+          "key": "drinks",
+          "name": "음료"
+        },
+        {
+          "key": "meatFish",
+          "name": "고기·생선"
+        },
+        {
+          "key": "vegetablesFruit",
+          "name": "채소·과일"
+        },
+        {
+          "key": "others",
+          "name": "기타"
+        }
+      ]
+    },
+    {
+      "key": "freezer",
+      "name": "냉동",
+      "compartments": [
+        {
+          "key": "snacksIce",
+          "name": "간식·얼음"
+        },
+        {
+          "key": "riceBread",
+          "name": "밥·면·빵"
+        },
+        {
+          "key": "readyMeals",
+          "name": "간편식"
+        },
+        {
+          "key": "meatFish",
+          "name": "고기·생선"
+        },
+        {
+          "key": "vegetablesFruit",
+          "name": "채소·과일"
+        }
+      ]
+    },
+    {
+      "key": "pantry",
+      "name": "실온",
+      "compartments": [
+        {
+          "key": "grainsNoodles",
+          "name": "곡물·면"
+        },
+        {
+          "key": "vegetablesFruit",
+          "name": "채소·과일"
+        },
+        {
+          "key": "cannedInstant",
+          "name": "통조림·즉석"
+        },
+        {
+          "key": "driedSeafood",
+          "name": "건어물·말린 것"
+        },
+        {
+          "key": "snacksTea",
+          "name": "간식·차"
+        }
+      ]
+    },
+    {
+      "key": "seasoning",
+      "name": "조미료",
+      "compartments": [
+        {
+          "key": "pastesSauces",
+          "name": "장류·소스"
+        },
+        {
+          "key": "soySauceOilVinegar",
+          "name": "간장·기름·식초"
+        },
+        {
+          "key": "powdersSpices",
+          "name": "가루·향신료"
+        },
+        {
+          "key": "sweetenersSyrups",
+          "name": "단맛·시럽"
+        }
+      ]
+    }
+  ],
+  "ingredients": [
+    {
+      "key": "sliced_cheese",
+      "name": "슬라이스 치즈",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Sliced Cheese"
+    },
+    {
+      "key": "mozzarella",
+      "name": "모짜렐라 치즈",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Mozzarella"
+    },
+    {
+      "key": "pizza_cheese",
+      "name": "피자치즈",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Pizza Cheese"
+    },
+    {
+      "key": "cream_cheese",
+      "name": "크림치즈",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Cream Cheese"
+    },
+    {
+      "key": "ricotta",
+      "name": "리코타치즈",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Ricotta"
+    },
+    {
+      "key": "brie",
+      "name": "브리치즈",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Brie"
+    },
+    {
+      "key": "unsalted_butter",
+      "name": "무염버터",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Unsalted Butter"
+    },
+    {
+      "key": "salted_butter",
+      "name": "가염버터",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Salted Butter"
+    },
+    {
+      "key": "egg",
+      "name": "계란",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Egg"
+    },
+    {
+      "key": "yogurt_cup",
+      "name": "요거트",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Yogurt Cup"
+    },
+    {
+      "key": "yakult",
+      "name": "요구르트",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        3.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Yakult"
+    },
+    {
+      "key": "milk",
+      "name": "우유",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Milk"
+    },
+    {
+      "key": "coffee_milk",
+      "name": "커피우유",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Coffee Milk"
+    },
+    {
+      "key": "strawberry_milk",
+      "name": "딸기우유",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Strawberry Milk"
+    },
+    {
+      "key": "banana_milk",
+      "name": "바나나 우유",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Banana Milk"
+    },
+    {
+      "key": "whipping_cream",
+      "name": "휘핑크림",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Whipping Cream"
+    },
+    {
+      "key": "fresh_cream",
+      "name": "생크림",
+      "space": "fridge",
+      "compartment": "dairyEgg",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Dairy & Egg/Fresh Cream"
+    },
+    {
+      "key": "water",
+      "name": "생수",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Water"
+    },
+    {
+      "key": "cola",
+      "name": "콜라",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Cola"
+    },
+    {
+      "key": "zero_cola",
+      "name": "제로콜라",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Zero Cola"
+    },
+    {
+      "key": "cider",
+      "name": "사이다",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Cider"
+    },
+    {
+      "key": "zero_cider",
+      "name": "제로 사이다",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Zero Cider"
+    },
+    {
+      "key": "apple_juice",
+      "name": "사과주스",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Apple Juice"
+    },
+    {
+      "key": "orange_juice",
+      "name": "오렌지주스",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Orange Juice"
+    },
+    {
+      "key": "soy_milk",
+      "name": "두유",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Soy Milk"
+    },
+    {
+      "key": "oat_milk",
+      "name": "오트밀크",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Oat Milk"
+    },
+    {
+      "key": "almond_milk",
+      "name": "아몬드밀크",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Almond Milk"
+    },
+    {
+      "key": "beer",
+      "name": "맥주",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Beer"
+    },
+    {
+      "key": "canned_beer",
+      "name": "캔맥주",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Canned Beer"
+    },
+    {
+      "key": "soju",
+      "name": "소주",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Soju"
+    },
+    {
+      "key": "red_wine",
+      "name": "레드와인",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Red Wine"
+    },
+    {
+      "key": "white_wine",
+      "name": "화이트 와인",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/White Wine"
+    },
+    {
+      "key": "makgeolli",
+      "name": "막걸리",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Drinks/Makgeolli"
+    },
+    {
+      "key": "sparkling_water",
+      "name": "탄산수",
+      "space": "fridge",
+      "compartment": "drinks",
+      "cell": [
+        1,
+        1
+      ],
+      "asset": null
+    },
+    {
+      "key": "beef",
+      "name": "소고기",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Beef"
+    },
+    {
+      "key": "pork",
+      "name": "돼지고기",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        3.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Pork"
+    },
+    {
+      "key": "chicken",
+      "name": "닭고기",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Chicken"
+    },
+    {
+      "key": "minced_meat",
+      "name": "다진고기",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Minced Meat"
+    },
+    {
+      "key": "bacon",
+      "name": "베이컨",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Bacon"
+    },
+    {
+      "key": "sausage",
+      "name": "소세지",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Sausage"
+    },
+    {
+      "key": "vienna_sausage",
+      "name": "비엔나",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Vienna Sausage"
+    },
+    {
+      "key": "ham",
+      "name": "햄",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Ham"
+    },
+    {
+      "key": "canned_ham",
+      "name": "HAM",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Canned Ham"
+    },
+    {
+      "key": "clam",
+      "name": "바지락",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Clam"
+    },
+    {
+      "key": "scallop",
+      "name": "가리비",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Scallop"
+    },
+    {
+      "key": "oyster",
+      "name": "굴",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Oyster"
+    },
+    {
+      "key": "abalone",
+      "name": "전복",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Abalone"
+    },
+    {
+      "key": "mackerel",
+      "name": "고등어",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Mackerel"
+    },
+    {
+      "key": "hairtail",
+      "name": "갈치",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Hairtail"
+    },
+    {
+      "key": "spanish_mackerel",
+      "name": "삼치",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Spanish Mackerel"
+    },
+    {
+      "key": "dried_croaker",
+      "name": "굴비",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Dried Croaker"
+    },
+    {
+      "key": "croaker",
+      "name": "조기",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Croaker"
+    },
+    {
+      "key": "pollock_roe",
+      "name": "명란",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Pollock Roe"
+    },
+    {
+      "key": "webfoot_octopus",
+      "name": "쭈꾸미",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Webfoot Octopus"
+    },
+    {
+      "key": "blue_crab",
+      "name": "꽃게",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Blue Crab"
+    },
+    {
+      "key": "shrimp",
+      "name": "새우",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Shrimp"
+    },
+    {
+      "key": "cocktail_shrimp",
+      "name": "칵테일 새우",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Cocktail Shrimp"
+    },
+    {
+      "key": "salmon",
+      "name": "연어",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Salmon"
+    },
+    {
+      "key": "squid",
+      "name": "오징어",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Squid"
+    },
+    {
+      "key": "fish_cake",
+      "name": "어묵",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Fish Cake"
+    },
+    {
+      "key": "crab_stick",
+      "name": "맛살",
+      "space": "fridge",
+      "compartment": "meatFish",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Meat & Fish/Crab Stick"
+    },
+    {
+      "key": "banana",
+      "name": "바나나",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Banana"
+    },
+    {
+      "key": "orange",
+      "name": "오렌지",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Orange"
+    },
+    {
+      "key": "pear",
+      "name": "배",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Pear"
+    },
+    {
+      "key": "tomato",
+      "name": "토마토",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Tomato"
+    },
+    {
+      "key": "apple",
+      "name": "사과",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Apple"
+    },
+    {
+      "key": "aori_apple",
+      "name": "아오리 사과",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Aori Apple"
+    },
+    {
+      "key": "shinano_gold",
+      "name": "시나노골드",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Shinano Gold"
+    },
+    {
+      "key": "hallabong",
+      "name": "한라봉",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Hallabong"
+    },
+    {
+      "key": "tangerine",
+      "name": "귤",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Tangerine"
+    },
+    {
+      "key": "peach",
+      "name": "복숭아",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Peach"
+    },
+    {
+      "key": "nectarine",
+      "name": "천도복숭아",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Nectarine"
+    },
+    {
+      "key": "plum",
+      "name": "자두",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Plum"
+    },
+    {
+      "key": "persimmon",
+      "name": "단감",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Persimmon"
+    },
+    {
+      "key": "chestnut",
+      "name": "밤",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Chestnut"
+    },
+    {
+      "key": "cherry_tomato",
+      "name": "방울토마토",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        3.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Cherry Tomato"
+    },
+    {
+      "key": "blueberry",
+      "name": "블루베리",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        3.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Blueberry"
+    },
+    {
+      "key": "strawberry",
+      "name": "딸기",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        3.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Strawberry"
+    },
+    {
+      "key": "lemon",
+      "name": "레몬",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Lemon"
+    },
+    {
+      "key": "lime",
+      "name": "라임",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Lime"
+    },
+    {
+      "key": "kiwi",
+      "name": "키위",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Kiwi"
+    },
+    {
+      "key": "grape",
+      "name": "포도",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Grape"
+    },
+    {
+      "key": "shine_muscat",
+      "name": "샤인 머스캣",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Shine Muscat"
+    },
+    {
+      "key": "avocado",
+      "name": "아보카도",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Avocado"
+    },
+    {
+      "key": "red_chili",
+      "name": "홍고추",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Red Chili"
+    },
+    {
+      "key": "green_chili",
+      "name": "청양고추",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Green Chili"
+    },
+    {
+      "key": "onion",
+      "name": "양파",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Onion"
+    },
+    {
+      "key": "red_onion",
+      "name": "적양파",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Red Onion"
+    },
+    {
+      "key": "paprika",
+      "name": "파프리카",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Paprika"
+    },
+    {
+      "key": "red_bell_pepper",
+      "name": "홍피망",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Red Bell Pepper"
+    },
+    {
+      "key": "green_bell_pepper",
+      "name": "피망",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Green Bell Pepper"
+    },
+    {
+      "key": "eggplant",
+      "name": "가지",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Eggplant"
+    },
+    {
+      "key": "zucchini",
+      "name": "애호박",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Zucchini"
+    },
+    {
+      "key": "broccoli",
+      "name": "브로콜리",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Broccoli"
+    },
+    {
+      "key": "cauliflower",
+      "name": "콜리플라워",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Cauliflower"
+    },
+    {
+      "key": "king_oyster_mushroom",
+      "name": "새송이 버섯",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/King Oyster Mushroom"
+    },
+    {
+      "key": "enoki_mushroom",
+      "name": "팽이버섯",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Enoki Mushroom"
+    },
+    {
+      "key": "oyster_mushroom",
+      "name": "느타리 버섯",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Oyster Mushroom"
+    },
+    {
+      "key": "shiitake",
+      "name": "표고버섯",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Shiitake"
+    },
+    {
+      "key": "button_mushroom",
+      "name": "양송이 버섯",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Button Mushroom"
+    },
+    {
+      "key": "peeled_garlic",
+      "name": "깐마늘",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Peeled Garlic"
+    },
+    {
+      "key": "garlic_bulb",
+      "name": "통마늘",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Garlic Bulb"
+    },
+    {
+      "key": "carrot",
+      "name": "당근",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Carrot"
+    },
+    {
+      "key": "cucumber",
+      "name": "오이",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Cucumber"
+    },
+    {
+      "key": "sweet_pumpkin",
+      "name": "단호박",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Sweet Pumpkin"
+    },
+    {
+      "key": "radish",
+      "name": "무",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Radish"
+    },
+    {
+      "key": "green_onion",
+      "name": "대파",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        3.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Green Onion"
+    },
+    {
+      "key": "chives",
+      "name": "부추",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Chives"
+    },
+    {
+      "key": "lettuce",
+      "name": "상추",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Lettuce"
+    },
+    {
+      "key": "perilla_leaf",
+      "name": "깻잎",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Perilla Leaf"
+    },
+    {
+      "key": "bok_choy",
+      "name": "청경채",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Bok Choy"
+    },
+    {
+      "key": "cabbage",
+      "name": "양배추",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Cabbage"
+    },
+    {
+      "key": "spinach",
+      "name": "시금치",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Spinach"
+    },
+    {
+      "key": "arugula",
+      "name": "루꼴라",
+      "space": "fridge",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Fridge/Vegetables & Fruit/Arugula"
+    },
+    {
+      "key": "kimchi",
+      "name": "김치",
+      "space": "fridge",
+      "compartment": "others",
+      "cell": [
+        1,
+        1
+      ],
+      "asset": null
+    },
+    {
+      "key": "tofu",
+      "name": "두부",
+      "space": "fridge",
+      "compartment": "others",
+      "cell": [
+        1,
+        1
+      ],
+      "asset": null
+    },
+    {
+      "key": "konjac",
+      "name": "곤약",
+      "space": "fridge",
+      "compartment": "others",
+      "cell": [
+        1,
+        1
+      ],
+      "asset": null
+    },
+    {
+      "key": "rice_cake",
+      "name": "떡",
+      "space": "fridge",
+      "compartment": "others",
+      "cell": [
+        1,
+        1
+      ],
+      "asset": null
+    },
+    {
+      "key": "ice_cream",
+      "name": "아이스크림",
+      "space": "freezer",
+      "compartment": "snacksIce",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Snacks & Ice/Ice Cream"
+    },
+    {
+      "key": "soft_cone",
+      "name": "소프트콘",
+      "space": "freezer",
+      "compartment": "snacksIce",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Snacks & Ice/Soft Cone"
+    },
+    {
+      "key": "ice_bar",
+      "name": "하드바",
+      "space": "freezer",
+      "compartment": "snacksIce",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Snacks & Ice/Ice Bar"
+    },
+    {
+      "key": "ice",
+      "name": "얼음",
+      "space": "freezer",
+      "compartment": "snacksIce",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Snacks & Ice/Ice"
+    },
+    {
+      "key": "fish_shaped_bun",
+      "name": "붕어빵",
+      "space": "freezer",
+      "compartment": "snacksIce",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Snacks & Ice/Fish-shaped Bun"
+    },
+    {
+      "key": "frozen_rice",
+      "name": "냉동밥",
+      "space": "freezer",
+      "compartment": "riceBread",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Rice & Bread/Frozen Rice"
+    },
+    {
+      "key": "bagel",
+      "name": "베이글",
+      "space": "freezer",
+      "compartment": "riceBread",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Rice & Bread/Bagel"
+    },
+    {
+      "key": "tortilla",
+      "name": "또띠아",
+      "space": "freezer",
+      "compartment": "riceBread",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Rice & Bread/Tortilla"
+    },
+    {
+      "key": "bread_loaf",
+      "name": "식빵",
+      "space": "freezer",
+      "compartment": "riceBread",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Rice & Bread/Bread Loaf"
+    },
+    {
+      "key": "garaetteok",
+      "name": "가래떡",
+      "space": "freezer",
+      "compartment": "riceBread",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Rice & Bread/Garaetteok"
+    },
+    {
+      "key": "honey_rice_cake",
+      "name": "꿀떡",
+      "space": "freezer",
+      "compartment": "riceBread",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Rice & Bread/Honey Rice Cake"
+    },
+    {
+      "key": "sliced_rice_cake",
+      "name": "떡국떡",
+      "space": "freezer",
+      "compartment": "riceBread",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Rice & Bread/Sliced Rice Cake"
+    },
+    {
+      "key": "dumplings",
+      "name": "만두",
+      "space": "freezer",
+      "compartment": "readyMeals",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Ready Meals/Dumplings"
+    },
+    {
+      "key": "frozen_pizza",
+      "name": "피자",
+      "space": "freezer",
+      "compartment": "readyMeals",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Ready Meals/Frozen Pizza"
+    },
+    {
+      "key": "hot_dog",
+      "name": "핫도그",
+      "space": "freezer",
+      "compartment": "readyMeals",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Ready Meals/Hot Dog"
+    },
+    {
+      "key": "pork_cutlet",
+      "name": "돈까스",
+      "space": "freezer",
+      "compartment": "readyMeals",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Ready Meals/Pork Cutlet"
+    },
+    {
+      "key": "sweet_crispy_chicken",
+      "name": "닭강정",
+      "space": "freezer",
+      "compartment": "readyMeals",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Ready Meals/Sweet Crispy Chicken"
+    },
+    {
+      "key": "dino_nuggets",
+      "name": "용가리",
+      "space": "freezer",
+      "compartment": "readyMeals",
+      "cell": [
+        2.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Ready Meals/Dino Nuggets"
+    },
+    {
+      "key": "meat_patties",
+      "name": "동그랑땡",
+      "space": "freezer",
+      "compartment": "readyMeals",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Ready Meals/Meat Patties"
+    },
+    {
+      "key": "frozen_mixed_vegetables",
+      "name": "냉동 채소믹스",
+      "space": "freezer",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Produce/Frozen Mixed Vegetables"
+    },
+    {
+      "key": "frozen_strawberry",
+      "name": "냉동딸기",
+      "space": "freezer",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Produce/Frozen Strawberry"
+    },
+    {
+      "key": "frozen_blueberry",
+      "name": "냉동블루베리",
+      "space": "freezer",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Produce/Frozen Blueberry"
+    },
+    {
+      "key": "frozen_raspberry",
+      "name": "냉동라즈베리",
+      "space": "freezer",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Produce/Frozen Raspberry"
+    },
+    {
+      "key": "frozen_mango",
+      "name": "냉동망고",
+      "space": "freezer",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Produce/Frozen Mango"
+    },
+    {
+      "key": "minced_garlic",
+      "name": "다진마늘",
+      "space": "freezer",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Frozen/Produce/Minced Garlic"
+    },
+    {
+      "key": "corn",
+      "name": "옥수수",
+      "space": "freezer",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Frozen/Produce/Corn"
+    },
+    {
+      "key": "rice",
+      "name": "쌀",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        3.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Rice"
+    },
+    {
+      "key": "pancake_mix",
+      "name": "부침가루",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Pancake Mix"
+    },
+    {
+      "key": "flour",
+      "name": "밀가루",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Flour"
+    },
+    {
+      "key": "penne",
+      "name": "펜네",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Penne"
+    },
+    {
+      "key": "fusilli",
+      "name": "푸실리",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Fusilli"
+    },
+    {
+      "key": "macaroni",
+      "name": "마카로니",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Macaroni"
+    },
+    {
+      "key": "spaghetti",
+      "name": "파스타면",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Spaghetti"
+    },
+    {
+      "key": "mixed_grains",
+      "name": "잡곡",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Mixed Grains"
+    },
+    {
+      "key": "oatmeal",
+      "name": "오트밀",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Oatmeal"
+    },
+    {
+      "key": "glutinous_rice",
+      "name": "찹쌀",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Glutinous Rice"
+    },
+    {
+      "key": "beans",
+      "name": "콩",
+      "space": "pantry",
+      "compartment": "grainsNoodles",
+      "cell": [
+        2.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Grains & Noodles/Beans"
+    },
+    {
+      "key": "potato",
+      "name": "감자",
+      "space": "pantry",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        3.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Produce/Potato"
+    },
+    {
+      "key": "sweet_potato",
+      "name": "고구마",
+      "space": "pantry",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        3.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Produce/Sweet Potato"
+    },
+    {
+      "key": "onion_bag",
+      "name": "양파",
+      "space": "pantry",
+      "compartment": "vegetablesFruit",
+      "cell": [
+        2.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Produce/Onion Bag"
+    },
+    {
+      "key": "canned_tuna",
+      "name": "참치캔",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Canned Tuna"
+    },
+    {
+      "key": "spam",
+      "name": "스팸",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Spam"
+    },
+    {
+      "key": "whole_tomato",
+      "name": "홀토마토",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Whole Tomato"
+    },
+    {
+      "key": "canned_corn",
+      "name": "캔옥수수",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Canned Corn"
+    },
+    {
+      "key": "curry_powder",
+      "name": "카레가루",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Curry Powder"
+    },
+    {
+      "key": "instant_curry",
+      "name": "즉석카레",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Instant Curry"
+    },
+    {
+      "key": "instant_jjajang",
+      "name": "즉석짜장",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Instant Jjajang"
+    },
+    {
+      "key": "cup_noodle",
+      "name": "컵라면",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Cup Noodle"
+    },
+    {
+      "key": "ramen",
+      "name": "라면",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Ramen"
+    },
+    {
+      "key": "cereal",
+      "name": "시리얼",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        3.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Cereal"
+    },
+    {
+      "key": "instant_rice",
+      "name": "즉석밥",
+      "space": "pantry",
+      "compartment": "cannedInstant",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Canned & Instant/Instant Rice"
+    },
+    {
+      "key": "laver",
+      "name": "김",
+      "space": "pantry",
+      "compartment": "driedSeafood",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Dried Seafood/Laver"
+    },
+    {
+      "key": "kelp",
+      "name": "다시마",
+      "space": "pantry",
+      "compartment": "driedSeafood",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Dried Seafood/Kelp"
+    },
+    {
+      "key": "dried_shrimp",
+      "name": "건새우",
+      "space": "pantry",
+      "compartment": "driedSeafood",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Dried Seafood/Dried Shrimp"
+    },
+    {
+      "key": "dried_anchovy",
+      "name": "건멸치",
+      "space": "pantry",
+      "compartment": "driedSeafood",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Dried Seafood/Dried Anchovy"
+    },
+    {
+      "key": "gummy",
+      "name": "젤리",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Gummy"
+    },
+    {
+      "key": "chips",
+      "name": "과자",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Chips"
+    },
+    {
+      "key": "boxed_snack",
+      "name": "곽과자",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Boxed Snack"
+    },
+    {
+      "key": "candy",
+      "name": "사탕",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Candy"
+    },
+    {
+      "key": "chocolate",
+      "name": "초콜릿",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Chocolate"
+    },
+    {
+      "key": "nuts",
+      "name": "견과류",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Nuts"
+    },
+    {
+      "key": "coffee_powder",
+      "name": "커피가루",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Coffee Powder"
+    },
+    {
+      "key": "coffee_capsule",
+      "name": "커피캡슐",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Coffee Capsule"
+    },
+    {
+      "key": "green_tea",
+      "name": "녹차",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Green Tea"
+    },
+    {
+      "key": "oolong_tea",
+      "name": "우롱차",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Oolong Tea"
+    },
+    {
+      "key": "black_tea",
+      "name": "홍차",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Black Tea"
+    },
+    {
+      "key": "jasmine_tea",
+      "name": "자스민티",
+      "space": "pantry",
+      "compartment": "snacksTea",
+      "cell": [
+        2.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Snacks & Tea/Jasmine Tea"
+    },
+    {
+      "key": "ketchup",
+      "name": "케첩",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Ketchup"
+    },
+    {
+      "key": "mayonnaise",
+      "name": "마요네즈",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Mayonnaise"
+    },
+    {
+      "key": "mustard",
+      "name": "머스터드",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Mustard"
+    },
+    {
+      "key": "wholegrain_mustard",
+      "name": "홀그레인 머스터드",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Wholegrain Mustard"
+    },
+    {
+      "key": "dijon_mustard",
+      "name": "디종 머스터드",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Dijon Mustard"
+    },
+    {
+      "key": "oyster_sauce",
+      "name": "굴소스",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Oyster Sauce"
+    },
+    {
+      "key": "sriracha",
+      "name": "스리라차",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Sriracha"
+    },
+    {
+      "key": "hot_sauce",
+      "name": "핫소스",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.0,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Hot Sauce"
+    },
+    {
+      "key": "tomato_pasta_sauce",
+      "name": "토마토파스타 소스",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Tomato Pasta Sauce"
+    },
+    {
+      "key": "cream_pasta_sauce",
+      "name": "크림파스타 소스",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        2.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Cream Pasta Sauce"
+    },
+    {
+      "key": "basil_pesto",
+      "name": "바질페스토",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Basil Pesto"
+    },
+    {
+      "key": "truffle_pesto",
+      "name": "트러플 페스토",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Truffle Pesto"
+    },
+    {
+      "key": "gochujang",
+      "name": "고추장",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Gochujang"
+    },
+    {
+      "key": "doenjang",
+      "name": "된장",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Doenjang"
+    },
+    {
+      "key": "ssamjang",
+      "name": "쌈장",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.5,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Ssamjang"
+    },
+    {
+      "key": "chogochujang",
+      "name": "초고추장",
+      "space": "seasoning",
+      "compartment": "pastesSauces",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Chogochujang"
+    },
+    {
+      "key": "apple_vinegar",
+      "name": "사과식초",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Apple Vinegar"
+    },
+    {
+      "key": "lemon_vinegar",
+      "name": "레몬식초",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Lemon Vinegar"
+    },
+    {
+      "key": "balsamic",
+      "name": "발사믹",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Balsamic"
+    },
+    {
+      "key": "white_balsamic",
+      "name": "화이트 발사믹",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/White Balsamic"
+    },
+    {
+      "key": "dark_soy_sauce",
+      "name": "진간장",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Dark Soy Sauce"
+    },
+    {
+      "key": "brewed_soy_sauce",
+      "name": "양조간장",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Brewed Soy Sauce"
+    },
+    {
+      "key": "soup_soy_sauce",
+      "name": "국간장",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Soup Soy Sauce"
+    },
+    {
+      "key": "seasoned_soy_sauce",
+      "name": "맛간장",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Seasoned Soy Sauce"
+    },
+    {
+      "key": "tuna_extract",
+      "name": "참치액",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Tuna Extract"
+    },
+    {
+      "key": "anchovy_sauce",
+      "name": "멸치액젓",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Anchovy Sauce"
+    },
+    {
+      "key": "cooking_essence",
+      "name": "요리에센스",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Cooking Essence"
+    },
+    {
+      "key": "olive_oil",
+      "name": "올리브오일",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Oils/Olive Oil"
+    },
+    {
+      "key": "cooking_oil",
+      "name": "식용유",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Oils/Cooking Oil"
+    },
+    {
+      "key": "sesame_oil",
+      "name": "참기름",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Oils/Sesame Oil"
+    },
+    {
+      "key": "perilla_oil",
+      "name": "들기름",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Oils/Perilla Oil"
+    },
+    {
+      "key": "avocado_oil",
+      "name": "아보카도 오일",
+      "space": "seasoning",
+      "compartment": "soySauceOilVinegar",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Oils/Avocado Oil"
+    },
+    {
+      "key": "wasabi",
+      "name": "와사비",
+      "space": "seasoning",
+      "compartment": "powdersSpices",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Wasabi"
+    },
+    {
+      "key": "bone_broth",
+      "name": "사골육수",
+      "space": "seasoning",
+      "compartment": "powdersSpices",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Bone Broth"
+    },
+    {
+      "key": "chicken_stock",
+      "name": "치킨스톡",
+      "space": "seasoning",
+      "compartment": "powdersSpices",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Chicken Stock"
+    },
+    {
+      "key": "dashida",
+      "name": "다시다",
+      "space": "seasoning",
+      "compartment": "powdersSpices",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Dashida"
+    },
+    {
+      "key": "salt",
+      "name": "소금",
+      "space": "seasoning",
+      "compartment": "powdersSpices",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Powders & Spices/Salt"
+    },
+    {
+      "key": "whole_pepper",
+      "name": "통후추",
+      "space": "seasoning",
+      "compartment": "powdersSpices",
+      "cell": [
+        1.0,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Powders & Spices/Whole Pepper"
+    },
+    {
+      "key": "ground_pepper",
+      "name": "가루후추",
+      "space": "seasoning",
+      "compartment": "powdersSpices",
+      "cell": [
+        1.0,
+        1.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Powders & Spices/Ground Pepper"
+    },
+    {
+      "key": "seasoned_salt",
+      "name": "맛소금",
+      "space": "seasoning",
+      "compartment": "powdersSpices",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Powders & Spices/Seasoned Salt"
+    },
+    {
+      "key": "corn_syrup",
+      "name": "물엿",
+      "space": "seasoning",
+      "compartment": "sweetenersSyrups",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Corn Syrup"
+    },
+    {
+      "key": "oligosaccharide_syrup",
+      "name": "올리고당",
+      "space": "seasoning",
+      "compartment": "sweetenersSyrups",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Oligosaccharide Syrup"
+    },
+    {
+      "key": "allulose",
+      "name": "알룰로스",
+      "space": "seasoning",
+      "compartment": "sweetenersSyrups",
+      "cell": [
+        1.5,
+        3.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Allulose"
+    },
+    {
+      "key": "honey",
+      "name": "꿀",
+      "space": "seasoning",
+      "compartment": "sweetenersSyrups",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Honey"
+    },
+    {
+      "key": "maple_syrup",
+      "name": "메이플시럽",
+      "space": "seasoning",
+      "compartment": "sweetenersSyrups",
+      "cell": [
+        1.5,
+        2.0
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Maple Syrup"
+    },
+    {
+      "key": "agave_syrup",
+      "name": "아가베시럽",
+      "space": "seasoning",
+      "compartment": "sweetenersSyrups",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Agave Syrup"
+    },
+    {
+      "key": "plum_syrup",
+      "name": "매실청",
+      "space": "seasoning",
+      "compartment": "sweetenersSyrups",
+      "cell": [
+        1.0,
+        1.5
+      ],
+      "asset": "Illust/Ingredient/Pantry/Sauces/Plum Syrup"
+    }
+  ]
+}

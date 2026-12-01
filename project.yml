@@ -1,0 +1,56 @@
+# XcodeGen 설정. 프로젝트 파일(.xcodeproj)은 이 파일에서 만들어요.
+# 다시 만들기: ~/.local/xcodegen/bin/xcodegen generate
+name: Fridge
+options:
+  bundleIdPrefix: com.example.fridge   # TODO: 앱 이름·개발자 계정이 정해지면 바꿔요 (docs/decisions.md)
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+packages:
+  DesignSystem:
+    path: Packages/DesignSystem
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: ""                # TODO: Apple Developer 팀 ID
+
+targets:
+  Fridge:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+      - path: Data/ingredients.json
+        buildPhase: resources
+    dependencies:
+      - package: DesignSystem
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: 냉장고
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Light        # 라이트 모드만
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.fridge.app
+        TARGETED_DEVICE_FAMILY: "1"        # iPhone만
+        GENERATE_INFOPLIST_FILE: NO
+
+  FridgeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [AppTests]
+    dependencies:
+      - target: Fridge
+
+schemes:
+  Fridge:
+    build:
+      targets:
+        Fridge: all
+        FridgeTests: [test]
+    test:
+      targets: [FridgeTests]
