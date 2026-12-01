@@ -1,0 +1,61 @@
+import CoreGraphics
+import Testing
+@testable import DesignSystem
+
+@Suite("Shelf layout")
+struct ShelfLayoutTests {
+    private func size(_ w: Double, _ h: Double) -> CGSize { ShelfCellSize(width: w, height: h).points }
+
+    @Test("셀 크기 = 칸 수 × 24pt (우유 24×48, 버터 48×24, 대파 72×36)")
+    func cellPoints() {
+        #expect(size(1, 2) == CGSize(width: 24, height: 48))
+        #expect(size(2, 1) == CGSize(width: 48, height: 24))
+        #expect(size(3, 1.5) == CGSize(width: 72, height: 36))
+    }
+
+    @Test("폭 100에서 줄바꿈 · 바닥 정렬 · 간격 8")
+    func wrapsAndBottomAligns() {
+        // 우유 24×48, 버터 48×24 → 첫 줄 (24 + 8 + 48 = 80). 치즈 36×36은 80 + 8 + 36 = 124 > 100 → 둘째 줄.
+        let result = ShelfLayout.arrange(sizes: [size(1, 2), size(2, 1), size(1.5, 1.5)], maxWidth: 100)
+        #expect(result.frames == [
+            CGRect(x: 0, y: 0, width: 24, height: 48),    // 줄 높이 48
+            CGRect(x: 32, y: 24, width: 48, height: 24),  // 아랫변 48에 맞춤
+            CGRect(x: 0, y: 56, width: 36, height: 36),   // 48 + 8
+        ])
+        #expect(result.isVisible == [true, true, true])
+        #expect(result.size == CGSize(width: 80, height: 92))
+    }
+
+    @Test("정확히 폭에 맞으면 같은 줄에 둬요")
+    func exactFitStaysOnRow() {
+        // 48 + 8 + 48 = 104
+        let result = ShelfLayout.arrange(sizes: [size(2, 1), size(2, 2)], maxWidth: 104)
+        #expect(result.frames[0] == CGRect(x: 0, y: 24, width: 48, height: 24))
+        #expect(result.frames[1] == CGRect(x: 56, y: 0, width: 48, height: 48))
+    }
+
+    @Test("폭보다 큰 셀은 혼자 한 줄을 써요")
+    func oversizedCellGetsOwnRow() {
+        let result = ShelfLayout.arrange(sizes: [size(1, 1), size(3, 1), size(1, 1)], maxWidth: 60)
+        #expect(result.frames.map(\.origin) == [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 32), CGPoint(x: 0, y: 64)])
+    }
+
+    @Test("높이를 넘는 줄은 보이지 않아요")
+    func overflowRowsHidden() {
+        let result = ShelfLayout.arrange(sizes: [size(1, 2), size(2, 1), size(1.5, 1.5)],
+                                         maxWidth: 100, maxHeight: 60)
+        #expect(result.isVisible == [true, true, false])
+        #expect(result.size.height == 48)
+    }
+
+    @Test("기울기는 재료마다 고정이고 ±8° 안이에요")
+    func tiltIsStable() {
+        let keys = ["milk", "unsalted_butter", "green_onion", "tofu", "egg", "water"]
+        for key in keys {
+            let angle = ShelfTilt.degrees(for: key)
+            #expect(abs(angle) <= 8)
+            #expect(angle == ShelfTilt.degrees(for: key))
+        }
+        #expect(Set(keys.map { ShelfTilt.degrees(for: $0) }).count > 1)
+    }
+}
