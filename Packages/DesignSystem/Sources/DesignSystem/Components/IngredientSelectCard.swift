@@ -27,13 +27,16 @@ public struct IngredientSelectCard: View {
                     .frame(width: 60, height: 60)
                     .background(RoundedRectangle(cornerRadius: DSRadius.s3).fill(background))
                     .overlay(RoundedRectangle(cornerRadius: DSRadius.s3).strokeBorder(border, lineWidth: DSBorderWidth.s2))
-                Text(name)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(DSColor.Text.primary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(width: 60 + DSSpacing.s2)
+                VStack(spacing: 0) {
+                    ForEach(Self.lines(for: name), id: \.self) { line in
+                        Text(line)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(DSColor.Text.primary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                }
+                .frame(width: 60 + DSSpacing.s2)
             }
             .opacity(state == .added ? 0.4 : 1)
             .frame(width: 60, alignment: .top)
@@ -45,6 +48,14 @@ public struct IngredientSelectCard: View {
         .accessibilityLabel(name)
         .accessibilityValue(state == .added ? "이미 있어요" : "")
         .accessibilityAddTraits(state == .selected ? .isSelected : [])
+    }
+
+    /// 낱말 중간에서 줄을 바꾸지 않아요: 띄어쓰기가 있으면 첫 낱말 / 나머지 두 줄,
+    /// 없으면 한 줄. 줄이 넓으면 글자를 줄여 맞춰요.
+    static func lines(for name: String) -> [String] {
+        let words = name.split(separator: " ").map(String.init)
+        guard words.count > 1 else { return [name] }
+        return [words[0], words.dropFirst().joined(separator: " ")]
     }
 
     private var background: Color {

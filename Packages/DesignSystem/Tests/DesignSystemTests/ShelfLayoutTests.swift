@@ -59,3 +59,27 @@ struct ShelfLayoutTests {
         #expect(Set(keys.map { ShelfTilt.degrees(for: $0) }).count > 1)
     }
 }
+
+@Suite("Shelf fixes")
+struct ShelfFixTests {
+    @Test("기울인 그림의 바깥 상자가 셀 안에 들어가요 (QA B7)")
+    func tiltFitsCell() {
+        for (w, h) in [(24.0, 48.0), (48.0, 24.0), (72.0, 36.0), (36.0, 72.0), (24.0, 24.0)] {
+            for degrees in [-8.0, -3.0, 0.0, 5.0, 8.0] {
+                let s = ShelfTilt.fitScale(width: w, height: h, degrees: degrees)
+                let r = abs(degrees) * .pi / 180
+                let bw = s * (w * cos(r) + h * sin(r))
+                let bh = s * (w * sin(r) + h * cos(r))
+                #expect(bw <= w + 0.001 && bh <= h + 0.001)
+                #expect(s <= 1 && s > 0.7)
+            }
+        }
+    }
+
+    @Test("카드 이름은 낱말 단위로 나눠요 (QA B5)")
+    func cardNameLines() {
+        #expect(IngredientSelectCard.lines(for: "리코타치즈") == ["리코타치즈"])
+        #expect(IngredientSelectCard.lines(for: "토마토파스타 소스") == ["토마토파스타", "소스"])
+        #expect(IngredientSelectCard.lines(for: "a b c") == ["a", "b c"])
+    }
+}

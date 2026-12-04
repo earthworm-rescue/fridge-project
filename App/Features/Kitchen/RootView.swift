@@ -45,7 +45,8 @@ struct RootView: View {
         .background(DSColor.Background.default)
         .sheet(item: $openSpace) { space in
             SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
-                           showUsedUpDialog: launchShowsUsedUpDialog)
+                           showUsedUpDialog: launchShowsUsedUpDialog,
+                           openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace)
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
                 .presentationDragIndicator(.hidden)
@@ -75,6 +76,22 @@ struct RootView: View {
         DebugLaunchOptions.arguments.contains("-showUsedUpDialog")
         #else
         false
+        #endif
+    }
+
+    private var launchOpensAdd: Bool {
+        #if DEBUG
+        DebugLaunchOptions.opensAddIngredient
+        #else
+        false
+        #endif
+    }
+
+    private var launchBrowseSpace: SpaceKey? {
+        #if DEBUG
+        DebugLaunchOptions.browseSpace
+        #else
+        nil
         #endif
     }
 

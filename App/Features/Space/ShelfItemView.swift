@@ -15,8 +15,11 @@ struct ShelfItemView: View {
     var body: some View {
         let points = cell.points
         let grow = max(0, (DSSize.s11 - min(points.width, points.height)) / 2)
+        let tilt = ShelfTilt.degrees(for: item.ingredientKey ?? item.displayName)
         IngredientIllustration(name: item.displayName, assetName: item.ingredientKey, cell: cell)
-            .rotationEffect(.degrees(ShelfTilt.degrees(for: item.ingredientKey ?? item.displayName)), anchor: .bottom)
+            // 기울여도 셀 안에 들어가게 줄이고 가운데를 축으로 돌려요 (QA B7).
+            .scaleEffect(ShelfTilt.fitScale(width: points.width, height: points.height, degrees: tilt))
+            .rotationEffect(.degrees(tilt))
             .frame(width: points.width, height: points.height)
             .overlay { if isSelected { SelectionCorners() } }
             .contentShape(Rectangle().inset(by: -grow))

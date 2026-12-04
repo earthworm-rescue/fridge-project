@@ -3,7 +3,7 @@ import SwiftUI
 /// `Button/Text` — Large 높이 44. Figma variant → `Kind`.
 /// - Tinted: 분홍 바탕(`Background.tinted`) + 아래 그림자 테(`Shadow.tinted`), 글자 `Text.onTinted`.
 /// - Plain: 바탕 없음, 글자 `Text.secondary`.
-/// 비활성: `Background.disabled` / `Text.onDisabled`.
+/// 비활성: Tinted는 `Background.disabled` + `Text.onDisabled`, Plain은 글자 `Text.disabled`.
 public struct TextButtonStyle: ButtonStyle {
     public enum Kind { case tinted, plain }
 
@@ -33,7 +33,7 @@ public struct TextButtonStyle: ButtonStyle {
     }
 
     private var foreground: Color {
-        guard isEnabled else { return DSColor.Text.onDisabled }
+        guard isEnabled else { return kind == .tinted ? DSColor.Text.onDisabled : DSColor.Text.disabled }
         return kind == .tinted ? DSColor.Text.onTinted : DSColor.Text.secondary
     }
 }

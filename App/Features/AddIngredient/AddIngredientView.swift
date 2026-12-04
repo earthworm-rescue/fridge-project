@@ -21,9 +21,9 @@ struct AddIngredientView: View {
     @State private var asking: String?
     @State private var dialogShown = false
 
-    init(space: SpaceKey) {
+    init(space: SpaceKey, browsing: SpaceKey? = nil) {
         self.space = space
-        _browsing = State(initialValue: space) // 처음에는 지금 탭의 공간
+        _browsing = State(initialValue: browsing ?? space) // 처음에는 지금 탭의 공간
     }
 
     private var inventory: KitchenInventory { KitchenInventory(context: context) }
@@ -100,7 +100,10 @@ struct AddIngredientView: View {
     private var ingredientList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(catalog.space(browsing.rawValue)?.compartments ?? []) { compartment in
+                // 카탈로그 재료가 없는 칸(예: 냉동 고기·생선)은 제목도 숨겨요 (QA B6).
+                ForEach((catalog.space(browsing.rawValue)?.compartments ?? []).filter {
+                    !catalog.ingredients(in: browsing.rawValue, compartment: $0.key).isEmpty
+                }) { compartment in
                     Text(compartmentName(compartment.key, in: browsing))
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(DSColor.Text.secondary)

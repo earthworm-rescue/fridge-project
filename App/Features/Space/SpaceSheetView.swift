@@ -19,6 +19,7 @@ struct SpaceSheetView: View {
     @State private var usedUpItemID: UUID?
     private let initialSelectionKey: String?
     private let showUsedUpDialogOnAppear: Bool
+    private let initialBrowseSpace: SpaceKey?
 
     struct SheetToast: Equatable {
         let id = UUID()
@@ -28,7 +29,10 @@ struct SpaceSheetView: View {
         var removed: KitchenInventory.RemovedItem? = nil
     }
 
-    init(initialSpace: SpaceKey, initialSelectionKey: String? = nil, showUsedUpDialog: Bool = false) {
+    init(initialSpace: SpaceKey, initialSelectionKey: String? = nil, showUsedUpDialog: Bool = false,
+         openAddIngredient: Bool = false, browseSpace: SpaceKey? = nil) {
+        _showAdd = State(initialValue: openAddIngredient)
+        self.initialBrowseSpace = browseSpace
         _space = State(initialValue: initialSpace)
         self.initialSelectionKey = initialSelectionKey
         self.showUsedUpDialogOnAppear = showUsedUpDialog
@@ -53,13 +57,16 @@ struct SpaceSheetView: View {
                     }
                     .id(space) // 탭을 바꾸면 스크롤은 맨 위 (임시)
                 }
+                // Figma `Shelves`(691pt)는 화면 아래 끝까지 써요. 아래 안전 영역까지 칸을 늘려 (QA B2)
+                // iPhone 17에서 줄 높이 ≈ 157pt가 되게 해요.
+                .ignoresSafeArea(.container, edges: .bottom)
             }
             .background(DSColor.Background.default)
             .overlay(alignment: .bottom) { bottomOverlay }
             .overlay { usedUpDialog }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showAdd) {
-                AddIngredientView(space: space)
+                AddIngredientView(space: space, browsing: initialBrowseSpace)
             }
         }
         .onChange(of: space) { selectedID = nil }

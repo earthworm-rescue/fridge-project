@@ -4,9 +4,11 @@ import SwiftData
 
 /// 개발·QA용 실행 인자 (Debug 빌드에서만).
 /// - `-seedSampleItems`: 냉장 재료를 지우고 샘플 재료를 칸마다 넣어요 (유제품·계란 7개 → 장면 6개 · 뱃지 7).
+/// - `-removeItem <재료 키>`: `-seedSampleItems` 뒤 그 재료를 냉장에서 빼요 (예: `milk` → 유제품·계란 6개).
 /// - `-openSpace <fridge|freezer|pantry|seasoning>`: 켜자마자 그 공간 시트를 열어요.
 /// - `-selectItem <재료 키>`: 공간 시트를 열 때 그 재료를 선택해 정보 바를 띄워요.
 /// - `-showUsedUpDialog`: `-selectItem`과 같이 쓰면 그 재료의 `다 썼어요` 확인 창을 바로 띄워요.
+/// - `-openAddIngredient`: 공간 시트를 열고 바로 재료 추가 화면으로 가요. `-browseSpace <공간>`으로 왼쪽 목록을 골라요.
 /// - `-inMemoryStore`: 저장하지 않는 메모리 저장소로 켜요.
 enum DebugLaunchOptions {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -18,6 +20,8 @@ enum DebugLaunchOptions {
 
     static var openSpace: SpaceKey? { value(after: "-openSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var selectItemKey: String? { value(after: "-selectItem") }
+    static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
+    static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
 
     /// (재료 키, 양) — 앞쪽이 최근에 넣은 것.
     static let sampleFridgeItems: [(String, Amount)] = [
@@ -40,6 +44,9 @@ enum DebugLaunchOptions {
             if let item = try? inventory.add(ingredientKey: sample.0, to: .fridge, at: date) {
                 item.amountLevel = sample.1
             }
+        }
+        if let key = value(after: "-removeItem") {
+            for item in inventory.items(in: .fridge) where item.ingredientKey == key { context.delete(item) }
         }
         try? context.save()
     }

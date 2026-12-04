@@ -141,6 +141,16 @@ public enum ShelfTilt {
         let unit = Double(hash % 10_001) / 10_000 // 0...1
         return (unit * 2 - 1) * max
     }
+
+    /// 기울인 그림이 셀 밖으로 나가지 않게 줄이는 비율 (기울인 뒤 바깥 상자가 셀 안에 들어가게).
+    public static func fitScale(width: CGFloat, height: CGFloat, degrees: Double) -> CGFloat {
+        guard width > 0, height > 0 else { return 1 }
+        let radians = abs(degrees) * .pi / 180
+        let c = CGFloat(cos(radians)), s = CGFloat(sin(radians))
+        let rotatedWidth = width * c + height * s
+        let rotatedHeight = width * s + height * c
+        return min(1, width / rotatedWidth, height / rotatedHeight)
+    }
 }
 
 #Preview("Shelf Layout") {

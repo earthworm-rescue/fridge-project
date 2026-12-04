@@ -17,17 +17,18 @@ public struct CategoryNavItem: View {
 
     public var body: some View {
         Button(action: action) {
-            HStack(spacing: DSSpacing.s2) {
+            HStack(spacing: DSSpacing.s1) {
                 Image(systemName: systemImage)
                     .font(.system(size: 16))
                     .frame(width: DSSize.s5, height: DSSize.s5)
                 Text(title)
                     .font(.system(size: 18, weight: .medium))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(isSelected ? DSColor.Text.inverse : DSColor.Text.primary)
-            .padding(.horizontal, DSSpacing.s2)
+            .padding(.horizontal, DSSpacing.s1)
             .frame(width: 87, height: 34)
             .background(RoundedRectangle(cornerRadius: DSRadius.s2)
                 .fill(isSelected ? DSColor.Background.selected : .clear))

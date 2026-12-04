@@ -30,8 +30,8 @@ public struct CompartmentBadge: View {
             .padding([.top, .bottom, .trailing], DSSpacing.s1)
             .frame(height: DSSize.s8)
             .background(Capsule().fill(DSColor.Background.default))
-            .frame(minHeight: DSSize.s11)
-            .contentShape(Rectangle())
+            // 그리는 높이는 32pt, 터치 영역은 위아래로 6pt씩 넓혀 44pt
+            .contentShape(Rectangle().inset(by: -(DSSize.s11 - DSSize.s8) / 2))
         }
         .buttonStyle(BadgeStyle())
         .accessibilityLabel("\(title), \(count)개")

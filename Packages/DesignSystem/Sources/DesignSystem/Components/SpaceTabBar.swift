@@ -25,6 +25,9 @@ public struct SpaceTabBar<ID: Hashable>: View {
         self._selection = selection
     }
 
+    /// Figma `Segment Tabs` 높이.
+    public static var height: CGFloat { 39 }
+
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(items) { item in
@@ -42,13 +45,15 @@ public struct SpaceTabBar<ID: Hashable>: View {
                     }
                     .padding(.vertical, DSSpacing.s2)
                     .padding(.horizontal, DSSpacing.s3)
-                    .frame(maxWidth: .infinity, minHeight: DSSize.s11)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Self.height)
                     .overlay(alignment: .bottom) {
                         if isSelected {
                             Rectangle().fill(DSColor.Text.primary).frame(height: DSBorderWidth.s2)
                         }
                     }
-                    .contentShape(Rectangle())
+                    // 그리는 높이는 39pt(Figma), 터치 영역은 위아래로 넓혀 44pt
+                    .contentShape(Rectangle().inset(by: -(DSSize.s11 - Self.height) / 2))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.title)
@@ -58,6 +63,7 @@ public struct SpaceTabBar<ID: Hashable>: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(DSColor.Border.default).frame(height: DSBorderWidth.s1)
         }
+        .zIndex(1)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isTabBar)
     }
