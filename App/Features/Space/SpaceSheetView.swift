@@ -146,12 +146,19 @@ struct SpaceSheetView: View {
         let limit = CompartmentArrangement.visibleLimit(space: space, compartment: compartmentKey)
         let visible = Array(inCompartment.prefix(limit))
         return CompartmentCard(title: compartmentName(compartmentKey, in: space), count: inCompartment.count) {
-            ShelfLayout {
-                ForEach(visible, id: \.id) { item in
-                    ShelfItemView(item: item, isSelected: item.id == selectedID) {
-                        withAnimation(.snappy(duration: 0.2)) { selectedID = item.id }
+            // 최근 순으로 들어가는 만큼만 (최대 6/10/6). 넘치는 그림은 자르거나 줄이지 않고 빼요 (QA B2-2).
+            GeometryReader { geo in
+                let sizes = visible.map {
+                    ShelfCellSize(width: $0.ingredient?.cellWidth ?? 1, height: $0.ingredient?.cellHeight ?? 1).points
+                }
+                let fitting = ShelfLayout.fittingCount(sizes: sizes, maxWidth: geo.size.width, maxHeight: geo.size.height)
+                ShelfLayout {
+                    ForEach(visible.prefix(fitting), id: \.id) { item in
+                        ShelfItemView(item: item, isSelected: item.id == selectedID) {
+                            withAnimation(.snappy(duration: 0.2)) { selectedID = item.id }
+                        }
+                        .shelfCell(item.ingredient?.cellWidth ?? 1, item.ingredient?.cellHeight ?? 1)
                     }
-                    .shelfCell(item.ingredient?.cellWidth ?? 1, item.ingredient?.cellHeight ?? 1)
                 }
             }
         }

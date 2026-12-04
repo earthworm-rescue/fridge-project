@@ -32,7 +32,8 @@ public extension View {
 /// - 왼쪽 위부터 가로로 채우고, 폭을 넘으면 다음 줄로 넘겨요.
 /// - 한 줄 안에서는 아랫변을 맞춰요 (바닥 정렬).
 /// - 셀 사이 · 줄 사이 간격 `DSSpacing.s2` (8pt).
-/// - 높이가 정해져 있으면 넘치는 줄은 보이는 영역 밖에 두어요 (부모가 `clipped()`로 잘라요).
+/// - 높이가 정해져 있으면 앞에서부터(최근 순) **들어가는 만큼만** 놓고, 나머지는 빼요.
+///   그림을 자르거나 줄이지 않아요 (결정 2026-12-04, QA B2-2). 빠진 뷰는 보이는 영역 밖에 둬요.
 public struct ShelfLayout: Layout {
     public var spacing: CGFloat
     public var rowSpacing: CGFloat
@@ -52,9 +53,38 @@ public struct ShelfLayout: Layout {
         public var size: CGSize
     }
 
+    /// 앞에서부터 몇 개가 칸 안에 다 들어가는지. 하위 뷰는 최근 순으로 줘요.
+    public static func fittingCount(sizes: [CGSize], maxWidth: CGFloat, maxHeight: CGFloat,
+                                    spacing: CGFloat = DSSpacing.s2,
+                                    rowSpacing: CGFloat = DSSpacing.s2) -> Int {
+        guard maxHeight.isFinite else { return sizes.count }
+        var count = 0
+        // 앞의 k개가 들어가지 않으면 k+1개도 들어가지 않아요 (줄 높이는 줄어들지 않음).
+        while count < sizes.count {
+            let next = rawArrange(sizes: Array(sizes.prefix(count + 1)), maxWidth: maxWidth, maxHeight: maxHeight,
+                                  spacing: spacing, rowSpacing: rowSpacing)
+            guard next.isVisible.allSatisfy({ $0 }) else { break }
+            count += 1
+        }
+        return count
+    }
+
     public static func arrange(sizes: [CGSize], maxWidth: CGFloat, maxHeight: CGFloat = .infinity,
                                spacing: CGFloat = DSSpacing.s2,
                                rowSpacing: CGFloat = DSSpacing.s2) -> Arrangement {
+        let count = fittingCount(sizes: sizes, maxWidth: maxWidth, maxHeight: maxHeight,
+                                 spacing: spacing, rowSpacing: rowSpacing)
+        let fitted = rawArrange(sizes: Array(sizes.prefix(count)), maxWidth: maxWidth, maxHeight: maxHeight,
+                                spacing: spacing, rowSpacing: rowSpacing)
+        let hidden = sizes.dropFirst(count).map { CGRect(origin: .zero, size: $0) }
+        return Arrangement(frames: fitted.frames + hidden,
+                           isVisible: fitted.isVisible + Array(repeating: false, count: hidden.count),
+                           size: fitted.size)
+    }
+
+    /// 줄바꿈 · 바닥 정렬만 하는 계산. 높이를 넘는 줄은 `isVisible = false`.
+    static func rawArrange(sizes: [CGSize], maxWidth: CGFloat, maxHeight: CGFloat,
+                           spacing: CGFloat, rowSpacing: CGFloat) -> Arrangement {
         // 1) 줄 나누기
         var rows: [[Int]] = []
         var current: [Int] = []

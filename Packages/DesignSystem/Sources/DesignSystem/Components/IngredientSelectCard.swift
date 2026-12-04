@@ -33,10 +33,12 @@ public struct IngredientSelectCard: View {
                             .font(.system(size: 16, weight: .medium))
                             .foregroundStyle(DSColor.Text.primary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.6)
+                            .minimumScaleFactor(0.5)
+                            .truncationMode(.tail)
                     }
                 }
-                .frame(width: 60 + DSSpacing.s2)
+                // 이름은 카드 폭(60) 안에서만 — 옆 카드 이름과 붙지 않게 (QA N1)
+                .frame(width: 60)
             }
             .opacity(state == .added ? 0.4 : 1)
             .frame(width: 60, alignment: .top)

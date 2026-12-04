@@ -83,3 +83,40 @@ struct ShelfFixTests {
         #expect(IngredientSelectCard.lines(for: "a b c") == ["a", "b c"])
     }
 }
+
+@Suite("Shelf capacity (QA B2-2)")
+struct ShelfCapacityTests {
+    private func size(_ w: Double, _ h: Double) -> CGSize { ShelfCellSize(width: w, height: h).points }
+
+    @Test("6개 중 높이 100pt에 4개만 들어가면 최근 4개만 놓아요")
+    func showsMostRecentThatFit() {
+        // 폭 60: 24×36 두 개씩 한 줄. 두 줄 = 36 + 8 + 36 = 80, 세 줄 = 124 > 100.
+        let sizes = Array(repeating: size(1, 1.5), count: 6)
+        #expect(ShelfLayout.fittingCount(sizes: sizes, maxWidth: 60, maxHeight: 100) == 4)
+        let result = ShelfLayout.arrange(sizes: sizes, maxWidth: 60, maxHeight: 100)
+        #expect(result.isVisible == [true, true, true, true, false, false])
+        #expect(result.size.height == 80)
+    }
+
+    @Test("QA 재현: 우유가 있는 유제품 6개, 선반 223×100 → 앞 5개, 피자치즈(48×48)만 빠져요")
+    func dairyRepro() {
+        // 최근 순: 우유, 계란, 슬라이스치즈, 요거트, 크림치즈, 피자치즈
+        let sizes = [size(1, 2), size(2, 1), size(1.5, 1.5), size(1.5, 1), size(2, 1), size(2, 2)]
+        #expect(ShelfLayout.fittingCount(sizes: sizes, maxWidth: 223, maxHeight: 100) == 5)
+        let result = ShelfLayout.arrange(sizes: sizes, maxWidth: 223, maxHeight: 100)
+        // 크림치즈는 둘째 줄 혼자, 바닥 정렬로 y = 48 + 8
+        #expect(result.frames[4] == CGRect(x: 0, y: 56, width: 48, height: 24))
+        for (frame, visible) in zip(result.frames, result.isVisible) where visible {
+            #expect(frame.maxY <= 100 && frame.maxX <= 223)
+        }
+        // 높이가 넉넉하면 6개 다
+        #expect(ShelfLayout.fittingCount(sizes: sizes, maxWidth: 223, maxHeight: 104) == 6)
+    }
+
+    @Test("높이 제한이 없으면 전부, 첫 그림도 안 들어가면 0개")
+    func edges() {
+        let sizes = [size(1, 2), size(2, 1)]
+        #expect(ShelfLayout.fittingCount(sizes: sizes, maxWidth: 100, maxHeight: .infinity) == 2)
+        #expect(ShelfLayout.fittingCount(sizes: sizes, maxWidth: 100, maxHeight: 40) == 0)
+    }
+}
