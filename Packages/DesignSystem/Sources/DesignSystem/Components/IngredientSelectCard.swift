@@ -1,0 +1,75 @@
+import SwiftUI
+
+/// `Selectable Card` — 재료 추가 화면 카드 (60×90, 이름 두 줄이면 110).
+/// 그림 영역 60×60 안에 52pt 정사각에 맞춘 그림, 아래 이름 16pt.
+public struct IngredientSelectCard: View {
+    /// Figma variant
+    public enum State: Sendable { case `default`, selected, added }
+
+    let name: String
+    let assetName: String?
+    let cell: ShelfCellSize
+    let state: State
+    let action: () -> Void
+
+    public init(name: String, assetName: String?, cell: ShelfCellSize, state: State, action: @escaping () -> Void) {
+        self.name = name
+        self.assetName = assetName
+        self.cell = cell
+        self.state = state
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            VStack(spacing: DSSpacing.s1) {
+                IngredientIllustration(name: name, assetName: assetName, cell: cell, fitSide: 52)
+                    .frame(width: 60, height: 60)
+                    .background(RoundedRectangle(cornerRadius: DSRadius.s3).fill(background))
+                    .overlay(RoundedRectangle(cornerRadius: DSRadius.s3).strokeBorder(border, lineWidth: DSBorderWidth.s2))
+                Text(name)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(DSColor.Text.primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 60 + DSSpacing.s2)
+            }
+            .opacity(state == .added ? 0.4 : 1)
+            .frame(width: 60, alignment: .top)
+            .frame(minHeight: 90, alignment: .top)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressDimStyle())
+        .disabled(state == .added)
+        .accessibilityLabel(name)
+        .accessibilityValue(state == .added ? "이미 있어요" : "")
+        .accessibilityAddTraits(state == .selected ? .isSelected : [])
+    }
+
+    private var background: Color {
+        switch state {
+        case .default: .clear
+        case .selected: DSColor.Background.accentSubtle
+        case .added: DSColor.Primitive.cyan100
+        }
+    }
+
+    private var border: Color {
+        switch state {
+        case .default: .clear
+        case .selected: DSColor.Border.selected
+        case .added: DSColor.Border.added
+        }
+    }
+}
+
+#Preview("Ingredient Select Card") {
+    HStack(alignment: .top, spacing: DSSpacing.s1) {
+        IngredientSelectCard(name: "생수", assetName: nil, cell: .init(width: 1.5, height: 3), state: .default) {}
+        IngredientSelectCard(name: "콜라", assetName: nil, cell: .init(width: 1, height: 2), state: .selected) {}
+        IngredientSelectCard(name: "제로 사이다", assetName: nil, cell: .init(width: 1, height: 2), state: .added) {}
+        IngredientSelectCard(name: "탄산수", assetName: nil, cell: .init(width: 1, height: 1), state: .default) {}
+    }
+    .padding()
+}
