@@ -14,18 +14,24 @@ struct SpaceSheetView: View {
     @State private var space: SpaceKey
     @State private var selectedID: UUID?
     @State private var showAdd = false
-    @State private var toast: UndoToast?
+    @State private var toast: SheetToast?
+    /// `다 썼어요` 확인 창을 띄운 재료.
+    @State private var usedUpItemID: UUID?
     private let initialSelectionKey: String?
+    private let showUsedUpDialogOnAppear: Bool
 
-    struct UndoToast: Equatable {
+    struct SheetToast: Equatable {
         let id = UUID()
         let message: String
-        let removed: KitchenInventory.RemovedItem
+        var systemImage: String? = nil
+        /// 있으면 `실행취소` 버튼을 보여요.
+        var removed: KitchenInventory.RemovedItem? = nil
     }
 
-    init(initialSpace: SpaceKey, initialSelectionKey: String? = nil) {
+    init(initialSpace: SpaceKey, initialSelectionKey: String? = nil, showUsedUpDialog: Bool = false) {
         _space = State(initialValue: initialSpace)
         self.initialSelectionKey = initialSelectionKey
+        self.showUsedUpDialogOnAppear = showUsedUpDialog
     }
 
     private var inventory: KitchenInventory { KitchenInventory(context: context) }
@@ -50,6 +56,7 @@ struct SpaceSheetView: View {
             }
             .background(DSColor.Background.default)
             .overlay(alignment: .bottom) { bottomOverlay }
+            .overlay { usedUpDialog }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showAdd) {
                 AddIngredientView(space: space)
@@ -154,8 +161,15 @@ struct SpaceSheetView: View {
     private var bottomOverlay: some View {
         VStack(spacing: DSSpacing.s2) {
             if let toast {
-                Toast(message: toast.message, actionTitle: "실행취소") { undo(toast) }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                Group {
+                    if toast.removed != nil {
+                        Toast(message: toast.message, systemImage: toast.systemImage,
+                              actionTitle: "실행취소") { undo(toast) }
+                    } else {
+                        Toast(message: toast.message, systemImage: toast.systemImage)
+                    }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if let item = selectedItem {
                 infoBar(for: item)
@@ -180,7 +194,7 @@ struct SpaceSheetView: View {
             quantity: quantity,
             onDelete: { remove(item, message: "삭제했어요") },
             onClose: { selectedID = nil },
-            onUsedUp: { remove(item, message: "다 썼어요") } // 장보기 담기는 장보기 기능 단계에서
+            onUsedUp: { usedUpItemID = item.id }
         ) {
             // (임시) 칸 옮기기 A: 시스템 메뉴, 같은 공간 칸만, 지금 칸 체크
             Menu {
@@ -205,12 +219,40 @@ struct SpaceSheetView: View {
     private func remove(_ item: OwnedItem, message: String) {
         guard let removed = try? inventory.remove(item) else { return }
         selectedID = nil
-        toast = UndoToast(message: message, removed: removed)
+        toast = SheetToast(message: message, removed: removed)
     }
 
-    private func undo(_ current: UndoToast) {
-        try? inventory.restore(current.removed)
+    private func undo(_ current: SheetToast) {
+        if let removed = current.removed { try? inventory.restore(removed) }
         toast = nil
+    }
+
+    // MARK: 다 썼어요 확인 창 (Figma `743:55582`, 결정 2026-12-04)
+
+    @ViewBuilder
+    private var usedUpDialog: some View {
+        if let id = usedUpItemID, let item = items.first(where: { $0.id == id }) {
+            DialogOverlay(onDismiss: { usedUpItemID = nil }) { // 닫으면 아무 일도 없어요
+                Dialog(
+                    message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
+                    primaryTitle: "장보기 목록에 추가하고 삭제",
+                    primarySystemImage: "arrow.turn.down.right",
+                    secondaryTitle: "재료만 삭제할게요",
+                    onPrimary: {
+                        usedUpItemID = nil
+                        guard (try? inventory.moveToShoppingList(item)) != nil else { return }
+                        selectedID = nil
+                        // (임시) `보러가기`는 장보기 화면이 생기면, 실행취소는 없음
+                        toast = SheetToast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill")
+                    },
+                    onSecondary: {
+                        usedUpItemID = nil
+                        remove(item, message: "삭제했어요") // 휴지통과 같은 토스트 + 실행취소 (임시)
+                    }
+                )
+            }
+            .transition(.opacity)
+        }
     }
 
     // MARK: 이름
@@ -232,6 +274,7 @@ struct SpaceSheetView: View {
     private func applyInitialSelection() {
         guard let key = initialSelectionKey, selectedID == nil else { return }
         selectedID = items.first { $0.spaceKey == space.rawValue && $0.ingredientKey == key }?.id
+        if showUsedUpDialogOnAppear { usedUpItemID = selectedID }
     }
 }
 

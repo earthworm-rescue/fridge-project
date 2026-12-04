@@ -89,3 +89,22 @@ final class OwnedItem {
         return displayName
     }
 }
+
+/// 장보기 항목. `다 썼어요` → `장보기 목록에 추가하고 삭제`로 담겨요 (결정 2026-12-04).
+/// 1차에는 데이터만 쌓이고 장보기 화면은 나중이에요. 같은 재료는 하나만 둬요 (코드에서 지킴).
+@Model
+final class ShoppingItem {
+    var id: UUID = UUID()
+    /// 카탈로그 재료 키. 직접 입력한 항목이면 nil.
+    var ingredientKey: String?
+    /// 담을 때의 표시 이름.
+    var name: String = ""
+    var addedAt: Date = Date.now
+
+    init(ingredientKey: String?, name: String, addedAt: Date = .now) {
+        self.id = UUID()
+        self.ingredientKey = ingredientKey
+        self.name = name
+        self.addedAt = addedAt
+    }
+}

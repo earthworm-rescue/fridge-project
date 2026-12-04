@@ -145,3 +145,47 @@ struct KitchenInventoryTests {
         #expect(inventory.items(in: .fridge).count == 1)
     }
 }
+
+@MainActor
+@Suite("Used up → shopping list")
+struct ShoppingListTests {
+    let context: ModelContext
+    let inventory: KitchenInventory
+
+    init() throws {
+        context = ModelContext(Persistence.memoryContainer())
+        try KitchenSeeder.seed(into: context)
+        inventory = KitchenInventory(context: context)
+    }
+
+    @Test("장보기 목록에 추가하고 삭제: 장보기 1개, 재료는 사라져요")
+    func addToShoppingAndDelete() throws {
+        let milk = try #require(try inventory.add(ingredientKey: "milk", to: .fridge))
+        try inventory.moveToShoppingList(milk)
+        #expect(inventory.items(in: .fridge).isEmpty)
+        let list = inventory.shoppingItems()
+        #expect(list.count == 1)
+        #expect(list.first?.ingredientKey == "milk")
+        #expect(list.first?.name == "우유")
+    }
+
+    @Test("같은 재료를 두 번 다 써도 장보기는 1개")
+    func sameIngredientTwiceKeepsOne() throws {
+        let first = try #require(try inventory.add(ingredientKey: "beef", to: .fridge))
+        try inventory.moveToShoppingList(first)
+        let second = try #require(try inventory.add(ingredientKey: "beef", to: .freezer))
+        try inventory.moveToShoppingList(second)
+        #expect(inventory.shoppingItems().count == 1)
+        #expect(try context.fetchCount(FetchDescriptor<OwnedItem>()) == 0)
+    }
+
+    @Test("재료만 삭제하면 장보기 목록은 그대로")
+    func deleteOnlyLeavesShoppingList() throws {
+        let egg = try #require(try inventory.add(ingredientKey: "egg", to: .fridge))
+        try inventory.moveToShoppingList(egg)
+        let tofu = try #require(try inventory.add(ingredientKey: "tofu", to: .fridge))
+        try inventory.remove(tofu)
+        #expect(inventory.items(in: .fridge).isEmpty)
+        #expect(inventory.shoppingItems().map(\.ingredientKey) == ["egg"])
+    }
+}

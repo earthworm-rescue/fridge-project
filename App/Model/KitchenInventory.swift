@@ -103,8 +103,7 @@ struct KitchenInventory {
         try context.save()
     }
 
-    /// 삭제 · `다 썼어요` — 지우고, 되돌릴 수 있는 값을 돌려줘요.
-    /// (장보기 목록 담기는 장보기 기능 단계에서 붙여요.)
+    /// 삭제(휴지통) · `재료만 삭제할게요` — 지우고, 되돌릴 수 있는 값을 돌려줘요.
     @discardableResult
     func remove(_ item: OwnedItem) throws -> RemovedItem {
         let snapshot = RemovedItem(ingredientKey: item.ingredientKey, customName: item.customName,
@@ -113,6 +112,26 @@ struct KitchenInventory {
         context.delete(item)
         try context.save()
         return snapshot
+    }
+
+    /// `다 썼어요` → `장보기 목록에 추가하고 삭제`: 장보기에 담고(같은 재료가 이미 있으면 그대로) 재료를 지워요.
+    /// 실행취소는 없어요 (임시, Figma `1116:49102`).
+    func moveToShoppingList(_ item: OwnedItem) throws {
+        let name = item.displayName
+        if let key = item.ingredientKey {
+            let existing = FetchDescriptor<ShoppingItem>(predicate: #Predicate { $0.ingredientKey == key })
+            if try context.fetchCount(existing) == 0 {
+                context.insert(ShoppingItem(ingredientKey: key, name: name))
+            }
+        } else {
+            context.insert(ShoppingItem(ingredientKey: nil, name: name))
+        }
+        context.delete(item)
+        try context.save()
+    }
+
+    func shoppingItems() -> [ShoppingItem] {
+        (try? context.fetch(FetchDescriptor<ShoppingItem>(sortBy: [SortDescriptor(\.addedAt)]))) ?? []
     }
 
     /// 실행취소: 같은 칸 · 같은 양 · 같은 `addedAt`으로 되돌려요.

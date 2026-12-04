@@ -44,7 +44,8 @@ struct RootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(DSColor.Background.default)
         .sheet(item: $openSpace) { space in
-            SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey)
+            SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
+                           showUsedUpDialog: launchShowsUsedUpDialog)
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
                 .presentationDragIndicator(.hidden)
@@ -66,6 +67,14 @@ struct RootView: View {
         DebugLaunchOptions.selectItemKey
         #else
         nil
+        #endif
+    }
+
+    private var launchShowsUsedUpDialog: Bool {
+        #if DEBUG
+        DebugLaunchOptions.arguments.contains("-showUsedUpDialog")
+        #else
+        false
         #endif
     }
 
