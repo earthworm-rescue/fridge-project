@@ -97,5 +97,5 @@
 
 ### 주방 메인 움직임(Lottie) 넣으며 나온 미정 (2026-12-06, 개발 담당)
 
-- 앞 배경 PDF에 옛 토스터(`1000:17434`) · 전등(`1000:17296`)이 들어 있어 Lottie와 두 번 그려짐 — 지금은 코드에서 앞 배경의 두 사각형(그림 좌표 토스터 354,269 98×128 · 전등 702,0 120×300)을 지워서 그려요 (임시, `KitchenLayer.frontBackgroundCutouts`). 추천: 디자인 담당이 `kitchen_background_front`를 Sink · 주전자 · Lasagna pan · Pot · Bread · Oven만으로 다시 내보내기(`tools/export_kitchen.py`의 묶음에서 토스터 · 전등 빼기). 그러면 지우는 사각형도 없애요. 쓰지 않게 된 `kitchen_fridge_body` · `kitchen_freezer_drawer` · `kitchen_fridge_left_door` · `kitchen_fridge_right_door` 에셋도 그때 지우기 추천.
+- ~~앞 배경 PDF에 옛 토스터 · 전등이 들어 있어 Lottie와 두 번 그려짐~~ → 2026-12-06 디자인 담당이 토스터 · 전등 없이 다시 내보냄(`b620373`), 코드의 지우는 사각형도 없앰. 쓰지 않는 에셋 `kitchen_fridge_body` · `kitchen_freezer_drawer` · `kitchen_fridge_left_door`는 카탈로그에 남겨 둠 — 지울지 디자인 담당이 정하기 (`kitchen_fridge_right_door`는 문 흔들림에 씀).
 - `Motion_toaster.json` 길이는 120프레임(2초)인데 키프레임은 158.4프레임까지 있어요(레버가 올라가는 132–150, 식빵이 내려앉는 122–130). 반복할 때 120에서 잘려 레버 · 식빵이 처음 자리로 툭 돌아가요. 추천: 디자인 담당이 타임라인 길이를 160프레임으로 맞춰 다시 내보내기. 임시 그대로.

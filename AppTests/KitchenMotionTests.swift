@@ -55,14 +55,6 @@ struct KitchenMotionTests {
         #expect(KitchenMotion.toaster.pressRegions.isEmpty)
         #expect(KitchenMotion.pendant.pressRegions.isEmpty)
     }
-
-    @Test("앞 배경에서 지우는 곳은 토스터 · 전등 움직임 안에만 있어요")
-    func cutoutsStayInsideMotions() {
-        let cutouts = KitchenLayer.frontBackgroundCutouts
-        #expect(cutouts.count == 2)
-        #expect(KitchenMotion.toaster.frame.insetBy(dx: -0.01, dy: -1).contains(cutouts[0]))
-        #expect(KitchenMotion.pendant.frame.contains(cutouts[1]))
-    }
 }
 
 @Suite("Fridge door wobble")

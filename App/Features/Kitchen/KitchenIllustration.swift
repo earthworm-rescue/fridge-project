@@ -7,8 +7,6 @@ struct KitchenPiece: Identifiable {
     let frame: CGRect
     /// 이 영역을 누르는 동안 이 조각이 어두워져요.
     let pressArea: KitchenArea?
-    /// 이 조각에서 지워서 그릴 사각형 (그림 좌표). 움직임과 겹쳐 두 번 그려지는 것을 막아요.
-    var cutouts: [CGRect] = []
 
     var id: String { asset }
 }
@@ -37,21 +35,13 @@ enum KitchenLayer: Identifiable {
         .motion(.fridge),
         .fridgeDoor,
         .piece(.init(asset: "kitchen_cabinet_upper", frame: CGRect(x: 887.37, y: 34.08, width: 264.13, height: 240.33), pressArea: .pantryUpper)),
-        // 앞 배경 안의 토스터 `1000:17434` · 전등 `1000:17296`은 움직임과 겹쳐서 지워요 (임시 — 디자인 담당이 빼고 다시 내보낼 때까지).
-        .piece(.init(asset: "kitchen_background_front", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil,
-                     cutouts: KitchenLayer.frontBackgroundCutouts)),
+        // 앞 배경에는 토스터 · 전등이 없어요 (2026-12-06 다시 내보냄, Lottie가 그려요).
+        .piece(.init(asset: "kitchen_background_front", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil)),
         .piece(.init(asset: "kitchen_basket", frame: CGRect(x: 232.00, y: 495.53, width: 157.76, height: 152.06), pressArea: .basket)),
         .motion(.toaster),
         // 식빵 · 오븐은 앞 배경 안이라 토스터 아래에 그려져요. 서로 겹치지 않아서 보이는 모습은 같아요.
         .piece(.init(asset: "kitchen_seasoning_shelf", frame: CGRect(x: 258.97, y: 187.75, width: 375.37, height: 82.88), pressArea: .seasoning)),
         .motion(.pendant),
-    ]
-
-    /// 앞 배경에서 지우는 곳 (그림 좌표, 임시). 옛 토스터(x 360…447)는 왼쪽 주전자(…353) · 오른쪽 식빵(452.5…)을 건드리지 않게,
-    /// 옛 전등(y …263)은 아래 수도꼭지(305…)를 건드리지 않게 잡았어요.
-    static let frontBackgroundCutouts: [CGRect] = [
-        CGRect(x: 354, y: 269, width: 98, height: 128),   // 토스터 + 식빵 조각
-        CGRect(x: 702, y: 0, width: 120, height: 300),    // 전등
     ]
 
     static var pieces: [KitchenPiece] {
@@ -113,14 +103,6 @@ struct KitchenIllustration: View {
             .resizable()
             .frame(width: piece.frame.width, height: piece.frame.height)
             .brightness(piece.pressArea != nil && piece.pressArea == pressedArea ? Self.pressedBrightness : 0)
-            .mask {
-                if !piece.cutouts.isEmpty {
-                    CutoutMask(cutouts: piece.cutouts.map { $0.offsetBy(dx: -piece.frame.minX, dy: -piece.frame.minY) })
-                        .fill(style: FillStyle(eoFill: true))
-                } else {
-                    Rectangle()
-                }
-            }
             .offset(x: piece.frame.minX, y: piece.frame.minY)
             .allowsHitTesting(false)
     }
@@ -174,17 +156,6 @@ struct KitchenIllustration: View {
                     .padding(.horizontal, DSSpacing.s1)
                     .background(color)
             }
-    }
-}
-
-/// 전체 사각형에서 `cutouts`를 뺀 모양 (even-odd 채우기).
-private struct CutoutMask: Shape {
-    let cutouts: [CGRect]
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path(rect)
-        for cutout in cutouts { path.addRect(cutout) }
-        return path
     }
 }
 
