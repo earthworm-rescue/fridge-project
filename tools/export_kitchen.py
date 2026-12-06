@@ -35,12 +35,10 @@ SOURCES = {
     # 배경 (뒤)
     "1000:16971": (256.14, 269.85, 894.200195, 141.099976, "WIDTH_FIX"),  # Wallpaper
     # 배경 (앞) — 냉장고 · 찬장보다 위에 그려지는 것들
-    "1000:17296": (725.22, -20.00, None, None, "CM_FIX"),  # Pendant lamp
     "1000:17301": (636.41, 305.03, None, None, "CM_FIX"),  # Sink
     "1000:17313": (278.91, 313.84, 73.843750, 80.329102, "OK"),  # Union (물주전자)
     "1000:17314": (1016.54, 374.73, None, None, "CM_FIX"),  # Lasagna pan
     "1000:17317": (906.11, 331.52, None, None, "CM_FIX"),  # Pot
-    "1000:17434": (360.11, 327.65, 86.625488, 66.932861, "WIDTH_FIX"),  # Toaster
     "1000:17473": (452.49, 332.75, None, None, "CM_FIX"),  # Bread
     "1000:17484": (891.08, 393.31, None, None, "CM_FIX"),  # Oven
     # 조각
@@ -62,12 +60,20 @@ SOURCES = {
     "617:22864": (0, 0, 36.0, 36.0, "OK"),
 }
 
+# 앞 배경에서 뺀 것 — Lottie(App/Resources/Motion/)가 그려요. 다시 넣지 마세요.
+FRONT_EXCLUDED = {
+    "1000:17296": "Pendant lamp → Motion_pendant.json (1322:96772)",
+    "1000:17434": "Toaster (+ 튀어나오는 식빵 조각) → Motion_toaster.json (1322:90547)",
+}
+
 # 에셋 이름 → 그리는 노드 (아래에서 위 순서), 종류
 ASSETS = [
     ("kitchen_background", ["1000:16971"], "canvas"),
+    # 전등(1000:17296)과 토스터(1000:17434)는 넣지 않아요. 앱이 Lottie
+    # (Motion_pendant 1322:96772, Motion_toaster 1322:90547)로 그려요. FRONT_EXCLUDED 참고.
     ("kitchen_background_front",
-     ["1000:17296", "1000:17301", "1000:17313", "1000:17314", "1000:17317",
-      "1000:17434", "1000:17473", "1000:17484"], "canvas"),
+     ["1000:17301", "1000:17313", "1000:17314", "1000:17317",
+      "1000:17473", "1000:17484"], "canvas"),
     ("kitchen_cabinet_lower", ["1000:17206"], "piece"),
     ("kitchen_fridge_body", ["1000:17219"], "piece"),
     ("kitchen_freezer_drawer", ["1000:17254"], "piece"),

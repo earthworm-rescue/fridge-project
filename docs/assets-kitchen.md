@@ -23,7 +23,7 @@
 | `kitchen_fridge_left_door` | `Door-left` `1000:17257` | 3.59 | 179.18 | 124.27 | 303.98 | 냉장고 위 왼쪽 문 (냉장) |
 | `kitchen_fridge_right_door` | `Door-right` `1000:17272` | 127.62 | 178.80 | 128.00 | 305.69 | 냉장고 위 오른쪽 문 + 메모지 2장 (냉장) |
 | `kitchen_cabinet_upper` | `Cabinet` `1000:17288` | 887.37 | 34.08 | 264.13 | 240.33 | 위 찬장 (실온, 옆으로 밀어야 보임) |
-| `kitchen_background_front` | 아래 8개 묶음 | 0 | 0 | 1150 | 650 | 앞 배경. 전등 `1000:17296`, 싱크대 `1000:17301`, 물주전자 `1000:17313`, 라자냐 팬 `1000:17314`, 냄비 `1000:17317`, 토스터 `1000:17434`, 식빵 `1000:17473`, 오븐 `1000:17484` |
+| `kitchen_background_front` | 아래 6개 묶음 | 0 | 0 | 1150 | 650 | 앞 배경. 싱크대 `1000:17301`, 물주전자 `1000:17313`, 라자냐 팬 `1000:17314`, 냄비 `1000:17317`, 식빵 `1000:17473`, 오븐 `1000:17484`. **전등 · 토스터는 없어요** (아래 "Lottie가 그리는 것") |
 | `kitchen_basket` | `Basket` `1000:17322` | 232.00 | 495.53 | 157.76 | 152.06 | 장바구니 (장보기) |
 | `kitchen_seasoning_shelf` | `Group 520` `1000:17498` | 258.97 | 187.75 | 375.37 | 82.88 | 양념 선반 · 병 (조미료) |
 
@@ -45,8 +45,19 @@ Figma 순서 그대로예요. 이 순서를 지켜야 겹치는 곳(토스터 �
 9. `kitchen_basket`
 10. `kitchen_seasoning_shelf`
 
-- 배경이 두 장인 이유: 싱크대 · 토스터 · 물주전자 · 오븐 등은 Figma에서 냉장고 · 찬장보다 **위**에 그려져 있어요. 한 장으로 합치면 아래 찬장이 토스터 아래 끝을 덮어서 원본과 달라져요.
-- 전등 위 끝(y −20)은 그림 밖이라 잘려 있어요 (Figma 화면에서도 잘림).
+- 배경이 두 장인 이유: 싱크대 · 물주전자 · 오븐 등은 Figma에서 냉장고 · 찬장보다 **위**에 그려져 있어요. 한 장으로 합치면 아래 찬장이 앞 물건 아래 끝을 덮어서 원본과 달라져요.
+
+### Lottie가 그리는 것 (앞 배경에서 뺌, 2026-12-06)
+
+| 뺀 노드 | 대신 그리는 Lottie | Figma |
+|---|---|---|
+| 전등 `Pendant lamp` `1000:17296` | `App/Resources/Motion/Motion_pendant.json` (120 × 320) | `Motion_pendant` `1322:96772` |
+| 토스터 `Toaster` `1000:17434` (튀어나오는 식빵 조각 포함) | `App/Resources/Motion/Motion_toaster.json` (110 × 127) | `Motion_toaster` `1322:90547` |
+
+- 식빵 `1000:17473`(토스터 오른쪽 덩어리 빵, 68 × 61)은 Lottie에 없어서 앞 배경에 남겨요. 토스터 Lottie의 `Sliced bread`는 토스터 안에서 튀어나오는 조각(약 42 × 36)이라 다른 그림이에요.
+- `Motion_fridge.json`은 냉장고 문 쪽이라 앞 배경과 상관없어요.
+- 뺀 목록은 `tools/export_kitchen.py`의 `FRONT_EXCLUDED`에 있어요. 다시 넣지 마세요 (Lottie와 두 번 그려져요).
+- 토스터 · 전등이 있던 곳은 앞 배경에서 투명이에요. Lottie를 그 자리에 놓아야 해요.
 
 ## 3. 아이콘
 
@@ -70,9 +81,11 @@ Figma 그림이 바뀌면 아래 순서로 다시 만들어요. Figma 파일은 
 1. 위 표의 노드마다 Figma에서 PDF를 받아 한 폴더에 `n<노드 ID의 : 를 _로>.pdf` 이름으로 저장해요 (예: `1000:17257` → `n1000_17257.pdf`).
    - MCP로는 `download_assets` (`defaultFormat: "pdf"`)가 편해요. 큰 파일(벽지 3MB)도 바로 받아져요.
 2. 그림 프레임이 402pt 폭으로 잘려 있어서, 화면 밖 조각은 Figma PDF가 깨져서 나와요.
-   - 크기만 잘리는 것 (벽지 · 아래 찬장 · 토스터 · 양념 선반): 스크립트가 크기를 고쳐요 (`export_kitchen.py`의 `WIDTH_FIX`).
-   - 위치 값이 `nan`으로 나오는 것 (위 찬장 · 전등 · 싱크대 · 라자냐 팬 · 냄비 · 식빵 · 오븐): `tools/kitchen_pdf_fixes.json`의 값으로 바꿔요 (`CM_FIX`). 이 값은 `use_figma`에서 `node.exportAsync({format: 'PDF', useAbsoluteBounds: true})`로 받은 PDF의 `cm` 줄 숫자예요. 그 조각을 Figma에서 고쳤다면 이 값도 다시 뽑아야 해요.
+   - 크기만 잘리는 것 (벽지 · 아래 찬장 · 양념 선반): 스크립트가 크기를 고쳐요 (`export_kitchen.py`의 `WIDTH_FIX`).
+   - 위치 값이 `nan`으로 나오는 것 (위 찬장 · 싱크대 · 라자냐 팬 · 냄비 · 식빵 · 오븐): `tools/kitchen_pdf_fixes.json`의 값으로 바꿔요 (`CM_FIX`). 이 값은 `use_figma`에서 `node.exportAsync({format: 'PDF', useAbsoluteBounds: true})`로 받은 PDF의 `cm` 줄 숫자예요. 그 조각을 Figma에서 고쳤다면 이 값도 다시 뽑아야 해요.
    - 조각 위치가 바뀌었다면 `tools/export_kitchen.py`의 `SOURCES` 좌표도 고쳐요.
+     주의: `Illust_v2` 안 내용은 가로로 밀려 있을 수 있어요 (2026-12-06 기준 Figma x = 표 x − 476, y는 같음). 조각끼리의 차이만 보고 `SOURCES`(1150pt 그림 기준)로 옮겨요.
+   - 앞 배경 물건을 더하거나 뺄 때는 `ASSETS`의 `kitchen_background_front` 노드 목록을 고쳐요. Lottie로 옮긴 물건은 `FRONT_EXCLUDED`에 적어요.
 3. `python3 tools/export_kitchen.py <PDF 폴더>` — imageset과 `Contents.json`을 다시 써요. 끝에 위치 표를 출력해요.
 4. 확인: `sips -s format png <에셋>.pdf --out /tmp/a.png`로 몇 장 그림으로 바꿔 봐요.
 5. `~/.local/xcodegen/bin/xcodegen generate`
@@ -82,3 +95,9 @@ Figma 그림이 바뀌면 아래 순서로 다시 만들어요. Figma 파일은 
 - 17개 PDF 모두 `%PDF`로 시작하고 macOS 미리보기(CoreGraphics)로 열려요.
 - 모든 조각을 순서대로 겹친 그림이 Figma `Illust_v2` 화면(0~402pt)과 같은 자리에 보여요. 화면 밖(싱크대 · 오븐 · 위 찬장 · 전등)도 빠진 곳 없이 나와요.
 - 위 찬장 · 오른쪽 문 · 배경(앞) · 부엌 탭 아이콘을 PNG로 바꿔 눈으로 봤어요.
+
+## 6. 앞 배경 다시 내보냄 (2026-12-06)
+
+- 전등 · 토스터를 빼고 `kitchen_background_front.pdf`를 다시 만들었어요 (1150 × 650, 원점 그대로). 다른 에셋 16개는 바이트까지 같아요.
+- `%PDF-1.7`로 시작해요. `sips`로 PNG로 바꿔 예전 PDF와 픽셀 비교: 달라진 픽셀은 모두 토스터 · 전등 자리 안이고, 남은 6개는 같은 자리예요.
+- 원본 PDF는 같은 날 받은 Figma PDF를 다시 썼어요. 남은 6개 노드의 크기 · 서로 간 위치가 Figma와 같은지 `get_metadata`로 확인했어요.
