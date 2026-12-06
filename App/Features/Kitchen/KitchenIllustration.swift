@@ -7,22 +7,52 @@ struct KitchenPiece: Identifiable {
     let frame: CGRect
     /// 이 영역을 누르는 동안 이 조각이 어두워져요.
     let pressArea: KitchenArea?
+    /// 이 조각에서 지워서 그릴 사각형 (그림 좌표). 움직임과 겹쳐 두 번 그려지는 것을 막아요.
+    var cutouts: [CGRect] = []
 
     var id: String { asset }
+}
 
-    /// 그리는 순서 (아래 → 위). Figma 순서 그대로.
-    static let drawingOrder: [KitchenPiece] = [
-        .init(asset: "kitchen_background", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil),
-        .init(asset: "kitchen_cabinet_lower", frame: CGRect(x: 255.53, y: 393.36, width: 382.03, height: 246.05), pressArea: .pantryLower),
-        .init(asset: "kitchen_fridge_body", frame: CGRect(x: 0, y: 175.45, width: 256.90, height: 464.18), pressArea: nil),
-        .init(asset: "kitchen_freezer_drawer", frame: CGRect(x: 1.99, y: 483.93, width: 252.07, height: 154.04), pressArea: .freezer),
-        .init(asset: "kitchen_fridge_left_door", frame: CGRect(x: 3.59, y: 179.18, width: 124.27, height: 303.98), pressArea: .fridge),
-        .init(asset: "kitchen_fridge_right_door", frame: CGRect(x: 127.62, y: 178.80, width: 128.00, height: 305.69), pressArea: .fridge),
-        .init(asset: "kitchen_cabinet_upper", frame: CGRect(x: 887.37, y: 34.08, width: 264.13, height: 240.33), pressArea: .pantryUpper),
-        .init(asset: "kitchen_background_front", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil),
-        .init(asset: "kitchen_basket", frame: CGRect(x: 232.00, y: 495.53, width: 157.76, height: 152.06), pressArea: .basket),
-        .init(asset: "kitchen_seasoning_shelf", frame: CGRect(x: 258.97, y: 187.75, width: 375.37, height: 82.88), pressArea: .seasoning),
+/// 부엌 그림의 한 겹: PDF 조각 또는 Lottie 움직임.
+enum KitchenLayer: Identifiable {
+    case piece(KitchenPiece)
+    case motion(KitchenMotion)
+
+    var id: String {
+        switch self {
+        case .piece(let piece): piece.id
+        case .motion(let motion): motion.rawValue
+        }
+    }
+
+    /// 그리는 순서 (아래 → 위). Figma `Illust_v2` 자식 순서 그대로
+    /// (Wallpaper, Cabinet, Motion_fridge, Cabinet, [Sink · 주전자 · 팬 · 냄비], Basket, Motion_toaster, [Bread, Oven], Group 520, Motion_pendant).
+    /// 냉장고 몸통 · 문 2 · 서랍 PDF는 `Motion_fridge`가 대신 그려요 (결정 2026-12-06).
+    static let drawingOrder: [KitchenLayer] = [
+        .piece(.init(asset: "kitchen_background", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil)),
+        .piece(.init(asset: "kitchen_cabinet_lower", frame: CGRect(x: 255.53, y: 393.36, width: 382.03, height: 246.05), pressArea: .pantryLower)),
+        .motion(.fridge),
+        .piece(.init(asset: "kitchen_cabinet_upper", frame: CGRect(x: 887.37, y: 34.08, width: 264.13, height: 240.33), pressArea: .pantryUpper)),
+        // 앞 배경 안의 토스터 `1000:17434` · 전등 `1000:17296`은 움직임과 겹쳐서 지워요 (임시 — 디자인 담당이 빼고 다시 내보낼 때까지).
+        .piece(.init(asset: "kitchen_background_front", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil,
+                     cutouts: KitchenLayer.frontBackgroundCutouts)),
+        .piece(.init(asset: "kitchen_basket", frame: CGRect(x: 232.00, y: 495.53, width: 157.76, height: 152.06), pressArea: .basket)),
+        .motion(.toaster),
+        // 식빵 · 오븐은 앞 배경 안이라 토스터 아래에 그려져요. 서로 겹치지 않아서 보이는 모습은 같아요.
+        .piece(.init(asset: "kitchen_seasoning_shelf", frame: CGRect(x: 258.97, y: 187.75, width: 375.37, height: 82.88), pressArea: .seasoning)),
+        .motion(.pendant),
     ]
+
+    /// 앞 배경에서 지우는 곳 (그림 좌표, 임시). 옛 토스터(x 360…447)는 왼쪽 주전자(…353) · 오른쪽 식빵(452.5…)을 건드리지 않게,
+    /// 옛 전등(y …263)은 아래 수도꼭지(305…)를 건드리지 않게 잡았어요.
+    static let frontBackgroundCutouts: [CGRect] = [
+        CGRect(x: 354, y: 269, width: 98, height: 128),   // 토스터 + 식빵 조각
+        CGRect(x: 702, y: 0, width: 120, height: 300),    // 전등
+    ]
+
+    static var pieces: [KitchenPiece] {
+        drawingOrder.compactMap { if case .piece(let piece) = $0 { piece } else { nil } }
+    }
 }
 
 /// 부엌 그림 (1150×650, 1pt = 1pt) + 누르는 영역 버튼. 옆 스크롤은 바깥에서 해요.
@@ -31,19 +61,18 @@ struct KitchenIllustration: View {
     let onSelect: (KitchenArea) -> Void
 
     @State private var pressedArea: KitchenArea?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 눌린 조각을 어둡게 하는 정도 (기존 `PressDimStyle`처럼 살짝).
     private static let pressedBrightness: Double = -0.12
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(KitchenPiece.drawingOrder) { piece in
-                Image(piece.asset)
-                    .resizable()
-                    .frame(width: piece.frame.width, height: piece.frame.height)
-                    .brightness(piece.pressArea != nil && piece.pressArea == pressedArea ? Self.pressedBrightness : 0)
-                    .offset(x: piece.frame.minX, y: piece.frame.minY)
-                    .allowsHitTesting(false)
+            ForEach(KitchenLayer.drawingOrder) { layer in
+                switch layer {
+                case .piece(let piece): pieceView(piece)
+                case .motion(let motion): motionView(motion)
+                }
             }
             // 누르는 영역: 우선순위가 낮은 것부터 깔아서 장바구니가 맨 위에 와요.
             ForEach(KitchenHitMap.priority.reversed(), id: \.self) { area in
@@ -66,6 +95,33 @@ struct KitchenIllustration: View {
                alignment: .topLeading)
     }
 
+    private func pieceView(_ piece: KitchenPiece) -> some View {
+        Image(piece.asset)
+            .resizable()
+            .frame(width: piece.frame.width, height: piece.frame.height)
+            .brightness(piece.pressArea != nil && piece.pressArea == pressedArea ? Self.pressedBrightness : 0)
+            .mask {
+                if !piece.cutouts.isEmpty {
+                    CutoutMask(cutouts: piece.cutouts.map { $0.offsetBy(dx: -piece.frame.minX, dy: -piece.frame.minY) })
+                        .fill(style: FillStyle(eoFill: true))
+                } else {
+                    Rectangle()
+                }
+            }
+            .offset(x: piece.frame.minX, y: piece.frame.minY)
+            .allowsHitTesting(false)
+    }
+
+    private func motionView(_ motion: KitchenMotion) -> some View {
+        KitchenMotionView(motion: motion,
+                          isPlaying: !reduceMotion,
+                          pressedRegion: pressedArea.flatMap { motion.pressRegions[$0] })
+            .frame(width: motion.frame.width, height: motion.frame.height)
+            .offset(x: motion.frame.minX, y: motion.frame.minY)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     @ViewBuilder
     private func hitAreaOutline(_ area: KitchenArea) -> some View {
         let color: Color = switch area.destination {
@@ -85,6 +141,17 @@ struct KitchenIllustration: View {
                     .padding(.horizontal, DSSpacing.s1)
                     .background(color)
             }
+    }
+}
+
+/// 전체 사각형에서 `cutouts`를 뺀 모양 (even-odd 채우기).
+private struct CutoutMask: Shape {
+    let cutouts: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        for cutout in cutouts { path.addRect(cutout) }
+        return path
     }
 }
 

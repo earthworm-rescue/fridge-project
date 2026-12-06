@@ -10,6 +10,10 @@ options:
 packages:
   DesignSystem:
     path: Packages/DesignSystem
+  # 주방 메인 움직임 (Figma Export › Animated › Lottie, 결정 2026-12-06)
+  Lottie:
+    url: https://github.com/airbnb/lottie-spm
+    from: "4.6.1"
 
 settings:
   base:
@@ -26,6 +30,7 @@ targets:
         buildPhase: resources
     dependencies:
       - package: DesignSystem
+      - package: Lottie
     info:
       path: App/Info.plist
       properties:

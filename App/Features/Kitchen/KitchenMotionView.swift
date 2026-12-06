@@ -1,0 +1,104 @@
+import SwiftUI
+import UIKit
+import Lottie
+
+/// 부엌 그림 속 움직임 하나. 누르기 · VoiceOver는 받지 않아요 (누르는 영역은 `KitchenIllustration`의 버튼).
+/// `pressedRegion`이 있으면 그 부분의 그려진 곳만 살짝 어둡게 해요 (조각 그림의 눌림 표시와 같은 역할).
+struct KitchenMotionView: UIViewRepresentable {
+    let motion: KitchenMotion
+    var isPlaying: Bool
+    /// 어둡게 할 사각형 (이 움직임 안 좌표). `nil`이면 안 어두워요.
+    var pressedRegion: CGRect?
+
+    func makeUIView(context: Context) -> KitchenMotionUIView {
+        KitchenMotionUIView(motion: motion)
+    }
+
+    func updateUIView(_ view: KitchenMotionUIView, context: Context) {
+        view.setPlaying(isPlaying)
+        view.setPressedRegion(pressedRegion)
+    }
+}
+
+final class KitchenMotionUIView: UIView {
+    /// 눌림 때 덮는 검은색의 진하기 (그림 조각의 brightness −0.12와 비슷하게).
+    static let pressedDimOpacity: CGFloat = 0.12
+
+    private let animationView: LottieAnimationView
+    /// 눌림 표시용: 검은 판을 같은 움직임 모양(사본)으로 오려서, 다시 누른 사각형으로 잘라요.
+    private let dimClipView = UIView()
+    private let dimView = UIView()
+    private let dimMaskView: LottieAnimationView?
+    private let dimClipLayer = CAShapeLayer()
+    private var isPlaying: Bool?
+    private var pressedRegion: CGRect?
+
+    init(motion: KitchenMotion) {
+        let animation = LottieAnimation.named(motion.resourceName, bundle: .main)
+        animationView = LottieAnimationView(animation: animation)
+        dimMaskView = motion.pressRegions.isEmpty ? nil : LottieAnimationView(animation: animation)
+        super.init(frame: CGRect(origin: .zero, size: motion.frame.size))
+
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        backgroundColor = .clear
+
+        for view in [animationView, dimMaskView].compactMap({ $0 }) {
+            view.contentMode = .scaleToFill
+            view.loopMode = .loop
+            view.backgroundBehavior = .pauseAndRestore
+        }
+        animationView.frame = bounds
+        animationView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        addSubview(animationView)
+
+        if let dimMaskView {
+            dimClipView.frame = bounds
+            dimClipView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            dimClipView.isHidden = true
+            dimClipView.layer.mask = dimClipLayer
+            dimView.frame = bounds
+            dimView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            dimView.backgroundColor = UIColor.black.withAlphaComponent(Self.pressedDimOpacity)
+            dimMaskView.frame = bounds
+            dimView.mask = dimMaskView
+            dimClipView.addSubview(dimView)
+            addSubview(dimClipView)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        dimMaskView?.frame = dimView.bounds
+    }
+
+    func setPlaying(_ playing: Bool) {
+        guard playing != isPlaying else { return }
+        isPlaying = playing
+        // 사본도 같은 순간에 시작해야 어둡게 하는 모양이 그림과 맞아요.
+        for view in [animationView, dimMaskView].compactMap({ $0 }) {
+            if playing {
+                view.currentProgress = 0
+                view.play()
+            } else {
+                view.stop()
+                view.currentProgress = KitchenMotion.reducedMotionProgress
+            }
+        }
+    }
+
+    func setPressedRegion(_ region: CGRect?) {
+        guard region != pressedRegion, dimMaskView != nil else { return }
+        pressedRegion = region
+        if let region {
+            dimClipLayer.path = UIBezierPath(rect: region).cgPath
+            dimClipView.isHidden = false
+        } else {
+            dimClipView.isHidden = true
+        }
+    }
+}

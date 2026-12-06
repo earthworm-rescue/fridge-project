@@ -1,0 +1,52 @@
+import CoreGraphics
+
+/// 부엌 그림 속 Lottie 움직임 (Figma `Illust_v2` 안 `Motion_*` 프레임, 결정 2026-12-06).
+/// 파일은 `App/Resources/Motion/<이름>.json` (Figma Export › Animated › Lottie). 셋 다 계속 반복해요.
+enum KitchenMotion: String, CaseIterable, Sendable {
+    case fridge = "Motion_fridge"
+    case toaster = "Motion_toaster"
+    case pendant = "Motion_pendant"
+
+    /// 번들 속 Lottie 파일 이름 (확장자 `.json` 빼고).
+    var resourceName: String { rawValue }
+
+    /// Figma 노드 ID.
+    var figmaNode: String {
+        switch self {
+        case .fridge: "1322:96700"
+        case .toaster: "1322:90547"
+        case .pendant: "1322:96772"
+        }
+    }
+
+    /// `Illust_v2` 프레임 왼쪽 위 기준 위치 · 크기 (Figma 값 그대로).
+    var figmaFrame: CGRect {
+        switch self {
+        case .fridge: CGRect(x: -485, y: 167, width: 272, height: 484)
+        case .toaster: CGRect(x: -122, y: 269.54, width: 110, height: 126.92)
+        case .pendant: CGRect(x: 226, y: 0, width: 120, height: 320)
+        }
+    }
+
+    /// 그림 좌표(1150×650, `docs/assets-kitchen.md`)의 사각형.
+    var frame: CGRect { figmaFrame.offsetBy(dx: Self.figmaToScene.width, dy: Self.figmaToScene.height) }
+
+    /// Figma `Illust_v2` 좌표 → 그림 좌표. 아래 찬장 `1000:17206`(Figma x −220.47 → 그림 x 255.53),
+    /// 장바구니 · 양념 선반도 같은 차이라 x +476, y 그대로예요.
+    static let figmaToScene = CGSize(width: 476, height: 0)
+
+    /// 누르면 어두워지는 부분 (이 움직임 안 좌표). 냉장고만 있어요.
+    /// 위 문 아래 끝(≈317.9)과 서랍 위 끝(≈319.3) 사이, 냉동 누르는 영역 위 끝(그림 y 485)에서 나눠요. 서랍이 내려가도 다 덮게 아래는 끝까지.
+    var pressRegions: [KitchenArea: CGRect] {
+        switch self {
+        case .fridge:
+            [.fridge: CGRect(x: 0, y: 0, width: 272, height: 318),
+             .freezer: CGRect(x: 0, y: 318, width: 272, height: 484 - 318)]
+        case .toaster, .pendant:
+            [:]
+        }
+    }
+
+    /// 손 움직임 줄이기(Reduce Motion)가 켜져 있을 때 멈춰 보여 줄 위치 (임시 — 첫 장면, 결정 2026-12-06).
+    static let reducedMotionProgress: CGFloat = 0
+}

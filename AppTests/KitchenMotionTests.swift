@@ -1,0 +1,68 @@
+import Testing
+import Foundation
+import CoreGraphics
+@testable import Fridge
+
+@Suite("Kitchen illustration motions")
+struct KitchenMotionTests {
+    @Test("Figma 위치를 그림 좌표로 바꾼 사각형",
+          arguments: [(KitchenMotion.fridge, CGRect(x: -9, y: 167, width: 272, height: 484)),
+                      (.toaster, CGRect(x: 354, y: 269.54, width: 110, height: 126.92)),
+                      (.pendant, CGRect(x: 702, y: 0, width: 120, height: 320))])
+    func sceneFrames(motion: KitchenMotion, expected: CGRect) {
+        #expect(motion.frame == expected)
+    }
+
+    @Test("좌표 차이는 아래 찬장 조각(Figma x −220.47 → 그림 x 255.53)과 같아요")
+    func offsetMatchesLowerCabinet() throws {
+        let cabinet = try #require(KitchenLayer.pieces.first { $0.asset == "kitchen_cabinet_lower" })
+        #expect(abs(-220.47 + KitchenMotion.figmaToScene.width - cabinet.frame.minX) < 0.01)
+    }
+
+    @Test("Lottie 파일이 앱 번들에 있고 Figma 크기와 같아요", arguments: KitchenMotion.allCases)
+    func bundledFile(motion: KitchenMotion) throws {
+        let url = try #require(Bundle(for: BundleMarker.self).url(forResource: motion.resourceName, withExtension: "json")
+                               ?? Bundle.main.url(forResource: motion.resourceName, withExtension: "json"))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        #expect((json["w"] as? NSNumber)?.doubleValue == Double(motion.figmaFrame.width.rounded()))
+        #expect((json["h"] as? NSNumber)?.doubleValue == Double(motion.figmaFrame.height.rounded()))
+    }
+
+    @Test("움직임이 대신 그리는 냉장고 조각은 다시 그리지 않아요")
+    func replacedPiecesAreNotDrawn() {
+        let assets = Set(KitchenLayer.pieces.map(\.asset))
+        for replaced in ["kitchen_fridge_body", "kitchen_freezer_drawer", "kitchen_fridge_left_door", "kitchen_fridge_right_door"] {
+            #expect(!assets.contains(replaced))
+        }
+    }
+
+    @Test("그리는 순서는 Figma 자식 순서 (냉장고 → 위 찬장 → 앞 배경 → 장바구니 → 토스터 → 양념 선반 → 전등)")
+    func drawingOrder() {
+        #expect(KitchenLayer.drawingOrder.map(\.id) == [
+            "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_cabinet_upper",
+            "kitchen_background_front", "kitchen_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pendant",
+        ])
+    }
+
+    @Test("냉장고 눌림 부분은 냉장 · 냉동 누르는 영역을 덮어요")
+    func fridgePressRegionsCoverHitAreas() throws {
+        let motion = KitchenMotion.fridge
+        for area in [KitchenArea.fridge, .freezer] {
+            let region = try #require(motion.pressRegions[area])
+            let scene = region.offsetBy(dx: motion.frame.minX, dy: motion.frame.minY)
+            #expect(scene.contains(area.rect))
+        }
+        #expect(KitchenMotion.toaster.pressRegions.isEmpty)
+        #expect(KitchenMotion.pendant.pressRegions.isEmpty)
+    }
+
+    @Test("앞 배경에서 지우는 곳은 토스터 · 전등 움직임 안에만 있어요")
+    func cutoutsStayInsideMotions() {
+        let cutouts = KitchenLayer.frontBackgroundCutouts
+        #expect(cutouts.count == 2)
+        #expect(KitchenMotion.toaster.frame.insetBy(dx: -0.01, dy: -1).contains(cutouts[0]))
+        #expect(KitchenMotion.pendant.frame.contains(cutouts[1]))
+    }
+}
+
+private final class BundleMarker {}
