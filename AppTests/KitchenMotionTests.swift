@@ -128,6 +128,14 @@ struct KitchenDrawerSlideTests {
         #expect(abs(drawer.minX - 2.1) < 1.5 && abs(drawer.minY - 486.3) < 1.5)
     }
 
+    @Test("테두리는 멈춰 있을 땐 없고, 나오면 몸통 테두리 두께(3.5pt)까지")
+    func outlineWidth() {
+        #expect(KitchenDrawerSlide.outlineWidth(at: 0) == 0)
+        #expect(KitchenDrawerSlide.outlineWidth(at: 0.1) > 0)
+        #expect(KitchenDrawerSlide.outlineWidth(at: 0.25) == 3.5)
+        #expect(KitchenDrawerSlide.outlineWidth(at: 1) == 3.5)
+    }
+
     @Test("Lottie 안에서 숨기는 묶음 이름이 파일 속 이름과 같아요")
     func hiddenKeypathsExistInLottie() throws {
         let url = try #require(Bundle.main.url(forResource: KitchenMotion.fridge.resourceName, withExtension: "json"))

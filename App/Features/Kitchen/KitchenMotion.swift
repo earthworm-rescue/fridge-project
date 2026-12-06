@@ -1,4 +1,5 @@
 import SwiftUI
+import DesignSystem
 
 /// 부엌 그림 속 Lottie 움직임 (Figma `Illust_v2` 안 `Motion_*` 프레임, 결정 2026-12-06).
 /// 파일은 `App/Resources/Motion/<이름>.json` (Figma Export › Animated › Lottie). 셋 다 계속 반복해요.
@@ -90,7 +91,20 @@ enum KitchenDrawerSlide {
     /// 가장 많이 나왔을 때 값 (Figma 그대로, 회전만 임시).
     static let maxDrop: Double = 6.8
     static let minScale: Double = 0.97
-    static let maxTilt: Double = 12
+    static let maxTilt: Double = 10
+    /// 기울 때 원근 (작을수록 위 끝이 덜 넓어져요). 다 나왔을 때 위 끝이 몸통 옆 테두리 밖으로 나가지 않게 골랐어요.
+    static let perspective: CGFloat = 0.3
+
+    /// 서랍 테두리 = 냉장고 몸통(`Fridge shape`) 색 #FFDD34 (`yellow500`과 같음).
+    /// 몸통이 서랍 둘레로 보이는 두께(옆 · 아래 약 3.5pt)만큼, 서랍 그림 모양을 넓혀 그려요 (임시 — 테두리 있는 서랍 에셋이 오면 바꿈).
+    static let outlineColor = DSColor.Primitive.yellow500
+    static let maxOutlineWidth: CGFloat = 3.5
+    static let outlineSteps = 16
+
+    /// 나온 정도에 따른 테두리 두께. 멈춰 있으면 0(몸통 테두리가 그대로 보임), 4분의 1쯤 나오면 다 그려요.
+    static func outlineWidth(at progress: Double) -> CGFloat {
+        progress <= 0 ? 0 : maxOutlineWidth * CGFloat(min(1, progress * 4))
+    }
 
     /// (반복 안 위치 0…1, 나온 정도 0…1). Figma 키프레임 그대로 — 문 흔들림(…45.1%)이 끝난 뒤 두 번.
     static let keyframes: [(time: Double, angle: Double)] = [

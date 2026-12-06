@@ -144,25 +144,46 @@ struct KitchenIllustration: View {
     }
 
     /// 아래로 조금 내려오며 작아지고(Figma), 아래 끝을 축으로 위가 앞으로 기울어요. 손 움직임 줄이기면 멈춰 있어요.
+    /// 나와 있는 동안은 서랍 둘레에 몸통과 같은 노란 테두리를 붙여 함께 움직여요 (몸통 테두리는 뒤에 그대로 보여요).
     private var freezerDrawerView: some View {
         let frame = KitchenDrawerSlide.drawerFrame
         return TimelineView(.animation(paused: reduceMotion)) { context in
             let p = reduceMotion ? 0 : KitchenDrawerSlide.progress(at: context.date.timeIntervalSince(motionEpoch))
-            Image(KitchenDrawerSlide.drawerAsset)
-                .resizable()
-                .frame(width: frame.width, height: frame.height)
-                .colorMultiply(pressedArea == .freezer
-                               ? Color(white: 1 - KitchenMotionUIView.pressedDimOpacity) : .white)
-                // 음수 = 위 끝이 보는 사람 쪽으로 와요.
-                .rotation3DEffect(.degrees(-KitchenDrawerSlide.maxTilt * p), axis: (x: 1, y: 0, z: 0),
-                                  anchor: .bottom, perspective: 0.5)
-                .scaleEffect(1 - (1 - KitchenDrawerSlide.minScale) * p)
-                .offset(y: KitchenDrawerSlide.maxDrop * p)
+            let outline = KitchenDrawerSlide.outlineWidth(at: p)
+            ZStack {
+                // 멈춰 있을 땐 그리지 않아요 → 멈춘 모습은 예전과 한 점도 다르지 않아요.
+                if outline > 0 { drawerOutline(width: outline, size: frame.size) }
+                Image(KitchenDrawerSlide.drawerAsset)
+                    .resizable()
+                    .frame(width: frame.width, height: frame.height)
+            }
+            .colorMultiply(pressedArea == .freezer
+                           ? Color(white: 1 - KitchenMotionUIView.pressedDimOpacity) : .white)
+            // 음수 = 위 끝이 보는 사람 쪽으로 와요.
+            .rotation3DEffect(.degrees(-KitchenDrawerSlide.maxTilt * p), axis: (x: 1, y: 0, z: 0),
+                              anchor: .bottom, perspective: KitchenDrawerSlide.perspective)
+            .scaleEffect(1 - (1 - KitchenDrawerSlide.minScale) * p)
+            .offset(y: KitchenDrawerSlide.maxDrop * p)
         }
         .frame(width: frame.width, height: frame.height)
         .offset(x: frame.minX, y: frame.minY)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// 서랍 그림 모양을 `width`만큼 사방으로 넓힌 노란 판 (= 손그림 모양 그대로의 테두리).
+    private func drawerOutline(width: CGFloat, size: CGSize) -> some View {
+        ZStack {
+            ForEach(0..<KitchenDrawerSlide.outlineSteps, id: \.self) { step in
+                let angle = Double(step) / Double(KitchenDrawerSlide.outlineSteps) * 2 * .pi
+                Image(KitchenDrawerSlide.drawerAsset)
+                    .resizable()
+                    .renderingMode(.template)
+                    .foregroundStyle(KitchenDrawerSlide.outlineColor)
+                    .frame(width: size.width, height: size.height)
+                    .offset(x: cos(angle) * width, y: sin(angle) * width)
+            }
+        }
     }
 
     @ViewBuilder
