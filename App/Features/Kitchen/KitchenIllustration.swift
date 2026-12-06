@@ -17,12 +17,15 @@ enum KitchenLayer: Identifiable {
     case motion(KitchenMotion)
     /// 냉장고 오른쪽 위 문 흔들림 (`KitchenDoorWobble`). Lottie 안 같은 문은 숨겨져 있어요.
     case fridgeDoor
+    /// 냉동 서랍 (`KitchenDrawerSlide`). Lottie 안 같은 서랍은 숨겨져 있어요.
+    case freezerDrawer
 
     var id: String {
         switch self {
         case .piece(let piece): piece.id
         case .motion(let motion): motion.rawValue
         case .fridgeDoor: KitchenDoorWobble.doorAsset
+        case .freezerDrawer: KitchenDrawerSlide.drawerAsset
         }
     }
 
@@ -34,6 +37,8 @@ enum KitchenLayer: Identifiable {
         .piece(.init(asset: "kitchen_cabinet_lower", frame: CGRect(x: 255.53, y: 393.36, width: 382.03, height: 246.05), pressArea: .pantryLower)),
         .motion(.fridge),
         .fridgeDoor,
+        // 서랍은 앞으로 나오니 위 문 둘보다 위에 그려요 (문과 서랍은 번갈아 움직여 겹칠 때가 거의 없어요).
+        .freezerDrawer,
         .piece(.init(asset: "kitchen_cabinet_upper", frame: CGRect(x: 887.37, y: 34.08, width: 264.13, height: 240.33), pressArea: .pantryUpper)),
         // 앞 배경에는 토스터 · 전등이 없어요 (2026-12-06 다시 내보냄, Lottie가 그려요).
         .piece(.init(asset: "kitchen_background_front", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil)),
@@ -70,6 +75,7 @@ struct KitchenIllustration: View {
                 case .piece(let piece): pieceView(piece)
                 case .motion(let motion): motionView(motion)
                 case .fridgeDoor: fridgeDoorView
+                case .freezerDrawer: freezerDrawerView
                 }
             }
             // 누르는 영역: 우선순위가 낮은 것부터 깔아서 장바구니가 맨 위에 와요.
@@ -130,6 +136,28 @@ struct KitchenIllustration: View {
                 .colorMultiply(pressedArea == .fridge
                                ? Color(white: 1 - KitchenMotionUIView.pressedDimOpacity) : .white)
                 .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), anchor: .trailing, perspective: 0.5)
+        }
+        .frame(width: frame.width, height: frame.height)
+        .offset(x: frame.minX, y: frame.minY)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// 아래로 조금 내려오며 작아지고(Figma), 아래 끝을 축으로 위가 앞으로 기울어요. 손 움직임 줄이기면 멈춰 있어요.
+    private var freezerDrawerView: some View {
+        let frame = KitchenDrawerSlide.drawerFrame
+        return TimelineView(.animation(paused: reduceMotion)) { context in
+            let p = reduceMotion ? 0 : KitchenDrawerSlide.progress(at: context.date.timeIntervalSince(motionEpoch))
+            Image(KitchenDrawerSlide.drawerAsset)
+                .resizable()
+                .frame(width: frame.width, height: frame.height)
+                .colorMultiply(pressedArea == .freezer
+                               ? Color(white: 1 - KitchenMotionUIView.pressedDimOpacity) : .white)
+                // 음수 = 위 끝이 보는 사람 쪽으로 와요.
+                .rotation3DEffect(.degrees(-KitchenDrawerSlide.maxTilt * p), axis: (x: 1, y: 0, z: 0),
+                                  anchor: .bottom, perspective: 0.5)
+                .scaleEffect(1 - (1 - KitchenDrawerSlide.minScale) * p)
+                .offset(y: KitchenDrawerSlide.maxDrop * p)
         }
         .frame(width: frame.width, height: frame.height)
         .offset(x: frame.minX, y: frame.minY)

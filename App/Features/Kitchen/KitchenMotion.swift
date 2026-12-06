@@ -71,6 +71,49 @@ enum KitchenDoorWobble {
 
     /// 반복을 시작한 뒤 `elapsed`초가 지났을 때 문 각도(°).
     static func angle(at elapsed: Double) -> Double {
+        KitchenMotionKeyframes.value(keyframes, at: elapsed, cycle: cycle, curve: curve)
+    }
+
+    /// 문 그림 (`kitchen_fridge_right_door`, PDF 그대로 크기). 옛 몸통(0, 175.45) → `Motion_fridge` 몸통(−1, 177)만큼 옮겼어요.
+    static let doorAsset = "kitchen_fridge_right_door"
+    static let doorFrame = CGRect(x: 127.62 - 1, y: 178.80 + 1.55, width: 128.00, height: 305.69)
+    /// Lottie 안에서 숨기는 문 묶음 (`Fridge door • motion` = Figma `1322:96743`).
+    static let lottieDoorKeypath = "Fridge.Fridge door • motion.Transform.Opacity"
+}
+
+/// 냉동 서랍이 앞으로 나왔다 들어가는 움직임 (결정 2026-12-06). Figma `Door-bottom` `1322:96737`은
+/// 아래로 6.8pt · 크기 97% · 앞으로(translateZ) 60px인데, Lottie에는 앞으로 나오는 깊이가 빠져서
+/// SwiftUI로 그려요. 깊이는 아래 끝을 축으로 위가 앞으로 기우는 X축 회전으로 나타내요 (각도는 임시 — Figma엔 회전이 없음).
+enum KitchenDrawerSlide {
+    static let cycle = KitchenDoorWobble.cycle
+    static let curve = KitchenDoorWobble.curve
+    /// 가장 많이 나왔을 때 값 (Figma 그대로, 회전만 임시).
+    static let maxDrop: Double = 6.8
+    static let minScale: Double = 0.97
+    static let maxTilt: Double = 12
+
+    /// (반복 안 위치 0…1, 나온 정도 0…1). Figma 키프레임 그대로 — 문 흔들림(…45.1%)이 끝난 뒤 두 번.
+    static let keyframes: [(time: Double, angle: Double)] = [
+        (0, 0), (0.45455, 0), (0.53568, 1), (0.56273, 1), (0.64837, 0),
+        (0.68443, 0), (0.76557, 1), (0.79261, 1), (0.91383, 0), (1, 0),
+    ]
+
+    /// 반복을 시작한 뒤 `elapsed`초가 지났을 때 나온 정도 (0…1).
+    static func progress(at elapsed: Double) -> Double {
+        KitchenMotionKeyframes.value(keyframes, at: elapsed, cycle: cycle, curve: curve)
+    }
+
+    /// 서랍 그림 (`kitchen_freezer_drawer`, PDF 그대로 크기). 문처럼 옛 몸통 → `Motion_fridge` 몸통 차이(−1, +1.55)만큼 옮겼어요.
+    static let drawerAsset = "kitchen_freezer_drawer"
+    static let drawerFrame = CGRect(x: 1.99 - 1, y: 483.93 + 1.55, width: 252.07, height: 154.04)
+    /// Lottie 안에서 숨기는 서랍 묶음 (`Freezer door • motion` = Figma `1322:96703`).
+    static let lottieDrawerKeypath = "Fridge.Freezer door • motion.Transform.Opacity"
+}
+
+/// 키프레임 사이를 Figma 곡선으로 잇는 계산 (문 · 서랍이 같이 써요).
+enum KitchenMotionKeyframes {
+    static func value(_ keyframes: [(time: Double, angle: Double)], at elapsed: Double,
+                      cycle: Double, curve: UnitCurve) -> Double {
         let t = elapsed.truncatingRemainder(dividingBy: cycle) / cycle
         let progress = t < 0 ? t + 1 : t
         for (from, to) in zip(keyframes, keyframes.dropFirst()) where progress <= to.time {
@@ -80,10 +123,4 @@ enum KitchenDoorWobble {
         }
         return 0
     }
-
-    /// 문 그림 (`kitchen_fridge_right_door`, PDF 그대로 크기). 옛 몸통(0, 175.45) → `Motion_fridge` 몸통(−1, 177)만큼 옮겼어요.
-    static let doorAsset = "kitchen_fridge_right_door"
-    static let doorFrame = CGRect(x: 127.62 - 1, y: 178.80 + 1.55, width: 128.00, height: 305.69)
-    /// Lottie 안에서 숨기는 문 묶음 (`Fridge door • motion` = Figma `1322:96743`).
-    static let lottieDoorKeypath = "Fridge.Fridge door • motion.Transform.Opacity"
 }

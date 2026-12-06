@@ -28,18 +28,18 @@ struct KitchenMotionTests {
         #expect((json["h"] as? NSNumber)?.doubleValue == Double(motion.figmaFrame.height.rounded()))
     }
 
-    @Test("움직임이 대신 그리는 냉장고 조각은 다시 그리지 않아요")
+    @Test("Lottie가 대신 그리는 냉장고 조각(몸통 · 왼쪽 문)은 PDF로 그리지 않아요")
     func replacedPiecesAreNotDrawn() {
         let assets = Set(KitchenLayer.pieces.map(\.asset))
-        for replaced in ["kitchen_fridge_body", "kitchen_freezer_drawer", "kitchen_fridge_left_door", "kitchen_fridge_right_door"] {
+        for replaced in ["kitchen_fridge_body", "kitchen_fridge_left_door"] {
             #expect(!assets.contains(replaced))
         }
     }
 
-    @Test("그리는 순서는 Figma 자식 순서 (냉장고 → 흔들리는 오른쪽 문 → 위 찬장 → 앞 배경 → 장바구니 → 토스터 → 양념 선반 → 전등)")
+    @Test("그리는 순서는 Figma 자식 순서 (냉장고 → 흔들리는 오른쪽 문 → 서랍 → 위 찬장 → 앞 배경 → 장바구니 → 토스터 → 양념 선반 → 전등)")
     func drawingOrder() {
         #expect(KitchenLayer.drawingOrder.map(\.id) == [
-            "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_fridge_right_door", "kitchen_cabinet_upper",
+            "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_fridge_right_door", "kitchen_freezer_drawer", "kitchen_cabinet_upper",
             "kitchen_background_front", "kitchen_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pendant",
         ])
     }
@@ -93,6 +93,49 @@ struct KitchenDoorWobbleTests {
         let door = KitchenDoorWobble.doorFrame
         #expect(door.intersection(KitchenArea.fridge.rect).width > 120)
         #expect(door.intersection(KitchenArea.fridge.rect).height > 300)
+    }
+}
+
+@Suite("Freezer drawer slide")
+struct KitchenDrawerSlideTests {
+    let cycle = KitchenDrawerSlide.cycle
+
+    @Test("Figma 키프레임: 1.2초까지(문 차례) 멈춤, 1.41–1.49초 · 2.02–2.09초에 다 나옴, 2.41초 뒤 닫힘")
+    func figmaKeyframes() {
+        #expect(KitchenDrawerSlide.progress(at: 0) == 0)
+        #expect(KitchenDrawerSlide.progress(at: 0.45 * cycle) == 0)
+        #expect(abs(KitchenDrawerSlide.progress(at: 0.55 * cycle) - 1) < 0.001)
+        #expect(abs(KitchenDrawerSlide.progress(at: 0.78 * cycle) - 1) < 0.001)
+        #expect(KitchenDrawerSlide.progress(at: 0.66 * cycle) == 0)
+        #expect(KitchenDrawerSlide.progress(at: 0.95 * cycle) == 0)
+    }
+
+    @Test("문 흔들림과 서랍은 같은 때 움직이지 않아요")
+    func doorAndDrawerTakeTurns() {
+        for step in 0..<264 {
+            let t = Double(step) / 100
+            #expect(KitchenDoorWobble.angle(at: t) == 0 || KitchenDrawerSlide.progress(at: t) == 0)
+            let p = KitchenDrawerSlide.progress(at: t)
+            #expect(p >= -0.001 && p <= 1.001)
+        }
+    }
+
+    @Test("서랍 그림은 냉동 누르는 영역 위, Lottie 서랍 자리(그림 x 2.1, y 486.3)에 있어요")
+    func drawerFrame() {
+        let drawer = KitchenDrawerSlide.drawerFrame
+        #expect(drawer.intersection(KitchenArea.freezer.rect).width > 240)
+        #expect(drawer.intersection(KitchenArea.freezer.rect).height > 145)
+        #expect(abs(drawer.minX - 2.1) < 1.5 && abs(drawer.minY - 486.3) < 1.5)
+    }
+
+    @Test("Lottie 안에서 숨기는 묶음 이름이 파일 속 이름과 같아요")
+    func hiddenKeypathsExistInLottie() throws {
+        let url = try #require(Bundle.main.url(forResource: KitchenMotion.fridge.resourceName, withExtension: "json"))
+        let text = try String(contentsOf: url, encoding: .utf8)
+        for keypath in [KitchenDoorWobble.lottieDoorKeypath, KitchenDrawerSlide.lottieDrawerKeypath] {
+            let group = keypath.split(separator: ".")[1]
+            #expect(text.contains("\"nm\":\"\(group)\"") || text.contains("\"nm\": \"\(group)\""))
+        }
     }
 }
 

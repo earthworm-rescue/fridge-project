@@ -53,8 +53,10 @@ final class KitchenMotionUIView: UIView {
             view.backgroundBehavior = .pauseAndRestore
             if motion == .fridge {
                 // 오른쪽 위 문은 SwiftUI가 흔들며 그려요 (`KitchenDoorWobble`). 두 번 그리지 않게 Lottie 안 문은 숨겨요.
-                view.setValueProvider(FloatValueProvider(0),
-                                      keypath: AnimationKeypath(keypath: KitchenDoorWobble.lottieDoorKeypath))
+                // 냉동 서랍도 SwiftUI가 그려요 (`KitchenDrawerSlide`).
+                for keypath in [KitchenDoorWobble.lottieDoorKeypath, KitchenDrawerSlide.lottieDrawerKeypath] {
+                    view.setValueProvider(FloatValueProvider(0), keypath: AnimationKeypath(keypath: keypath))
+                }
             }
         }
         animationView.frame = bounds
