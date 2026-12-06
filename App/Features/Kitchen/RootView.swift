@@ -36,6 +36,7 @@ struct RootView: View {
             SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
                            openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace)
+                .appTextSizeLimit()
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
                 .presentationDragIndicator(.hidden)
