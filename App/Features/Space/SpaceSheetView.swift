@@ -86,7 +86,7 @@ struct SpaceSheetView: View {
             HStack(spacing: DSSpacing.s2) {
                 // (임시) 제목 B `내 재료 보기` — docs/decisions.md
                 Text("내 재료 보기")
-                    .font(.system(size: 24, weight: .medium))
+                    .dsFont(DSFont.title)
                     .foregroundStyle(DSColor.Text.primary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)

@@ -192,7 +192,7 @@ public enum ShelfTilt {
         ForEach(cells, id: \.0) { cell in
             RoundedRectangle(cornerRadius: DSRadius.s1)
                 .fill(DSColor.Background.muted)
-                .overlay(Text(cell.0).font(.system(size: 10)).foregroundStyle(DSColor.Text.secondary))
+                .overlay(Text(cell.0).dsFont(DSFont.caption).foregroundStyle(DSColor.Text.secondary))
                 .shelfCell(cell.1, cell.2)
         }
     }

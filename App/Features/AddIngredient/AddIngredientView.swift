@@ -39,7 +39,7 @@ struct AddIngredientView: View {
             HStack(spacing: DSSpacing.s1) {
                 IconButton(systemName: "arrow.left", label: "뒤로") { dismiss() } // (임시) 고른 것은 묻지 않고 버려요
                 Text("재료 추가")
-                    .font(.system(size: 24, weight: .medium))
+                    .dsFont(DSFont.title)
                     .foregroundStyle(DSColor.Text.primary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
@@ -105,7 +105,7 @@ struct AddIngredientView: View {
                     !catalog.ingredients(in: browsing.rawValue, compartment: $0.key).isEmpty
                 }) { compartment in
                     Text(compartmentName(compartment.key, in: browsing))
-                        .font(.system(size: 16, weight: .medium))
+                        .dsFont(DSFont.body)
                         .foregroundStyle(DSColor.Text.secondary)
                         .padding(.top, DSSpacing.s4)
                         .padding(.leading, DSSpacing.s3)

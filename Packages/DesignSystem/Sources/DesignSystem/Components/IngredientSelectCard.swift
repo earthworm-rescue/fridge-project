@@ -30,7 +30,7 @@ public struct IngredientSelectCard: View {
                 VStack(spacing: 0) {
                     ForEach(Self.lines(for: name), id: \.self) { line in
                         Text(line)
-                            .font(.system(size: 16, weight: .medium))
+                            .dsFont(DSFont.body)
                             .foregroundStyle(DSColor.Text.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)

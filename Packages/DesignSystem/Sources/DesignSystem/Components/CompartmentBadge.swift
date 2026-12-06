@@ -17,7 +17,7 @@ public struct CompartmentBadge: View {
         Button { action?() } label: {
             HStack(spacing: DSSpacing.s1) {
                 Text("\(title) · \(count)")
-                    .font(.system(size: 14, weight: .medium))
+                    .dsFont(DSFont.label)
                     .foregroundStyle(DSColor.Text.category)
                     .lineLimit(1)
                 Image(systemName: "chevron.right")

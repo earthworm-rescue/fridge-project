@@ -40,7 +40,7 @@ public struct SpaceTabBar<ID: Hashable>: View {
                                 .foregroundStyle(DSColor.Icon.primary)
                         }
                         Text(item.title)
-                            .font(.system(size: 16, weight: .medium))
+                            .dsFont(DSFont.body)
                             .foregroundStyle(isSelected ? DSColor.Text.primary : DSColor.Text.tertiary)
                     }
                     .padding(.vertical, DSSpacing.s2)

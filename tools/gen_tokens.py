@@ -88,6 +88,41 @@ def gen_scale(enum, doc, rows, extra=None):
     return "".join(lines)
 
 
+# Figma 글꼴 (패밀리, 스타일) → 앱에 넣은 글꼴 파일의 PostScript 이름 (App/Resources/Fonts).
+POSTSCRIPT = {
+    ("mr_round", "Medium"): "mr_round-Medium",
+    ("IBM Plex Mono", "Medium"): "IBMPlexMono-Medium",
+    ("IBM Plex Mono", "Regular"): "IBMPlexMono-Regular",
+}
+
+# 크기가 가까운 iOS 텍스트 스타일. Dynamic Type을 따라 커질 때 기준이 돼요 (docs/decisions.md).
+RELATIVE_TO = {24: ".title2", 20: ".title3", 18: ".body", 16: ".callout", 14: ".subheadline", 12: ".caption"}
+
+
+def fmt(n) -> str:
+    return f"{float(n):g}"
+
+
+def gen_fonts(rows):
+    lines = [HEADER, "import SwiftUI\n\n",
+             "/// Figma 로컬 텍스트 스타일. 글자에는 `.dsFont(DSFont.body)`처럼 써요 (`TextStyle.swift`).\n",
+             "public enum DSFont {\n"]
+    idents = []
+    for name, family, style, size, line_height, letter_spacing in rows:
+        group, _, title = name.partition("/")
+        ident = camel(title) if group == "Round" else camel(group + " " + title)
+        idents.append(ident)
+        ps = POSTSCRIPT[(family, style)]
+        tracking = size * letter_spacing / 100  # Figma 자간 %는 글자 크기 기준
+        lines.append(f"    /// `{name}` — {family} {style} {fmt(size)}/{fmt(line_height)}, 자간 {fmt(letter_spacing)}%\n")
+        lines.append(f"    public static let {ident} = DSTextStyle(figmaName: \"{name}\", fontName: \"{ps}\", "
+                     f"size: {fmt(size)}, lineHeight: {fmt(line_height)}, tracking: {fmt(tracking)}, "
+                     f"relativeTo: {RELATIVE_TO[size]})\n")
+    lines.append(f"\n    public static let all: [DSTextStyle] = [{', '.join(idents)}]\n")
+    lines.append("}\n")
+    return "".join(lines)
+
+
 def main():
     data = json.loads(SRC.read_text())
     OUT.mkdir(parents=True, exist_ok=True)
@@ -96,6 +131,7 @@ def main():
     (OUT / "DSRadius.swift").write_text(gen_scale("DSRadius", "Figma `Radius` 컬렉션.", data["Radius"]))
     (OUT / "DSSize.swift").write_text(gen_scale("DSSize", "Figma `Size` 컬렉션. `Shelf.unit1`… 은 재료 그림 칸 크기.", data["Size"]))
     (OUT / "DSBorderWidth.swift").write_text(gen_scale("DSBorderWidth", "Figma `Border Width` 컬렉션.", data["Border Width"]))
+    (OUT / "DSFont.swift").write_text(gen_fonts(data["Text Styles"]))
     print("tokens written to", OUT.relative_to(ROOT))
 
 

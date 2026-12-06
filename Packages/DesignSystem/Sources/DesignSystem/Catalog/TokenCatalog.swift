@@ -24,22 +24,31 @@ struct TokenCatalog: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DSSpacing.s6) {
-                Text("Semantic colors").font(.headline)
+                Text("Text styles").dsFont(DSFont.headline)
+                ForEach(DSFont.all, id: \.self) { style in
+                    VStack(alignment: .leading, spacing: DSSpacing.s1) {
+                        Text("냉장고 재료 Fridge 123").dsFont(style)
+                        Text("\(style.figmaName) · \(style.fontName) \(Int(style.size))/\(Int(style.lineHeight))")
+                            .dsFont(DSFont.monoBody)
+                            .foregroundStyle(DSColor.Text.secondary)
+                    }
+                }
+                Text("Semantic colors").dsFont(DSFont.headline)
                 ForEach(semantic, id: \.0) { name, color in
                     HStack(spacing: DSSpacing.s3) {
                         RoundedRectangle(cornerRadius: DSRadius.s2)
                             .fill(color)
                             .overlay(RoundedRectangle(cornerRadius: DSRadius.s2).stroke(DSColor.Border.default, lineWidth: DSBorderWidth.s1))
                             .frame(width: DSSize.s11, height: DSSize.s11)
-                        Text(name).font(.footnote.monospaced())
+                        Text(name).dsFont(DSFont.monoBody)
                     }
                 }
-                Text("Shelf cells").font(.headline)
+                Text("Shelf cells").dsFont(DSFont.headline)
                 HStack(alignment: .bottom, spacing: DSSpacing.s2) {
                     ForEach(shelfUnits, id: \.0) { name, size in
                         VStack(spacing: DSSpacing.s1) {
                             Rectangle().fill(DSColor.Background.muted).frame(width: size, height: size)
-                            Text(name).font(.caption2.monospaced())
+                            Text(name).dsFont(DSFont.monoBody)
                         }
                     }
                 }

@@ -18,6 +18,8 @@ struct FridgeApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // (임시) 글자 크기는 설정을 따르되 xLarge까지만 커져요 (docs/decisions.md Dynamic Type)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
         .modelContainer(container)
     }

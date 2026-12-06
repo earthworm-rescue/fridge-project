@@ -24,10 +24,9 @@ public struct Dialog: View {
     public var body: some View {
         VStack(spacing: DSSpacing.s6) {
             Text(message)
-                .font(.system(size: 16, weight: .medium))
+                .dsFont(DSFont.headline)
                 .foregroundStyle(DSColor.Text.primary)
                 .multilineTextAlignment(.center)
-                .lineSpacing(DSSpacing.s2)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: DSSpacing.s2) {
                 Button(action: onPrimary) {

@@ -34,6 +34,8 @@ targets:
         UIUserInterfaceStyle: Light        # 라이트 모드만
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [remote-notification]   # CloudKit 동기화 알림
+        # 디자인 글꼴 (App/Resources/Fonts). PostScript 이름은 DSFont 토큰에 있어요.
+        UIAppFonts: [mr_round-Medium.ttf, IBMPlexMono-Medium.ttf, IBMPlexMono-Regular.ttf]
     entitlements:
       path: App/Fridge.entitlements
       properties:

@@ -55,7 +55,7 @@ public struct QuantityBar: View {
                 HStack(spacing: DSSpacing.s2) {
                     Spacer(minLength: 0)
                     Text(shown.label)
-                        .font(.system(size: 14, weight: .medium))
+                        .dsFont(DSFont.label)
                         .foregroundStyle(DSColor.Text.inverse)
                         .lineLimit(1)
                     Circle()

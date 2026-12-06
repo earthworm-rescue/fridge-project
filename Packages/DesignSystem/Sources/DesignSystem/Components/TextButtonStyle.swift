@@ -15,7 +15,7 @@ public struct TextButtonStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
-            .font(.system(size: 16, weight: .medium))
+            .dsFont(DSFont.bodyLarge)
             .foregroundStyle(foreground)
             .frame(maxWidth: .infinity, minHeight: DSSize.s11)
             .background {

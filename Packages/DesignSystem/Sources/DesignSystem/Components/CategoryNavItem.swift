@@ -22,7 +22,7 @@ public struct CategoryNavItem: View {
                     .font(.system(size: 16))
                     .frame(width: DSSize.s5, height: DSSize.s5)
                 Text(title)
-                    .font(.system(size: 18, weight: .medium))
+                    .dsFont(DSFont.bodyLarge)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)

@@ -30,12 +30,12 @@ public struct InfoBar<MoveControl: View>: View {
             HStack(spacing: DSSpacing.s2) {
                 VStack(alignment: .leading, spacing: DSSpacing.s0_5) {
                     Text(title)
-                        .font(.system(size: 24, weight: .medium))
+                        .dsFont(DSFont.title)
                         .foregroundStyle(DSColor.Text.primary)
                         .lineLimit(1)
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 14, weight: .medium))
+                            .dsFont(DSFont.label)
                             .foregroundStyle(DSColor.Text.secondary)
                     }
                 }

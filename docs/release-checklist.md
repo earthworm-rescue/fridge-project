@@ -14,9 +14,9 @@
 - [ ] 👤 앱 이름 정하고 App Store Connect에서 중복 확인
 - [ ] 개인정보처리방침 초안 → 👤 공개 URL에 게시
 - [ ] App Store Connect 개인정보 항목(수집 데이터) 작성
-- [ ] 👤 손글씨 한글 폰트의 앱 임베딩·상업 배포 허용 여부 확인
+- [ ] 👤 손글씨 한글 폰트 `mr_round`(mr_round-Medium.ttf, 저작권 표시 "THE SLOW MIND")의 앱 임베딩·상업 배포 허용 여부 확인 — 앱 번들 `App/Resources/Fonts`에 들어가 있어요
 - [ ] 👤 재료 일러스트·아이콘 권리 확인 (직접 제작 / 외부 소스)
-- [ ] 오픈 소스 폰트 고지 (IBM Plex Mono, Noto Sans KR 등 OFL)
+- [ ] 오픈 소스 폰트 고지 (IBM Plex Mono, Noto Sans KR 등 OFL) — IBM Plex Mono OFL 원문은 `App/Resources/Fonts/IBMPlexMono-OFL.txt`
 
 ## 제품
 

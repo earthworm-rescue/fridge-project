@@ -22,12 +22,12 @@ public struct Toast: View {
                     .foregroundStyle(DSColor.Background.accent)
             }
             Text(message)
-                .font(.system(size: 16, weight: .medium))
+                .dsFont(DSFont.bodyLarge)
                 .foregroundStyle(DSColor.Text.inverse)
             Spacer(minLength: 0)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .font(.system(size: 16, weight: .semibold))
+                    .dsFont(DSFont.label)
                     .foregroundStyle(DSColor.Text.accent)
                     .frame(minWidth: DSSize.s11, minHeight: DSSize.s11)
                     .contentShape(Rectangle())

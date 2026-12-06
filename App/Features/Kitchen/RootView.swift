@@ -14,7 +14,7 @@ struct RootView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DSSpacing.s5) {
             Text("냉장고")
-                .font(.system(size: 24, weight: .medium))
+                .dsFont(DSFont.title)
                 .foregroundStyle(DSColor.Text.primary)
                 .accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: DSSpacing.s2),
@@ -27,7 +27,7 @@ struct RootView: View {
                                 .font(.system(size: 28))
                                 .foregroundStyle(DSColor.Icon.primary)
                             Text(name(of: space))
-                                .font(.system(size: 18, weight: .medium))
+                                .dsFont(DSFont.bodyLarge)
                                 .foregroundStyle(DSColor.Text.primary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 120)
