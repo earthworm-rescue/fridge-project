@@ -36,10 +36,10 @@ struct KitchenMotionTests {
         }
     }
 
-    @Test("그리는 순서는 Figma 자식 순서 (냉장고 → 위 찬장 → 앞 배경 → 장바구니 → 토스터 → 양념 선반 → 전등)")
+    @Test("그리는 순서는 Figma 자식 순서 (냉장고 → 흔들리는 오른쪽 문 → 위 찬장 → 앞 배경 → 장바구니 → 토스터 → 양념 선반 → 전등)")
     func drawingOrder() {
         #expect(KitchenLayer.drawingOrder.map(\.id) == [
-            "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_cabinet_upper",
+            "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_fridge_right_door", "kitchen_cabinet_upper",
             "kitchen_background_front", "kitchen_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pendant",
         ])
     }
@@ -62,6 +62,45 @@ struct KitchenMotionTests {
         #expect(cutouts.count == 2)
         #expect(KitchenMotion.toaster.frame.insetBy(dx: -0.01, dy: -1).contains(cutouts[0]))
         #expect(KitchenMotion.pendant.frame.contains(cutouts[1]))
+    }
+}
+
+@Suite("Fridge door wobble")
+struct KitchenDoorWobbleTests {
+    let cycle = KitchenDoorWobble.cycle
+
+    @Test("Motion_fridge와 같은 2.64초(159프레임 @60fps) 반복")
+    func cycleMatchesLottie() {
+        #expect(abs(cycle - 159.0 / 60.0) < 0.01)
+    }
+
+    @Test("Figma 키프레임: 0.07초까지 닫힘, 0.29초에 15°, 1.2초 뒤로는 닫힘")
+    func figmaKeyframes() {
+        #expect(KitchenDoorWobble.angle(at: 0) == 0)
+        #expect(KitchenDoorWobble.angle(at: 0.02705 * cycle) == 0)
+        #expect(abs(KitchenDoorWobble.angle(at: 0.12 * cycle) - 15) < 0.001)
+        #expect(abs(KitchenDoorWobble.angle(at: 0.35 * cycle) - 15) < 0.001)
+        #expect(KitchenDoorWobble.angle(at: 0.24 * cycle) == 0)
+        for t in stride(from: 0.46, through: 0.99, by: 0.05) {
+            #expect(KitchenDoorWobble.angle(at: t * cycle) == 0)
+        }
+    }
+
+    @Test("각도는 0…15° 안이고 반복해도 같아요")
+    func boundedAndPeriodic() {
+        for step in 0..<264 {
+            let t = Double(step) / 100
+            let angle = KitchenDoorWobble.angle(at: t)
+            #expect(angle >= -0.001 && angle <= 15.001)
+            #expect(abs(angle - KitchenDoorWobble.angle(at: t + cycle * 3)) < 0.001)
+        }
+    }
+
+    @Test("문 그림은 냉장 누르는 영역 위에 있어요")
+    func doorOverFridgeHitArea() {
+        let door = KitchenDoorWobble.doorFrame
+        #expect(door.intersection(KitchenArea.fridge.rect).width > 120)
+        #expect(door.intersection(KitchenArea.fridge.rect).height > 300)
     }
 }
 

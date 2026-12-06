@@ -1,4 +1,4 @@
-import CoreGraphics
+import SwiftUI
 
 /// 부엌 그림 속 Lottie 움직임 (Figma `Illust_v2` 안 `Motion_*` 프레임, 결정 2026-12-06).
 /// 파일은 `App/Resources/Motion/<이름>.json` (Figma Export › Animated › Lottie). 셋 다 계속 반복해요.
@@ -49,4 +49,41 @@ enum KitchenMotion: String, CaseIterable, Sendable {
 
     /// 손 움직임 줄이기(Reduce Motion)가 켜져 있을 때 멈춰 보여 줄 위치 (임시 — 첫 장면, 결정 2026-12-06).
     static let reducedMotionProgress: CGFloat = 0
+}
+
+/// 냉장고 오른쪽 위 문 흔들림 (결정 2026-12-06). Figma `Door-right` `1322:96755`의 Y축 회전이
+/// Lottie 내보내기에서 빠져서 SwiftUI로 덧붙여요. 값은 Figma 키프레임 그대로 (`Motion_fridge`와 같은 2.64초 반복).
+/// 왼쪽 문은 Figma에서도 움직이지 않아요.
+enum KitchenDoorWobble {
+    /// 한 번 반복하는 길이 = `Motion_fridge` (159프레임 @60fps).
+    static let cycle: Double = 2.64
+    /// 가장 많이 열린 각도 (Figma 0.262rad).
+    static let maxAngle: Double = 15
+    /// Figma `cubic-bezier(0.42, 0, 0.24, 1)`.
+    static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.42, y: 0),
+                                        endControlPoint: UnitPoint(x: 0.24, y: 1))
+
+    /// (반복 안 위치 0…1, 각도°). 사이는 `curve`로 이어요. 0.45 이후는 서랍 차례라 닫힌 채로 있어요.
+    static let keyframes: [(time: Double, angle: Double)] = [
+        (0, 0), (0.02705, 0), (0.10818, maxAngle), (0.13523, maxAngle), (0.22087, 0),
+        (0.25693, 0), (0.33807, maxAngle), (0.36511, maxAngle), (0.45076, 0), (1, 0),
+    ]
+
+    /// 반복을 시작한 뒤 `elapsed`초가 지났을 때 문 각도(°).
+    static func angle(at elapsed: Double) -> Double {
+        let t = elapsed.truncatingRemainder(dividingBy: cycle) / cycle
+        let progress = t < 0 ? t + 1 : t
+        for (from, to) in zip(keyframes, keyframes.dropFirst()) where progress <= to.time {
+            guard to.time > from.time else { return to.angle }
+            let local = (progress - from.time) / (to.time - from.time)
+            return from.angle + (to.angle - from.angle) * curve.value(at: local)
+        }
+        return 0
+    }
+
+    /// 문 그림 (`kitchen_fridge_right_door`, PDF 그대로 크기). 옛 몸통(0, 175.45) → `Motion_fridge` 몸통(−1, 177)만큼 옮겼어요.
+    static let doorAsset = "kitchen_fridge_right_door"
+    static let doorFrame = CGRect(x: 127.62 - 1, y: 178.80 + 1.55, width: 128.00, height: 305.69)
+    /// Lottie 안에서 숨기는 문 묶음 (`Fridge door • motion` = Figma `1322:96743`).
+    static let lottieDoorKeypath = "Fridge.Fridge door • motion.Transform.Opacity"
 }

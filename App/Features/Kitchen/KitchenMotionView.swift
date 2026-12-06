@@ -9,13 +9,15 @@ struct KitchenMotionView: UIViewRepresentable {
     var isPlaying: Bool
     /// 어둡게 할 사각형 (이 움직임 안 좌표). `nil`이면 안 어두워요.
     var pressedRegion: CGRect?
+    /// 바뀌면 처음부터 다시 재생해요 (SwiftUI 문 흔들림과 같은 순간에 시작하려고).
+    var epoch: Date = .distantPast
 
     func makeUIView(context: Context) -> KitchenMotionUIView {
         KitchenMotionUIView(motion: motion)
     }
 
     func updateUIView(_ view: KitchenMotionUIView, context: Context) {
-        view.setPlaying(isPlaying)
+        view.setPlaying(isPlaying, epoch: epoch)
         view.setPressedRegion(pressedRegion)
     }
 }
@@ -31,6 +33,7 @@ final class KitchenMotionUIView: UIView {
     private let dimMaskView: LottieAnimationView?
     private let dimClipLayer = CAShapeLayer()
     private var isPlaying: Bool?
+    private var epoch: Date?
     private var pressedRegion: CGRect?
 
     init(motion: KitchenMotion) {
@@ -48,6 +51,11 @@ final class KitchenMotionUIView: UIView {
             view.contentMode = .scaleToFill
             view.loopMode = .loop
             view.backgroundBehavior = .pauseAndRestore
+            if motion == .fridge {
+                // 오른쪽 위 문은 SwiftUI가 흔들며 그려요 (`KitchenDoorWobble`). 두 번 그리지 않게 Lottie 안 문은 숨겨요.
+                view.setValueProvider(FloatValueProvider(0),
+                                      keypath: AnimationKeypath(keypath: KitchenDoorWobble.lottieDoorKeypath))
+            }
         }
         animationView.frame = bounds
         animationView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -76,9 +84,10 @@ final class KitchenMotionUIView: UIView {
         dimMaskView?.frame = dimView.bounds
     }
 
-    func setPlaying(_ playing: Bool) {
-        guard playing != isPlaying else { return }
+    func setPlaying(_ playing: Bool, epoch: Date) {
+        guard playing != isPlaying || epoch != self.epoch else { return }
         isPlaying = playing
+        self.epoch = epoch
         // 사본도 같은 순간에 시작해야 어둡게 하는 모양이 그림과 맞아요.
         for view in [animationView, dimMaskView].compactMap({ $0 }) {
             if playing {

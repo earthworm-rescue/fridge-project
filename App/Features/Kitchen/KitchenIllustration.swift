@@ -17,21 +17,25 @@ struct KitchenPiece: Identifiable {
 enum KitchenLayer: Identifiable {
     case piece(KitchenPiece)
     case motion(KitchenMotion)
+    /// 냉장고 오른쪽 위 문 흔들림 (`KitchenDoorWobble`). Lottie 안 같은 문은 숨겨져 있어요.
+    case fridgeDoor
 
     var id: String {
         switch self {
         case .piece(let piece): piece.id
         case .motion(let motion): motion.rawValue
+        case .fridgeDoor: KitchenDoorWobble.doorAsset
         }
     }
 
     /// 그리는 순서 (아래 → 위). Figma `Illust_v2` 자식 순서 그대로
     /// (Wallpaper, Cabinet, Motion_fridge, Cabinet, [Sink · 주전자 · 팬 · 냄비], Basket, Motion_toaster, [Bread, Oven], Group 520, Motion_pendant).
-    /// 냉장고 몸통 · 문 2 · 서랍 PDF는 `Motion_fridge`가 대신 그려요 (결정 2026-12-06).
+    /// 냉장고 몸통 · 왼쪽 문 · 서랍 PDF는 `Motion_fridge`가 대신 그려요. 오른쪽 문은 바로 위에 흔들며 그려요 (결정 2026-12-06).
     static let drawingOrder: [KitchenLayer] = [
         .piece(.init(asset: "kitchen_background", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil)),
         .piece(.init(asset: "kitchen_cabinet_lower", frame: CGRect(x: 255.53, y: 393.36, width: 382.03, height: 246.05), pressArea: .pantryLower)),
         .motion(.fridge),
+        .fridgeDoor,
         .piece(.init(asset: "kitchen_cabinet_upper", frame: CGRect(x: 887.37, y: 34.08, width: 264.13, height: 240.33), pressArea: .pantryUpper)),
         // 앞 배경 안의 토스터 `1000:17434` · 전등 `1000:17296`은 움직임과 겹쳐서 지워요 (임시 — 디자인 담당이 빼고 다시 내보낼 때까지).
         .piece(.init(asset: "kitchen_background_front", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil,
@@ -62,6 +66,9 @@ struct KitchenIllustration: View {
 
     @State private var pressedArea: KitchenArea?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    /// 움직임을 처음부터 시작한 순간. Lottie와 SwiftUI 문 흔들림이 같이 써요.
+    @State private var motionEpoch = Date()
 
     /// 눌린 조각을 어둡게 하는 정도 (기존 `PressDimStyle`처럼 살짝).
     private static let pressedBrightness: Double = -0.12
@@ -72,6 +79,7 @@ struct KitchenIllustration: View {
                 switch layer {
                 case .piece(let piece): pieceView(piece)
                 case .motion(let motion): motionView(motion)
+                case .fridgeDoor: fridgeDoorView
                 }
             }
             // 누르는 영역: 우선순위가 낮은 것부터 깔아서 장바구니가 맨 위에 와요.
@@ -93,6 +101,11 @@ struct KitchenIllustration: View {
         }
         .frame(width: KitchenHitMap.illustrationSize.width, height: KitchenHitMap.illustrationSize.height,
                alignment: .topLeading)
+        .onAppear { motionEpoch = Date() }
+        // 백그라운드에서 돌아오면 Lottie(멈췄다 이어 재생)와 문 흔들림(시계 기준)이 어긋나지 않게 둘 다 처음부터.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { motionEpoch = Date() }
+        }
     }
 
     private func pieceView(_ piece: KitchenPiece) -> some View {
@@ -115,11 +128,31 @@ struct KitchenIllustration: View {
     private func motionView(_ motion: KitchenMotion) -> some View {
         KitchenMotionView(motion: motion,
                           isPlaying: !reduceMotion,
-                          pressedRegion: pressedArea.flatMap { motion.pressRegions[$0] })
+                          pressedRegion: pressedArea.flatMap { motion.pressRegions[$0] },
+                          epoch: motionEpoch)
             .frame(width: motion.frame.width, height: motion.frame.height)
             .offset(x: motion.frame.minX, y: motion.frame.minY)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+
+    /// 경첩(오른쪽 끝)을 축으로 Y축 회전. 손 움직임 줄이기가 켜져 있으면 닫힌 채로 있어요.
+    private var fridgeDoorView: some View {
+        let frame = KitchenDoorWobble.doorFrame
+        return TimelineView(.animation(paused: reduceMotion)) { context in
+            let angle = reduceMotion ? 0 : KitchenDoorWobble.angle(at: context.date.timeIntervalSince(motionEpoch))
+            Image(KitchenDoorWobble.doorAsset)
+                .resizable()
+                .frame(width: frame.width, height: frame.height)
+                // 옆 왼쪽 문(Lottie, 검은색 12% 덮기)과 같은 밝기가 되게 곱하기로 어둡게 해요.
+                .colorMultiply(pressedArea == .fridge
+                               ? Color(white: 1 - KitchenMotionUIView.pressedDimOpacity) : .white)
+                .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), anchor: .trailing, perspective: 0.5)
+        }
+        .frame(width: frame.width, height: frame.height)
+        .offset(x: frame.minX, y: frame.minY)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder
