@@ -3,46 +3,35 @@ import SwiftData
 import CoreData
 import DesignSystem
 
-/// (임시) 첫 화면. 주방 그림(`599:20030`)은 1차 범위 밖이라 공간 4개 버튼으로 대신해요.
-/// 버튼을 누르면 공간 시트가 그 공간 탭으로 열려요.
+/// 앱 첫 화면 — 아래 탭 바(부엌 · 식단표 · 장보기)가 있는 앱 틀.
+/// 부엌 탭은 주방 메인(`599:20030`), 식단표 · 장보기는 1차엔 "곧 만들어요" 자리 화면 (임시).
+/// 그림을 누르면 공간 시트가 그 공간 탭으로 크게 열리고, 시트가 탭 바를 덮어요.
 struct RootView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \KitchenSpace.sortIndex) private var spaces: [KitchenSpace]
+    @State private var tab: AppTab = .kitchen
     @State private var openSpace: SpaceKey?
     @State private var appliedLaunchOptions = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.s5) {
-            Text("냉장고")
-                .dsFont(DSFont.title)
-                .foregroundStyle(DSColor.Text.primary)
-                .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: DSSpacing.s2),
-                                GridItem(.flexible(), spacing: DSSpacing.s2)],
-                      spacing: DSSpacing.s2) {
-                ForEach(SpaceKey.allCases) { space in
-                    Button { openSpace = space } label: {
-                        VStack(spacing: DSSpacing.s2) {
-                            Image(systemName: space.iconSystemName)
-                                .font(.system(size: 28))
-                                .foregroundStyle(DSColor.Icon.primary)
-                            Text(name(of: space))
-                                .dsFont(DSFont.bodyLarge)
-                                .foregroundStyle(DSColor.Text.primary)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 120)
-                        .background(RoundedRectangle(cornerRadius: DSRadius.s5).fill(DSColor.Background.card))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(PressDimStyle())
-                    .accessibilityLabel(name(of: space))
-                }
+        ZStack(alignment: .bottom) {
+            switch tab {
+            case .kitchen:
+                KitchenMainView(showHitAreas: showsHitAreas, onSelect: open)
+            case .mealPlan:
+                ComingSoonView(icon: "tab_mealplan_off")
+            case .shopping:
+                ComingSoonView(icon: "tab_shopping_off")
             }
-            Spacer()
+
+            TabBar(items: AppTab.allCases.map {
+                TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
+            }, selection: $tab)
+            .padding(.top, DSSpacing.s4)
+            // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
+            .padding(.bottom, DSSpacing.s6)
+            .ignoresSafeArea(edges: .bottom)
         }
-        .padding(DSSpacing.s5)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(DSColor.Background.default)
+        .background(DSColor.Primitive.orange100)
         .sheet(item: $openSpace) { space in
             SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
@@ -59,8 +48,19 @@ struct RootView: View {
         }
     }
 
-    private func name(of space: SpaceKey) -> String {
-        spaces.first { $0.key == space.rawValue }?.displayName ?? space.defaultName
+    private func open(_ destination: KitchenDestination) {
+        switch destination {
+        case .space(let space): openSpace = space
+        case .shopping: tab = .shopping
+        }
+    }
+
+    private var showsHitAreas: Bool {
+        #if DEBUG
+        DebugLaunchOptions.showsKitchenHitAreas
+        #else
+        false
+        #endif
     }
 
     private var launchSelectionKey: String? {
@@ -100,8 +100,33 @@ struct RootView: View {
         appliedLaunchOptions = true
         #if DEBUG
         if let space = DebugLaunchOptions.openSpace { openSpace = space }
+        if let launchTab = DebugLaunchOptions.openTab { tab = launchTab }
         #endif
     }
+}
+
+/// 앱 아래 탭 (Figma `Tab Bar` `814:1131`).
+enum AppTab: String, CaseIterable, Hashable {
+    case kitchen, mealPlan, shopping
+
+    var title: String {
+        switch self {
+        case .kitchen: "부엌"
+        case .mealPlan: "식단표"
+        case .shopping: "장보기"
+        }
+    }
+
+    private var iconBase: String {
+        switch self {
+        case .kitchen: "tab_kitchen"
+        case .mealPlan: "tab_mealplan"
+        case .shopping: "tab_shopping"
+        }
+    }
+
+    var onIcon: String { iconBase + "_on" }
+    var offIcon: String { iconBase + "_off" }
 }
 
 #Preview {
