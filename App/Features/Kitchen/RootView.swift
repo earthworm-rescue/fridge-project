@@ -11,12 +11,14 @@ struct RootView: View {
     @State private var tab: AppTab = .kitchen
     @State private var openSpace: SpaceKey?
     @State private var appliedLaunchOptions = false
+    @State private var speech = FairySpeech()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .bottom) {
             switch tab {
             case .kitchen:
-                KitchenMainView(showHitAreas: showsHitAreas, onSelect: open)
+                KitchenMainView(showHitAreas: showsHitAreas, speech: speech, onSelect: open)
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -99,6 +101,7 @@ struct RootView: View {
     private func applyLaunchOptions() {
         guard !appliedLaunchOptions else { return }
         appliedLaunchOptions = true
+        speech.say("재료가 있는 곳을 눌러 무엇이 있는지 볼까요?", animated: !reduceMotion)
         #if DEBUG
         if let space = DebugLaunchOptions.openSpace { openSpace = space }
         if let launchTab = DebugLaunchOptions.openTab { tab = launchTab }
