@@ -50,13 +50,33 @@ struct KitchenInventory {
         items(in: space).contains { $0.ingredientKey == ingredientKey }
     }
 
-    /// 칸 자동 배정 (결정 2026-12-07 — 묻지 않아요): 재료의 카탈로그 칸 키(`ingredients.json` `compartment`)와
-    /// 같은 키의 칸이 이 공간에 있으면 그 칸, 없으면(다른 공간 목록에서 고른 재료) 이 공간의 첫 칸(카탈로그 순서).
-    /// 다른 칸에 두고 싶으면 유저가 `칸 옮기기`로 옮겨요. 모르는 재료 · 칸 없는 공간이면 nil.
+    /// 칸 자동 배정: 재료의 카탈로그 칸 키와 같은 키의 칸이 이 공간에 있으면 그 칸, 없으면 nil.
+    /// 재료 추가 화면은 이걸 쓰지 않고 `addToHome`으로 재료의 집 공간 · 칸에 넣어요 (결정 2026-12-07 A).
     func autoCompartmentKey(for ingredientKey: String, in space: SpaceKey) -> String? {
         guard let ingredient = catalog.ingredient(forKey: ingredientKey) else { return nil }
         let keys = catalog.space(space.rawValue)?.compartments.map(\.key) ?? []
-        return keys.contains(ingredient.compartment) ? ingredient.compartment : keys.first
+        return keys.contains(ingredient.compartment) ? ingredient.compartment : nil
+    }
+
+    /// 재료의 집: 카탈로그(`Data/ingredients.json`)의 `space` · `compartment`.
+    func home(of ingredientKey: String) -> (space: SpaceKey, compartment: String)? {
+        guard let ingredient = catalog.ingredient(forKey: ingredientKey),
+              let space = SpaceKey(rawValue: ingredient.space) else { return nil }
+        return (space, ingredient.compartment)
+    }
+
+    /// 집 공간에 이미 있으면 true — 재료 추가 화면의 `Added` 판정.
+    func isInHome(ingredientKey: String) -> Bool {
+        guard let home = home(of: ingredientKey) else { return false }
+        return contains(ingredientKey: ingredientKey, in: home.space)
+    }
+
+    /// 재료 추가 화면의 `추가하기`: 열어 둔 공간과 상관없이 재료의 집 공간 · 칸에 넣어요
+    /// (사용자 결정 2026-12-07 "A", 예: 실온에서 고른 우유 → 냉장 `dairyEgg`). 이미 있으면 nil.
+    @discardableResult
+    func addToHome(ingredientKey: String, at date: Date = .now) throws -> OwnedItem? {
+        guard let home = home(of: ingredientKey) else { throw InventoryError.unknownIngredient(ingredientKey) }
+        return try add(ingredientKey: ingredientKey, to: home.space, compartmentKey: home.compartment, at: date)
     }
 
     private func isValid(compartment: String, in space: SpaceKey) -> Bool {

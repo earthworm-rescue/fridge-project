@@ -3,7 +3,7 @@ import SwiftData
 import DesignSystem
 
 /// 재료 추가 (`757:68274`). 공간 시트 안 `NavigationStack` push (임시 A).
-/// 고른 재료는 모두 `space`(공간 시트의 지금 탭)에 들어가요.
+/// 고른 재료는 각자 집 공간 · 칸(카탈로그)에 들어가요 (결정 2026-12-07 A). `space`는 처음 고른 왼쪽 목록과 돌아갈 탭이에요.
 struct AddIngredientView: View {
     let space: SpaceKey
 
@@ -31,8 +31,12 @@ struct AddIngredientView: View {
     private var inventory: KitchenInventory { KitchenInventory(context: context) }
     private let catalog = IngredientCatalog.bundled
 
+    /// 집 공간(카탈로그 `space`)에 이미 있는 재료 — `Added`.
     private var addedKeys: Set<String> {
-        Set(items.filter { $0.spaceKey == space.rawValue }.compactMap(\.ingredientKey))
+        Set(items.compactMap { item in
+            guard let key = item.ingredientKey, catalog.ingredient(forKey: key)?.space == item.spaceKey else { return nil }
+            return key
+        })
     }
 
     var body: some View {
@@ -134,7 +138,7 @@ struct AddIngredientView: View {
     }
 
     private func state(of key: String) -> IngredientSelectCard.State {
-        if addedKeys.contains(key) { return .added } // Added 판정은 지금 공간 기준
+        if addedKeys.contains(key) { return .added } // Added 판정은 재료의 집 공간 기준
         return picked.contains(key) ? .selected : .default
     }
 
@@ -223,12 +227,12 @@ struct AddIngredientView: View {
 
     // MARK: 추가
 
-    /// 고른 재료를 모두 지금 공간에 넣어요. 칸은 카탈로그 칸으로 바로 (결정 2026-12-07, 묻지 않음).
+    /// 고른 재료를 각자 집 공간 · 칸에 넣고 공간 시트(열어 둔 탭)로 돌아가요. 묻지 않아요.
     private func startAdding() {
         let base = Date.now
         for (index, key) in picked.keys.enumerated() {
             // 나중에 고른 재료가 조금 더 최근 — 장면에서 고른 순서가 유지돼요.
-            _ = try? inventory.add(ingredientKey: key, to: space, at: base.addingTimeInterval(Double(index) * 0.001))
+            _ = try? inventory.addToHome(ingredientKey: key, at: base.addingTimeInterval(Double(index) * 0.001))
         }
         picked.clear()
         dismiss()
