@@ -15,6 +15,8 @@ struct AddIngredientView: View {
 
     @State private var browsing: SpaceKey
     @State private var picked: IngredientPicks
+    /// "이미 추가한 재료예요." 토스트 (Figma 1116:25054). 바뀔 때마다 새 id라 다시 눌러도 시간이 새로 가요.
+    @State private var addedToastID: UUID?
 
     init(space: SpaceKey, browsing: SpaceKey? = nil) {
         self.space = space
@@ -54,6 +56,13 @@ struct AddIngredientView: View {
         }
         .background(DSColor.Background.default)
         .overlay(alignment: .bottom) { bottomBar }
+        .overlay(alignment: .bottom) { addedToast }
+        .animation(.snappy(duration: 0.25), value: addedToastID)
+        .task(id: addedToastID) {
+            guard let current = addedToastID else { return }
+            try? await Task.sleep(for: .seconds(4)) // 공간 시트 토스트와 같은 4초 (임시)
+            if addedToastID == current { addedToastID = nil }
+        }
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -120,8 +129,26 @@ struct AddIngredientView: View {
     }
 
     private func toggle(_ key: String) {
-        guard !addedKeys.contains(key) else { return }
+        guard !addedKeys.contains(key) else {
+            // 이미 있는 재료는 고르지 않고 알려만 줘요.
+            addedToastID = UUID()
+            AccessibilityNotification.Announcement(Self.addedToastMessage).post()
+            return
+        }
         picked.toggle(key)
+    }
+
+    static let addedToastMessage = "이미 추가한 재료예요."
+
+    /// Figma 1116:27737 — 가운데, 버튼 줄 위 32 (Figma 31). 칩 줄 위에 겹쳐요.
+    @ViewBuilder
+    private var addedToast: some View {
+        if addedToastID != nil {
+            Toast(message: Self.addedToastMessage, systemImage: "checkmark.circle.fill")
+                .padding(.bottom, DSSize.s11 + DSSpacing.s1 + DSSpacing.s8)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .allowsHitTesting(false)
+        }
     }
 
     // MARK: 아래 버튼 줄
