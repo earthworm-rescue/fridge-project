@@ -81,7 +81,7 @@
     },
     {
       "key": "seasoning",
-      "name": "조미료",
+      "name": "양념",
       "compartments": [
         {
           "key": "pastesSauces",

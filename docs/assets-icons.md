@@ -12,7 +12,7 @@ Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림을 앱 `App/Assets.xca
 | fridge (냉장) | Icon/illust/broccoli | 962:4217 | icon_space_fridge | carrot.fill |
 | freezer (냉동) | Icon/illust/snowflake | 962:4218 | icon_space_freezer | snowflake |
 | pantry (실온) | Icon/illust/bread | 962:4219 | icon_space_pantry | basket.fill |
-| seasoning (조미료) | Icon/illust/jar | 962:4220 | icon_space_seasoning | flask.fill |
+| seasoning (양념) | Icon/illust/jar | 962:4220 | icon_space_seasoning | flask.fill |
 
 ## 그리는 규칙
 

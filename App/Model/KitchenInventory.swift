@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 /// 보유 재료를 넣고 · 바꾸고 · 빼는 규칙 (기능 명세 3-5).
-/// "한 공간에 같은 재료 하나", "칸 옮기기는 같은 공간 안에서만", "조미료는 양 없음"을 여기서 지켜요.
+/// "한 공간에 같은 재료 하나", "칸 옮기기는 같은 공간 안에서만", "양념은 양 없음"을 여기서 지켜요.
 @MainActor
 struct KitchenInventory {
     let context: ModelContext
@@ -83,7 +83,7 @@ struct KitchenInventory {
         return item
     }
 
-    /// 양 바꾸기. 조미료 공간 재료는 항상 nil로 둬요.
+    /// 양 바꾸기. 양념 공간 재료는 항상 nil로 둬요.
     func setAmount(_ amount: Amount, for item: OwnedItem) throws {
         guard item.space?.tracksAmount ?? false else { return }
         guard item.amountLevel != amount else { return }

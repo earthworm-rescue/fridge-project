@@ -20,7 +20,7 @@ SPACES = {
                         ("meatFish", "고기·생선"), ("vegetablesFruit", "채소·과일")]),
     "pantry": ("실온", [("grainsNoodles", "곡물·면"), ("vegetablesFruit", "채소·과일"), ("cannedInstant", "통조림·즉석"),
                        ("driedSeafood", "건어물·말린 것"), ("snacksTea", "간식·차")]),
-    "seasoning": ("조미료", [("pastesSauces", "장류·소스"), ("soySauceOilVinegar", "간장·기름·식초"),
+    "seasoning": ("양념", [("pastesSauces", "장류·소스"), ("soySauceOilVinegar", "간장·기름·식초"),
                            ("powdersSpices", "가루·향신료"), ("sweetenersSyrups", "단맛·시럽")]),
 }
 
@@ -43,7 +43,7 @@ GROUP_MAP = {
     "Pantry · Powders & Spices": ("seasoning", "powdersSpices"),
 }
 
-# 'Pantry · Sauces'는 조미료 칸 4개로 나눠요 (스펙 6장)
+# 'Pantry · Sauces'는 양념 칸 4개로 나눠요 (스펙 6장)
 SAUCES = {
     "pastesSauces": ["Gochujang", "Doenjang", "Ssamjang", "Chogochujang", "Ketchup", "Mayonnaise", "Mustard",
                      "Wholegrain Mustard", "Dijon Mustard", "Oyster Sauce", "Sriracha", "Hot Sauce",

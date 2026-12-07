@@ -5,7 +5,30 @@ import SwiftData
 /// 여러 번 불러도 결과가 같아요 (다시 켜도, 동기화 뒤에도 늘어나지 않아요).
 @MainActor
 enum KitchenSeeder {
+    /// 예전 카탈로그 기본 공간 이름 (공간 키 → 옛 이름들). 저장된 이름이 이 값이면 유저가 바꾼 게 아니라
+    /// 예전 기본값이라, 지금 카탈로그 이름으로 바꿔요. 2026-12-07 `seasoning` 조미료 → 양념 (`docs/decisions.md`).
+    static let retiredSpaceNames: [String: Set<String>] = ["seasoning": ["조미료"]]
+
+    /// 저장된 공간 이름이 기본값(지금 카탈로그 이름 또는 예전 기본 이름)인지.
+    static func isDefaultSpaceName(_ name: String, key: String, catalog: IngredientCatalog = .bundled) -> Bool {
+        name == catalog.space(key)?.name || retiredSpaceNames[key]?.contains(name) == true
+    }
+
+    /// 저장된 공간 이름이 예전 기본 이름이면 지금 카탈로그 이름으로 바꿔요. 바꾼 개수를 돌려줘요.
+    /// 유저가 바꾼 이름(예전 기본 이름이 아닌 값)은 그대로 둬요.
+    @discardableResult
+    static func renameRetiredSpaceNames(_ spaces: [KitchenSpace], catalog: IngredientCatalog = .bundled) -> Int {
+        var renamed = 0
+        for space in spaces where !space.isDeleted && retiredSpaceNames[space.key]?.contains(space.displayName) == true {
+            guard let name = catalog.space(space.key)?.name, name != space.displayName else { continue }
+            space.displayName = name
+            renamed += 1
+        }
+        return renamed
+    }
+
     /// 없는 공간·칸만 넣어요. 이미 있으면 표시 이름(유저가 바꾼 값일 수 있음)은 건드리지 않아요.
+    /// 단, 공간 이름이 예전 기본 이름(`retiredSpaceNames`)이면 지금 카탈로그 이름으로 바꿔요.
     static func seed(_ catalog: IngredientCatalog = .bundled, into context: ModelContext) throws {
         var spaces = try context.fetch(FetchDescriptor<KitchenSpace>())
         let compartments = try context.fetch(FetchDescriptor<KitchenCompartment>())
@@ -30,6 +53,7 @@ enum KitchenSeeder {
                 existing.insert(id)
             }
         }
+        renameRetiredSpaceNames(spaces, catalog: catalog)
         // 다른 공간에 매달려 있는 칸이 있으면 바로잡아요.
         for compartment in compartments where compartment.space?.key != compartment.spaceKey {
             compartment.space = spaces.first { $0.key == compartment.spaceKey }
@@ -57,7 +81,7 @@ enum KitchenSeeder {
 
         let spaces = try context.fetch(FetchDescriptor<KitchenSpace>())
         for (_, group) in Dictionary(grouping: spaces, by: \.key) where group.count > 1 {
-            let keep = group.first { $0.displayName != catalog.space($0.key)?.name } ?? group[0]
+            let keep = group.first { !isDefaultSpaceName($0.displayName, key: $0.key, catalog: catalog) } ?? group[0]
             for extra in group where extra !== keep {
                 // 지우는 공간의 칸이 같이 지워지지 않게 남길 공간으로 옮겨요.
                 for compartment in extra.compartments ?? [] where !compartment.isDeleted {
@@ -69,6 +93,9 @@ enum KitchenSeeder {
             }
         }
 
+        // 예전 버전 기기에서 동기화로 들어온 옛 기본 이름(예: 조미료)도 바로 바꿔요.
+        let renamed = renameRetiredSpaceNames(try context.fetch(FetchDescriptor<KitchenSpace>()), catalog: catalog)
+
         let items = try context.fetch(FetchDescriptor<OwnedItem>())
         let catalogItems = items.filter { $0.ingredientKey != nil }
         for (_, group) in Dictionary(grouping: catalogItems, by: { "\($0.spaceKey).\($0.ingredientKey ?? "")" }) where group.count > 1 {
@@ -79,7 +106,7 @@ enum KitchenSeeder {
             }
         }
 
-        if removed > 0 { try context.save() }
+        if removed > 0 || renamed > 0 { try context.save() }
         return removed
     }
 

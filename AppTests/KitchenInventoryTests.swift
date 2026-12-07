@@ -66,6 +66,47 @@ struct KitchenInventoryTests {
         #expect(milks.first?.amountLevel == .low)
     }
 
+    @Test("공간 표시 이름: 양념 공간은 '양념', 키는 seasoning 그대로")
+    func seasoningDisplayName() throws {
+        #expect(SpaceKey.seasoning.rawValue == "seasoning")
+        #expect(SpaceKey.seasoning.defaultName == "양념")
+        let spaces = try context.fetch(FetchDescriptor<KitchenSpace>())
+        #expect(spaces.first { $0.key == "seasoning" }?.displayName == "양념")
+        #expect(SpaceKey.allCases.map(\.defaultName) == ["냉장", "냉동", "실온", "양념"])
+    }
+
+    @Test("예전 기본 이름 '조미료'로 저장된 공간은 다음 시드에서 '양념'으로 바뀌어요")
+    func retiredSeasoningNameIsMigrated() throws {
+        let seasoning = try #require(try context.fetch(FetchDescriptor<KitchenSpace>()).first { $0.key == "seasoning" })
+        seasoning.displayName = "조미료"  // 이름을 바꾸기 전 버전이 저장한 값
+        try context.save()
+
+        try KitchenSeeder.seed(into: context)
+        #expect(seasoning.displayName == "양념")
+        #expect(try context.fetchCount(FetchDescriptor<KitchenSpace>()) == 4)
+    }
+
+    @Test("유저가 바꾼 공간 이름은 그대로, 동기화로 온 옛 이름 '조미료' 중복은 정리되고 '양념'이 돼요")
+    func retiredNameAndCustomNames() throws {
+        let fridge = try #require(try context.fetch(FetchDescriptor<KitchenSpace>()).first { $0.key == "fridge" })
+        fridge.displayName = "우리 냉장고"
+        try context.save()
+        try KitchenSeeder.seed(into: context)
+        #expect(fridge.displayName == "우리 냉장고")
+
+        // 예전 버전 기기가 따로 시드한 '조미료' 공간이 동기화로 들어온 상황
+        let other = ModelContext(container)
+        other.insert(KitchenSpace(key: "seasoning", displayName: "조미료", sortIndex: 3))
+        try other.save()
+
+        try KitchenSeeder.removeDuplicates(in: context)
+        let seasonings = try context.fetch(FetchDescriptor<KitchenSpace>()).filter { $0.key == "seasoning" }
+        #expect(seasonings.count == 1)
+        #expect(seasonings.first?.displayName == "양념")
+        #expect(KitchenSeeder.isDefaultSpaceName("조미료", key: "seasoning"))
+        #expect(!KitchenSeeder.isDefaultSpaceName("우리 냉장고", key: "fridge"))
+    }
+
     @Test("냉장 소고기와 냉동 소고기는 따로 기록되고 양도 따로예요")
     func perSpaceItemsAreSeparate() throws {
         let fridgeBeef = try #require(try inventory.add(ingredientKey: "beef", to: .fridge))
@@ -86,7 +127,7 @@ struct KitchenInventoryTests {
         #expect(inventory.items(in: .fridge).count == 1)
     }
 
-    @Test("새 재료는 기본 양 보통, 조미료 공간 재료는 양이 항상 비어 있어요")
+    @Test("새 재료는 기본 양 보통, 양념 공간 재료는 양이 항상 비어 있어요")
     func seasoningHasNoAmount() throws {
         let catalog = IngredientCatalog.bundled
         let seasoningKey = try #require(catalog.ingredients.first { $0.space == "seasoning" }?.key)

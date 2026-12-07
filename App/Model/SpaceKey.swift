@@ -11,7 +11,7 @@ enum SpaceKey: String, CaseIterable, Identifiable, Sendable {
         IngredientCatalog.bundled.space(rawValue)?.name ?? rawValue
     }
 
-    /// 조미료 공간 재료는 양을 저장하지 않아요.
+    /// 양념 공간 재료는 양을 저장하지 않아요.
     var tracksAmount: Bool { self != .seasoning }
 
     /// 공간 탭·내비 아이콘 그림 (`Assets.xcassets/Icons`, Figma `Icon/illust/*`). 컬러, 원래 색 그대로.

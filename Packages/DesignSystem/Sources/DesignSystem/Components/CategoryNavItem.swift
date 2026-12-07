@@ -56,7 +56,7 @@ public struct CategoryNavItem: View {
     VStack(alignment: .leading, spacing: DSSpacing.s2) {
         CategoryNavItem(title: "냉장", icon: .image(Image(systemName: "leaf.fill")), isSelected: true) {}
         CategoryNavItem(title: "냉동", icon: .image(Image(systemName: "snowflake")), isSelected: false) {}
-        CategoryNavItem(title: "조미료", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill")), isSelected: false) {}
+        CategoryNavItem(title: "양념", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill")), isSelected: false) {}
     }
     .padding()
 }
@@ -65,18 +65,18 @@ public struct CategoryNavItem: View {
     VStack(alignment: .leading, spacing: DSSpacing.s2) {
         CategoryNavItem(title: "냉장", systemImage: "carrot.fill", isSelected: true) {}
         CategoryNavItem(title: "냉동", systemImage: "snowflake", isSelected: false) {}
-        CategoryNavItem(title: "조미료", systemImage: "flask.fill", isSelected: false) {}
+        CategoryNavItem(title: "양념", systemImage: "flask.fill", isSelected: false) {}
     }
     .padding()
 }
 
-#Preview("Category Nav · 조미료 선택") {
+#Preview("Category Nav · 양념 선택") {
     // Figma `Category Nav` 1087:3709 — 폭 120, 위 12 · 왼쪽 20 · 오른쪽 12, 줄 34 + 간격 8.
-    // 여백 8에서도 "조미료"가 줄어들지 않는지 보는 미리보기예요.
+    // 여백 8에서도 "양념"이 줄어들지 않는지 보는 미리보기예요.
     @Previewable @State var selected = "seasoning"
     let rows: [(String, String, String)] = [
         ("fridge", "냉장", "leaf.fill"), ("freezer", "냉동", "snowflake"),
-        ("pantry", "실온", "birthday.cake.fill"), ("seasoning", "조미료", "takeoutbag.and.cup.and.straw.fill"),
+        ("pantry", "실온", "birthday.cake.fill"), ("seasoning", "양념", "takeoutbag.and.cup.and.straw.fill"),
     ]
     VStack(alignment: .leading, spacing: DSSpacing.s2) {
         ForEach(rows, id: \.0) { row in

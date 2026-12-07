@@ -100,7 +100,7 @@ public struct SpaceTabBar<ID: Hashable>: View {
         SegmentTabItem(id: "fridge", title: "냉장", icon: .image(Image(systemName: "leaf.fill"))),
         SegmentTabItem(id: "freezer", title: "냉동", icon: .image(Image(systemName: "snowflake"))),
         SegmentTabItem(id: "pantry", title: "실온", icon: .image(Image(systemName: "birthday.cake.fill"))),
-        SegmentTabItem(id: "seasoning", title: "조미료", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
+        SegmentTabItem(id: "seasoning", title: "양념", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
     ], selection: $selection)
 }
 
@@ -110,7 +110,7 @@ public struct SpaceTabBar<ID: Hashable>: View {
         SegmentTabItem(id: "fridge", title: "냉장", systemImage: "carrot.fill"),
         SegmentTabItem(id: "freezer", title: "냉동", systemImage: "snowflake"),
         SegmentTabItem(id: "pantry", title: "실온", systemImage: "basket.fill"),
-        SegmentTabItem(id: "seasoning", title: "조미료", systemImage: "flask.fill"),
+        SegmentTabItem(id: "seasoning", title: "양념", systemImage: "flask.fill"),
     ], selection: $selection)
 }
 
@@ -124,7 +124,7 @@ public struct SpaceTabBar<ID: Hashable>: View {
             SegmentTabItem(id: "fridge", title: "냉장", icon: .image(Image(systemName: "leaf.fill"))),
             SegmentTabItem(id: "freezer", title: "냉동", icon: .image(Image(systemName: "snowflake"))),
             SegmentTabItem(id: "pantry", title: "실온", icon: .image(Image(systemName: "birthday.cake.fill"))),
-            SegmentTabItem(id: "seasoning", title: "조미료", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
+            SegmentTabItem(id: "seasoning", title: "양념", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
         ], selection: $selection)
         Button("다음 탭 (2초 애니메이션)") {
             let next = ids[((ids.firstIndex(of: selection) ?? 0) + 1) % ids.count]
@@ -133,13 +133,13 @@ public struct SpaceTabBar<ID: Hashable>: View {
     }
 }
 
-#Preview("Space Tab Bar · 조미료 선택") {
+#Preview("Space Tab Bar · 양념 선택") {
     // 내용이 위 8pt에 놓이는지(중심 18pt, Figma 1031:1366) 받침 있는 글자로도 확인해요.
     @Previewable @State var selection = "seasoning"
     SpaceTabBar(items: [
         SegmentTabItem(id: "fridge", title: "냉장", icon: .image(Image(systemName: "leaf.fill"))),
         SegmentTabItem(id: "freezer", title: "냉동", icon: .image(Image(systemName: "snowflake"))),
         SegmentTabItem(id: "pantry", title: "실온", icon: .image(Image(systemName: "birthday.cake.fill"))),
-        SegmentTabItem(id: "seasoning", title: "조미료", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
+        SegmentTabItem(id: "seasoning", title: "양념", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
     ], selection: $selection)
 }

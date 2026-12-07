@@ -53,7 +53,7 @@ final class OwnedItem {
     var customName: String?
     var spaceKey: String = ""
     var compartmentKey: String = ""
-    /// `Amount.rawValue`. 조미료 공간이면 항상 nil.
+    /// `Amount.rawValue`. 양념 공간이면 항상 nil.
     var amount: String?
     /// 보유중이 된 시각. 장면 정렬("최근 담은 순")에 써요. 칸 옮기기로 바뀌지 않아요.
     var addedAt: Date = Date.now
@@ -83,7 +83,7 @@ final class OwnedItem {
 
     var displayName: String { ingredient?.name ?? customName ?? "" }
 
-    /// VoiceOver: "이름, 양" (조미료는 이름만).
+    /// VoiceOver: "이름, 양" (양념은 이름만).
     var accessibilityText: String {
         if let amountLevel { return "\(displayName), \(amountLevel.label)" }
         return displayName
