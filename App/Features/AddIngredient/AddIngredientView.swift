@@ -14,7 +14,7 @@ struct AddIngredientView: View {
     @Query(sort: \KitchenSpace.sortIndex) private var spaces: [KitchenSpace]
 
     @State private var browsing: SpaceKey
-    @State private var picked: [String] = []
+    @State private var picked: IngredientPicks
     // "어느 칸에 둘까요?" 흐름
     @State private var pendingAsks: [String] = []
     @State private var chosen: [String: String] = [:]
@@ -24,6 +24,11 @@ struct AddIngredientView: View {
     init(space: SpaceKey, browsing: SpaceKey? = nil) {
         self.space = space
         _browsing = State(initialValue: browsing ?? space) // 처음에는 지금 탭의 공간
+        #if DEBUG
+        _picked = State(initialValue: IngredientPicks(DebugLaunchOptions.pickIngredientKeys))
+        #else
+        _picked = State(initialValue: IngredientPicks())
+        #endif
     }
 
     private var inventory: KitchenInventory { KitchenInventory(context: context) }
@@ -139,18 +144,19 @@ struct AddIngredientView: View {
 
     private func toggle(_ key: String) {
         guard !addedKeys.contains(key) else { return }
-        if let index = picked.firstIndex(of: key) { picked.remove(at: index) } else { picked.append(key) }
+        picked.toggle(key)
     }
 
     // MARK: 아래 버튼 줄
 
     private var bottomBar: some View {
         HStack(spacing: DSSpacing.s2) {
-            Button("초기화") { picked.removeAll() }
+            Button("초기화") { picked.clear() }
                 .buttonStyle(TextButtonStyle(.plain))
                 .frame(width: 115)
             Button(action: startAdding) {
-                Label("추가하기", systemImage: "arrow.turn.down.right")
+                // 1개 이상이면 "N개 추가하기" (Figma 898:54565), 0개는 "추가하기" (770:70384)
+                Label(picked.addButtonTitle, systemImage: "arrow.turn.down.right")
                     .labelStyle(TrailingIconLabelStyle())
             }
             .buttonStyle(TextButtonStyle(.tinted))
@@ -165,7 +171,7 @@ struct AddIngredientView: View {
 
     private func startAdding() {
         chosen = [:]
-        pendingAsks = picked.filter { inventory.autoCompartmentKey(for: $0, in: space) == nil }
+        pendingAsks = picked.keys.filter { inventory.autoCompartmentKey(for: $0, in: space) == nil }
         askNextOrCommit()
     }
 
@@ -181,13 +187,13 @@ struct AddIngredientView: View {
 
     private func commit() {
         let base = Date.now
-        for (index, key) in picked.enumerated() {
+        for (index, key) in picked.keys.enumerated() {
             guard let compartment = chosen[key] ?? inventory.autoCompartmentKey(for: key, in: space) else { continue }
             // 나중에 고른 재료가 조금 더 최근 — 장면에서 고른 순서가 유지돼요.
             _ = try? inventory.add(ingredientKey: key, to: space, compartmentKey: compartment,
                                    at: base.addingTimeInterval(Double(index) * 0.001))
         }
-        picked.removeAll()
+        picked.clear()
         dismiss()
     }
 

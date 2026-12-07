@@ -9,6 +9,7 @@ import SwiftData
 /// - `-selectItem <재료 키>`: 공간 시트를 열 때 그 재료를 선택해 정보 바를 띄워요.
 /// - `-showUsedUpDialog`: `-selectItem`과 같이 쓰면 그 재료의 `다 썼어요` 확인 창을 바로 띄워요.
 /// - `-openAddIngredient`: 공간 시트를 열고 바로 재료 추가 화면으로 가요. `-browseSpace <공간>`으로 왼쪽 목록을 골라요.
+/// - `-pickIngredients <키,키,...>`: 재료 추가 화면을 열 때 그 재료들을 이 순서로 골라 둬요 (예: `sliced_cheese,egg`).
 /// - `-inMemoryStore`: 저장하지 않는 메모리 저장소로 켜요.
 /// - `-showKitchenHitAreas`: 주방 메인 그림 위에 누르는 영역 테두리 · 이름을 그려요.
 /// - `-openTab <kitchen|mealPlan|shopping>`: 켜자마자 그 앱 탭을 골라요.
@@ -24,6 +25,9 @@ enum DebugLaunchOptions {
     static var selectItemKey: String? { value(after: "-selectItem") }
     static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
     static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
+    static var pickIngredientKeys: [String] {
+        (value(after: "-pickIngredients") ?? "").split(separator: ",").map(String.init)
+    }
     static var showsKitchenHitAreas: Bool { arguments.contains("-showKitchenHitAreas") }
     static var openTab: AppTab? { value(after: "-openTab").flatMap(AppTab.init(rawValue:)) }
 
