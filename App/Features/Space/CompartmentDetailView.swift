@@ -41,14 +41,18 @@ struct CompartmentDetailView: View {
         let items = CompartmentDetail.items(allItems, space: space, compartment: compartmentKey)
         VStack(spacing: 0) {
             header
-            ScrollView {
-                grid(items)
-                    .padding(.horizontal, DSSpacing.s5)
-                    .padding(.vertical, DSSpacing.s0_5)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+            if items.isEmpty {
+                emptyState
+            } else {
+                ScrollView {
+                    grid(items)
+                        .padding(.horizontal, DSSpacing.s5)
+                        .padding(.vertical, DSSpacing.s0_5)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요 (시트와 같음)
             }
-            .contentShape(Rectangle())
-            .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요 (시트와 같음)
         }
         .background(DSColor.Background.default)
         .toolbar(.hidden, for: .navigationBar)
@@ -89,6 +93,22 @@ struct CompartmentDetailView: View {
                                     height: item.ingredient?.cellHeight ?? 1),
                 fitSide: IngredientItem<EmptyView>.illustrationSide)
         }
+    }
+
+    /// 빈 칸 (Figma 없음, 디자인 QA 의견): 가운데 안내 한 줄 + `재료 추가`(머리 `+`와 같은 동작).
+    /// 문구 "아직 재료가 없어요"는 임시 — 기획 확인 (`docs/decisions.md` 미정).
+    private var emptyState: some View {
+        VStack(spacing: DSSpacing.s4) {
+            Text("아직 재료가 없어요")
+                .dsFont(DSFont.body)
+                .foregroundStyle(DSColor.Text.tertiary)
+            Button(action: onAdd) {
+                Label("재료 추가", systemImage: "plus")
+            }
+            .buttonStyle(TextButtonStyle(.tinted))
+            .fixedSize()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var header: some View {
