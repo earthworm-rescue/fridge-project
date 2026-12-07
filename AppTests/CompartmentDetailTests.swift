@@ -68,3 +68,19 @@ struct CompartmentDetailTests {
         #expect(CompartmentDetail.items(try all(), space: .fridge, compartment: "drinks").count == 1)
     }
 }
+
+@Suite("Sheet toast duration")
+struct SheetToastDurationTests {
+    @Test func undoToastStaysSixSeconds() {
+        #expect(SpaceSheetView.SheetToast.duration(hasAction: true, voiceOver: false) == .seconds(6))
+    }
+
+    @Test func textOnlyToastStaysFourSeconds() {
+        #expect(SpaceSheetView.SheetToast.duration(hasAction: false, voiceOver: false) == .seconds(4))
+        #expect(SpaceSheetView.SheetToast.duration(hasAction: false, voiceOver: true) == .seconds(4))
+    }
+
+    @Test func undoToastStaysTenSecondsWithVoiceOver() {
+        #expect(SpaceSheetView.SheetToast.duration(hasAction: true, voiceOver: true) == .seconds(10))
+    }
+}

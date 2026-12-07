@@ -36,6 +36,12 @@ struct SpaceSheetView: View {
         var systemImage: String? = nil
         /// 있으면 `실행취소` 버튼을 보여요.
         var removed: KitchenInventory.RemovedItem? = nil
+
+        /// 보여 주는 시간: 실행취소가 있으면 6초, 글만 있으면 4초, VoiceOver를 켜면 실행취소 토스트는 10초.
+        static func duration(hasAction: Bool, voiceOver: Bool) -> Duration {
+            guard hasAction else { return .seconds(4) }
+            return voiceOver ? .seconds(10) : .seconds(6)
+        }
     }
 
     init(initialSpace: SpaceKey, initialSelectionKey: String? = nil, showUsedUpDialog: Bool = false,
@@ -95,7 +101,8 @@ struct SpaceSheetView: View {
         .onAppear(perform: applyInitialSelection)
         .task(id: toast?.id) {
             guard let current = toast?.id else { return }
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: SheetToast.duration(hasAction: toast?.removed != nil,
+                                                           voiceOver: UIAccessibility.isVoiceOverRunning))
             if toast?.id == current { withAnimation { toast = nil } }
         }
     }
