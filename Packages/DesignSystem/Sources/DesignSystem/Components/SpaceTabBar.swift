@@ -48,10 +48,14 @@ public struct SpaceTabBar<ID: Hashable>: View {
                             .dsFont(DSFont.body)
                             .foregroundStyle(isSelected ? DSColor.Text.primary : DSColor.Text.tertiary)
                     }
-                    .padding(.vertical, DSSpacing.s2)
+                    // Figma `Underline Tab Item` 1031:1366 — 위 8 + 내용 20(Round/Body 줄 높이) + 아래 8 + 밑줄 2,
+                    // 그 아래 경계선 1 = 39. 내용을 위에서 8pt에 놓아 중심을 18pt에 맞춰요.
+                    // (가운데 정렬하면 글꼴 기본 줄 높이·경계선 때문에 1.7pt 내려가요 — 디자인 QA D3)
+                    .frame(height: DSSize.s5)
+                    .padding(.top, DSSpacing.s2)
                     .padding(.horizontal, DSSpacing.s3)
                     .frame(maxWidth: .infinity)
-                    .frame(height: Self.height)
+                    .frame(height: Self.height, alignment: .top)
                     .overlay(alignment: .bottom) {
                         if isSelected {
                             Rectangle().fill(DSColor.Text.primary).frame(height: DSBorderWidth.s2)
@@ -92,5 +96,16 @@ public struct SpaceTabBar<ID: Hashable>: View {
         SegmentTabItem(id: "freezer", title: "냉동", systemImage: "snowflake"),
         SegmentTabItem(id: "pantry", title: "실온", systemImage: "basket.fill"),
         SegmentTabItem(id: "seasoning", title: "조미료", systemImage: "flask.fill"),
+    ], selection: $selection)
+}
+
+#Preview("Space Tab Bar · 조미료 선택") {
+    // 내용이 위 8pt에 놓이는지(중심 18pt, Figma 1031:1366) 받침 있는 글자로도 확인해요.
+    @Previewable @State var selection = "seasoning"
+    SpaceTabBar(items: [
+        SegmentTabItem(id: "fridge", title: "냉장", icon: .image(Image(systemName: "leaf.fill"))),
+        SegmentTabItem(id: "freezer", title: "냉동", icon: .image(Image(systemName: "snowflake"))),
+        SegmentTabItem(id: "pantry", title: "실온", icon: .image(Image(systemName: "birthday.cake.fill"))),
+        SegmentTabItem(id: "seasoning", title: "조미료", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
     ], selection: $selection)
 }
