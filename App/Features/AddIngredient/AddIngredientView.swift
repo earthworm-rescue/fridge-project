@@ -169,6 +169,9 @@ struct AddIngredientView: View {
     // MARK: 아래 버튼 줄
 
     /// 목록 아래 여백: 버튼 줄 102 (스펙), 칩 줄이 보이면 칩 28 + 간격 12 더 (Figma 898:57123 높이 108 vs 770:70384 68).
+    /// 칩 줄 ScrollView를 위아래로 넓히는 값: (44 − 28) ÷ 2 = 8 → ✕ 누르는 영역이 온전히 44pt.
+    static let chipRowHitInset: CGFloat = (DSSize.s11 - Chip.rowHeight) / 2
+
     private var listBottomInset: CGFloat {
         102 + (picked.isEmpty ? 0 : Chip.rowHeight + DSSpacing.s3)
     }
@@ -199,7 +202,11 @@ struct AddIngredientView: View {
                 }
             }
             .contentMargins(.horizontal, DSSpacing.s5, for: .scrollContent)
-            .frame(height: Chip.rowHeight)
+            // ✕ 누르는 영역 44pt가 ScrollView에 잘리지 않게 위아래로 8씩 넓히고(QA 2026-12-07),
+            // 바깥 레이아웃은 음수 여백으로 되돌려 보이는 줄 높이 · 간격은 28 · 12 그대로예요.
+            .contentMargins(.vertical, Self.chipRowHitInset, for: .scrollContent)
+            .frame(height: Chip.rowHeight + 2 * Self.chipRowHitInset)
+            .padding(.vertical, -Self.chipRowHitInset)
             // 칩이 늘면 새로 고른(맨 끝) 칩으로 스크롤해요. 빼거나 초기화할 때는 그대로 (사용자 결정 2026-12-07).
             .onChange(of: picked.keys) { old, new in
                 guard new.count > old.count, let last = new.last else { return }

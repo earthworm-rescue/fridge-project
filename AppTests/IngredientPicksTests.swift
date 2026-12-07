@@ -1,5 +1,6 @@
 import Testing
 @testable import Fridge
+import DesignSystem
 
 @Suite("재료 추가 · 고른 재료")
 struct IngredientPicksTests {
@@ -77,5 +78,14 @@ struct IngredientPicksTests {
         #expect(picks.spaceKeys(in: catalog) == ["freezer"])
         picks.clear()
         #expect(picks.spaceKeys(in: catalog).isEmpty)
+    }
+
+    @Test("칩 ✕ 누르는 영역: 칩 줄 ScrollView 높이가 44pt 이상이라 잘리지 않아요 (QA 2026-12-07)")
+    @MainActor
+    func chipRemoveHitAreaFits() {
+        let inset = AddIngredientView.chipRowHitInset
+        #expect(inset >= 0)
+        #expect(Chip.rowHeight + 2 * inset >= DSSize.s11) // 스크롤 영역 높이 ≥ 44
+        #expect(Chip.rowHeight == DSSize.s7) // 보이는 줄 높이는 28 그대로
     }
 }
