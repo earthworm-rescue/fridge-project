@@ -9,6 +9,8 @@ enum KitchenMotion: String, CaseIterable, Sendable {
     case pendant = "Motion_pendant"
     /// 양념 선반 위 후추통 (결정 2026-12-07). Figma `1342:18630`, 내보내기 노드 `1342:18721`.
     case pepper = "Motion_pepper"
+    /// 장바구니 통통 튀기 (결정 2026-12-07). Figma `1348:18671`. 파일이 없거나 손 움직임 줄이기면 멈춘 그림 `kitchen_basket`.
+    case basket = "Motion_basket"
 
     /// 번들 속 Lottie 파일 이름 (확장자 `.json` 빼고).
     var resourceName: String { rawValue }
@@ -26,16 +28,18 @@ enum KitchenMotion: String, CaseIterable, Sendable {
         case .toaster: "1322:90547"
         case .pendant: "1322:96772"
         case .pepper: "1342:18630"
+        case .basket: "1348:18671"
         }
     }
 
-    /// Figma 위치 · 크기 (Figma 값 그대로). 후추만 이미 그림 좌표예요 (`frame` 참고).
+    /// Figma 위치 · 크기 (Figma 값 그대로). 후추 · 장바구니는 이미 그림 좌표예요 (`frame` 참고).
     var figmaFrame: CGRect {
         switch self {
         case .fridge: CGRect(x: -485, y: 167, width: 272, height: 484)
         case .toaster: CGRect(x: -122, y: 269.54, width: 110, height: 126.92)
         case .pendant: CGRect(x: 226, y: 0, width: 120, height: 320)
         case .pepper: CGRect(x: 301, y: 156, width: 60, height: 102)
+        case .basket: CGRect(x: 228, y: 486, width: 168, height: 164)
         }
     }
 
@@ -49,7 +53,32 @@ enum KitchenMotion: String, CaseIterable, Sendable {
             // `1322:92940`과 같은 그림 좌표에 놓여 있어서 +476을 더하지 않아요. 선반 조각 (259, 188) 기준
             // 후추통이 빠진 자리(그림 x ≈ 320–342) 위에 와요.
             figmaFrame
+        case .basket:
+            // `Motion_basket`(1348:18671)도 후추처럼 이미 그림 좌표예요. 옛 `Basket`(1000:17322)은 Figma x −244
+            // (+476 → 그림 232)인데 `Motion_basket`은 x 228이라, +476을 더하면 그림 704로 벗어나요.
+            // 그대로 두면 멈춘 그림 (232, 495.53, 157.76 × 152.06)을 사방 4–10pt 여유를 두고 감싸요.
+            figmaFrame
         }
+    }
+
+    /// Lottie 대신 보여 줄 멈춘 그림 조각. 파일이 번들에 없거나 손 움직임 줄이기가 켜져 있으면 이걸 그려요.
+    /// `nil`이면 (냉장고 · 토스터 · 전등 · 후추) 지금처럼 파일이 없을 땐 건너뛰고, 줄이기면 첫 장면에 멈춰요.
+    var stillFallback: KitchenPiece? {
+        switch self {
+        case .basket:
+            KitchenPiece(asset: "kitchen_basket", frame: CGRect(x: 232.00, y: 495.53, width: 157.76, height: 152.06),
+                         pressArea: .basket)
+        case .fridge, .toaster, .pendant, .pepper:
+            nil
+        }
+    }
+
+    /// 이 움직임 자리에 무엇을 그릴지. Lottie와 멈춘 그림 중 하나만 (둘 다 그리지 않아요).
+    func presentation(isBundled: Bool, reduceMotion: Bool) -> KitchenMotionPresentation {
+        if let still = stillFallback {
+            return isBundled && !reduceMotion ? .lottie : .still(still)
+        }
+        return isBundled ? .lottie : .hidden
     }
 
     /// Figma `Illust_v2` 좌표 → 그림 좌표. 아래 찬장 `1000:17206`(Figma x −220.47 → 그림 x 255.53),
@@ -63,6 +92,9 @@ enum KitchenMotion: String, CaseIterable, Sendable {
         case .fridge:
             [.fridge: CGRect(x: 0, y: 0, width: 272, height: 318),
              .freezer: CGRect(x: 0, y: 318, width: 272, height: 484 - 318)]
+        case .basket:
+            // 장바구니는 통째로 한 영역이라 Lottie 전체가 어두워져요 (멈춘 그림 눌림과 같게).
+            [.basket: CGRect(origin: .zero, size: figmaFrame.size)]
         case .toaster, .pendant, .pepper:
             [:]
         }
@@ -70,6 +102,13 @@ enum KitchenMotion: String, CaseIterable, Sendable {
 
     /// 손 움직임 줄이기(Reduce Motion)가 켜져 있을 때 멈춰 보여 줄 위치 (임시 — 첫 장면, 결정 2026-12-06).
     static let reducedMotionProgress: CGFloat = 0
+}
+
+/// `KitchenMotion.presentation` 결과.
+enum KitchenMotionPresentation: Equatable {
+    case lottie
+    case still(KitchenPiece)
+    case hidden
 }
 
 /// 냉장고 오른쪽 위 문 흔들림 (결정 2026-12-06). Figma `Door-right` `1322:96755`의 Y축 회전이

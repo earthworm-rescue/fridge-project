@@ -10,7 +10,9 @@ struct KitchenMotionTests {
                       (.toaster, CGRect(x: 354, y: 269.54, width: 110, height: 126.92)),
                       (.pendant, CGRect(x: 702, y: 0, width: 120, height: 320)),
                       // 후추는 Figma 값이 이미 그림 좌표라 +476을 더하지 않아요.
-                      (.pepper, CGRect(x: 301, y: 156, width: 60, height: 102))])
+                      (.pepper, CGRect(x: 301, y: 156, width: 60, height: 102)),
+                      // 장바구니도 이미 그림 좌표 (Figma `Basket`은 x −244인데 `Motion_basket`은 x 228).
+                      (.basket, CGRect(x: 228, y: 486, width: 168, height: 164))])
     func sceneFrames(motion: KitchenMotion, expected: CGRect) {
         #expect(motion.frame == expected)
     }
@@ -51,8 +53,84 @@ struct KitchenMotionTests {
     func drawingOrder() {
         #expect(KitchenLayer.drawingOrder.map(\.id) == [
             "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_fridge_right_door", "kitchen_freezer_drawer", "kitchen_cabinet_upper",
-            "kitchen_background_front", "kitchen_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pepper", "Motion_pendant",
+            "kitchen_background_front", "Motion_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pepper", "Motion_pendant",
         ])
+    }
+
+    /// 장바구니 Lottie가 없을 때 예전과 똑같이 그려지는 목록.
+    private static let drawnWithoutBasketLottie = [
+        "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_fridge_right_door", "kitchen_freezer_drawer", "kitchen_cabinet_upper",
+        "kitchen_background_front", "kitchen_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pepper", "Motion_pendant",
+    ]
+
+    @Test("장바구니 Lottie 파일이 없으면 멈춘 그림 `kitchen_basket`을 예전 자리에 그려요")
+    func basketMissingFileFallback() throws {
+        let still = try #require(KitchenMotion.basket.stillFallback)
+        #expect(still.asset == "kitchen_basket")
+        #expect(still.frame == CGRect(x: 232.00, y: 495.53, width: 157.76, height: 152.06))
+        #expect(still.pressArea == .basket)
+        #expect(KitchenMotion.basket.presentation(isBundled: false, reduceMotion: false) == .still(still))
+        #expect(KitchenLayer.drawnIDs(reduceMotion: false) { $0 != .basket } == Self.drawnWithoutBasketLottie)
+        // 파일이 없는 번들에서는 정말 없다고 해요.
+        let empty = try #require(Bundle(path: FileManager.default.temporaryDirectory.path))
+        #expect(!KitchenMotion.basket.isBundled(in: empty))
+    }
+
+    @Test("손 움직임 줄이기면 파일이 있어도 멈춘 그림, 아니면 Lottie")
+    func basketReduceMotionFallback() throws {
+        let still = try #require(KitchenMotion.basket.stillFallback)
+        #expect(KitchenMotion.basket.presentation(isBundled: true, reduceMotion: true) == .still(still))
+        #expect(KitchenMotion.basket.presentation(isBundled: false, reduceMotion: true) == .still(still))
+        #expect(KitchenMotion.basket.presentation(isBundled: true, reduceMotion: false) == .lottie)
+        #expect(KitchenLayer.drawnIDs(reduceMotion: true) { _ in true } == Self.drawnWithoutBasketLottie)
+    }
+
+    @Test("장바구니는 Lottie · 멈춘 그림 중 꼭 하나만 그려요 (둘 다 / 없음 안 됨)",
+          arguments: [(false, false), (false, true), (true, false), (true, true)])
+    func basketDrawnExactlyOnce(bundled: Bool, reduceMotion: Bool) {
+        let ids = KitchenLayer.drawnIDs(reduceMotion: reduceMotion) { $0 == .basket ? bundled : true }
+        let basketIDs = ids.filter { $0 == "kitchen_basket" || $0 == "Motion_basket" }
+        #expect(basketIDs.count == 1)
+        #expect(basketIDs.first == (bundled && !reduceMotion ? "Motion_basket" : "kitchen_basket"))
+        // 그리는 자리(순서)는 앞 배경 바로 위 · 토스터 아래 그대로.
+        let index = ids.firstIndex(of: basketIDs[0])
+        #expect(index.map { ids[$0 - 1] } == "kitchen_background_front")
+        #expect(index.map { ids[$0 + 1] } == "Motion_toaster")
+        // `kitchen_basket` 조각이 따로 남아 있지 않아요.
+        #expect(!KitchenLayer.pieces.contains { $0.asset == "kitchen_basket" })
+    }
+
+    @Test("지금 앱 번들 그대로면 장바구니 파일 유무에 맞게 그려요 (파일 없으면 예전과 같음)")
+    func currentBundle() {
+        let ids = KitchenLayer.drawnIDs(reduceMotion: false) { $0.isBundled() }
+        if KitchenMotion.basket.isBundled() {
+            #expect(ids.contains("Motion_basket") && !ids.contains("kitchen_basket"))
+        } else {
+            #expect(ids == Self.drawnWithoutBasketLottie)
+        }
+    }
+
+    @Test("후추 등 멈춘 그림이 없는 움직임은 예전처럼: 파일 없으면 건너뛰고, 줄이기면 Lottie 첫 장면",
+          arguments: [KitchenMotion.fridge, .toaster, .pendant, .pepper])
+    func otherMotionsUnchanged(motion: KitchenMotion) {
+        #expect(motion.stillFallback == nil)
+        #expect(motion.presentation(isBundled: false, reduceMotion: false) == .hidden)
+        #expect(motion.presentation(isBundled: true, reduceMotion: true) == .lottie)
+    }
+
+    @Test("장바구니 Lottie 사각형은 멈춘 그림과 누르는 영역을 다 감싸요 (같은 자리에 놓임)")
+    func basketFrameCoversStillAndHitArea() throws {
+        let frame = KitchenMotion.basket.frame
+        let still = try #require(KitchenMotion.basket.stillFallback).frame
+        #expect(frame.contains(still))
+        #expect(frame.contains(KitchenArea.basket.rect))
+        #expect(KitchenArea.basket.rect == CGRect(x: 232, y: 496, width: 158, height: 152))
+        // 가운데가 거의 같아요 (2pt 이내 · 4pt 이내).
+        #expect(abs(frame.midX - still.midX) < 2)
+        #expect(abs(frame.midY - still.midY) < 4)
+        // 눌림 어둡게 하는 부분은 Lottie 전체 → 누르는 영역을 덮어요.
+        let region = try #require(KitchenMotion.basket.pressRegions[.basket])
+        #expect(region.offsetBy(dx: frame.minX, dy: frame.minY).contains(KitchenArea.basket.rect))
     }
 
     @Test("양념 선반은 새 그림(1322:92940) 자리, 후추는 선반 위에 놓여요")

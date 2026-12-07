@@ -2,7 +2,7 @@ import SwiftUI
 import DesignSystem
 
 /// 부엌 그림 조각 하나 (`docs/assets-kitchen.md` 2장 표). 좌표는 그림 왼쪽 위 기준 pt, 크기는 PDF 그대로.
-struct KitchenPiece: Identifiable {
+struct KitchenPiece: Identifiable, Equatable {
     let asset: String
     let frame: CGRect
     /// 이 영역을 누르는 동안 이 조각이 어두워져요.
@@ -30,7 +30,7 @@ enum KitchenLayer: Identifiable {
     }
 
     /// 그리는 순서 (아래 → 위). Figma `Illust_v2` 자식 순서 그대로
-    /// (Wallpaper, Cabinet, Motion_fridge, Cabinet, [Sink · 주전자 · 팬 · 냄비], Basket, Motion_toaster, [Bread, Oven], Group 521, Motion_pepper, Motion_pendant).
+    /// (Wallpaper, Cabinet, Motion_fridge, Cabinet, [Sink · 주전자 · 팬 · 냄비], Motion_basket, Motion_toaster, [Bread, Oven], Group 521, Motion_pepper, Motion_pendant).
     /// 냉장고 몸통 · 왼쪽 문 · 서랍 PDF는 `Motion_fridge`가 대신 그려요. 오른쪽 문은 바로 위에 흔들며 그려요 (결정 2026-12-06).
     static let drawingOrder: [KitchenLayer] = [
         .piece(.init(asset: "kitchen_background", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil)),
@@ -42,7 +42,8 @@ enum KitchenLayer: Identifiable {
         .piece(.init(asset: "kitchen_cabinet_upper", frame: CGRect(x: 887.37, y: 34.08, width: 264.13, height: 240.33), pressArea: .pantryUpper)),
         // 앞 배경에는 토스터 · 전등이 없어요 (2026-12-06 다시 내보냄, Lottie가 그려요).
         .piece(.init(asset: "kitchen_background_front", frame: CGRect(x: 0, y: 0, width: 1150, height: 650), pressArea: nil)),
-        .piece(.init(asset: "kitchen_basket", frame: CGRect(x: 232.00, y: 495.53, width: 157.76, height: 152.06), pressArea: .basket)),
+        // 장바구니 (2026-12-07): Lottie `Motion_basket`. 파일이 없거나 손 움직임 줄이기면 멈춘 그림 `kitchen_basket` (`stillFallback`).
+        .motion(.basket),
         .motion(.toaster),
         // 식빵 · 오븐은 앞 배경 안이라 토스터 아래에 그려져요. 서로 겹치지 않아서 보이는 모습은 같아요.
         // 양념 선반 새 그림 `1322:92940` (Group 521 `1334:19585`, 2026-12-07). 후추통은 빼고 Lottie가 그려요.
@@ -53,6 +54,18 @@ enum KitchenLayer: Identifiable {
 
     static var pieces: [KitchenPiece] {
         drawingOrder.compactMap { if case .piece(let piece) = $0 { piece } else { nil } }
+    }
+
+    /// 실제로 그리는 그림 조각 + Lottie 이름 (아래 → 위). Lottie 자리는 `presentation`에 따라 Lottie / 멈춘 그림 / 없음.
+    static func drawnIDs(reduceMotion: Bool, isBundled: (KitchenMotion) -> Bool) -> [String] {
+        drawingOrder.compactMap { layer in
+            guard case .motion(let motion) = layer else { return layer.id }
+            switch motion.presentation(isBundled: isBundled(motion), reduceMotion: reduceMotion) {
+            case .lottie: return motion.rawValue
+            case .still(let piece): return piece.asset
+            case .hidden: return nil
+            }
+        }
     }
 }
 
@@ -76,8 +89,12 @@ struct KitchenIllustration: View {
                 switch layer {
                 case .piece(let piece): pieceView(piece)
                 case .motion(let motion):
-                    // Lottie 파일이 번들에 없으면 (예: `Motion_pepper.json`을 아직 안 넣음) 건너뛰어요.
-                    if motion.isBundled() { motionView(motion) }
+                    // Lottie 파일이 번들에 없으면 건너뛰거나, 멈춘 그림이 있으면 (장바구니) 그걸 그려요.
+                    switch motion.presentation(isBundled: motion.isBundled(), reduceMotion: reduceMotion) {
+                    case .lottie: motionView(motion)
+                    case .still(let piece): pieceView(piece)
+                    case .hidden: EmptyView()
+                    }
                 case .fridgeDoor: fridgeDoorView
                 case .freezerDrawer: freezerDrawerView
                 }

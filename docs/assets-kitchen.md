@@ -24,7 +24,7 @@
 | `kitchen_fridge_right_door` | `Door-right` `1000:17272` | 127.62 | 178.80 | 128.00 | 305.69 | 냉장고 위 오른쪽 문 + 메모지 2장 (냉장) |
 | `kitchen_cabinet_upper` | `Cabinet` `1000:17288` | 887.37 | 34.08 | 264.13 | 240.33 | 위 찬장 (실온, 옆으로 밀어야 보임) |
 | `kitchen_background_front` | 아래 6개 묶음 | 0 | 0 | 1150 | 650 | 앞 배경. 싱크대 `1000:17301`, 물주전자 `1000:17313`, 라자냐 팬 `1000:17314`, 냄비 `1000:17317`, 식빵 `1000:17473`, 오븐 `1000:17484`. **전등 · 토스터는 없어요** (아래 "Lottie가 그리는 것") |
-| `kitchen_basket` | `Basket` `1000:17322` | 232.00 | 495.53 | 157.76 | 152.06 | 장바구니 (장보기) |
+| `kitchen_basket` | `Basket` `1000:17322` | 232.00 | 495.53 | 157.76 | 152.06 | 장바구니 (장보기). 2026-12-07부터 Lottie `Motion_basket`이 대신 그리고, 파일이 없거나 손 움직임 줄이기일 때만 이 그림 |
 | `kitchen_seasoning_shelf` | `Group 521` `1334:19585` (새 그림 `1322:92940`) | 259 | 188 | 375.37 | 83.39 | 양념 선반 · 병 (조미료). 2026-12-07 바꿈: 후추통 빠짐(Lottie `Motion_pepper`), 오른쪽 병은 마요 · 토마토. PDF가 잘리지 않아 `OK` (MediaBox 375.365723 × 83.388031). 예전 `Group 520` `1000:17498`(258.97, 187.75, 375.37 × 82.88) 대신 |
 
 - 크기가 Figma 노드 크기보다 조금 큰 조각이 있어요 (선 · 메모지가 노드 밖으로 나옴, 위 찬장은 둘레 4pt 투명 여백). 표의 x, y, 폭, 높이가 **PDF 그대로의 값**이니 이 값을 쓰면 원본과 똑같이 맞아요.
@@ -42,7 +42,7 @@ Figma 순서 그대로예요. 이 순서를 지켜야 겹치는 곳(토스터 �
 6. `kitchen_fridge_right_door`
 7. `kitchen_cabinet_upper`
 8. `kitchen_background_front`
-9. `kitchen_basket`
+9. Lottie `Motion_basket` (파일 없음 · 손 움직임 줄이기면 `kitchen_basket`)
 10. `kitchen_seasoning_shelf`
 11. (Lottie `Motion_pepper` — 선반 바로 위, 전등 아래)
 
@@ -54,6 +54,7 @@ Figma 순서 그대로예요. 이 순서를 지켜야 겹치는 곳(토스터 �
 |---|---|---|
 | 전등 `Pendant lamp` `1000:17296` | `App/Resources/Motion/Motion_pendant.json` (120 × 320) | `Motion_pendant` `1322:96772` |
 | 토스터 `Toaster` `1000:17434` (튀어나오는 식빵 조각 포함) | `App/Resources/Motion/Motion_toaster.json` (110 × 127) | `Motion_toaster` `1322:90547` |
+| 장바구니 `Basket` `1000:17322` (2026-12-07) | `App/Resources/Motion/Motion_basket.json` (168 × 164, 그림 x 228 · y 486) | `Motion_basket` `1348:18671` |
 | 후추통 (양념 선반 `1334:19585` 안, 2026-12-07) | `App/Resources/Motion/Motion_pepper.json` (60 × 102, 그림 x 301 · y 156) | `Motion_pepper` `1342:18630` (내보내기 `1342:18721`) |
 
 - 식빵 `1000:17473`(토스터 오른쪽 덩어리 빵, 68 × 61)은 Lottie에 없어서 앞 배경에 남겨요. 토스터 Lottie의 `Sliced bread`는 토스터 안에서 튀어나오는 조각(약 42 × 36)이라 다른 그림이에요.
