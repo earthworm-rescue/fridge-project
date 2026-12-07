@@ -49,7 +49,9 @@ SOURCES = {
     "1000:17206": (255.53, 393.36, 382.029297, 246.045654, "WIDTH_FIX"),  # Cabinet (아래)
     "1000:17288": (891.37, 38.08, None, None, "CM_FIX"),  # Cabinet (위)
     "1000:17322": (232.00, 495.53, 157.762207, 152.059448, "OK"),  # Basket
-    "1000:17498": (258.97, 187.75, 375.365723, 82.884766, "WIDTH_FIX"),  # Group 520 (양념 선반)
+    # Group 521 (양념 선반, 2026-12-07 새 그림 1322:92940 · 후추통 뺌 → Lottie Motion_pepper).
+    # 잘리지 않은 PDF라 크기는 MediaBox 그대로 (375.365723 x 83.388031). 예전 Group 520 1000:17498(WIDTH_FIX)을 대신해요.
+    "1334:19585": (259.00, 188.00, None, None, "OK"),
     # 아이콘 (24pt 컴포넌트 → 36pt로 1.5배)
     "962:4213": (0, 0, 24.0, 24.0, "OK"),
     "962:4214": (0, 0, 24.0, 24.0, "OK"),
@@ -64,6 +66,10 @@ SOURCES = {
 FRONT_EXCLUDED = {
     "1000:17296": "Pendant lamp → Motion_pendant.json (1322:96772)",
     "1000:17434": "Toaster (+ 튀어나오는 식빵 조각) → Motion_toaster.json (1322:90547)",
+}
+# 양념 선반(1334:19585)에서 뺀 것 — 이미 Figma에서 빠진 채로 내보내져요. 참고용.
+SHELF_EXCLUDED = {
+    "Pepper mill": "→ Motion_pepper.json (1342:18630, 내보내기 1342:18721)",
 }
 
 # 에셋 이름 → 그리는 노드 (아래에서 위 순서), 종류
@@ -81,7 +87,7 @@ ASSETS = [
     ("kitchen_fridge_right_door", ["1000:17272"], "piece"),
     ("kitchen_cabinet_upper", ["1000:17288"], "piece"),
     ("kitchen_basket", ["1000:17322"], "piece"),
-    ("kitchen_seasoning_shelf", ["1000:17498"], "piece"),
+    ("kitchen_seasoning_shelf", ["1334:19585"], "piece"),
     ("tab_kitchen_on", ["962:4213"], "icon36"),
     ("tab_kitchen_off", ["962:4214"], "icon36"),
     ("tab_mealplan_on", ["962:4211"], "icon36"),

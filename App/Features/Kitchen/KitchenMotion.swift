@@ -2,14 +2,22 @@ import SwiftUI
 import DesignSystem
 
 /// 부엌 그림 속 Lottie 움직임 (Figma `Illust_v2` 안 `Motion_*` 프레임, 결정 2026-12-06).
-/// 파일은 `App/Resources/Motion/<이름>.json` (Figma Export › Animated › Lottie). 셋 다 계속 반복해요.
+/// 파일은 `App/Resources/Motion/<이름>.json` (Figma Export › Animated › Lottie). 모두 계속 반복해요.
 enum KitchenMotion: String, CaseIterable, Sendable {
     case fridge = "Motion_fridge"
     case toaster = "Motion_toaster"
     case pendant = "Motion_pendant"
+    /// 양념 선반 위 후추통 (결정 2026-12-07). Figma `1342:18630`, 내보내기 노드 `1342:18721`.
+    case pepper = "Motion_pepper"
 
     /// 번들 속 Lottie 파일 이름 (확장자 `.json` 빼고).
     var resourceName: String { rawValue }
+
+    /// 앱 번들에 Lottie 파일이 있는지. 없으면 그 움직임은 건너뛰어요 (그리지 않음, 멈추지 않음).
+    /// 파일이 들어온 뒤에도 이 확인은 남겨 둬요 (결정 2026-12-07).
+    func isBundled(in bundle: Bundle = .main) -> Bool {
+        bundle.url(forResource: resourceName, withExtension: "json") != nil
+    }
 
     /// Figma 노드 ID.
     var figmaNode: String {
@@ -17,20 +25,32 @@ enum KitchenMotion: String, CaseIterable, Sendable {
         case .fridge: "1322:96700"
         case .toaster: "1322:90547"
         case .pendant: "1322:96772"
+        case .pepper: "1342:18630"
         }
     }
 
-    /// `Illust_v2` 프레임 왼쪽 위 기준 위치 · 크기 (Figma 값 그대로).
+    /// Figma 위치 · 크기 (Figma 값 그대로). 후추만 이미 그림 좌표예요 (`frame` 참고).
     var figmaFrame: CGRect {
         switch self {
         case .fridge: CGRect(x: -485, y: 167, width: 272, height: 484)
         case .toaster: CGRect(x: -122, y: 269.54, width: 110, height: 126.92)
         case .pendant: CGRect(x: 226, y: 0, width: 120, height: 320)
+        case .pepper: CGRect(x: 301, y: 156, width: 60, height: 102)
         }
     }
 
     /// 그림 좌표(1150×650, `docs/assets-kitchen.md`)의 사각형.
-    var frame: CGRect { figmaFrame.offsetBy(dx: Self.figmaToScene.width, dy: Self.figmaToScene.height) }
+    var frame: CGRect {
+        switch self {
+        case .fridge, .toaster, .pendant:
+            figmaFrame.offsetBy(dx: Self.figmaToScene.width, dy: Self.figmaToScene.height)
+        case .pepper:
+            // `Motion_pepper`(1342:18630)는 `Illust_v2`(밀려 있는 좌표)가 아니라 양념 선반 새 그림
+            // `1322:92940`과 같은 그림 좌표에 놓여 있어서 +476을 더하지 않아요. 선반 조각 (259, 188) 기준
+            // 후추통이 빠진 자리(그림 x ≈ 320–342) 위에 와요.
+            figmaFrame
+        }
+    }
 
     /// Figma `Illust_v2` 좌표 → 그림 좌표. 아래 찬장 `1000:17206`(Figma x −220.47 → 그림 x 255.53),
     /// 장바구니 · 양념 선반도 같은 차이라 x +476, y 그대로예요.
@@ -43,7 +63,7 @@ enum KitchenMotion: String, CaseIterable, Sendable {
         case .fridge:
             [.fridge: CGRect(x: 0, y: 0, width: 272, height: 318),
              .freezer: CGRect(x: 0, y: 318, width: 272, height: 484 - 318)]
-        case .toaster, .pendant:
+        case .toaster, .pendant, .pepper:
             [:]
         }
     }

@@ -8,7 +8,9 @@ struct KitchenMotionTests {
     @Test("Figma 위치를 그림 좌표로 바꾼 사각형",
           arguments: [(KitchenMotion.fridge, CGRect(x: -9, y: 167, width: 272, height: 484)),
                       (.toaster, CGRect(x: 354, y: 269.54, width: 110, height: 126.92)),
-                      (.pendant, CGRect(x: 702, y: 0, width: 120, height: 320))])
+                      (.pendant, CGRect(x: 702, y: 0, width: 120, height: 320)),
+                      // 후추는 Figma 값이 이미 그림 좌표라 +476을 더하지 않아요.
+                      (.pepper, CGRect(x: 301, y: 156, width: 60, height: 102))])
     func sceneFrames(motion: KitchenMotion, expected: CGRect) {
         #expect(motion.frame == expected)
     }
@@ -19,10 +21,19 @@ struct KitchenMotionTests {
         #expect(abs(-220.47 + KitchenMotion.figmaToScene.width - cabinet.frame.minX) < 0.01)
     }
 
-    @Test("Lottie 파일이 앱 번들에 있고 Figma 크기와 같아요", arguments: KitchenMotion.allCases)
+    @Test("냉장고 · 토스터 · 전등 Lottie는 꼭 앱 번들에 있어요", arguments: [KitchenMotion.fridge, .toaster, .pendant])
+    func requiredFilesBundled(motion: KitchenMotion) {
+        #expect(motion.isBundled())
+    }
+
+    @Test("번들에 있는 Lottie는 Figma 크기와 같아요 (없는 파일은 건너뜀 — 후추는 사용자가 내보낼 예정)",
+          arguments: KitchenMotion.allCases)
     func bundledFile(motion: KitchenMotion) throws {
-        let url = try #require(Bundle(for: BundleMarker.self).url(forResource: motion.resourceName, withExtension: "json")
-                               ?? Bundle.main.url(forResource: motion.resourceName, withExtension: "json"))
+        guard let url = Bundle(for: BundleMarker.self).url(forResource: motion.resourceName, withExtension: "json")
+                ?? Bundle.main.url(forResource: motion.resourceName, withExtension: "json") else {
+            #expect(!motion.isBundled())
+            return
+        }
         let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         #expect((json["w"] as? NSNumber)?.doubleValue == Double(motion.figmaFrame.width.rounded()))
         #expect((json["h"] as? NSNumber)?.doubleValue == Double(motion.figmaFrame.height.rounded()))
@@ -36,12 +47,21 @@ struct KitchenMotionTests {
         }
     }
 
-    @Test("그리는 순서는 Figma 자식 순서 (냉장고 → 흔들리는 오른쪽 문 → 서랍 → 위 찬장 → 앞 배경 → 장바구니 → 토스터 → 양념 선반 → 전등)")
+    @Test("그리는 순서는 Figma 자식 순서 (냉장고 → 흔들리는 오른쪽 문 → 서랍 → 위 찬장 → 앞 배경 → 장바구니 → 토스터 → 양념 선반 → 후추 → 전등)")
     func drawingOrder() {
         #expect(KitchenLayer.drawingOrder.map(\.id) == [
             "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_fridge_right_door", "kitchen_freezer_drawer", "kitchen_cabinet_upper",
-            "kitchen_background_front", "kitchen_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pendant",
+            "kitchen_background_front", "kitchen_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pepper", "Motion_pendant",
         ])
+    }
+
+    @Test("양념 선반은 새 그림(1322:92940) 자리, 후추는 선반 위에 놓여요")
+    func shelfAndPepperFrames() throws {
+        let shelf = try #require(KitchenLayer.pieces.first { $0.asset == "kitchen_seasoning_shelf" })
+        #expect(shelf.frame == CGRect(x: 259, y: 188, width: 375.37, height: 83.39))
+        let pepper = KitchenMotion.pepper.frame
+        #expect(shelf.frame.contains(CGPoint(x: pepper.midX, y: pepper.maxY - 1)))
+        #expect(pepper.minY < shelf.frame.minY)
     }
 
     @Test("냉장고 눌림 부분은 냉장 · 냉동 누르는 영역을 덮어요")
@@ -54,6 +74,7 @@ struct KitchenMotionTests {
         }
         #expect(KitchenMotion.toaster.pressRegions.isEmpty)
         #expect(KitchenMotion.pendant.pressRegions.isEmpty)
+        #expect(KitchenMotion.pepper.pressRegions.isEmpty)
     }
 }
 
