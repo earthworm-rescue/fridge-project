@@ -65,6 +65,8 @@ struct CompartmentDetailView: View {
         }
         .background(DSColor.Background.default)
         .toolbar(.hidden, for: .navigationBar)
+        // 내비 바를 숨겨도 왼쪽 끝 쓸어 뒤로 가기가 되게 (보통 push와 같게)
+        .background(InteractivePopEnabler().frame(width: 0, height: 0))
     }
 
     private var header: some View {
