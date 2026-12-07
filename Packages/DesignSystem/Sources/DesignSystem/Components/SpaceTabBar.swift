@@ -38,6 +38,27 @@ public struct SpaceTabBar<ID: Hashable>: View {
             ForEach(items) { item in
                 let isSelected = item.id == selection
                 Button { selection = item.id } label: {
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: Self.height)
+                        .overlay(alignment: .bottom) {
+                            if isSelected {
+                                // Figma `Underline Tab Item` 1031:1366 — 탭 높이 38의 아래 2pt(36–38)가 밑줄이고,
+                                // `Segment Tabs` 1036:1419 경계선 1pt(38–39)는 그 아래에 따로 있어요.
+                                // 경계선만큼 올려 그려야 밑줄 2pt가 다 보여요 (디자인 QA D4).
+                                Rectangle().fill(DSColor.Text.primary)
+                                    .frame(height: DSBorderWidth.s2)
+                                    .padding(.bottom, DSBorderWidth.s1)
+                            }
+                        }
+                        // 그리는 높이는 39pt(Figma), 터치 영역은 위아래로 넓혀 44pt
+                        .contentShape(Rectangle().inset(by: -(DSSize.s11 - Self.height) / 2))
+                }
+                .buttonStyle(.plain)
+                // 아이콘 + 레이블은 버튼 밖에 얹어 탭을 바꿀 때 바로 바뀌게 해요 (2026-12-07 결정).
+                // 버튼 안에 두면 `.plain` 눌림 흐림이 풀리는 애니메이션에 실려 아이콘이 흐려졌다 나타나고
+                // 레이블이 옆으로 미끄러졌어요. 밑줄은 버튼 안에 그대로 둬서 지금처럼 움직여요.
+                .overlay(alignment: .top) {
                     HStack(spacing: DSSpacing.s1) {
                         if isSelected, let icon = item.icon {
                             // Figma `Underline Tab Item` 1031:1366 — 20×20, 선택된 탭에만
@@ -54,17 +75,11 @@ public struct SpaceTabBar<ID: Hashable>: View {
                     .frame(height: DSSize.s5)
                     .padding(.top, DSSpacing.s2)
                     .padding(.horizontal, DSSpacing.s3)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: Self.height, alignment: .top)
-                    .overlay(alignment: .bottom) {
-                        if isSelected {
-                            Rectangle().fill(DSColor.Text.primary).frame(height: DSBorderWidth.s2)
-                        }
-                    }
-                    // 그리는 높이는 39pt(Figma), 터치 영역은 위아래로 넓혀 44pt
-                    .contentShape(Rectangle().inset(by: -(DSSize.s11 - Self.height) / 2))
+                    // 부르는 쪽이 `withAnimation`으로 바꿔도 아이콘·레이블은 움직이지 않아요.
+                    .transaction { $0.animation = nil }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
                 .accessibilityLabel(item.title)
                 .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
@@ -97,6 +112,25 @@ public struct SpaceTabBar<ID: Hashable>: View {
         SegmentTabItem(id: "pantry", title: "실온", systemImage: "basket.fill"),
         SegmentTabItem(id: "seasoning", title: "조미료", systemImage: "flask.fill"),
     ], selection: $selection)
+}
+
+#Preview("Space Tab Bar · 밑줄 2pt · 바로 바뀜") {
+    // 밑줄 2pt가 경계선 위(탭 위에서 36–38pt)에 다 보이는지, 천천히 `withAnimation`으로 바꿔도
+    // 아이콘·레이블이 흐려지거나 미끄러지지 않고 바로 바뀌는지 확인해요 (2026-12-07).
+    @Previewable @State var selection = "fridge"
+    let ids = ["fridge", "freezer", "pantry", "seasoning"]
+    VStack(spacing: DSSpacing.s4) {
+        SpaceTabBar(items: [
+            SegmentTabItem(id: "fridge", title: "냉장", icon: .image(Image(systemName: "leaf.fill"))),
+            SegmentTabItem(id: "freezer", title: "냉동", icon: .image(Image(systemName: "snowflake"))),
+            SegmentTabItem(id: "pantry", title: "실온", icon: .image(Image(systemName: "birthday.cake.fill"))),
+            SegmentTabItem(id: "seasoning", title: "조미료", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
+        ], selection: $selection)
+        Button("다음 탭 (2초 애니메이션)") {
+            let next = ids[((ids.firstIndex(of: selection) ?? 0) + 1) % ids.count]
+            withAnimation(.linear(duration: 2)) { selection = next }
+        }
+    }
 }
 
 #Preview("Space Tab Bar · 조미료 선택") {
