@@ -104,6 +104,45 @@ struct KitchenNightTests {
     }
 
     /// Lottie 모양 안에서 이름이 `name`인 묶음(`gr`).
+    @Test("밤에는 전등 Lottie를 옮겨 갓 꼭지가 흔들리는 불빛 축과 같은 자리예요 (`Illust_v2_dark` 갓 위 끝 156.37)")
+    func nightPendantShadeMeetsLightApex() {
+        let night = KitchenMotion.pendant.nightFrame
+        let shadeTop = CGPoint(x: night.minX + KitchenMotion.pendantShadeTop.x,
+                               y: night.minY + KitchenMotion.pendantShadeTop.y)
+        #expect(abs(shadeTop.x - KitchenNightLight.pivot.x) < 0.001)
+        #expect(abs(shadeTop.y - KitchenNightLight.pivot.y) < 0.001)
+        // 낮 자리에서 20pt 위로 (밤 그림의 전등 묶음 y −20).
+        #expect(abs(night.minY - (KitchenMotion.pendant.frame.minY - 20)) < 0.01)
+        #expect(abs(night.minX - KitchenMotion.pendant.frame.minX) < 1)
+        // 낮은 그대로, 다른 움직임도 그대로.
+        for motion in KitchenMotion.allCases where motion != .pendant {
+            #expect(motion.nightFrame == motion.frame)
+        }
+    }
+
+    @Test("`pendantShadeTop`은 Lottie 파일의 갓 회전 축과 같아요")
+    func pendantShadeTopMatchesLottie() throws {
+        let url = try #require(Bundle.main.url(forResource: KitchenMotion.pendant.resourceName, withExtension: "json"))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let layers = try #require(json["layers"] as? [[String: Any]])
+        let lamp = try #require(layers.first { $0["nm"] as? String == "Pendant lamp" })
+        let lampIndex = try #require(lamp["ind"] as? Int)
+        // 갓 = `Pendant lamp`의 자식 중 회전 키프레임이 있는 `Union`.
+        let shade = try #require(layers.first {
+            $0["nm"] as? String == "Union" && $0["parent"] as? Int == lampIndex
+                && (($0["ks"] as? [String: Any])?["r"] as? [String: Any])?["a"] as? Int == 1
+        })
+        func point(_ layer: [String: Any], _ key: String) throws -> CGPoint {
+            let ks = try #require(layer["ks"] as? [String: Any])
+            let value = try #require((ks[key] as? [String: Any])?["k"] as? [Double])
+            return CGPoint(x: value[0], y: value[1])
+        }
+        let lampPosition = try point(lamp, "p")
+        let shadePosition = try point(shade, "p")
+        #expect(abs(lampPosition.x + shadePosition.x - KitchenMotion.pendantShadeTop.x) < 0.01)
+        #expect(abs(lampPosition.y + shadePosition.y - KitchenMotion.pendantShadeTop.y) < 0.01)
+    }
+
     private static func group(named name: String, in shapes: [[String: Any]]) -> [String: Any]? {
         for shape in shapes where shape["ty"] as? String == "gr" {
             if shape["nm"] as? String == name { return shape }
