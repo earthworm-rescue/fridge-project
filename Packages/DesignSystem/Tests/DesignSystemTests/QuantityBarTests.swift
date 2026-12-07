@@ -35,6 +35,19 @@ struct QuantityBarTests {
         #expect(QuantityBar.fillWidth(percent: 5, width: 322) == 32)
     }
 
+    @Test("47에서 손을 떼면 47 그대로 — 단계 가운데나 25/53/82로 맞추지 않아요, 막대도 47% 자리, 단계는 보통")
+    func releaseAt47StaysAt47() {
+        let width: CGFloat = 322
+        let x = width * 0.47
+        let released = QuantityBar.percent(atX: x, width: width)
+        #expect(released == 47)
+        #expect(abs(QuantityBar.fillWidth(percent: released, width: width) - x) < 0.0001)
+        #expect(QuantityLevel(percent: released) == .normal)
+        #expect(QuantityLevel(percent: released).label == "보통")
+        // 옛 단계 위치(보통 53%)로 튀지 않아요
+        #expect(QuantityBar.fillWidth(percent: released, width: width) != width * 0.53)
+    }
+
     @Test("VoiceOver 조절: 한 번에 ±10, 0과 100에서 멈춰요")
     func accessibilityAdjust() {
         #expect(QuantityBar.adjusted(50, increment: true) == 60)
@@ -43,5 +56,19 @@ struct QuantityBarTests {
         #expect(QuantityBar.adjusted(100, increment: true) == 100)
         #expect(QuantityBar.adjusted(4, increment: false) == 0)
         #expect(QuantityBar.adjusted(0, increment: false) == 0)
+    }
+}
+
+@Suite("Status tag")
+struct StatusTagTests {
+    @Test("양 단계 → 태그 색: 넉넉 success · 보통 warning · 조금 danger, 글자는 조금 / 보통 / 넉넉")
+    func levelTone() {
+        #expect(StatusTag.tone(for: .plenty) == .success)
+        #expect(StatusTag.tone(for: .normal) == .warning)
+        #expect(StatusTag.tone(for: .low) == .danger)
+        #expect(StatusTag.tone(for: QuantityLevel(percent: 33)) == .danger)
+        #expect(StatusTag.tone(for: QuantityLevel(percent: 34)) == .warning)
+        #expect(StatusTag.tone(for: QuantityLevel(percent: 66)) == .warning)
+        #expect(StatusTag.tone(for: QuantityLevel(percent: 67)) == .success)
     }
 }

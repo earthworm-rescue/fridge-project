@@ -1,0 +1,87 @@
+import SwiftUI
+import SwiftData
+import DesignSystem
+
+/// 칸 상세에 보일 재료와 양 태그 (테스트할 수 있게 화면과 나눠 둬요).
+enum CompartmentDetail {
+    /// 그 공간 · 그 칸의 재료 전부, 최근 담은 순 (선반 장면과 같은 순서 — 장면은 일부만, 상세는 전부).
+    static func items(_ items: [OwnedItem], space: SpaceKey, compartment: String) -> [OwnedItem] {
+        items
+            .filter { $0.spaceKey == space.rawValue && $0.compartmentKey == compartment }
+            .sorted { $0.addedAt > $1.addedAt }
+    }
+
+    /// 양 태그 단계. 양념(양 없는 공간)은 nil → 태그 없음 (Figma `Ingredient Item` `Show status` 끔).
+    /// 값은 `amountPercent`, 아직 옮기지 않은 옛 기록이면 옮길 값(20 / 50 / 85)으로 계산해요.
+    static func statusLevel(for item: OwnedItem) -> QuantityLevel? {
+        guard item.space?.tracksAmount ?? false else { return nil }
+        let percent = item.amountPercent ?? item.amountLevel?.migratedPercent ?? Amount.defaultPercent
+        return QuantityLevel(percent: percent)
+    }
+}
+
+/// 칸 상세 (Figma `675:26224` · 재료 선택 + 정보 바 `752:66999`). 내 재료 보기 시트의 칸 뱃지를 누르면
+/// 같은 시트 안으로 넘어와요 (`NavigationStack` push, 재료 추가와 같은 방식).
+/// 머리: 뒤로 · 칸 이름 · `+`(그 공간 재료 추가). 아래 5열 격자에 그 칸 재료 전부, 재료마다 양 태그.
+/// 재료를 누르면 시트와 같은 정보 바가 떠요 — 정보 바 · 토스트 · 확인 창은 `SpaceSheetView`가 그려요.
+struct CompartmentDetailView: View {
+    let space: SpaceKey
+    let compartmentKey: String
+    let title: String
+    @Binding var selectedID: UUID?
+    let onBack: () -> Void
+    let onAdd: () -> Void
+
+    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var allItems: [OwnedItem]
+
+    /// Figma `Ingredient Grid`: 5열, 가로 · 세로 간격 4, 좌우 여백 20 · 위아래 2.
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: DSSpacing.s1, alignment: .top), count: 5)
+
+    var body: some View {
+        let items = CompartmentDetail.items(allItems, space: space, compartment: compartmentKey)
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: DSSpacing.s1) {
+                    ForEach(items, id: \.id) { item in
+                        IngredientItem(name: item.displayName, status: CompartmentDetail.statusLevel(for: item),
+                                       isSelected: item.id == selectedID) {
+                            withAnimation(.snappy(duration: 0.2)) { selectedID = item.id }
+                        } illustration: {
+                            IngredientIllustration(
+                                name: item.displayName, assetName: item.ingredientKey,
+                                cell: ShelfCellSize(width: item.ingredient?.cellWidth ?? 1,
+                                                    height: item.ingredient?.cellHeight ?? 1),
+                                fitSide: IngredientItem<EmptyView>.illustrationSide)
+                        }
+                    }
+                }
+                .padding(.horizontal, DSSpacing.s5)
+                .padding(.vertical, DSSpacing.s0_5)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요 (시트와 같음)
+        }
+        .background(DSColor.Background.default)
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var header: some View {
+        VStack(spacing: 0) {
+            SheetHandle()
+            HStack(spacing: DSSpacing.s1) {
+                IconButton(systemName: "arrow.left", label: "뒤로", action: onBack)
+                Text(title)
+                    .dsFont(DSFont.title)
+                    .foregroundStyle(DSColor.Text.primary)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                IconButton(systemName: "plus", label: "재료 추가", action: onAdd)
+            }
+            .padding(.horizontal, DSSpacing.s3)
+            .frame(minHeight: DSSize.s12)
+        }
+    }
+}

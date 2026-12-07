@@ -216,6 +216,22 @@ struct KitchenInventoryTests {
         #expect(item.accessibilityText == "우유, \(label)")
     }
 
+    @Test("47로 두면 47 그대로 저장되고, 다시 읽어도(재실행) 47 · 보통")
+    func releaseAt47IsKeptAcrossReload() throws {
+        let item = try #require(try inventory.add(ingredientKey: "milk", to: .fridge))
+        try inventory.setAmount(percent: 47, for: item)
+        #expect(item.amountPercent == 47)
+        #expect(item.amount == "normal")
+
+        // 새 컨텍스트 = 앱을 다시 켜서 저장소에서 읽는 것과 같아요. 켤 때 하는 일(중복 정리 · 옮기기 · 시드)도 거쳐요.
+        let reloaded = ModelContext(container)
+        KitchenSeeder.bootstrap(reloaded)
+        let milk = try #require(KitchenInventory(context: reloaded).items(in: .fridge).first { $0.ingredientKey == "milk" })
+        #expect(milk.amountPercent == 47)
+        #expect(milk.amountLevel == .normal)
+        #expect(CompartmentDetail.statusLevel(for: milk) == .normal)
+    }
+
     @Test("옛 기록 옮기기: amount만 있는 기록은 low 20 · normal 50 · plenty 85, 양념 · 이미 값 있는 기록은 그대로")
     func migrateLegacyAmount() throws {
         func legacy(_ key: String, _ space: SpaceKey, _ compartment: String, _ amount: String?) -> OwnedItem {
