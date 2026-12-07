@@ -30,6 +30,24 @@ public struct StatusTag: View {
             }
         }
 
+        /// 아이콘 속 기호 색 (체크 · `!`). Figma: positive = 흰 체크, caution · warning = 진한 `!`.
+        var glyph: Color {
+            switch self {
+            case .success: DSColor.Primitive.white
+            case .warning: DSColor.Primitive.yellow500
+            case .danger: DSColor.Primitive.red500
+            }
+        }
+
+        /// 아이콘 바탕 모양 색. Figma: positive = 진한 초록 사각, caution · warning = 연한 원 · 삼각.
+        var shape: Color {
+            switch self {
+            case .success: DSColor.Primitive.green600
+            case .warning: DSColor.Primitive.yellow300
+            case .danger: DSColor.Primitive.red200
+            }
+        }
+
         var systemImage: String {
             switch self {
             case .success: "checkmark.square.fill"
@@ -65,7 +83,8 @@ public struct StatusTag: View {
         HStack(spacing: DSSpacing.s0_5) {
             Image(systemName: tone.systemImage)
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(tone.foreground)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(tone.glyph, tone.shape) // (기호, 바탕) — Figma 두 색 그림 흉내 (임시)
                 .frame(width: DSSize.s3, height: DSSize.s3)
             Text(label)
                 .dsFont(DSFont.caption)
