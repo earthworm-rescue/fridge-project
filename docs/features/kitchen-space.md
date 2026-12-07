@@ -43,7 +43,7 @@
 | 칸 바텀시트 (칸 전체 재료 목록) | 위 칸 상세가 이 자리일 수 있어요 | 나중 (위 미정이 정해지면 고침) |
 | 주방 메인 (공간 그림) | `599:20030` (스펙에 적힌 노드) | 나중 |
 
-쓰는 Figma 컴포넌트: `Sheet Header`, `Segment Tabs` (+ `Segment Tabs/_Element/Underline Tab Item` `1031:1366`), `Button/Link` `1063:1847` (칸 뱃지), `Ingredient Sheet` `1065:2123` (정보 바), `Quantity Bar` `1059:1808`, `Button/Text` `1045:1590`, `Button/Icon`, `Button/Icon Pair`, `Category Nav Item` `1031:1476`, `Selectable Card` `1091:5303`, `Illust/Ingredient/*`.
+쓰는 Figma 컴포넌트: `Sheet Header`, `Segment Tabs` (+ `Segment Tabs/_Element/Underline Tab Item` `1031:1366`), `Button/Link` `1063:1847` (칸 뱃지), `Floating Sheet` `1445:20228` (정보 바, 예전 `Ingredient Sheet` `1065:2123`은 지워짐), `Quantity Bar` `1059:1808`, `Button/Text` `1045:1590`, `Button/Icon`, `Button/Icon Pair`, `Category Nav Item` `1031:1476`, `Selectable Card` `1091:5303`, `Illust/Ingredient/*`.
 
 ---
 
@@ -271,12 +271,15 @@
 
 ### 4-8. 재료를 눌렀을 때 — 선택 표시 (`Selected Item`)
 
+- (2026-12-07 Figma 바뀜) `Selected Item` `1413:19347` 크기 = 안의 그림 크기(안쪽 여백 0), 꺾쇠는 칸 바깥 4pt에 그려요. **선택해도 선반 배치가 밀리지 않아요.**
 - 셀 둘레에 4pt 여백을 두고, 네 모서리에 8×8 꺾쇠(┌ ┐ └ ┘)를 그려요. 선 색 `primitive/rose/400` (`DSColor.Primitive.rose400`), 선 굵기 `DSBorderWidth.s1`, 꺾쇠 모서리 둥글기 `DSRadius.s1`.
   - 예: 48×24 버터 → 선택 표시 56×32.
 - 한 번에 하나만 선택돼요. 다른 재료를 누르면 선택이 옮겨가요 **(임시)**.
 - 빈 곳을 누르거나 정보 바의 X를 누르면 선택이 풀리고 정보 바가 닫혀요 **(임시)**.
 
-### 4-9. 정보 바 (`Ingredient Sheet`)
+### 4-9. 정보 바 (`Floating Sheet` `1445:20228`)
+
+- (2026-12-07 Figma 바뀜) 범용 시트예요: `Sheet Header` / Content = Slot(기본 `Quantity Bar`, 안쪽 여백 위 12 · 좌우 20 · 아래 0, 간격 20) / Actions = `Button Group`(좌우 20, 위 20), `Show actions` 켬/끔. 코드도 같은 구조의 범용 시트(Content `@ViewBuilder`, 버튼은 `ButtonGroup`)로 맞춰요.
 
 - 시트 **안의 오버레이**예요. 새 시트(`presentationDetents`)를 띄우지 않아요.
 - 화면 양옆 20pt 띄우고 (폭 362), 아래쪽에 떠요. 모서리 `DSRadius.s8` (32), 배경 흰색, 그림자 있음, 아래 안쪽 여백 `DSSpacing.s6` (24).
@@ -536,7 +539,7 @@
 | 삭제 토스트 (실행취소 없음 — 추가 필요) | `745:61798` |
 | 양 안내 말풍선 | `744:57287` |
 | 칸 상세 (범위 미정, 양 뱃지 `부족`) | `675:26224`, `752:66999` |
-| 정보 바 컴포넌트 `Ingredient Sheet` | `1065:2123` |
+| 정보 바 컴포넌트 `Floating Sheet` (예전 `Ingredient Sheet` `1065:2123`) | `1445:20228` |
 | 양 막대 `Quantity Bar` | `1059:1808` |
 | 칸 뱃지 `Button/Link` | `1063:1847` |
 | 탭 항목 `Underline Tab Item` | `1031:1366` |
