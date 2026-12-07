@@ -41,3 +41,9 @@ Figma 파일은 **읽기만** 해요.
    - 컴포넌트를 더하거나 이름을 바꿨다면 Illustration 섹션 `1091:5267`에서 `Illust/Ingredient/` 컴포넌트 목록을 다시 뽑아 이 JSON을 고쳐요.
 2. `python3 tools/export_ingredients.py <PDF 폴더>` — `Ingredients/` 폴더를 지우고 다시 써요. 끝에 짝 안 맞는 목록을 출력해요.
 3. `~/.local/xcodegen/bin/xcodegen generate`
+
+## 5. 앱에서 확인 (2026-12-07)
+
+- `xcodegen generate` 뒤 `xcodebuild build` (iPhone Air 시뮬레이터) 성공. 에셋 카탈로그 경고 · 오류 없음. `Assets.car` 약 26MB (Debug, 시뮬레이터).
+- `-inMemoryStore -seedSampleItems -openSpace fridge`로 연 공간 시트: 코드 변경 없이 회색 자리 그림이 그림으로 바뀌었어요. 그림 없는 두부 · 김치만 회색 그대로 (`docs/qa/screenshots/2026-12-07-ingredient-assets-space-fridge.png`).
+- 우유(흰 팩)는 냉장 카드 바탕(`#FFF2EE`) 위에서 대비가 낮아 흐려 보여요. 그림은 선명해요 (번짐 없음).
