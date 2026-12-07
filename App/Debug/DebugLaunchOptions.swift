@@ -3,7 +3,8 @@ import Foundation
 import SwiftData
 
 /// 개발·QA용 실행 인자 (Debug 빌드에서만).
-/// - `-seedSampleItems`: 냉장 재료를 지우고 샘플 재료를 칸마다 넣어요 (유제품·계란 7개 → 장면 6개 · 뱃지 7).
+/// - `-seedSampleItems`: 냉장 · 양념 재료를 지우고 샘플 재료를 넣어요 (냉장 유제품·계란 7개 → 장면 6개 · 뱃지 7,
+///   양 20 / 50 / 85가 고루, 양념 장류·소스 6개).
 /// - `-removeItem <재료 키>`: `-seedSampleItems` 뒤 그 재료를 냉장에서 빼요 (예: `milk` → 유제품·계란 6개).
 /// - `-openSpace <fridge|freezer|pantry|seasoning>`: 켜자마자 그 공간 시트를 열어요.
 /// - `-selectItem <재료 키>`: 공간 시트를 열 때 그 재료를 선택해 정보 바를 띄워요.
@@ -27,15 +28,19 @@ enum DebugLaunchOptions {
     static var showsKitchenHitAreas: Bool { arguments.contains("-showKitchenHitAreas") }
     static var openTab: AppTab? { value(after: "-openTab").flatMap(AppTab.init(rawValue:)) }
 
-    /// (재료 키, 양) — 앞쪽이 최근에 넣은 것.
-    static let sampleFridgeItems: [(String, Amount)] = [
-        ("milk", .normal), ("unsalted_butter", .plenty), ("egg", .low), ("sliced_cheese", .normal),
-        ("yogurt_cup", .plenty), ("cream_cheese", .low), ("pizza_cheese", .normal),
-        ("water", .plenty), ("cola", .normal), ("orange_juice", .low),
-        ("beef", .normal), ("pork", .low), ("sausage", .plenty),
-        ("tofu", .normal), ("kimchi", .plenty),
-        ("green_onion", .normal), ("carrot", .low), ("tomato", .plenty), ("broccoli", .normal),
+    /// (재료 키, 양 0–100) — 앞쪽이 최근에 넣은 것. 조금 20 · 보통 50 · 넉넉 85가 고루 보이게.
+    static let sampleFridgeItems: [(String, Int)] = [
+        ("milk", 50), ("unsalted_butter", 85), ("egg", 20), ("sliced_cheese", 50),
+        ("yogurt_cup", 85), ("cream_cheese", 20), ("pizza_cheese", 50),
+        ("water", 85), ("cola", 50), ("orange_juice", 20),
+        ("beef", 50), ("pork", 20), ("sausage", 85),
+        ("tofu", 50), ("kimchi", 85),
+        ("green_onion", 50), ("carrot", 20), ("tomato", 85), ("broccoli", 50),
     ]
+
+    /// 양념 장류·소스 샘플 (양 없음) — 칸 상세 양념 화면 확인용. 앞쪽이 최근.
+    static let sampleSeasoningItems = ["gochujang", "doenjang", "ketchup", "mayonnaise",
+                                       "tomato_pasta_sauce", "wholegrain_mustard"]
 
     @MainActor
     static func apply(to context: ModelContext) {
@@ -46,8 +51,12 @@ enum DebugLaunchOptions {
         for (index, sample) in sampleFridgeItems.enumerated() {
             let date = now.addingTimeInterval(-Double(index) * 60)
             if let item = try? inventory.add(ingredientKey: sample.0, to: .fridge, at: date) {
-                item.amountLevel = sample.1
+                item.setAmountPercent(sample.1)
             }
+        }
+        for item in inventory.items(in: .seasoning) { context.delete(item) }
+        for (index, key) in sampleSeasoningItems.enumerated() {
+            _ = try? inventory.add(ingredientKey: key, to: .seasoning, at: now.addingTimeInterval(-Double(index) * 60))
         }
         if let key = value(after: "-removeItem") {
             for item in inventory.items(in: .fridge) where item.ingredientKey == key { context.delete(item) }

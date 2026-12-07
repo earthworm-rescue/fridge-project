@@ -196,10 +196,10 @@ struct SpaceSheetView: View {
     }
 
     private func infoBar(for item: OwnedItem) -> some View {
-        let quantity: Binding<QuantityLevel>? = (item.space?.tracksAmount ?? false)
+        let quantity: Binding<Int>? = (item.space?.tracksAmount ?? false)
             ? Binding(
-                get: { (item.amountLevel ?? .normal).quantityLevel },
-                set: { try? inventory.setAmount(Amount($0), for: item) }
+                get: { item.amountPercent ?? Amount.defaultPercent },
+                set: { try? inventory.setAmount(percent: $0, for: item) }
             )
             : nil
         return InfoBar(
