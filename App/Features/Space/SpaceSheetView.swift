@@ -219,6 +219,9 @@ struct SpaceSheetView: View {
             }
         }
         .padding(.horizontal, DSSpacing.s5)
+        // Figma: 정보 바 · 토스트는 화면 아래 끝에서 20pt. 아래 안전 영역(34pt) 대신 20pt를 써요.
+        .padding(.bottom, DSSpacing.s5)
+        .ignoresSafeArea(.container, edges: .bottom)
         .animation(.snappy(duration: 0.25), value: selectedID)
         .animation(.snappy(duration: 0.25), value: toast)
     }
