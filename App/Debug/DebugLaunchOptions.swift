@@ -12,6 +12,12 @@ import SwiftData
 /// - `-inMemoryStore`: 저장하지 않는 메모리 저장소로 켜요.
 /// - `-showKitchenHitAreas`: 주방 메인 그림 위에 누르는 영역 테두리 · 이름을 그려요.
 /// - `-openTab <kitchen|mealPlan|shopping>`: 켜자마자 그 앱 탭을 골라요.
+/// - `-resetKitchenGuide`: 첫 방문 기록 · 요정 멘트 순서를 지워요 (켤 때 한 번, 저장돼요 — 다음엔 인자 없이 켜도 첫 방문).
+/// - `-forceFirstVisit`: 멘트 순서는 두고 첫 방문 기록만 지워 첫 방문 안내로 켜요.
+/// - `-skipFirstVisit`: 첫 방문을 마친 것으로 저장하고 켜요 (돌려 쓰는 멘트부터 봐요).
+/// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
+/// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
+/// - `-showFirstVisitBubble <fridge|freezer|pantry|seasoning>`: 첫 방문 중 그 공간을 누른 모습(반짝임 · 말풍선)에서 멈춰요. 시트는 안 열려요 (화면 캡처용).
 enum DebugLaunchOptions {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
@@ -25,7 +31,20 @@ enum DebugLaunchOptions {
     static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
     static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var showsKitchenHitAreas: Bool { arguments.contains("-showKitchenHitAreas") }
+    static var firstVisitBubble: SpaceKey? { value(after: "-showFirstVisitBubble").flatMap(SpaceKey.init(rawValue:)) }
     static var openTab: AppTab? { value(after: "-openTab").flatMap(AppTab.init(rawValue:)) }
+
+    /// 앱 실행마다 한 번만 적용해요 (`RootView`가 다시 만들어져도 지우지 않게).
+    @MainActor private static var appliedKitchenGuide = false
+
+    @MainActor
+    static func applyKitchenGuide(to store: FairyGuideStore) {
+        guard !appliedKitchenGuide else { return }
+        appliedKitchenGuide = true
+        if arguments.contains("-resetKitchenGuide") { store.reset() }
+        if arguments.contains("-forceFirstVisit") { store.isFirstVisitComplete = false }
+        if arguments.contains("-skipFirstVisit") { store.isFirstVisitComplete = true }
+    }
 
     /// (재료 키, 양) — 앞쪽이 최근에 넣은 것.
     static let sampleFridgeItems: [(String, Amount)] = [

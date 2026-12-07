@@ -15,6 +15,15 @@ enum KitchenMotion: String, CaseIterable, Sendable {
     /// 번들 속 Lottie 파일 이름 (확장자 `.json` 빼고).
     var resourceName: String { rawValue }
 
+    /// 밤 장면 Lottie (기능 명세 10-4). 장바구니 · 전등은 밤에도 색이 같아 낮 것을 그대로 써요.
+    /// 낮 · 밤 파일은 크기 · 길이(60fps, 159프레임) · 묶음 이름이 같아요 (2026-12-07 확인).
+    var nightResourceName: String? {
+        switch self {
+        case .fridge, .toaster, .pepper: rawValue + "_dark"
+        case .pendant, .basket: nil
+        }
+    }
+
     /// 앱 번들에 Lottie 파일이 있는지. 없으면 그 움직임은 건너뛰어요 (그리지 않음, 멈추지 않음).
     /// 파일이 들어온 뒤에도 이 확인은 남겨 둬요 (결정 2026-12-07).
     func isBundled(in bundle: Bundle = .main) -> Bool {
@@ -136,6 +145,8 @@ enum KitchenDoorWobble {
 
     /// 문 그림 (`kitchen_fridge_right_door`, PDF 그대로 크기). 옛 몸통(0, 175.45) → `Motion_fridge` 몸통(−1, 177)만큼 옮겼어요.
     static let doorAsset = "kitchen_fridge_right_door"
+    /// 밤 문 그림 (`Motion_fridge_dark` 안 `1384:18895`, 크기가 낮과 같아 같은 자리).
+    static let nightDoorAsset = "kitchen_night_fridge_right_door"
     static let doorFrame = CGRect(x: 127.62 - 1, y: 178.80 + 1.55, width: 128.00, height: 305.69)
     /// Lottie 안에서 숨기는 문 묶음 (`Fridge door • motion` = Figma `1322:96743`).
     static let lottieDoorKeypath = "Fridge.Fridge door • motion.Transform.Opacity"
@@ -154,9 +165,12 @@ enum KitchenDrawerSlide {
     /// 기울 때 원근 (작을수록 위 끝이 덜 넓어져요). 다 나왔을 때 위 끝이 몸통 옆 테두리 밖으로 나가지 않게 골랐어요.
     static let perspective: CGFloat = 0.3
 
-    /// 서랍 테두리 = 냉장고 몸통(`Fridge shape`) 색 #FFDD34 (`yellow500`과 같음).
+    /// 서랍 테두리 = 냉장고 몸통(`Fridge shape`) 색. 낮 `Motion_fridge` #FFDD34 = `yellow500`,
+    /// 밤 `Motion_fridge_dark` #DBBD1E = `yellow600` (결정 2026-12-07: 밤엔 내보낸 dark JSON 색 그대로).
     /// 몸통이 서랍 둘레로 보이는 두께(옆 · 아래 약 3.5pt)만큼, 서랍 그림 모양을 넓혀 그려요 (임시 — 테두리 있는 서랍 에셋이 오면 바꿈).
-    static let outlineColor = DSColor.Primitive.yellow500
+    static let dayOutlineColor = DSColor.Primitive.yellow500
+    static let nightOutlineColor = DSColor.Primitive.yellow600
+    static func outlineColor(isNight: Bool) -> Color { isNight ? nightOutlineColor : dayOutlineColor }
     static let maxOutlineWidth: CGFloat = 3.5
     static let outlineSteps = 16
 
@@ -178,6 +192,8 @@ enum KitchenDrawerSlide {
 
     /// 서랍 그림 (`kitchen_freezer_drawer`, PDF 그대로 크기). 문처럼 옛 몸통 → `Motion_fridge` 몸통 차이(−1, +1.55)만큼 옮겼어요.
     static let drawerAsset = "kitchen_freezer_drawer"
+    /// 밤 서랍 그림 (`1384:18888`, 크기가 낮과 같아 같은 자리). 테두리는 밤 몸통 색 (`nightOutlineColor`).
+    static let nightDrawerAsset = "kitchen_night_freezer_drawer"
     static let drawerFrame = CGRect(x: 1.99 - 1, y: 483.93 + 1.55, width: 252.07, height: 154.04)
     /// Lottie 안에서 숨기는 서랍 묶음 (`Freezer door • motion` = Figma `1322:96703`).
     static let lottieDrawerKeypath = "Fridge.Freezer door • motion.Transform.Opacity"

@@ -11,12 +11,19 @@ struct RootView: View {
     @State private var tab: AppTab = .kitchen
     @State private var openSpace: SpaceKey?
     @State private var appliedLaunchOptions = false
+    /// 요정 멘트 · 첫 방문 안내 (기능 명세 10-2 · 10-3).
+    @State private var guide = KitchenGuide.makeForLaunch()
+    /// 백그라운드에 갔었는지. 잠깐 비활성(제어 센터 등)은 새로 들어온 게 아니에요.
+    @State private var wasInBackground = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack(alignment: .bottom) {
             switch tab {
             case .kitchen:
-                KitchenMainView(showHitAreas: showsHitAreas, onSelect: open)
+                KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, firstVisit: guide.overlay,
+                                isNight: isNight, onSelect: open)
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -25,13 +32,16 @@ struct RootView: View {
 
             TabBar(items: AppTab.allCases.map {
                 TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
-            }, selection: $tab)
+            }, selection: $tab, style: isNight ? .night : .standard)
             .padding(.top, DSSpacing.s4)
             // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
             .padding(.bottom, DSSpacing.s6)
             .ignoresSafeArea(edges: .bottom)
         }
-        .background(DSColor.Primitive.orange100)
+        .background(KitchenMainView.background(isNight: isNight))
+        // 밤엔 상태 바 글자를 희게 하려고 이 화면만 다크로 둬요 (색은 모두 고정 토큰이라 모습은 같아요).
+        // 시트가 열려 있으면 라이트 (결정 2026-12-07, 앱 설정 `UIUserInterfaceStyle: Light`는 그대로).
+        .preferredColorScheme(isNight && openSpace == nil ? .dark : nil)
         .sheet(item: $openSpace) { space in
             SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
@@ -41,7 +51,27 @@ struct RootView: View {
                 .presentationCornerRadius(DSRadius.s8)
                 .presentationDragIndicator(.hidden)
         }
-        .onAppear(perform: applyLaunchOptions)
+        .onAppear {
+            guide.onOpenSpace = { openSpace = $0 }
+            applyLaunchOptions()
+        }
+        .onChange(of: tab) { old, new in
+            if new == .kitchen, old != .kitchen { enterKitchen(.returnFromOtherTab) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background: wasInBackground = true
+            case .active:
+                guard wasInBackground else { return }
+                wasInBackground = false
+                if tab == .kitchen { enterKitchen(.returnFromBackground) }
+            default: break
+            }
+        }
+        .onChange(of: openSpace) { old, new in
+            if new != nil { guide.spaceSheetOpened() }
+            if old != nil, new == nil { enterKitchen(.sheetClosed) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
             .receive(on: RunLoop.main)) { _ in
             // 동기화로 같은 재료 · 칸이 두 벌 생기면 하나만 남겨요.
@@ -49,11 +79,25 @@ struct RootView: View {
         }
     }
 
-    private func open(_ destination: KitchenDestination) {
+    private func open(_ destination: KitchenDestination, tap: KitchenTap?) {
+        // 첫 방문 중이면 반짝임 · 말풍선 뒤에 열어요. 동작 줄이기 · VoiceOver(누른 자리 없음)면 바로.
+        let instant = reduceMotion || tap == nil || UIAccessibility.isVoiceOverRunning
+        if guide.tap(destination, at: tap, instant: instant) { return }
         switch destination {
         case .space(let space): openSpace = space
         case .shopping: tab = .shopping
+        case .light: toggleLight()
         }
+    }
+
+    /// 밤은 부엌 탭에서만이에요. 다른 탭으로 가면 그 사이 낮으로 보여요 (돌아오면 새로 들어온 것이라 낮).
+    private var isNight: Bool { guide.isNight && tab == .kitchen }
+
+    private func toggleLight() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: KitchenMotionUIView.nightFade)) {
+            guide.toggleLight(animated: !reduceMotion)
+        }
+        AccessibilityNotification.Announcement(guide.isNight ? "불을 껐어요" : "불을 켰어요").post()
     }
 
     private var showsHitAreas: Bool {
@@ -103,6 +147,15 @@ struct RootView: View {
         if let space = DebugLaunchOptions.openSpace { openSpace = space }
         if let launchTab = DebugLaunchOptions.openTab { tab = launchTab }
         #endif
+        if tab == .kitchen { enterKitchen(.appLaunch) }
+        #if DEBUG
+        if let space = DebugLaunchOptions.firstVisitBubble { guide.debugHoldOpening(space) }
+        if DebugLaunchOptions.arguments.contains("-startNight") { guide.toggleLight(animated: !reduceMotion) }
+        #endif
+    }
+
+    private func enterKitchen(_ entry: KitchenEntry) {
+        guide.enter(entry, animated: !reduceMotion)
     }
 }
 
