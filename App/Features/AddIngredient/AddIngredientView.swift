@@ -143,7 +143,8 @@ struct AddIngredientView: View {
         .background(DSColor.Background.default)
     }
 
-    /// 고른 순서대로 칩. 가로로 스크롤하고, 넘치면 화면 끝까지 이어져요 (Figma 898:57900).
+    /// 고른 순서대로 칩. 많아도 쌓지 않고 한 줄 가로 스와이프 (사용자 결정 2026-12-07, Figma 898:57900):
+    /// 스크롤 막대 없음, 줄 높이 28 고정, 오른쪽 끝 칩이 화면 끝에서 잘려 보여 넘길 수 있음을 알려요.
     private var chipRow: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
@@ -157,9 +158,9 @@ struct AddIngredientView: View {
             }
             .contentMargins(.horizontal, DSSpacing.s5, for: .scrollContent)
             .frame(height: Chip.rowHeight)
-            // 새로 고른 칩이 보이게 끝으로 스크롤해요.
-            .onChange(of: picked.keys.last) { _, last in
-                guard let last else { return }
+            // 칩이 늘면 새로 고른(맨 끝) 칩으로 스크롤해요. 빼거나 초기화할 때는 그대로 (사용자 결정 2026-12-07).
+            .onChange(of: picked.keys) { old, new in
+                guard new.count > old.count, let last = new.last else { return }
                 withAnimation { proxy.scrollTo(last, anchor: .trailing) }
             }
         }
