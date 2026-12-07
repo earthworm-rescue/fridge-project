@@ -70,7 +70,12 @@ struct CompartmentDetailView: View {
     private var header: some View {
         VStack(spacing: 0) {
             SheetHandle()
-            HStack(spacing: DSSpacing.s1) {
+            // Figma `Sheet Header`: 버튼 28 · 아이콘 20, 좌우 여백 20, 버튼–제목 8.
+            // `IconButton`은 터치 44pt 틀 안에 원을 그려서, 틀 안쪽 여백만큼 덜어 둬요:
+            // 바깥 12 + 틀 안쪽 8 = 20, 간격 0 + 틀 안쪽 8 = 8.
+            // ⚠️ 병합 메모: 틀 안쪽 8은 `ds-audit-fixes`의 `IconButton` 28pt 원 기준이에요. 이 브랜치의
+            // `IconButton`은 아직 32pt 원(안쪽 6)이라 지금은 18 · 6으로 보여요 — 그 브랜치와 합치면 20 · 8이 돼요.
+            HStack(spacing: 0) {
                 IconButton(systemName: "arrow.left", label: "뒤로", action: onBack)
                 Text(title)
                     .dsFont(DSFont.title)
@@ -82,6 +87,7 @@ struct CompartmentDetailView: View {
             }
             .padding(.horizontal, DSSpacing.s3)
             .frame(minHeight: DSSize.s12)
+            .accessibilityElement(children: .contain)
         }
     }
 }
