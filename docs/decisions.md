@@ -47,6 +47,8 @@
 - 2026-12-07 · 첫 방문에서 공간을 누른 뒤 나오는 말풍선 아이콘은 **네 공간 모두 사과요정**(`Icon/illust/fairy`, B안). 공간마다 다른 아이콘(브로콜리 · 눈꽃 · 빵 · 병)은 쓰지 않아요. 문구: 냉장 "냉장고를 열게요!" · 냉동 "냉동실을 열게요!" · 실온 "바구니를 볼게요!" · 양념 "양념 선반을 볼게요!" (Figma `1346:22758`). 첫 방문 D안 이름표 위치와 밤 장면 Lottie 3개 교체도 디자인 시안대로 확정.
 - 2026-12-07 · 재료 추가 화면의 고른 재료 칩 줄은 **한 줄 가로 스와이프**예요 (사용자 결정 "한 줄 가로 스와이프"). 칩이 많아져도 여러 줄로 쌓거나 줄바꿈하지 않고, 옆으로 밀어서 봐요 (`docs/features/kitchen-space.md`).
 - 2026-12-07 · **2pt 간격 토큰 `0_5`는 남겨요** (사용자 결정 "2pt 간격 토큰 남겨두고 이거 사용하는것임"). "간격은 4단위만" 규칙의 유일한 예외예요. 1_5 · 2_5 같은 다른 중간 값은 계속 만들지 않아요. Stationery 컴포넌트는 식단표 · 장보기 탭에서 써요 (사용자 답).
+- 2026-12-07 · **디자인 시스템 점검 묶음 A + 디자인 묶음 B 반영** (`ds-audit-fixes`, 근거 `docs/qa/2026-12-07-design-system-audit.md` · `-values.md`): `Button/Text` 모서리 12(Small 8) · Plain 글자 `text/primary` · 비활성 글자 `text/on-disabled` · Plain 눌림 바탕 `bg/subtle-pressed` · Tinted/Filled 비활성 테 `shadow/neutral`, `Kind.filled` + `Size` Large 44 / Medium 40 / Small 28. `Button/Icon` 원 28 · 눌림은 흐림 대신 바탕 `bg/subtle-pressed` (`IconButtonStyle`). `Dialog` 여백 사방 24 · 제목–버튼 16 · 그림자 `Shadow/Float` · 뒤 어둡게 `bg/dim` 50%(전 40%) · 보조 버튼 선택 사항 · 보조 글자 `text/tertiary`(Figma 인스턴스 값). `Button/Link`(`CompartmentBadge`) 눌림은 바탕만, 점 2×2, 비활성. 새 `SheetHeader`(화면에는 아직 안 붙임). 토큰: Figma 변수 다시 내보냄 → `shadow/ambient`(검정 8%) · `bg/dim`(검정 50%) · `Mono/Caption` · 효과 스타일 3개 → 생성 파일 `DSShadow` (`radius = blur ÷ 2`). 탭 바 그림자는 `DSShadow.bar`, 아래 여백 24(Figma도 25→24, 높이 92).
+- 2026-12-07 · **선택 꺾쇠는 쓰는 곳마다 달라요** (디자인 담당 결정): 선반 선택 `Selected Item` `1413:19347`은 한 변 8(`Size/2`) · 모서리 4 · 1pt `rose/400` · 셀 둘레 4pt 바깥 (`SelectionCorners()` 기본값, 그대로). 칸 상세 그림 칸 `Ingredient Item` `1059:1887`(69×69)은 한 변 12(`Size/3`) · 칸 안쪽 (`SelectionCorners(armLength: DSSize.s3, placement: .inside)`). 점검 보고서의 "8→12"는 그림 칸에만 해당해서, 선반 기본값은 바꾸지 않아요.
 
 ## 미정 — 개발 전에 정해야 함 (데이터 구조에 영향)
 
@@ -56,6 +58,13 @@
 - [ ] 앱 이름과 번들 ID (지금은 임시 `com.example.fridge.app`, 표시 이름 `냉장고`) — `project.yml`에서 바꿔요
 
 ## 미정 — 개발 중 정해도 됨
+
+### 디자인 시스템 점검 반영 중 나온 미정 (2026-12-07, 개발 담당)
+
+- `Button/Text` 폭 — Figma는 내용 폭(넓게 쓸 땐 Fill)인데 지금 화면들은 Large를 꽉 채워 써요. 임시: `fillsWidth` 기본값 Large = 채움, Medium · Small = 내용 폭.
+- `Button/Icon` · `Button/Link` 아이콘 — Figma는 20 · 16pt 아이콘 그림(`Icon/stroke/*`)인데 코드는 SF Symbol. 임시: 아이콘 자리는 Figma 크기(`Size/5` 20 · `Size/4` 16)로, 그 안 SF Symbol 글꼴은 `Size/4` 16 · `Size/3` 12(눈에 보이는 크기는 예전과 거의 같음). 아이콘 그림을 에셋으로 넣을지 디자인 담당과 정하기.
+- `Dialog` 폭 320 · 손잡이 폭 45 — Figma도 변수 없는 고정 값이라 토큰이 없어요. 임시: 컴포넌트 상수(`Dialog.width`, `SheetHandle.handleWidth`). Size 토큰으로 만들지 디자인 담당이 정하기.
+- `Button/Link` 비활성 점 · 셰브런 40%, `PressDimStyle` 60% — Figma에도 투명도 변수가 없어요. 임시: 날값 상수.
 
 
 - 칸 바텀시트 조작 범위(A/B/C), 높이·닫기
