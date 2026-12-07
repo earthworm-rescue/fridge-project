@@ -5,6 +5,7 @@ import SwiftUI
 /// 그림은 Slot이에요 (52pt 정사각에 맞춰 넣어요, `IngredientIllustration(fitSide:)`).
 /// State `Selected`는 그림 영역 네 모서리에 분홍 꺾쇠 12pt (`rose400`, 굵기 1, 모서리 4).
 /// 전체가 하나의 버튼이고, VoiceOver는 "이름, 양 단계" (양이 없으면 이름만).
+/// 높이를 더 받으면(격자에서 같은 줄의 이름이 두 줄일 때) 태그는 아래 끝에 붙어 그 줄 태그가 한 줄로 맞아요.
 public struct IngredientItem<Illustration: View>: View {
     let name: String
     let status: QuantityLevel?
@@ -27,7 +28,7 @@ public struct IngredientItem<Illustration: View>: View {
 
     public var body: some View {
         Button(action: action) {
-            VStack(spacing: DSSpacing.s1) {
+            VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     // 그림 영역: 폭 꽉 채운 정사각(Figma 69×69), 가운데에 52pt Slot
                     Color.clear
@@ -52,6 +53,7 @@ public struct IngredientItem<Illustration: View>: View {
                         .frame(maxWidth: .infinity)
                 }
                 if let status {
+                    Spacer(minLength: DSSpacing.s1) // Figma 간격 4, 높이가 남으면 태그를 아래로
                     StatusTag(level: status)
                 }
             }

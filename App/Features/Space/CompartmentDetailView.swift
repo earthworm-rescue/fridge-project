@@ -35,30 +35,17 @@ struct CompartmentDetailView: View {
     @Query(sort: \OwnedItem.addedAt, order: .reverse) private var allItems: [OwnedItem]
 
     /// Figma `Ingredient Grid`: 5열, 가로 · 세로 간격 4, 좌우 여백 20 · 위아래 2.
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: DSSpacing.s1, alignment: .top), count: 5)
+    static let columnCount = 5
 
     var body: some View {
         let items = CompartmentDetail.items(allItems, space: space, compartment: compartmentKey)
         VStack(spacing: 0) {
             header
             ScrollView {
-                LazyVGrid(columns: columns, alignment: .leading, spacing: DSSpacing.s1) {
-                    ForEach(items, id: \.id) { item in
-                        IngredientItem(name: item.displayName, status: CompartmentDetail.statusLevel(for: item),
-                                       isSelected: item.id == selectedID) {
-                            withAnimation(.snappy(duration: 0.2)) { selectedID = item.id }
-                        } illustration: {
-                            IngredientIllustration(
-                                name: item.displayName, assetName: item.ingredientKey,
-                                cell: ShelfCellSize(width: item.ingredient?.cellWidth ?? 1,
-                                                    height: item.ingredient?.cellHeight ?? 1),
-                                fitSide: IngredientItem<EmptyView>.illustrationSide)
-                        }
-                    }
-                }
-                .padding(.horizontal, DSSpacing.s5)
-                .padding(.vertical, DSSpacing.s0_5)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                grid(items)
+                    .padding(.horizontal, DSSpacing.s5)
+                    .padding(.vertical, DSSpacing.s0_5)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .contentShape(Rectangle())
             .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요 (시트와 같음)
@@ -67,6 +54,41 @@ struct CompartmentDetailView: View {
         .toolbar(.hidden, for: .navigationBar)
         // 내비 바를 숨겨도 왼쪽 끝 쓸어 뒤로 가기가 되게 (보통 push와 같게)
         .background(InteractivePopEnabler().frame(width: 0, height: 0))
+    }
+
+    /// 한 줄 안 아이템은 같은 높이로 늘리고, 태그는 아이템 아래에 붙여요 — 이름이 두 줄인 재료가 있어도
+    /// 그 줄 태그가 한 줄로 맞아요 (디자인 QA 1-7). 이름이 모두 한 줄이면 Figma 133pt 그대로.
+    private func grid(_ items: [OwnedItem]) -> some View {
+        let rows = stride(from: 0, to: items.count, by: Self.columnCount).map {
+            Array(items[$0..<min($0 + Self.columnCount, items.count)])
+        }
+        return Grid(alignment: .top, horizontalSpacing: DSSpacing.s1, verticalSpacing: DSSpacing.s1) {
+            ForEach(rows, id: \.first?.id) { row in
+                GridRow {
+                    ForEach(0..<Self.columnCount, id: \.self) { column in
+                        if column < row.count {
+                            cell(row[column])
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        } else {
+                            Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func cell(_ item: OwnedItem) -> some View {
+        IngredientItem(name: item.displayName, status: CompartmentDetail.statusLevel(for: item),
+                       isSelected: item.id == selectedID) {
+            withAnimation(.snappy(duration: 0.2)) { selectedID = item.id }
+        } illustration: {
+            IngredientIllustration(
+                name: item.displayName, assetName: item.ingredientKey,
+                cell: ShelfCellSize(width: item.ingredient?.cellWidth ?? 1,
+                                    height: item.ingredient?.cellHeight ?? 1),
+                fitSide: IngredientItem<EmptyView>.illustrationSide)
+        }
     }
 
     private var header: some View {
