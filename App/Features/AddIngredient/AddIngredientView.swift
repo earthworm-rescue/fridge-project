@@ -58,8 +58,14 @@ struct AddIngredientView: View {
         .overlay(alignment: .bottom) { bottomBar }
         .overlay(alignment: .bottom) { addedToast }
         .animation(.snappy(duration: 0.25), value: addedToastID)
+        #if DEBUG
+        .onAppear { if DebugLaunchOptions.showsAddedToast { addedToastID = UUID() } }
+        #endif
         .task(id: addedToastID) {
             guard let current = addedToastID else { return }
+            #if DEBUG
+            if DebugLaunchOptions.showsAddedToast { return } // QA 스크린샷용: 안 사라져요
+            #endif
             try? await Task.sleep(for: .seconds(4)) // 공간 시트 토스트와 같은 4초 (임시)
             if addedToastID == current { addedToastID = nil }
         }
