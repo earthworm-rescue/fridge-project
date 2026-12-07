@@ -260,7 +260,7 @@ struct KitchenIllustration: View {
         .accessibilityHidden(true)
     }
 
-    /// 서랍 그림 모양을 `width`만큼 사방으로 넓힌 노란 판 (= 손그림 모양 그대로의 테두리).
+    /// 서랍 그림 모양을 `width`만큼 사방으로 넓힌 몸통 색 판 (= 손그림 모양 그대로의 테두리, 밤엔 밤 몸통 색).
     private func drawerOutline(width: CGFloat, size: CGSize) -> some View {
         ZStack {
             ForEach(0..<KitchenDrawerSlide.outlineSteps, id: \.self) { step in
@@ -268,7 +268,7 @@ struct KitchenIllustration: View {
                 Image(KitchenDrawerSlide.drawerAsset)
                     .resizable()
                     .renderingMode(.template)
-                    .foregroundStyle(KitchenDrawerSlide.outlineColor)
+                    .foregroundStyle(KitchenDrawerSlide.outlineColor(isNight: isNight))
                     .frame(width: size.width, height: size.height)
                     .offset(x: cos(angle) * width, y: sin(angle) * width)
             }

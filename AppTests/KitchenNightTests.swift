@@ -1,6 +1,8 @@
 import Testing
 import Foundation
 import CoreGraphics
+import UIKit
+import SwiftUI
 @testable import Fridge
 
 @MainActor
@@ -81,5 +83,44 @@ struct KitchenNightTests {
         #expect(KitchenMotion.pepper.nightResourceName == "Motion_pepper_dark")
         #expect(KitchenMotion.basket.nightResourceName == nil)
         #expect(KitchenMotion.pendant.nightResourceName == nil)
+    }
+
+    @Test("서랍 테두리는 낮 · 밤 Lottie의 냉장고 몸통(`Fridge shape`) 색 그대로예요 (밤 = dark JSON #DBBD1E)",
+          arguments: [false, true])
+    func drawerOutlineMatchesFridgeBody(isNight: Bool) throws {
+        let name = isNight ? try #require(KitchenMotion.fridge.nightResourceName) : KitchenMotion.fridge.resourceName
+        let url = try #require(Bundle.main.url(forResource: name, withExtension: "json"))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let layers = try #require(json["layers"] as? [[String: Any]])
+        let body = try #require(Self.group(named: "Fridge shape", in: layers.flatMap { $0["shapes"] as? [[String: Any]] ?? [] }))
+        let fill = try #require(Self.firstFill(in: body["it"] as? [[String: Any]] ?? []))
+        let expected = fill.map { Int(($0 * 255).rounded()) }
+
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        #expect(UIColor(KitchenDrawerSlide.outlineColor(isNight: isNight)).getRed(&r, green: &g, blue: &b, alpha: &a))
+        let actual = [r, g, b].map { Int(($0 * 255).rounded()) }
+        #expect(actual == expected)
+        #expect(expected == (isNight ? [0xDB, 0xBD, 0x1E] : [0xFF, 0xDD, 0x34]))
+    }
+
+    /// Lottie 모양 안에서 이름이 `name`인 묶음(`gr`).
+    private static func group(named name: String, in shapes: [[String: Any]]) -> [String: Any]? {
+        for shape in shapes where shape["ty"] as? String == "gr" {
+            if shape["nm"] as? String == name { return shape }
+            if let found = group(named: name, in: shape["it"] as? [[String: Any]] ?? []) { return found }
+        }
+        return nil
+    }
+
+    /// Lottie 모양 안 첫 채우기(`fl`) 색 (0…1, sRGB).
+    private static func firstFill(in shapes: [[String: Any]]) -> [Double]? {
+        for shape in shapes {
+            if shape["ty"] as? String == "fl",
+               let k = (shape["c"] as? [String: Any])?["k"] as? [NSNumber] {
+                return k.prefix(3).map(\.doubleValue)
+            }
+            if let items = shape["it"] as? [[String: Any]], let found = firstFill(in: items) { return found }
+        }
+        return nil
     }
 }
