@@ -15,6 +15,7 @@ import SwiftData
 /// - `-resetKitchenGuide`: 첫 방문 기록 · 요정 멘트 순서를 지워요 (켤 때 한 번, 저장돼요 — 다음엔 인자 없이 켜도 첫 방문).
 /// - `-forceFirstVisit`: 멘트 순서는 두고 첫 방문 기록만 지워 첫 방문 안내로 켜요.
 /// - `-skipFirstVisit`: 첫 방문을 마친 것으로 저장하고 켜요 (돌려 쓰는 멘트부터 봐요).
+/// - `-showFirstVisitBubble <fridge|freezer|pantry|seasoning>`: 첫 방문 중 그 공간을 누른 모습(반짝임 · 말풍선)에서 멈춰요. 시트는 안 열려요 (화면 캡처용).
 enum DebugLaunchOptions {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
@@ -28,6 +29,7 @@ enum DebugLaunchOptions {
     static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
     static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var showsKitchenHitAreas: Bool { arguments.contains("-showKitchenHitAreas") }
+    static var firstVisitBubble: SpaceKey? { value(after: "-showFirstVisitBubble").flatMap(SpaceKey.init(rawValue:)) }
     static var openTab: AppTab? { value(after: "-openTab").flatMap(AppTab.init(rawValue:)) }
 
     /// 앱 실행마다 한 번만 적용해요 (`RootView`가 다시 만들어져도 지우지 않게).

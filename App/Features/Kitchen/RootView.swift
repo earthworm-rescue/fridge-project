@@ -22,7 +22,8 @@ struct RootView: View {
         ZStack(alignment: .bottom) {
             switch tab {
             case .kitchen:
-                KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, onSelect: open)
+                KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, firstVisit: guide.overlay,
+                                onSelect: open)
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -47,7 +48,10 @@ struct RootView: View {
                 .presentationCornerRadius(DSRadius.s8)
                 .presentationDragIndicator(.hidden)
         }
-        .onAppear(perform: applyLaunchOptions)
+        .onAppear {
+            guide.onOpenSpace = { openSpace = $0 }
+            applyLaunchOptions()
+        }
         .onChange(of: tab) { old, new in
             if new == .kitchen, old != .kitchen { enterKitchen(.returnFromOtherTab) }
         }
@@ -72,7 +76,10 @@ struct RootView: View {
         }
     }
 
-    private func open(_ destination: KitchenDestination) {
+    private func open(_ destination: KitchenDestination, tap: KitchenTap?) {
+        // 첫 방문 중이면 반짝임 · 말풍선 뒤에 열어요. 동작 줄이기 · VoiceOver(누른 자리 없음)면 바로.
+        let instant = reduceMotion || tap == nil || UIAccessibility.isVoiceOverRunning
+        if guide.tap(destination, at: tap, instant: instant) { return }
         switch destination {
         case .space(let space): openSpace = space
         case .shopping: tab = .shopping
@@ -127,6 +134,9 @@ struct RootView: View {
         if let launchTab = DebugLaunchOptions.openTab { tab = launchTab }
         #endif
         if tab == .kitchen { enterKitchen(.appLaunch) }
+        #if DEBUG
+        if let space = DebugLaunchOptions.firstVisitBubble { guide.debugHoldOpening(space) }
+        #endif
     }
 
     private func enterKitchen(_ entry: KitchenEntry) {

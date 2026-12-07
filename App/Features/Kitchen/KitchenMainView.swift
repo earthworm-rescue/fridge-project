@@ -6,7 +6,10 @@ struct KitchenMainView: View {
     var showHitAreas = false
     /// 안내 카드의 사과요정이 하는 말 (기능 명세 10-1).
     let speech: FairySpeech
-    let onSelect: (KitchenDestination) -> Void
+    /// 첫 방문 안내 (기능 명세 10-3). 첫 방문이 아니면 `nil`.
+    var firstVisit: FirstVisitOverlayState?
+    /// 갈 곳과 누른 자리 (VoiceOver 버튼이면 `nil`).
+    let onSelect: (KitchenDestination, KitchenTap?) -> Void
 
     /// 안내 카드 (`599:20736`) 크기 · 위치. 화면 아래 끝에서 20pt 위, 높이 184.
     private static let cardHeight: CGFloat = 184
@@ -25,8 +28,9 @@ struct KitchenMainView: View {
                 DSColor.Primitive.orange100
 
                 ScrollView(.horizontal) {
-                    KitchenIllustration(showHitAreas: showHitAreas) { area in
-                        onSelect(area.destination)
+                    KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit,
+                                        screenWidth: geo.size.width) { area, tap in
+                        onSelect(area.destination, tap)
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -57,7 +61,7 @@ struct KitchenMainView: View {
             .accessibilityChildren {
                 VStack(spacing: 0) {
                     ForEach(KitchenAccessibilityItem.all, id: \.label) { item in
-                        Button(item.label) { onSelect(item.destination) }
+                        Button(item.label) { onSelect(item.destination, nil) }
                             .accessibilityHint(item.hint)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -143,7 +147,8 @@ struct ComingSoonView: View {
 }
 
 #Preview("Kitchen Main") {
-    KitchenMainView(speech: FairySpeech(message: "재료가 있는 곳을 눌러 무엇이 있는지 볼까요?")) { _ in }
+    KitchenMainView(speech: FairySpeech(message: FairyLines.firstVisit),
+                    firstVisit: FirstVisitOverlayState(showsLabels: true, showsArrow: true)) { _, _ in }
 }
 
 #Preview("Guide Card") {

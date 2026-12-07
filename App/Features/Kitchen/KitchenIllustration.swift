@@ -72,9 +72,18 @@ enum KitchenLayer: Identifiable {
 /// 부엌 그림 (1150×650, 1pt = 1pt) + 누르는 영역 버튼. 옆 스크롤은 바깥에서 해요.
 struct KitchenIllustration: View {
     var showHitAreas = false
-    let onSelect: (KitchenArea) -> Void
+    /// 첫 방문 안내 (이름표 · 화살표 · 반짝임 · 말풍선). `nil`이면 안 그려요.
+    var firstVisit: FirstVisitOverlayState?
+    /// 화면 너비 (말풍선 꼬리 자리를 고를 때).
+    var screenWidth: CGFloat = 0
+    /// 누른 영역과 누른 자리 (자리를 못 잡았으면 `nil`).
+    let onSelect: (KitchenArea, KitchenTap?) -> Void
 
     @State private var pressedArea: KitchenArea?
+    /// 마지막으로 누른 자리 (그림 좌표). 버튼은 자리를 알려 주지 않아서 따로 잡아요.
+    @State private var lastTapPoint: CGPoint?
+    /// 그림 왼쪽 끝의 화면 x (옆으로 밀린 만큼 음수).
+    @State private var sceneMinX: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     /// 움직임을 처음부터 시작한 순간. Lottie와 SwiftUI 문 흔들림이 같이 써요.
@@ -99,9 +108,15 @@ struct KitchenIllustration: View {
                 case .freezerDrawer: freezerDrawerView
                 }
             }
+            if let firstVisit {
+                FirstVisitOverlay(state: firstVisit, screenWidth: screenWidth)
+            }
             // 누르는 영역: 우선순위가 낮은 것부터 깔아서 장바구니가 맨 위에 와요.
             ForEach(KitchenHitMap.priority.reversed(), id: \.self) { area in
-                Button { onSelect(area) } label: {
+                Button {
+                    // 누른 자리(아래 SpatialTapGesture)가 먼저 들어오도록 한 박자 뒤에 알려요.
+                    DispatchQueue.main.async { onSelect(area, tap(in: area)) }
+                } label: {
                     Rectangle()
                         .fill(Color.clear)
                         .frame(width: area.rect.width, height: area.rect.height)
@@ -118,11 +133,19 @@ struct KitchenIllustration: View {
         }
         .frame(width: KitchenHitMap.illustrationSize.width, height: KitchenHitMap.illustrationSize.height,
                alignment: .topLeading)
+        .simultaneousGesture(SpatialTapGesture().onEnded { lastTapPoint = $0.location })
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { sceneMinX = $0 }
         .onAppear { motionEpoch = Date() }
         // 백그라운드에서 돌아오면 Lottie(멈췄다 이어 재생)와 문 흔들림(시계 기준)이 어긋나지 않게 둘 다 처음부터.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { motionEpoch = Date() }
         }
+    }
+
+    /// 버튼을 누른 자리. 잡은 자리가 그 영역 밖이면 (빠르게 두 번 누름 등) 못 잡은 것으로 쳐요.
+    private func tap(in area: KitchenArea) -> KitchenTap? {
+        guard let point = lastTapPoint, area.rect.contains(point) else { return nil }
+        return KitchenTap(point: point, screenX: point.x + sceneMinX)
     }
 
     private func pieceView(_ piece: KitchenPiece) -> some View {
@@ -242,7 +265,7 @@ private struct KitchenAreaButtonStyle: ButtonStyle {
 
 #Preview("Kitchen Illustration") {
     ScrollView(.horizontal) {
-        KitchenIllustration(showHitAreas: true) { _ in }
+        KitchenIllustration(showHitAreas: true) { _, _ in }
     }
     .background(DSColor.Primitive.orange100)
 }
