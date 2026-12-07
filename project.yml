@@ -41,19 +41,24 @@ targets:
         UIBackgroundModes: [remote-notification]   # CloudKit 동기화 알림
         # 디자인 글꼴 (App/Resources/Fonts). PostScript 이름은 DSFont 토큰에 있어요.
         UIAppFonts: [mr_round-Medium.ttf, IBMPlexMono-Medium.ttf, IBMPlexMono-Regular.ttf]
-    entitlements:
-      path: App/Fridge.entitlements
-      properties:
-        # (임시) 번들 ID가 미정이라 컨테이너도 자리값이에요 (docs/decisions.md).
-        # 서명 없이(CODE_SIGNING_ALLOWED=NO) 빌드하면 권한이 안 들어가고 기기 저장만 써요.
-        com.apple.developer.icloud-container-identifiers: [iCloud.com.example.fridge.app]
-        com.apple.developer.icloud-services: [CloudKit]
-        aps-environment: development
+    # 권한 파일 App/Fridge.entitlements (iCloud CloudKit 컨테이너 + 푸시)는 직접 관리해요.
+    # (임시) 번들 ID가 미정이라 컨테이너도 자리값이에요 (docs/decisions.md).
+    # 서명 없이(CODE_SIGNING_ALLOWED=NO) 빌드하면 권한이 안 들어가고 기기 저장만 써요.
+    # XcodeGen `entitlements:` 블록은 Debug만 다른 파일을 쓰게 할 수 없어서 쓰지 않아요.
     settings:
       base:
+        CODE_SIGN_ENTITLEMENTS: App/Fridge.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: com.example.fridge.app
         TARGETED_DEVICE_FAMILY: "1"        # iPhone만
         GENERATE_INFOPLIST_FILE: NO
+      configs:
+        # 무료 개인 팀(Personal Team)으로 내 iPhone에 설치해 보는 용도.
+        # 개인 팀은 iCloud·푸시 권한을 못 써서 Debug는 빈 권한 파일을 써요 → 기기 저장만 동작.
+        # 유료 개발자 계정이 생기면 이 블록을 지우고 원래 권한으로 돌아가요.
+        Debug:
+          CODE_SIGN_ENTITLEMENTS: App/Fridge-Personal.entitlements
+          DEVELOPMENT_TEAM: C29KCQQMVN
+          PRODUCT_BUNDLE_IDENTIFIER: com.earthworm.fridge
 
   FridgeTests:
     type: bundle.unit-test
