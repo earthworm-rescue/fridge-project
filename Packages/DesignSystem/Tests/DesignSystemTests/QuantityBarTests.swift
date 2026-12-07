@@ -17,35 +17,54 @@ struct QuantityBarTests {
         #expect(QuantityLevel.allCases.map(\.label) == ["조금", "보통", "넉넉"])
     }
 
-    @Test("손가락 위치 → 값은 끊김 없이 0–100 (단계로 맞추지 않아요)")
+    // 막대 322pt (Figma). 손잡이 자리 32 → 값 0–100이 32…322 (290pt)에 고르게.
+    static let width: CGFloat = 322
+
+    @Test("손가락 x → 값: 끊김 없이 0–100, 32pt 손잡이 자리 안은 0 (단계로 맞추지 않아요)")
     func dragPercent() {
-        #expect(QuantityBar.percent(atX: 0, width: 322) == 0)
-        #expect(QuantityBar.percent(atX: 322, width: 322) == 100)
-        #expect(QuantityBar.percent(atX: 161, width: 322) == 50)
-        #expect(QuantityBar.percent(atX: 132, width: 322) == 41) // 단계 위치(53%)로 튀지 않아요
-        #expect(QuantityBar.percent(atX: -40, width: 322) == 0)
-        #expect(QuantityBar.percent(atX: 400, width: 322) == 100)
+        let w = Self.width
+        #expect(QuantityBar.percent(atX: 32, width: w) == 0)
+        #expect(QuantityBar.percent(atX: 16, width: w) == 0)
+        #expect(QuantityBar.percent(atX: -40, width: w) == 0)
+        #expect(QuantityBar.percent(atX: 322, width: w) == 100)
+        #expect(QuantityBar.percent(atX: 400, width: w) == 100)
+        #expect(QuantityBar.percent(atX: 32 + 145, width: w) == 50)
+        #expect(QuantityBar.percent(atX: 32 + 290 * 0.41, width: w) == 41) // 단계 위치(53%)로 튀지 않아요
     }
 
-    @Test("채움 폭 = 값 ÷ 100 × 막대 폭, 0에서도 손잡이가 보이게 최소 32pt")
+    @Test("채움 끝 = 손가락 x — 낮은 값(0 · 1 · 5 · 10 · 19 · 20 · 33)에서도 1pt 단위로 따라가요 (QA B1)",
+          arguments: [0, 1, 5, 10, 19, 20, 33, 47, 66, 67, 100])
+    func fillTracksFingerEverywhere(percent: Int) {
+        let w = Self.width
+        let fill = QuantityBar.fillWidth(percent: percent, width: w)
+        // 그 채움 끝에 손가락을 두면 같은 값 (왕복이 맞음)
+        #expect(QuantityBar.percent(atX: fill, width: w) == percent)
+        // 값이 1 바뀌면 채움도 바뀌어요 — 0–10에서 32pt에 멈추지 않아요
+        if percent < 100 {
+            #expect(QuantityBar.fillWidth(percent: percent + 1, width: w) > fill)
+        }
+    }
+
+    @Test("채움 폭: 0 → 32(손잡이만, 여백 4 + 24 + 4), 100 → 막대 끝, 50 → 가운데")
     func fillWidth() {
-        #expect(QuantityBar.fillWidth(percent: 100, width: 322) == 322)
-        #expect(QuantityBar.fillWidth(percent: 50, width: 322) == 161)
-        #expect(QuantityBar.fillWidth(percent: 0, width: 322) == 32)
-        #expect(QuantityBar.fillWidth(percent: 5, width: 322) == 32)
+        let w = Self.width
+        #expect(QuantityBar.fillWidth(percent: 0, width: w) == 32)
+        #expect(QuantityBar.fillWidth(percent: 100, width: w) == 322)
+        #expect(QuantityBar.fillWidth(percent: 50, width: w) == 177)
+        #expect(QuantityBar.fillWidth(percent: -10, width: w) == 32)
+        #expect(QuantityBar.fillWidth(percent: 140, width: w) == 322)
+        #expect(QuantityBar.knobArea == DSSpacing.s1 + DSSize.s6 + DSSpacing.s1)
     }
 
-    @Test("47에서 손을 떼면 47 그대로 — 단계 가운데나 25/53/82로 맞추지 않아요, 막대도 47% 자리, 단계는 보통")
+    @Test("47에서 손을 떼면 47 그대로 — 단계 가운데나 25/53/82로 맞추지 않아요, 막대도 그 자리, 단계는 보통")
     func releaseAt47StaysAt47() {
-        let width: CGFloat = 322
-        let x = width * 0.47
-        let released = QuantityBar.percent(atX: x, width: width)
+        let w = Self.width
+        let x = 32 + 290 * 0.47
+        let released = QuantityBar.percent(atX: x, width: w)
         #expect(released == 47)
-        #expect(abs(QuantityBar.fillWidth(percent: released, width: width) - x) < 0.0001)
+        #expect(abs(QuantityBar.fillWidth(percent: released, width: w) - x) < 0.0001) // 다시 그려도 손 뗀 자리
         #expect(QuantityLevel(percent: released) == .normal)
         #expect(QuantityLevel(percent: released).label == "보통")
-        // 옛 단계 위치(보통 53%)로 튀지 않아요
-        #expect(QuantityBar.fillWidth(percent: released, width: width) != width * 0.53)
     }
 
     @Test("VoiceOver 조절: 한 번에 ±10, 0과 100에서 멈춰요")
