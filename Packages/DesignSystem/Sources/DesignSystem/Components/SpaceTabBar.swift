@@ -19,15 +19,34 @@ public struct SegmentTabItem<ID: Hashable>: Identifiable {
 }
 
 /// `Segment Tabs` + `Underline Tab Item` — 같은 폭 탭, 선택된 탭만 아이콘(20×20)과 밑줄.
-/// Figma 탭 글자색 `#1f1f1f` / `#8b8b8b`, 경계선 `#efefef`는 토큰이 없어
-/// `Text.primary` / `Text.tertiary` / `Border.default`를 써요.
+/// 색은 Figma `Segment Tabs` 변수 그대로 (2026-12-07): 선택 글자 `text/primary`, 다른 글자 `text/tertiary`,
+/// 밑줄 `border/strong`, 아래 경계선 `border/default`.
 public struct SpaceTabBar<ID: Hashable>: View {
     let items: [SegmentTabItem<ID>]
     @Binding var selection: ID
+    let indicatorPosition: CGFloat?
 
-    public init(items: [SegmentTabItem<ID>], selection: Binding<ID>) {
+    /// - Parameter indicatorPosition: 밑줄 자리(탭 순서, 소수 가능 — 1.5면 2번째와 3번째 탭 사이).
+    ///   주면 밑줄 하나가 이 값을 따라 미끄러져요(공간 시트 페이지 스와이프, 2026-12-07).
+    ///   `nil`이면 선택된 탭 아래에 밑줄을 그려요.
+    public init(items: [SegmentTabItem<ID>], selection: Binding<ID>, indicatorPosition: CGFloat? = nil) {
         self.items = items
         self._selection = selection
+        self.indicatorPosition = indicatorPosition
+    }
+
+    /// 밑줄의 가로 자리와 폭. 이웃한 두 탭 사이를 `position`의 소수 부분만큼 섞고,
+    /// 양 끝을 넘으면(페이지가 고무줄처럼 튕길 때) 끝 탭에 멈춰요.
+    /// - Parameter tabWidths: 탭마다 폭(왼쪽부터).
+    public static func indicatorFrame(position: CGFloat, tabWidths: [CGFloat]) -> (x: CGFloat, width: CGFloat) {
+        guard !tabWidths.isEmpty else { return (0, 0) }
+        let clamped = min(max(position, 0), CGFloat(tabWidths.count - 1))
+        let lower = Int(clamped.rounded(.down))
+        let upper = min(lower + 1, tabWidths.count - 1)
+        let t = clamped - CGFloat(lower)
+        let lowerX = tabWidths[..<lower].reduce(0, +)
+        let upperX = tabWidths[..<upper].reduce(0, +)
+        return (lowerX + (upperX - lowerX) * t, tabWidths[lower] + (tabWidths[upper] - tabWidths[lower]) * t)
     }
 
     /// Figma `Segment Tabs` 높이.
@@ -42,11 +61,11 @@ public struct SpaceTabBar<ID: Hashable>: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: Self.height)
                         .overlay(alignment: .bottom) {
-                            if isSelected {
+                            if isSelected, indicatorPosition == nil {
                                 // Figma `Underline Tab Item` 1031:1366 — 탭 높이 38의 아래 2pt(36–38)가 밑줄이고,
                                 // `Segment Tabs` 1036:1419 경계선 1pt(38–39)는 그 아래에 따로 있어요.
                                 // 경계선만큼 올려 그려야 밑줄 2pt가 다 보여요 (디자인 QA D4).
-                                Rectangle().fill(DSColor.Text.primary)
+                                Rectangle().fill(DSColor.Border.strong)
                                     .frame(height: DSBorderWidth.s2)
                                     .padding(.bottom, DSBorderWidth.s1)
                             }
@@ -86,6 +105,22 @@ public struct SpaceTabBar<ID: Hashable>: View {
         }
         .overlay(alignment: .bottom) {
             Rectangle().fill(DSColor.Border.default).frame(height: DSBorderWidth.s1)
+        }
+        .overlay(alignment: .bottomLeading) {
+            if let indicatorPosition {
+                // 미끄러지는 밑줄. 탭이 모두 같은 폭이라 폭은 그대로, 자리만 옮겨 가요.
+                // 경계선 1pt 위에 2pt (디자인 QA D4, 위 밑줄과 같은 자리).
+                GeometryReader { geo in
+                    let tabWidth = geo.size.width / CGFloat(max(items.count, 1))
+                    let frame = Self.indicatorFrame(position: indicatorPosition,
+                                                    tabWidths: Array(repeating: tabWidth, count: items.count))
+                    Rectangle().fill(DSColor.Border.strong)
+                        .frame(width: frame.width, height: DSBorderWidth.s2)
+                        .offset(x: frame.x, y: geo.size.height - DSBorderWidth.s1 - DSBorderWidth.s2)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
         }
         .zIndex(1)
         .accessibilityElement(children: .contain)
@@ -130,6 +165,22 @@ public struct SpaceTabBar<ID: Hashable>: View {
             let next = ids[((ids.firstIndex(of: selection) ?? 0) + 1) % ids.count]
             withAnimation(.linear(duration: 2)) { selection = next }
         }
+    }
+}
+
+#Preview("Space Tab Bar · 미끄러지는 밑줄") {
+    // 페이지 스와이프처럼 밑줄 자리를 손으로 끌어 봐요 (2026-12-07). 아이콘 · 레이블은 선택만 따라요.
+    @Previewable @State var selection = "fridge"
+    @Previewable @State var position: CGFloat = 0
+    VStack(spacing: DSSpacing.s4) {
+        SpaceTabBar(items: [
+            SegmentTabItem(id: "fridge", title: "냉장", icon: .image(Image(systemName: "leaf.fill"))),
+            SegmentTabItem(id: "freezer", title: "냉동", icon: .image(Image(systemName: "snowflake"))),
+            SegmentTabItem(id: "pantry", title: "실온", icon: .image(Image(systemName: "birthday.cake.fill"))),
+            SegmentTabItem(id: "seasoning", title: "양념", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill"))),
+        ], selection: $selection, indicatorPosition: position)
+        Slider(value: $position, in: -0.3...3.3)
+            .padding(.horizontal, DSSpacing.s5)
     }
 }
 

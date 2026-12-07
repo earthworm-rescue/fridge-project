@@ -23,3 +23,42 @@ struct TabBarTests {
         #expect(abs(TabBar<Int>.selectionOffset(position: 1.0 / 3.0) - 24) < 0.0001)
     }
 }
+
+@Suite("Space tab bar underline")
+struct SpaceTabBarIndicatorTests {
+    let widths: [CGFloat] = [110, 110, 110, 110]
+
+    @Test("탭 위에 있으면 그 탭 아래 그대로", arguments: 0..<4)
+    func onTab(index: Int) {
+        let frame = SpaceTabBar<Int>.indicatorFrame(position: CGFloat(index), tabWidths: widths)
+        #expect(frame.x == CGFloat(index) * 110)
+        #expect(frame.width == 110)
+    }
+
+    @Test("두 탭 사이는 끈 만큼 섞어요")
+    func between() {
+        let frame = SpaceTabBar<Int>.indicatorFrame(position: 1.25, tabWidths: widths)
+        #expect(abs(frame.x - 137.5) < 0.0001)
+        #expect(frame.width == 110)
+    }
+
+    @Test("폭이 다른 탭 사이에서는 폭도 섞어요")
+    func widthInterpolates() {
+        let frame = SpaceTabBar<Int>.indicatorFrame(position: 0.5, tabWidths: [100, 200])
+        #expect(frame.x == 50)
+        #expect(frame.width == 150)
+    }
+
+    @Test("양 끝을 넘으면(고무줄) 끝 탭에 멈춰요")
+    func clampsAtEnds() {
+        #expect(SpaceTabBar<Int>.indicatorFrame(position: -0.4, tabWidths: widths).x == 0)
+        #expect(SpaceTabBar<Int>.indicatorFrame(position: 3.4, tabWidths: widths).x == 330)
+        #expect(SpaceTabBar<Int>.indicatorFrame(position: 3.4, tabWidths: widths).width == 110)
+    }
+
+    @Test("탭이 없으면 0")
+    func empty() {
+        let frame = SpaceTabBar<Int>.indicatorFrame(position: 1, tabWidths: [])
+        #expect(frame.x == 0 && frame.width == 0)
+    }
+}

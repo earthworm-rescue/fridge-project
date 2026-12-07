@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Fridge
 
@@ -85,5 +86,32 @@ struct SpacePageSyncTests {
         let changed = sync.settle(final: true)
         #expect(!changed)
         #expect(sync.space == .pantry)
+    }
+}
+
+@Suite("Space sheet underline follows the page")
+struct SpacePageProgressTests {
+    @Test("처음 밑줄 자리 = 처음 공간 순서", arguments: SpaceKey.allCases)
+    func startsOnInitialSpace(space: SpaceKey) {
+        let progress = SpacePageProgress(space: space)
+        #expect(progress.position == CGFloat(SpaceKey.allCases.firstIndex(of: space)!))
+    }
+
+    @Test("가로 스크롤 위치 ÷ 페이지 폭 = 밑줄 자리 (끄는 중에는 소수)")
+    func followsOffset() {
+        #expect(SpacePageProgress.position(contentOffset: 0, pageWidth: 440) == 0)
+        #expect(SpacePageProgress.position(contentOffset: 220, pageWidth: 440) == 0.5)
+        #expect(SpacePageProgress.position(contentOffset: 1320, pageWidth: 440) == 3)
+        // 양 끝 고무줄: 범위 밖 값 그대로 (자르기는 탭 바가 해요)
+        #expect(SpacePageProgress.position(contentOffset: -44, pageWidth: 440) == -0.1)
+    }
+
+    @Test("페이지 폭을 모르면 그대로 둬요")
+    func zeroWidthKeepsPosition() {
+        let progress = SpacePageProgress(space: .pantry)
+        progress.update(contentOffset: 500, pageWidth: 0)
+        #expect(progress.position == 2)
+        progress.update(contentOffset: 330, pageWidth: 440)
+        #expect(progress.position == 0.75)
     }
 }

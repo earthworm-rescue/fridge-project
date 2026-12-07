@@ -14,6 +14,7 @@ struct SpaceSheetView: View {
 
     /// 탭(밑줄)과 옆으로 넘기는 페이지 (2026-12-07 스와이프 요청).
     @State private var paging: SpacePageSync
+    @State private var pageProgress: SpacePageProgress
     @State private var selectedID: UUID?
     @State private var showAdd = false
     @State private var toast: SheetToast?
@@ -36,6 +37,7 @@ struct SpaceSheetView: View {
         _showAdd = State(initialValue: openAddIngredient)
         self.initialBrowseSpace = browseSpace
         _paging = State(initialValue: SpacePageSync(space: initialSpace))
+        _pageProgress = State(initialValue: SpacePageProgress(space: initialSpace))
         self.initialSelectionKey = initialSelectionKey
         self.showUsedUpDialogOnAppear = showUsedUpDialog
     }
@@ -61,9 +63,9 @@ struct SpaceSheetView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header
-                SpaceTabBar(items: SpaceKey.allCases.map {
+                SpacePagerTabBar(items: SpaceKey.allCases.map {
                     SegmentTabItem(id: $0, title: spaceName($0), icon: .image(Image($0.iconAsset)))
-                }, selection: tabSelection)
+                }, selection: tabSelection, progress: pageProgress)
                 GeometryReader { geo in
                     spacePager(size: geo.size)
                 }
@@ -121,6 +123,7 @@ struct SpaceSheetView: View {
     /// 세로 스크롤은 페이지 안의 `ScrollView`가 맡아, 세로에 가까운 끌기로는 탭이 넘어가지 않아요.
     /// 페이지는 `LazyHStack`이 아니라 `HStack`이라 4개가 모두 살아 있어 각자 세로 스크롤 위치를 지켜요.
     private func spacePager(size: CGSize) -> some View {
+        ScrollViewReader { proxy in
         ScrollView(.horizontal) {
             HStack(spacing: 0) {
                 ForEach(SpaceKey.allCases) { pageSpace in
@@ -130,6 +133,8 @@ struct SpaceSheetView: View {
                             .frame(minHeight: size.height, alignment: .top)
                             .contentShape(Rectangle())
                             .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요
+                            // 맨 위에서 아래로 당기면 시트가 닫혀요 (지금 공간 페이지만).
+                            .background(SheetContentScrollTracker(isActive: pageSpace == space))
                     }
                     .frame(width: size.width, height: size.height)
                     // VoiceOver는 지금 탭의 페이지만 읽어요. 공간을 바꾸는 길은 탭이에요.
@@ -138,11 +143,19 @@ struct SpaceSheetView: View {
                 }
             }
             .scrollTargetLayout()
+            // 밑줄이 손가락(과 탭을 눌렀을 때 넘어가는 애니메이션)을 따라가도록 스크롤 위치를 알려요.
+            .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .scrollView(axis: .horizontal)).minX } action: {
+                pageProgress.update(contentOffset: $0, pageWidth: size.width)
+            }
         }
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
         .scrollPosition(id: $paging.page)
         .modifier(SpacePageSettleOnIdle(paging: $paging))
+        // 시트를 앱 안에서 열면(부엌을 눌러서) `scrollPosition` 처음 값만으로는 첫 페이지에 머물러요.
+        // 처음 공간 페이지로 직접 옮겨요 (애니메이션 없음).
+        .onAppear { proxy.scrollTo(paging.space) }
+        }
     }
 
     // MARK: 칸 영역
