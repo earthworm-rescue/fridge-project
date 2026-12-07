@@ -80,7 +80,7 @@ struct AddIngredientView: View {
     private var spaceList: some View {
         VStack(alignment: .leading, spacing: DSSpacing.s2) {
             ForEach(SpaceKey.allCases) { key in
-                CategoryNavItem(title: spaceName(key), systemImage: key.iconSystemName,
+                CategoryNavItem(title: spaceName(key), icon: .image(Image(key.iconAsset)),
                                 isSelected: key == browsing) { browsing = key }
             }
             Spacer(minLength: 0)

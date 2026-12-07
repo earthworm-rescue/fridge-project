@@ -45,7 +45,7 @@ struct SpaceSheetView: View {
             VStack(spacing: 0) {
                 header
                 SpaceTabBar(items: SpaceKey.allCases.map {
-                    SegmentTabItem(id: $0, title: spaceName($0), systemImage: $0.iconSystemName)
+                    SegmentTabItem(id: $0, title: spaceName($0), icon: .image(Image($0.iconAsset)))
                 }, selection: $space)
                 GeometryReader { geo in
                     ScrollView {

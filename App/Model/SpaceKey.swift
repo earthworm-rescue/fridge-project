@@ -14,15 +14,9 @@ enum SpaceKey: String, CaseIterable, Identifiable, Sendable {
     /// 조미료 공간 재료는 양을 저장하지 않아요.
     var tracksAmount: Bool { self != .seasoning }
 
-    /// (임시) `Icon/illust/*` 그림이 아직 앱에 없어서 SF Symbol로 대신해요.
-    var iconSystemName: String {
-        switch self {
-        case .fridge: "carrot.fill"
-        case .freezer: "snowflake"
-        case .pantry: "basket.fill"
-        case .seasoning: "flask.fill"
-        }
-    }
+    /// 공간 탭·내비 아이콘 그림 (`Assets.xcassets/Icons`, Figma `Icon/illust/*`). 컬러, 원래 색 그대로.
+    /// 대응표: `docs/assets-icons.md`
+    var iconAsset: String { "icon_space_\(rawValue)" }
 }
 
 /// 보유 재료의 양 3단계. 저장값은 `rawValue` (기능 명세 3-3: `plenty` / `normal` / `low`).

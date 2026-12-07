@@ -4,23 +4,27 @@ import SwiftUI
 /// 선택: 바탕 `Background.selected` + 글자 `Text.inverse`. (임시) `Dot`은 1차에 안 보여요.
 public struct CategoryNavItem: View {
     let title: String
-    let systemImage: String
+    let icon: ItemIcon
     let isSelected: Bool
     let action: () -> Void
 
-    public init(title: String, systemImage: String, isSelected: Bool, action: @escaping () -> Void) {
+    public init(title: String, icon: ItemIcon, isSelected: Bool, action: @escaping () -> Void) {
         self.title = title
-        self.systemImage = systemImage
+        self.icon = icon
         self.isSelected = isSelected
         self.action = action
+    }
+
+    /// SF Symbol 아이콘 (미리보기·임시용).
+    public init(title: String, systemImage: String, isSelected: Bool, action: @escaping () -> Void) {
+        self.init(title: title, icon: .system(systemImage), isSelected: isSelected, action: action)
     }
 
     public var body: some View {
         Button(action: action) {
             HStack(spacing: DSSpacing.s1) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 16))
-                    .frame(width: DSSize.s5, height: DSSize.s5)
+                // Figma `Category Nav Item` 1031:1476 — 20×20, 선택·미선택 모두 원래 색
+                icon.view(symbolSize: 16)
                 Text(title)
                     .dsFont(DSFont.bodyLarge)
                     .lineLimit(1)
@@ -41,7 +45,17 @@ public struct CategoryNavItem: View {
     }
 }
 
-#Preview("Category Nav Item") {
+#Preview("Category Nav Item · Image") {
+    // 패키지에는 앱 그림이 없어 대신 SF Symbol 이미지를 그림 자리에 넣어 봐요.
+    VStack(alignment: .leading, spacing: 0) {
+        CategoryNavItem(title: "냉장", icon: .image(Image(systemName: "leaf.fill")), isSelected: true) {}
+        CategoryNavItem(title: "냉동", icon: .image(Image(systemName: "snowflake")), isSelected: false) {}
+        CategoryNavItem(title: "조미료", icon: .image(Image(systemName: "takeoutbag.and.cup.and.straw.fill")), isSelected: false) {}
+    }
+    .padding()
+}
+
+#Preview("Category Nav Item · Symbol") {
     VStack(alignment: .leading, spacing: 0) {
         CategoryNavItem(title: "냉장", systemImage: "carrot.fill", isSelected: true) {}
         CategoryNavItem(title: "냉동", systemImage: "snowflake", isSelected: false) {}

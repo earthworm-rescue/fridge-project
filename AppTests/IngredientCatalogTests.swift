@@ -1,4 +1,5 @@
 import Testing
+import UIKit
 @testable import Fridge
 
 @Suite("Ingredient seed")
@@ -32,5 +33,16 @@ struct IngredientCatalogTests {
                 #expect((1...3).contains(side) && (side * 2).rounded() == side * 2, "\(item.key) \(item.cell)")
             }
         }
+    }
+}
+
+@Suite("Space icons")
+struct SpaceIconTests {
+    @Test("공간마다 탭 아이콘 그림이 앱에 있고 24×24 컬러 그림이에요", arguments: SpaceKey.allCases)
+    func iconAssetExists(space: SpaceKey) throws {
+        #expect(space.iconAsset == "icon_space_\(space.rawValue)")
+        let image = try #require(UIImage(named: space.iconAsset, in: .main, with: nil))
+        #expect(image.size == CGSize(width: 24, height: 24))
+        #expect(image.renderingMode != .alwaysTemplate)
     }
 }
