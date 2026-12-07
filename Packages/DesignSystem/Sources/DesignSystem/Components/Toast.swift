@@ -34,15 +34,20 @@ public struct Toast: View {
         self.init(message: message, systemImage: systemImage, actions: actions)
     }
 
+    /// 흰 + 분홍 두 겹으로 그리는 심볼 (Figma `Icon/illust/check_circle`).
+    static func isTwoLayer(_ systemImage: String) -> Bool { systemImage == "checkmark.circle.fill" }
+
     public var body: some View {
         HuggingWidth(min: 160, max: 362) {
         HStack(spacing: DSSpacing.s2) {
             HStack(spacing: DSSpacing.s1) {
                 if let systemImage {
-                    // (임시) Figma `Icon/illust/*`는 앱에 없어 SF Symbol: 겹이 둘이면 흰 + 분홍(`check_circle`처럼).
+                    // (임시) Figma `Icon/illust/*`는 앱에 없어 SF Symbol (`design-assets` 브랜치 그림이 들어오면 바꿔요).
+                    // `check_circle`은 흰 체크 + 분홍 원, 한 겹 심볼(trash · basket)은 Figma 회색 그림처럼 `gray/300`.
                     Image(systemName: systemImage)
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(DSColor.Icon.inverse, DSColor.Background.accent)
+                        .foregroundStyle(Self.isTwoLayer(systemImage) ? DSColor.Icon.inverse : DSColor.Primitive.gray300,
+                                         DSColor.Background.accent)
                         .font(.system(size: 17, weight: .medium))
                         .frame(width: DSSize.s5, height: DSSize.s5)
                         .accessibilityHidden(true)
@@ -52,6 +57,8 @@ public struct Toast: View {
                         .dsFont(DSFont.bodyLarge)
                         .foregroundStyle(DSColor.Text.inverse)
                         .fixedSize(horizontal: false, vertical: true)
+                        // 한 줄일 때도 Body Large 줄 높이 28 → 토스트 높이 52 (Figma, 디자인 QA 2026-12-07)
+                        .frame(minHeight: DSSize.s7)
                 }
             }
             ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
