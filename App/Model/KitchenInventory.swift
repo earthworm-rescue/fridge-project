@@ -19,6 +19,7 @@ struct KitchenInventory {
         let customName: String?
         let spaceKey: String
         let compartmentKey: String
+        let amountPercent: Int?
         let amount: String?
         let addedAt: Date
         let updatedAt: Date
@@ -77,17 +78,18 @@ struct KitchenInventory {
             throw InventoryError.unknownCompartment(space: space.rawValue, compartment: compartmentKey ?? "")
         }
         let item = OwnedItem(ingredientKey: ingredientKey, spaceKey: space.rawValue, compartmentKey: target,
-                             amount: space.tracksAmount ? Amount.defaultForNewItem : nil, addedAt: date)
+                             amountPercent: space.tracksAmount ? Amount.defaultPercent : nil, addedAt: date)
         context.insert(item)
         try context.save()
         return item
     }
 
-    /// 양 바꾸기. 양념 공간 재료는 항상 nil로 둬요.
-    func setAmount(_ amount: Amount, for item: OwnedItem) throws {
+    /// 양 바꾸기 (0–100으로 자르고, 단계 `amount`도 함께 저장). 양념 공간 재료는 항상 nil로 둬요.
+    func setAmount(percent: Int, for item: OwnedItem) throws {
         guard item.space?.tracksAmount ?? false else { return }
-        guard item.amountLevel != amount else { return }
-        item.amountLevel = amount
+        let clamped = Amount.clamp(percent)
+        guard item.amountPercent != clamped else { return }
+        item.setAmountPercent(clamped)
         item.updatedAt = .now
         try context.save()
     }
@@ -108,7 +110,8 @@ struct KitchenInventory {
     func remove(_ item: OwnedItem) throws -> RemovedItem {
         let snapshot = RemovedItem(ingredientKey: item.ingredientKey, customName: item.customName,
                                    spaceKey: item.spaceKey, compartmentKey: item.compartmentKey,
-                                   amount: item.amount, addedAt: item.addedAt, updatedAt: item.updatedAt)
+                                   amountPercent: item.amountPercent, amount: item.amount,
+                                   addedAt: item.addedAt, updatedAt: item.updatedAt)
         context.delete(item)
         try context.save()
         return snapshot
@@ -142,8 +145,9 @@ struct KitchenInventory {
             return nil
         }
         let item = OwnedItem(ingredientKey: removed.ingredientKey, spaceKey: removed.spaceKey,
-                             compartmentKey: removed.compartmentKey, amount: nil, addedAt: removed.addedAt)
+                             compartmentKey: removed.compartmentKey, amountPercent: nil, addedAt: removed.addedAt)
         item.customName = removed.customName
+        item.amountPercent = removed.amountPercent
         item.amount = removed.amount
         item.updatedAt = removed.updatedAt
         context.insert(item)

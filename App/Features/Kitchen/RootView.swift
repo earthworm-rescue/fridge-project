@@ -45,7 +45,8 @@ struct RootView: View {
         .sheet(item: $openSpace) { space in
             SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
-                           openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace)
+                           openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace,
+                           openCompartment: launchCompartment)
                 .appTextSizeLimit()
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
@@ -135,6 +136,14 @@ struct RootView: View {
     private var launchBrowseSpace: SpaceKey? {
         #if DEBUG
         DebugLaunchOptions.browseSpace
+        #else
+        nil
+        #endif
+    }
+
+    private var launchCompartment: String? {
+        #if DEBUG
+        DebugLaunchOptions.openCompartment
         #else
         nil
         #endif

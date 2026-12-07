@@ -106,11 +106,31 @@ enum KitchenSeeder {
             }
         }
 
-        if removed > 0 || renamed > 0 { try context.save() }
+        // 예전 버전 기기에서 동기화로 들어온 옛 3단계 양 기록도 바로 값으로 채워요.
+        let migrated = try migrateAmountPercent(in: context, save: false)
+
+        if removed > 0 || renamed > 0 || migrated > 0 { try context.save() }
         return removed
     }
 
-    /// 앱을 켤 때 한 번: 중복 정리 → 없는 것 채우기.
+    /// 옛 기록 옮기기 (기능 명세 3-6, 2026-12-07): `amountPercent`가 nil인데 `amount`가 있으면
+    /// `low` 20 · `normal` 50 · `plenty` 85로 채워요. 양념 기록은 건드리지 않아요.
+    /// 이미 값이 있는 기록은 그대로라 여러 번 불러도 같아요. 채운 개수를 돌려줘요.
+    @discardableResult
+    static func migrateAmountPercent(in context: ModelContext, save: Bool = true) throws -> Int {
+        let descriptor = FetchDescriptor<OwnedItem>(predicate: #Predicate { $0.amountPercent == nil && $0.amount != nil })
+        var migrated = 0
+        for item in try context.fetch(descriptor) {
+            guard item.space?.tracksAmount ?? false,
+                  let old = item.amount.flatMap(Amount.init(rawValue:)) else { continue }
+            item.setAmountPercent(old.migratedPercent)
+            migrated += 1
+        }
+        if save, migrated > 0 { try context.save() }
+        return migrated
+    }
+
+    /// 앱을 켤 때 한 번: 중복 정리(옛 양 기록 옮기기 포함) → 없는 것 채우기.
     static func bootstrap(_ context: ModelContext) {
         do {
             try removeDuplicates(in: context)
