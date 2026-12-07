@@ -68,11 +68,15 @@ struct AddIngredientView: View {
 
     // MARK: 왼쪽 공간 목록
 
+    private var pickedSpaces: Set<String> { picked.spaceKeys(in: catalog) }
+
     private var spaceList: some View {
         VStack(alignment: .leading, spacing: DSSpacing.s2) {
             ForEach(SpaceKey.allCases) { key in
+                // 주황 점: 이 공간 목록에서 지금 고른 재료(칩)가 있음 (결정 2026-12-07)
                 CategoryNavItem(title: spaceName(key), icon: .image(Image(key.iconAsset)),
-                                isSelected: key == browsing) { browsing = key }
+                                isSelected: key == browsing,
+                                showsDot: pickedSpaces.contains(key.rawValue)) { browsing = key }
             }
             Spacer(minLength: 0)
         }

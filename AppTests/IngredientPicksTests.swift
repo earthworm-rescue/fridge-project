@@ -62,4 +62,20 @@ struct IngredientPicksTests {
         for key in picks.keys { picks.unpick(key) }
         #expect(picks.isEmpty) // 칩 줄이 숨겨지는 조건
     }
+
+    @Test("주황 점: 고른 재료가 있는 공간만, 다 빼면 꺼져요")
+    func dotSpaces() throws {
+        let catalog = IngredientCatalog.bundled
+        let fridgeKey = try #require(catalog.ingredients.first { $0.space == "fridge" }).key
+        let freezerKey = try #require(catalog.ingredients.first { $0.space == "freezer" }).key
+        var picks = IngredientPicks()
+        #expect(picks.spaceKeys(in: catalog).isEmpty)
+        picks.toggle(fridgeKey)
+        picks.toggle(freezerKey)
+        #expect(picks.spaceKeys(in: catalog) == ["fridge", "freezer"])
+        picks.unpick(fridgeKey)
+        #expect(picks.spaceKeys(in: catalog) == ["freezer"])
+        picks.clear()
+        #expect(picks.spaceKeys(in: catalog).isEmpty)
+    }
 }

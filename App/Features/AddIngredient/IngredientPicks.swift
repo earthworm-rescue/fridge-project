@@ -23,6 +23,11 @@ struct IngredientPicks: Equatable {
         keys.removeAll { $0 == key }
     }
 
+    /// 고른 재료가 있는 공간 (카탈로그 공간 키) — 왼쪽 목록의 주황 점.
+    func spaceKeys(in catalog: IngredientCatalog) -> Set<String> {
+        Set(keys.compactMap { catalog.ingredient(forKey: $0)?.space })
+    }
+
     /// `초기화`
     mutating func clear() { keys.removeAll() }
 
