@@ -15,6 +15,8 @@ struct RootView: View {
     @State private var guide = KitchenGuide.makeForLaunch()
     /// 백그라운드에 갔었는지. 잠깐 비활성(제어 센터 등)은 새로 들어온 게 아니에요.
     @State private var wasInBackground = false
+    /// 탭 바 유리 배경 위 끝의 화면 y (안내 카드 멘트가 탭 바에 가려지지 않게 부엌 화면에 넘겨요).
+    @State private var tabBarMinY: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -23,7 +25,7 @@ struct RootView: View {
             switch tab {
             case .kitchen:
                 KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, firstVisit: guide.overlay,
-                                isNight: isNight, onSelect: open)
+                                isNight: isNight, tabBarMinY: tabBarMinY, onSelect: open)
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -33,6 +35,8 @@ struct RootView: View {
             TabBar(items: AppTab.allCases.map {
                 TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
             }, selection: $tab, style: isNight ? .night : .standard)
+            // 유리 배경은 알약보다 사방 4pt 커요 (`TabBar`).
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY - DSSpacing.s1 } action: { tabBarMinY = $0 }
             .padding(.top, DSSpacing.s4)
             // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
             .padding(.bottom, DSSpacing.s6)

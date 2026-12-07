@@ -10,18 +10,31 @@ struct KitchenMainView: View {
     var firstVisit: FirstVisitOverlayState?
     /// 조명을 꺼 밤 장면인지 (기능 명세 10-4).
     var isNight = false
+    /// 탭 바(유리 알약 배경) 위 끝의 화면 y. 바깥(`RootView`)이 실제 탭 바 자리를 재서 넘겨요.
+    /// `nil`이면 Figma 자리(화면 아래 끝에서 `tabBarClearance`)로 셈해요.
+    var tabBarMinY: CGFloat?
     /// 갈 곳과 누른 자리 (VoiceOver 버튼이면 `nil`).
     let onSelect: (KitchenDestination, KitchenTap?) -> Void
 
-    /// 안내 카드 (`599:20736`) 크기 · 위치. 화면 아래 끝에서 20pt 위, 높이 184.
-    private static let cardHeight: CGFloat = 184
-    private static let cardBottomInset: CGFloat = DSSpacing.s5
+    /// 안내 카드 (`599:20736`) 크기 · 위치. 화면 아래 끝에서 20pt 위, 높이 184 (멘트가 길면 위로 커져요).
+    static let cardHeight: CGFloat = 184
+    static let cardBottomInset: CGFloat = DSSpacing.s5
+    /// Figma 탭 바 자리: 알약(52) 아래 끝이 화면 아래 끝에서 24 위, 유리 배경은 알약보다 사방 4 커요 → 위 끝 80.
+    static let tabBarClearance: CGFloat = DSSpacing.s6 + 52 + DSSpacing.s1
+    /// 멘트 아래 끝과 탭 바 위 끝 사이 최소 여백.
+    static let textToTabBarGap: CGFloat = DSSpacing.s2
+
+    /// 카드 아래쪽에서 탭 바가 덮는 높이 + 여백. 멘트는 이 위에서 끝나야 해요 (카드가 탭 바에 가려지지 않게).
+    static func cardBottomClearance(tabBarHeightFromBottom: CGFloat) -> CGFloat {
+        max(tabBarHeightFromBottom - cardBottomInset, 0) + textToTabBarGap
+    }
     /// 그림 아래 끝과 안내 카드 사이.
     private static let illustrationGap: CGFloat = DSSpacing.s5
 
     var body: some View {
         GeometryReader { geo in
             let screenHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+            let tabBarHeight = tabBarMinY.map { max(screenHeight - $0, 0) } ?? Self.tabBarClearance
             let cardTop = screenHeight - Self.cardBottomInset - Self.cardHeight
             // 그림 아래 끝을 안내 카드 위 20pt에 맞춰요. 낮은 기기에서는 그림 위쪽이 화면 밖으로 나가요 (임시).
             let illustrationTop = cardTop - Self.illustrationGap - KitchenHitMap.illustrationSize.height
@@ -45,10 +58,12 @@ struct KitchenMainView: View {
                     .frame(width: geo.size.width, height: KitchenHitMap.illustrationSize.height)
                     .offset(y: illustrationTop)
 
-                GuideCard(speech: speech, isNight: isNight)
+                // 카드는 아래 끝(화면 아래 20)에 붙이고, 멘트가 탭 바 위에서 끝나도록 필요하면 위로 커져요.
+                GuideCard(speech: speech, isNight: isNight,
+                          bottomClearance: Self.cardBottomClearance(
+                            tabBarHeightFromBottom: tabBarHeight))
                     .padding(.horizontal, DSSpacing.s5)
-                    .frame(width: geo.size.width, height: Self.cardHeight, alignment: .top)
-                    .offset(y: cardTop)
+                    .frame(width: geo.size.width, height: screenHeight - Self.cardBottomInset, alignment: .bottom)
             }
             .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
         }
@@ -113,6 +128,8 @@ struct GuideCard: View {
     let speech: FairySpeech
     /// 밤: 카드 `gray/800` + 흰 글자 (Figma `주방/메인_night`, 대비 9.1:1).
     var isNight = false
+    /// 카드 아래에서 비워 둘 높이 (탭 바가 카드 아래쪽을 덮어요). 멘트가 길어도 이 위에서 끝나고, 카드가 위로 커져요.
+    var bottomClearance: CGFloat = 0
 
     var body: some View {
         VStack(spacing: DSSpacing.s0_5) {
@@ -126,7 +143,8 @@ struct GuideCard: View {
         }
         .padding(.top, DSSpacing.s2)
         .padding(.horizontal, DSSpacing.s5)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.bottom, bottomClearance)
+        .frame(maxWidth: .infinity, minHeight: KitchenMainView.cardHeight, alignment: .top)
         .background {
             if isNight {
                 // Figma 밤 카드: 채움 gray/800, 그림자 0/0/16 검정 8%.
