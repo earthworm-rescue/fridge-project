@@ -11,14 +11,18 @@ struct RootView: View {
     @State private var tab: AppTab = .kitchen
     @State private var openSpace: SpaceKey?
     @State private var appliedLaunchOptions = false
-    @State private var speech = FairySpeech()
+    /// 요정 멘트 · 첫 방문 안내 (기능 명세 10-2 · 10-3).
+    @State private var guide = KitchenGuide.makeForLaunch()
+    /// 백그라운드에 갔었는지. 잠깐 비활성(제어 센터 등)은 새로 들어온 게 아니에요.
+    @State private var wasInBackground = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack(alignment: .bottom) {
             switch tab {
             case .kitchen:
-                KitchenMainView(showHitAreas: showsHitAreas, speech: speech, onSelect: open)
+                KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, onSelect: open)
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -44,6 +48,23 @@ struct RootView: View {
                 .presentationDragIndicator(.hidden)
         }
         .onAppear(perform: applyLaunchOptions)
+        .onChange(of: tab) { old, new in
+            if new == .kitchen, old != .kitchen { enterKitchen(.returnFromOtherTab) }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background: wasInBackground = true
+            case .active:
+                guard wasInBackground else { return }
+                wasInBackground = false
+                if tab == .kitchen { enterKitchen(.returnFromBackground) }
+            default: break
+            }
+        }
+        .onChange(of: openSpace) { old, new in
+            if new != nil { guide.spaceSheetOpened() }
+            if old != nil, new == nil { enterKitchen(.sheetClosed) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
             .receive(on: RunLoop.main)) { _ in
             // 동기화로 같은 재료 · 칸이 두 벌 생기면 하나만 남겨요.
@@ -101,11 +122,15 @@ struct RootView: View {
     private func applyLaunchOptions() {
         guard !appliedLaunchOptions else { return }
         appliedLaunchOptions = true
-        speech.say("재료가 있는 곳을 눌러 무엇이 있는지 볼까요?", animated: !reduceMotion)
         #if DEBUG
         if let space = DebugLaunchOptions.openSpace { openSpace = space }
         if let launchTab = DebugLaunchOptions.openTab { tab = launchTab }
         #endif
+        if tab == .kitchen { enterKitchen(.appLaunch) }
+    }
+
+    private func enterKitchen(_ entry: KitchenEntry) {
+        guide.enter(entry, animated: !reduceMotion)
     }
 }
 
