@@ -11,6 +11,8 @@ struct RootView: View {
     @State private var tab: AppTab = .kitchen
     @State private var openSpace: SpaceKey?
     @State private var appliedLaunchOptions = false
+    /// 재료 추가 뒤 "다른 공간에 넣었어요" 토스트 (공간 시트 위)
+    @State private var addedElsewhereToast = AddedElsewhereToastCenter()
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -36,6 +38,7 @@ struct RootView: View {
             SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
                            openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace)
+                .addedElsewhereToast(addedElsewhereToast)
                 .appTextSizeLimit()
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)

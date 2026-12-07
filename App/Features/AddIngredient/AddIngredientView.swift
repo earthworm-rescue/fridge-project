@@ -9,6 +9,7 @@ struct AddIngredientView: View {
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(AddedElsewhereToastCenter.self) private var elsewhereToast: AddedElsewhereToastCenter?
     @Query private var items: [OwnedItem]
     @Query(sort: \KitchenCompartment.sortIndex) private var compartments: [KitchenCompartment]
     @Query(sort: \KitchenSpace.sortIndex) private var spaces: [KitchenSpace]
@@ -230,9 +231,17 @@ struct AddIngredientView: View {
     /// 고른 재료를 각자 집 공간 · 칸에 넣고 공간 시트(열어 둔 탭)로 돌아가요. 묻지 않아요.
     private func startAdding() {
         let base = Date.now
+        var added: [String] = []
         for (index, key) in picked.keys.enumerated() {
             // 나중에 고른 재료가 조금 더 최근 — 장면에서 고른 순서가 유지돼요.
-            _ = try? inventory.addToHome(ingredientKey: key, at: base.addingTimeInterval(Double(index) * 0.001))
+            if (try? inventory.addToHome(ingredientKey: key, at: base.addingTimeInterval(Double(index) * 0.001))) != nil {
+                added.append(key)
+            }
+        }
+        // 지금 시트 공간이 아닌 제 공간에 들어간 게 있으면 시트에서 토스트로 알려요 (결정 2026-12-07, 4-11).
+        if let message = AddedElsewhereNotice.message(addedKeys: added, currentSpace: space, catalog: catalog,
+                                                      spaceName: spaceName) {
+            elsewhereToast?.show(message)
         }
         picked.clear()
         dismiss()
