@@ -15,11 +15,6 @@ struct AddIngredientView: View {
 
     @State private var browsing: SpaceKey
     @State private var picked: IngredientPicks
-    // "어느 칸에 둘까요?" 흐름
-    @State private var pendingAsks: [String] = []
-    @State private var chosen: [String: String] = [:]
-    @State private var asking: String?
-    @State private var dialogShown = false
 
     init(space: SpaceKey, browsing: SpaceKey? = nil) {
         self.space = space
@@ -60,24 +55,6 @@ struct AddIngredientView: View {
         .background(DSColor.Background.default)
         .overlay(alignment: .bottom) { bottomBar }
         .toolbar(.hidden, for: .navigationBar)
-        .confirmationDialog("어느 칸에 둘까요?", isPresented: $dialogShown, titleVisibility: .visible,
-                            presenting: asking) { key in
-            ForEach(compartments.filter { $0.spaceKey == space.rawValue }) { compartment in
-                Button(compartment.displayName) { chosen[key] = compartment.key }
-            }
-            Button("취소", role: .cancel) {}
-        } message: { key in
-            Text("\(catalog.ingredient(forKey: key)?.name ?? key)을(를) \(spaceName(space))에 넣을 칸을 골라 주세요.")
-        }
-        .onChange(of: dialogShown) {
-            guard !dialogShown else { return }
-            // 시트가 완전히 닫힌 뒤 다음 재료를 물어요.
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(350))
-                asking = nil
-                askNextOrCommit()
-            }
-        }
     }
 
     // MARK: 왼쪽 공간 목록
@@ -208,29 +185,12 @@ struct AddIngredientView: View {
 
     // MARK: 추가
 
+    /// 고른 재료를 모두 지금 공간에 넣어요. 칸은 카탈로그 칸으로 바로 (결정 2026-12-07, 묻지 않음).
     private func startAdding() {
-        chosen = [:]
-        pendingAsks = picked.keys.filter { inventory.autoCompartmentKey(for: $0, in: space) == nil }
-        askNextOrCommit()
-    }
-
-    /// 자동 배정이 안 되는 재료는 하나씩 한 번 물어요 (임시: confirmationDialog). 취소하면 그 재료는 넣지 않아요.
-    private func askNextOrCommit() {
-        if !pendingAsks.isEmpty {
-            asking = pendingAsks.removeFirst()
-            dialogShown = true
-            return
-        }
-        commit()
-    }
-
-    private func commit() {
         let base = Date.now
         for (index, key) in picked.keys.enumerated() {
-            guard let compartment = chosen[key] ?? inventory.autoCompartmentKey(for: key, in: space) else { continue }
             // 나중에 고른 재료가 조금 더 최근 — 장면에서 고른 순서가 유지돼요.
-            _ = try? inventory.add(ingredientKey: key, to: space, compartmentKey: compartment,
-                                   at: base.addingTimeInterval(Double(index) * 0.001))
+            _ = try? inventory.add(ingredientKey: key, to: space, at: base.addingTimeInterval(Double(index) * 0.001))
         }
         picked.clear()
         dismiss()

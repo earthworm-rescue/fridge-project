@@ -142,15 +142,32 @@ struct KitchenInventoryTests {
         #expect(milk.accessibilityText == "우유, 보통")
     }
 
-    @Test("칸 자동 배정: 같은 키의 칸이 있으면 그 칸, 없으면 물어봐요")
+    @Test("칸 자동 배정: 같은 키의 칸이 있으면 그 칸, 없으면 그 공간의 첫 칸 (묻지 않아요)")
     func autoAssignment() throws {
         #expect(inventory.autoCompartmentKey(for: "frozen_strawberry", in: .fridge) == "vegetablesFruit")
-        #expect(inventory.autoCompartmentKey(for: "milk", in: .pantry) == nil)
-        #expect(throws: KitchenInventory.InventoryError.self) {
-            try inventory.add(ingredientKey: "milk", to: .pantry)
+        #expect(inventory.autoCompartmentKey(for: "milk", in: .fridge) == "dairyEgg")
+        // 실온에는 dairyEgg 칸이 없어요 → 실온 첫 칸(grainsNoodles)
+        #expect(inventory.autoCompartmentKey(for: "milk", in: .pantry) == "grainsNoodles")
+        let milk = try #require(try inventory.add(ingredientKey: "milk", to: .pantry))
+        #expect(milk.compartmentKey == "grainsNoodles")
+        // 직접 고른 칸은 그대로 존중해요 (칸 옮기기 등)
+        let butter = try #require(try inventory.add(ingredientKey: "unsalted_butter", to: .pantry, compartmentKey: "snacksTea"))
+        #expect(butter.compartmentKey == "snacksTea")
+        #expect(inventory.autoCompartmentKey(for: "no_such_ingredient", in: .fridge) == nil)
+    }
+
+    @Test("모든 재료가 어느 공간에 넣어도 칸이 정해져요, 자기 공간에서는 카탈로그 칸 그대로")
+    func everyIngredientHasACompartment() {
+        let catalog = IngredientCatalog.bundled
+        for ingredient in catalog.ingredients {
+            for space in SpaceKey.allCases {
+                let key = inventory.autoCompartmentKey(for: ingredient.key, in: space)
+                #expect(key != nil, "\(ingredient.key) → \(space)")
+                if space.rawValue == ingredient.space {
+                    #expect(key == ingredient.compartment, "\(ingredient.key)")
+                }
+            }
         }
-        let milk = try #require(try inventory.add(ingredientKey: "milk", to: .pantry, compartmentKey: "snacksTea"))
-        #expect(milk.compartmentKey == "snacksTea")
     }
 
     @Test("칸 옮기기는 같은 공간 안에서만, addedAt은 그대로")
