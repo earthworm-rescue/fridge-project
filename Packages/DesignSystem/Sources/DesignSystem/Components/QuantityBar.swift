@@ -33,6 +33,15 @@ public enum QuantityLevel: Int, CaseIterable, Sendable {
         case .plenty: DSColor.Background.success
         }
     }
+
+    /// 채움 위 가장자리 안쪽 그림자 색 (Figma `Quantity Bar/_Element/Fill`, y 2 · blur 0).
+    var fillInnerShadow: Color {
+        switch self {
+        case .low: DSColor.Primitive.red700
+        case .normal: DSColor.Primitive.yellow600
+        case .plenty: DSColor.Primitive.green600
+        }
+    }
 }
 
 /// `Quantity Bar` — 0–100% 막대. 끌면 채움 끝이 손가락을 그대로 따라가고(단계에 맞추지 않음),
@@ -81,7 +90,8 @@ public struct QuantityBar: View {
             let width = geo.size.width
             ZStack(alignment: .leading) {
                 // Track: `bg/subtle` + 위 안쪽 그림자 `gray/200` y 2 · blur 0 (Figma `1060:1821`)
-                Capsule().fill(DSColor.Background.subtle)
+                Capsule().fill(DSColor.Background.subtle.shadow(
+                    .inner(color: DSColor.Primitive.gray200, radius: 0, x: 0, y: DSSpacing.s0_5)))
                 // 글자 + 손잡이가 들어가면 둘 다, 아니면 손잡이만 (잘리지 않게)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: DSSpacing.s1) {
@@ -103,7 +113,8 @@ public struct QuantityBar: View {
                 }
                 .frame(width: Self.fillWidth(percent: shownPercent, width: width), height: DSSize.s8)
                 // Fill: 단계 색 + 위 안쪽 그림자 (단계별 진한 색) y 2 · blur 0 (Figma `1088:3769`)
-                .background(Capsule().fill(level.fill))
+                .background(Capsule().fill(level.fill.shadow(
+                    .inner(color: level.fillInnerShadow, radius: 0, x: 0, y: DSSpacing.s0_5))))
                 .clipShape(Capsule())
             }
             .contentShape(Rectangle())
