@@ -23,7 +23,7 @@ struct RootView: View {
             switch tab {
             case .kitchen:
                 KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, firstVisit: guide.overlay,
-                                onSelect: open)
+                                isNight: isNight, onSelect: open)
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -32,13 +32,16 @@ struct RootView: View {
 
             TabBar(items: AppTab.allCases.map {
                 TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
-            }, selection: $tab)
+            }, selection: $tab, style: isNight ? .night : .standard)
             .padding(.top, DSSpacing.s4)
             // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
             .padding(.bottom, DSSpacing.s6)
             .ignoresSafeArea(edges: .bottom)
         }
-        .background(DSColor.Primitive.orange100)
+        .background(KitchenMainView.background(isNight: isNight))
+        // 밤엔 상태 바 글자를 희게 하려고 이 화면만 다크로 둬요 (색은 모두 고정 토큰이라 모습은 같아요).
+        // 시트가 열려 있으면 라이트 (결정 2026-12-07, 앱 설정 `UIUserInterfaceStyle: Light`는 그대로).
+        .preferredColorScheme(isNight && openSpace == nil ? .dark : nil)
         .sheet(item: $openSpace) { space in
             SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
@@ -83,7 +86,18 @@ struct RootView: View {
         switch destination {
         case .space(let space): openSpace = space
         case .shopping: tab = .shopping
+        case .light: toggleLight()
         }
+    }
+
+    /// 밤은 부엌 탭에서만이에요. 다른 탭으로 가면 그 사이 낮으로 보여요 (돌아오면 새로 들어온 것이라 낮).
+    private var isNight: Bool { guide.isNight && tab == .kitchen }
+
+    private func toggleLight() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: KitchenMotionUIView.nightFade)) {
+            guide.toggleLight(animated: !reduceMotion)
+        }
+        AccessibilityNotification.Announcement(guide.isNight ? "불을 껐어요" : "불을 켰어요").post()
     }
 
     private var showsHitAreas: Bool {
@@ -136,6 +150,7 @@ struct RootView: View {
         if tab == .kitchen { enterKitchen(.appLaunch) }
         #if DEBUG
         if let space = DebugLaunchOptions.firstVisitBubble { guide.debugHoldOpening(space) }
+        if DebugLaunchOptions.arguments.contains("-startNight") { guide.toggleLight(animated: !reduceMotion) }
         #endif
     }
 

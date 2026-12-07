@@ -15,6 +15,8 @@ import SwiftData
 /// - `-resetKitchenGuide`: 첫 방문 기록 · 요정 멘트 순서를 지워요 (켤 때 한 번, 저장돼요 — 다음엔 인자 없이 켜도 첫 방문).
 /// - `-forceFirstVisit`: 멘트 순서는 두고 첫 방문 기록만 지워 첫 방문 안내로 켜요.
 /// - `-skipFirstVisit`: 첫 방문을 마친 것으로 저장하고 켜요 (돌려 쓰는 멘트부터 봐요).
+/// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
+/// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
 /// - `-showFirstVisitBubble <fridge|freezer|pantry|seasoning>`: 첫 방문 중 그 공간을 누른 모습(반짝임 · 말풍선)에서 멈춰요. 시트는 안 열려요 (화면 캡처용).
 enum DebugLaunchOptions {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }

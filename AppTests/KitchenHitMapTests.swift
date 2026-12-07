@@ -50,10 +50,10 @@ struct KitchenHitMapTests {
         #expect(KitchenHitMap.destination(at: CGPoint(x: 395, y: 600)) == .space(.pantry))
     }
 
-    @Test("싱크대 · 오븐 · 전등 · 벽지 위쪽 · 바닥 · 그림 밖은 반응 없음",
+    @Test("싱크대 · 오븐 · 벽지 위쪽 · 바닥 · 그림 밖은 반응 없음 (전등은 2026-12-07부터 조명)",
           arguments: [CGPoint(x: 760, y: 450),   // 싱크대
                       CGPoint(x: 1000, y: 520),  // 오븐
-                      CGPoint(x: 760, y: 100),   // 전등
+                      CGPoint(x: 680, y: 100),   // 전등 왼쪽 벽
                       CGPoint(x: 400, y: 100),   // 벽지 위쪽
                       CGPoint(x: 100, y: 100),   // 냉장고 위 벽
                       CGPoint(x: 100, y: 645),   // 냉장고 아래 바닥

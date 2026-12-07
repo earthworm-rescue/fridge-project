@@ -11,6 +11,10 @@ struct KitchenMotionView: UIViewRepresentable {
     var pressedRegion: CGRect?
     /// 바뀌면 처음부터 다시 재생해요 (SwiftUI 문 흔들림과 같은 순간에 시작하려고).
     var epoch: Date = .distantPast
+    /// 밤 장면이면 밤 Lottie를 보여요 (같은 재생 위치라 튀지 않아요).
+    var isNight = false
+    /// 낮 ↔ 밤을 천천히 바꿀지 (동작 줄이기면 바로).
+    var animatesNight = true
 
     func makeUIView(context: Context) -> KitchenMotionUIView {
         KitchenMotionUIView(motion: motion)
@@ -19,6 +23,7 @@ struct KitchenMotionView: UIViewRepresentable {
     func updateUIView(_ view: KitchenMotionUIView, context: Context) {
         view.setPlaying(isPlaying, epoch: epoch)
         view.setPressedRegion(pressedRegion)
+        view.setNight(isNight, animated: animatesNight)
     }
 }
 
@@ -27,6 +32,11 @@ final class KitchenMotionUIView: UIView {
     static let pressedDimOpacity: CGFloat = 0.12
 
     private let animationView: LottieAnimationView
+    /// 밤 Lottie. 낮 Lottie와 늘 같이 재생하고, 보이기만 바꿔요.
+    private let nightView: LottieAnimationView?
+    private var isNight = false
+    /// 낮 ↔ 밤이 바뀌는 시간 (임시 — Figma에 값이 없어요).
+    static let nightFade: TimeInterval = 0.4
     /// 눌림 표시용: 검은 판을 같은 움직임 모양(사본)으로 오려서, 다시 누른 사각형으로 잘라요.
     private let dimClipView = UIView()
     private let dimView = UIView()
@@ -39,6 +49,9 @@ final class KitchenMotionUIView: UIView {
     init(motion: KitchenMotion) {
         let animation = LottieAnimation.named(motion.resourceName, bundle: .main)
         animationView = LottieAnimationView(animation: animation)
+        nightView = motion.nightResourceName
+            .flatMap { LottieAnimation.named($0, bundle: .main) }
+            .map { LottieAnimationView(animation: $0) }
         dimMaskView = motion.pressRegions.isEmpty ? nil : LottieAnimationView(animation: animation)
         super.init(frame: CGRect(origin: .zero, size: motion.frame.size))
 
@@ -47,7 +60,7 @@ final class KitchenMotionUIView: UIView {
         accessibilityElementsHidden = true
         backgroundColor = .clear
 
-        for view in [animationView, dimMaskView].compactMap({ $0 }) {
+        for view in [animationView, nightView, dimMaskView].compactMap({ $0 }) {
             view.contentMode = .scaleToFill
             view.loopMode = .loop
             view.backgroundBehavior = .pauseAndRestore
@@ -62,6 +75,12 @@ final class KitchenMotionUIView: UIView {
         animationView.frame = bounds
         animationView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(animationView)
+        if let nightView {
+            nightView.frame = bounds
+            nightView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            nightView.alpha = 0
+            addSubview(nightView)
+        }
 
         if let dimMaskView {
             dimClipView.frame = bounds
@@ -91,7 +110,7 @@ final class KitchenMotionUIView: UIView {
         isPlaying = playing
         self.epoch = epoch
         // 사본도 같은 순간에 시작해야 어둡게 하는 모양이 그림과 맞아요.
-        for view in [animationView, dimMaskView].compactMap({ $0 }) {
+        for view in [animationView, nightView, dimMaskView].compactMap({ $0 }) {
             if playing {
                 view.currentProgress = 0
                 view.play()
@@ -99,6 +118,17 @@ final class KitchenMotionUIView: UIView {
                 view.stop()
                 view.currentProgress = KitchenMotion.reducedMotionProgress
             }
+        }
+    }
+
+    func setNight(_ night: Bool, animated: Bool) {
+        guard night != isNight, let nightView else { return }
+        isNight = night
+        let change = { nightView.alpha = night ? 1 : 0 }
+        if animated {
+            UIView.animate(withDuration: Self.nightFade, delay: 0, options: [.curveEaseInOut], animations: change)
+        } else {
+            change()
         }
     }
 

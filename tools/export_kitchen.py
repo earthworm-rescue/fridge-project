@@ -2,7 +2,8 @@
 """주방 메인 그림 에셋 만들기 (Figma PDF → App/Assets.xcassets/Kitchen).
 
 사용법:
-    python3 tools/export_kitchen.py <figma_pdf_폴더>
+    python3 tools/export_kitchen.py <figma_pdf_폴더>               # 낮 그림 + 아이콘 (예전과 같음)
+    python3 tools/export_kitchen.py <figma_pdf_폴더> --set night   # 밤 그림 Illust_v2_dark + 첫 방문 이름표 + 요정 아이콘
 
 <figma_pdf_폴더> 안에는 Figma에서 받은 PDF가 노드 ID 이름으로 있어야 해요.
 (예: 노드 1000:17257 → n1000_17257.pdf). 받는 방법은 docs/assets-kitchen.md 참고.
@@ -62,6 +63,51 @@ SOURCES = {
     "617:22864": (0, 0, 36.0, 36.0, "OK"),
 }
 
+# ---------- 밤 그림 (2026-12-07) ----------
+# `Illust_v2_dark` 1346:28251 (1156 x 650). 프레임이 내용을 자르지 않아 모든 PDF가 `OK`예요 (nan 없음).
+# 좌표는 낮 그림 좌표(1150 x 650)로 옮긴 값이에요: 밤 x - 2 = 낮 x (아래 찬장 · 위 찬장 · 싱크대 · 주전자 ·
+# 식빵 · 오븐 · 전등이 모두 같은 차이). 양념 선반만 후추 Lottie와 맞추려고 낮 선반 자리(259, 188) 그대로예요
+# (밤 그림에서도 선반-후추 간격이 낮과 같음). docs/assets-kitchen.md 8장.
+NIGHT_SHIFT = -2.0
+SOURCES.update({
+    "1346:28252": (75.141 + NIGHT_SHIFT, 269.85, None, None, "OK"),  # Wallpaper (밤)
+    "1346:28487": (257.527 + NIGHT_SHIFT, 393.357, None, None, "OK"),  # Cabinet (아래)
+    "1346:28525": (893.373 + NIGHT_SHIFT, 38.083, None, None, "OK"),  # Cabinet (위)
+    "1346:28535": (638.414 + NIGHT_SHIFT, 305.027, None, None, "OK"),  # Sink
+    "1346:28547": (280.911 + NIGHT_SHIFT, 313.84, None, None, "OK"),  # Union (물주전자)
+    "1346:28548": (1018.542 + NIGHT_SHIFT, 374.732, None, None, "OK"),  # Lasagna pan
+    "1346:28551": (908.111 + NIGHT_SHIFT, 331.523, None, None, "OK"),  # Pot
+    "1346:28645": (454.49 + NIGHT_SHIFT, 332.75, None, None, "OK"),  # Bread
+    "1346:28656": (893.077 + NIGHT_SHIFT, 393.308, None, None, "OK"),  # Oven
+    # Group 522 (양념 선반, 밤) — 안의 `Motion_pepper_dark` 1384:19031은 빼고 나머지를 Figma 순서대로 겹쳐요.
+    "1346:30535": (259.0, 256.286, None, None, "OK"),  # 선반 판
+    "1346:30536": (263.0, 192.0, None, None, "OK"),  # Oliveoil
+    "1346:30544": (298.0, 193.373, None, None, "OK"),  # Salt
+    "1346:30549": (346.0, 197.0, None, None, "OK"),  # Kechup
+    "1346:30559": (383.768, 188.0, None, None, "OK"),  # Mustard
+    "1346:30565": (418.0, 188.0, None, None, "OK"),  # Mayo
+    "1346:30569": (449.0, 203.0, None, None, "OK"),  # Soysauce
+    "1346:30575": (477.0, 205.0, None, None, "OK"),  # Olive
+    "1346:30628": (525.0, 196.153, None, None, "OK"),  # Group 789
+    "1346:30652": (580.0, 196.0, None, None, "OK"),  # Group 788
+    # 불빛 (`Group 329`). 흔들리는 원뿔 모양(1346:28818 · 28819 · 29094)은 PDF가 아니라 코드의 벡터 경로예요
+    # (마스크 노드는 PDF가 -inf로 깨지고, 나머지는 프레임에 잘려서 돌리면 틈이 생겨요).
+    # 원뿔 안의 밝은 가구 `Group 768`: `Swaying light` 프레임 왼쪽 끝(밤 x 389)에서 잘린 채로 나와요.
+    "1346:28820": (389.0 + NIGHT_SHIFT, 269.85, None, None, "OK"),
+    # 바닥 불빛 `Floor light · fixed` (프레임째, 그림 아래 끝 650에서 잘림)
+    "1346:29095": (537.334 + NIGHT_SHIFT, 639.454, None, None, "OK"),
+    # 냉장고 문 · 서랍 (밤, `Motion_fridge_dark` 1384:18884 안). PDF 크기가 낮 조각과 같아 낮 자리에 그대로 놓아요.
+    "1384:18895": (0, 0, None, None, "OK"),  # Door-right
+    "1384:18888": (0, 0, None, None, "OK"),  # Door-bottom
+    # 첫 방문 이름표 (`주방/메인_최초_D_화살표` 1384:25710 `Space Labels` 1384:27859, 74.90 x 58.03)
+    "1384:26755": (0, 0, None, None, "OK"),  # 냉장
+    "1384:27860": (0, 0, None, None, "OK"),  # 냉동
+    "1384:27864": (0, 0, None, None, "OK"),  # 양념
+    "1384:27868": (0, 0, None, None, "OK"),  # 실온
+    # 말풍선 아이콘 `Icon/illust/fairy` (24pt)
+    "1346:40923": (0, 0, None, None, "OK"),
+})
+
 # 앞 배경에서 뺀 것 — Lottie(App/Resources/Motion/)가 그려요. 다시 넣지 마세요.
 FRONT_EXCLUDED = {
     "1000:17296": "Pendant lamp → Motion_pendant.json (1322:96772)",
@@ -95,7 +141,28 @@ ASSETS = [
     ("tab_shopping_on", ["962:4215"], "icon36"),
     ("tab_shopping_off", ["962:4216"], "icon36"),
     ("guide_card_icon", ["617:22864"], "piece"),
+    # ---- 밤 (`--set night`) ----
+    ("kitchen_night_background", ["1346:28252"], "canvas", "night"),
+    ("kitchen_night_background_front",
+     ["1346:28535", "1346:28547", "1346:28548", "1346:28551", "1346:28645", "1346:28656"], "canvas", "night"),
+    ("kitchen_night_cabinet_lower", ["1346:28487"], "piece", "night"),
+    ("kitchen_night_cabinet_upper", ["1346:28525"], "piece", "night"),
+    ("kitchen_night_seasoning_shelf",
+     ["1346:30535", "1346:30536", "1346:30544", "1346:30549", "1346:30559", "1346:30565",
+      "1346:30569", "1346:30575", "1346:30628", "1346:30652"], ("group", 259.0, 188.0, 375.365723, 83.388031), "night"),
+    ("kitchen_night_lit_furniture", ["1346:28820"], "piece", "night"),
+    ("kitchen_night_floor_light", ["1346:29095"], "piece", "night"),
+    ("kitchen_night_fridge_right_door", ["1384:18895"], "piece", "night"),
+    ("kitchen_night_freezer_drawer", ["1384:18888"], "piece", "night"),
+    ("first_visit_label_fridge", ["1384:26755"], "piece", "night"),
+    ("first_visit_label_freezer", ["1384:27860"], "piece", "night"),
+    ("first_visit_label_seasoning", ["1384:27864"], "piece", "night"),
+    ("first_visit_label_pantry", ["1384:27868"], "piece", "night"),
+    ("fairy_icon", ["1346:40923"], "piece", "night"),
 ]
+
+# 이름 → 넣을 폴더 (기본 Kitchen). 요정 그림은 Fairy 폴더.
+ASSET_FOLDER = {"fairy_icon": "Fairy"}
 
 
 # ---------- 아주 작은 PDF 읽기 · 쓰기 ----------
@@ -266,7 +333,8 @@ def compose(sources, page_w, page_h, scale=1.0):
 
 
 def write_imageset(name, pdf):
-    d = os.path.join(OUT, name + ".imageset")
+    folder = os.path.join(os.path.dirname(OUT), ASSET_FOLDER.get(name, "Kitchen"))
+    d = os.path.join(folder, name + ".imageset")
     os.makedirs(d, exist_ok=True)
     open(os.path.join(d, name + ".pdf"), "wb").write(pdf)
     contents = {
@@ -283,20 +351,34 @@ def ensure_catalog_json():
     if not os.path.exists(top):
         os.makedirs(os.path.dirname(top), exist_ok=True)
         json.dump(info, open(top, "w"), indent=2)
-    folder = os.path.join(OUT, "Contents.json")
-    os.makedirs(OUT, exist_ok=True)
-    json.dump({**info, "properties": {"provides-namespace": False}}, open(folder, "w"), indent=2)
+    for name in {"Kitchen", *ASSET_FOLDER.values()}:
+        d = os.path.join(os.path.dirname(OUT), name)
+        os.makedirs(d, exist_ok=True)
+        json.dump({**info, "properties": {"provides-namespace": False}},
+                  open(os.path.join(d, "Contents.json"), "w"), indent=2)
 
 
 def main():
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    which = "day"
+    if len(args) == 3 and args[1] == "--set":
+        which = args[2]
+    elif len(args) != 1:
         raise SystemExit(__doc__)
-    raw_dir = sys.argv[1]
+    raw_dir = args[0]
     ensure_catalog_json()
     rows = []
-    for name, nodes, kind in ASSETS:
+    for entry in ASSETS:
+        name, nodes, kind = entry[:3]
+        if (entry[3] if len(entry) > 3 else "day") != which:
+            continue
         srcs = [load_source(n, raw_dir) for n in nodes]
-        if kind == "canvas":
+        if isinstance(kind, tuple):  # ("group", 왼쪽 위 x, y, 폭, 높이) — 여러 노드를 그림 좌표 그대로 한 장에
+            _, gx, gy, gw, gh = kind
+            items = [(o, p, w, h, x - gx, y - gy, s) for (o, p, w, h, x, y, s) in srcs]
+            pdf = compose(items, gw, gh)
+            geo = (gx, gy, gw, gh)
+        elif kind == "canvas":
             items = [(o, p, w, h, x, y, s) for (o, p, w, h, x, y, s) in srcs]
             pdf = compose(items, *CANVAS)
             geo = (0.0, 0.0) + CANVAS

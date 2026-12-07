@@ -112,3 +112,30 @@ Figma 그림이 바뀌면 아래 순서로 다시 만들어요. Figma 파일은 
 - `kitchen_seasoning_shelf.pdf`를 `Group 521` `1334:19585`(새 그림 `1322:92940`, 후추통 뺌) PDF로 다시 만들었어요. `export_kitchen.py`의 `SOURCES` / `ASSETS`를 고쳐 같은 PDF 폴더로 다시 돌리면 똑같이 나와요 (`OK`, 크기 고치기 없음).
 - 그림 좌표 (259, 188), 375.37 × 83.39. 예전 조각과 겹쳐 봤어요: 왼쪽 끝(259) · 선반 판 자리는 같고 위 끝이 0.25pt 아래 · 높이 0.5pt 커요. 병 모양 · 자리가 바뀐 건 새 그림 그대로예요.
 - 다른 에셋(배경 · 냉장고 · 토스터 · 전등)은 그대로예요.
+
+## 8. 밤 그림 · 첫 방문 이름표 · 요정 아이콘 (2026-12-07)
+
+밤 장면(기능 명세 10-4)은 Figma `Illust_v2_dark` `1346:28251`(1156 × 650)을 낮 그림처럼 조각으로 내보내 바꿔 끼워요.
+
+- 받기: 아래 노드를 PDF로 받아 낮과 같은 방법(`n<노드>.pdf`)으로 한 폴더에 둬요. 밤 그림은 프레임이 내용을 자르지 않아 `nan` · 크기 고치기가 없어요.
+- 만들기: `python3 tools/export_kitchen.py <PDF 폴더> --set night` — 밤 에셋 · 이름표 · 요정 아이콘만 다시 써요 (낮 에셋은 그대로). 요정 아이콘은 `App/Assets.xcassets/Fairy/`에 들어가요.
+- 좌표: 밤 그림 x − 2 = 낮 그림 x (아래 찬장 · 위 찬장 · 싱크대 · 주전자 · 식빵 · 오븐 · 전등이 모두 같은 차이). 양념 선반만 후추 Lottie와 맞추려고 낮 선반 자리 (259, 188)예요. 밤 Lottie 3개는 낮 Lottie 자리에 그대로 놓아요 (Figma 밤 그림 안 토스터는 5.7pt, 냉장고는 1pt 다르지만 낮 자리에 맞춤 — 바꿔 끼울 때 튀지 않게).
+
+| 에셋 | Figma 노드 | 그림 좌표 (x, y) | 크기 |
+|---|---|---|---|
+| `kitchen_night_background` | 벽지 `1346:28252` (그림 (73.14, 269.85)) | 0, 0 | 1150 × 650 |
+| `kitchen_night_background_front` | 싱크대 `28535` · 주전자 `28547` · 팬 `28548` · 냄비 `28551` · 식빵 `28645` · 오븐 `28656` | 0, 0 | 1150 × 650 |
+| `kitchen_night_cabinet_lower` | `1346:28487` | 255.53, 393.36 | 382.03 × 246.05 |
+| `kitchen_night_cabinet_upper` | `1346:28525` | 891.37, 38.08 | 256.13 × 232.33 |
+| `kitchen_night_seasoning_shelf` | `Group 522` 안 (후추 `Motion_pepper_dark` 뺌) | 259, 188 | 375.37 × 83.39 |
+| `kitchen_night_lit_furniture` | 불빛 받은 가구 `Group 768` `1346:28820` | 387.00, 269.85 | 763.44 × 369.60 |
+| `kitchen_night_floor_light` | `Floor light · fixed` `1346:29095` | 535.33, 639.45 | 455.38 × 10.55 |
+| `kitchen_night_fridge_right_door` | `1384:18895` | 낮 문 자리 (126.62, 180.35) | 128.00 × 305.69 |
+| `kitchen_night_freezer_drawer` | `1384:18888` | 낮 서랍 자리 (0.99, 485.48) | 252.07 × 154.04 |
+| `first_visit_label_fridge` · `freezer` · `seasoning` · `pantry` | `1384:26755` · `27860` · `27864` · `27868` | (83, 112) · (19, 530) · (263, 262) · (281, 432) | 74.90 × 58.03 |
+| `Fairy/fairy_icon` | `Icon/illust/fairy` `1346:40923` | — | 24 × 24 |
+
+- 흔들리는 불빛 원뿔(마스크 `1346:28818` · 밝은 바닥 `28819` · 노란 삼각형 `29094`)은 PDF가 아니라 코드의 벡터 경로예요 (`KitchenNightLightPaths`, `KitchenNightLight`). 마스크 PDF는 크기가 `-inf`로 깨지고, 나머지 둘은 프레임에 잘려 돌리면 틈이 생겨요. 경로는 `download_assets`의 SVG에서 그대로 옮겼어요. 흔들림 축은 그림 (763.048, 156.373), 각도는 `Motion_pendant` 갓 회전 키프레임과 같아요.
+- 첫 방문 화살표(`Fridge Arrow`)와 반짝임 6줄도 trim path로 그리려고 벡터 경로로 넣었어요 (`KitchenVectorPaths.swift`).
+- 밤 Lottie `Motion_fridge_dark` · `Motion_toaster_dark` · `Motion_pepper_dark`: 낮 파일과 크기(272 × 484 · 110 × 127 · 60 × 102) · 60fps · 159프레임 · 냉장고 문/서랍 묶음 이름이 같은지 확인했어요.
+- 확인: 모든 PDF가 `%PDF`로 시작하고 `nan`이 없어요. `sips`로 PNG로 바꿔 낮 그림과 겹쳐 봤어요.

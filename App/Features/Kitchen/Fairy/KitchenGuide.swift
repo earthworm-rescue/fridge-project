@@ -16,6 +16,9 @@ final class KitchenGuide {
     /// 공간을 눌러 시트를 기다리는 동안 반짝임 · 말풍선을 놓을 자리.
     private(set) var openingTap: KitchenTap?
 
+    /// 조명을 꺼 부엌이 밤인지 (기능 명세 10-4). 그때만이에요 — 새로 들어오면 낮.
+    private(set) var isNight = false
+
     /// 시트를 열어야 할 때 불러요 (`RootView`가 공간 시트를 열어요).
     @ObservationIgnored var onOpenSpace: ((SpaceKey) -> Void)?
 
@@ -56,6 +59,7 @@ final class KitchenGuide {
     /// 부엌 화면에 들어왔어요. 새로 들어온 것이면 멘트를 정해 말해요.
     func enter(_ entry: KitchenEntry, animated: Bool) {
         guard entry.isNewVisit else { return }
+        isNight = false
         if isFirstVisit {
             // 첫 방문 중에는 멘트가 바뀌지 않아요. 이미 그 말을 하고 있으면 다시 폴짝하지 않아요.
             guard speech.message != FairyLines.firstVisit else { return }
@@ -93,6 +97,14 @@ final class KitchenGuide {
             }
             return true
         }
+    }
+
+    /// 조명을 눌렀어요 → 낮 ↔ 밤. 요정이 그 자리에서 대답해요 (사용자가 한 일에 대한 대답이라 돌려 쓰기 순서와 따로).
+    /// 첫 방문 중에는 멘트를 바꾸지 않아요 (명세 "첫 방문 중에는 멘트 고정", 임시).
+    func toggleLight(animated: Bool) {
+        isNight.toggle()
+        guard !isFirstVisit else { return }
+        speech.say(isNight ? FairyLines.lightsOff : FairyLines.lightsOn, animated: animated)
     }
 
     #if DEBUG
