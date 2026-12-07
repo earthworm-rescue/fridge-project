@@ -50,4 +50,16 @@ struct IngredientPicksTests {
         #expect(picks.isEmpty)
         #expect(picks.addButtonTitle == "추가하기")
     }
+
+    @Test("칩 ✕로 빼면 그 재료만 빠지고 나머지 순서는 그대로예요")
+    func unpickFromChip() {
+        var picks = IngredientPicks(["sliced_cheese", "egg", "strawberry_milk", "king_oyster_mushroom"])
+        picks.unpick("egg")
+        #expect(picks.keys == ["sliced_cheese", "strawberry_milk", "king_oyster_mushroom"])
+        #expect(picks.addButtonTitle == "3개 추가하기")
+        picks.unpick("not_picked") // 없는 키는 아무 일 없음
+        #expect(picks.count == 3)
+        for key in picks.keys { picks.unpick(key) }
+        #expect(picks.isEmpty) // 칩 줄이 숨겨지는 조건
+    }
 }

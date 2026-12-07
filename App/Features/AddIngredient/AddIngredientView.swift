@@ -131,7 +131,7 @@ struct AddIngredientView: View {
                     .padding(.bottom, DSSpacing.s3)
                 }
             }
-            .padding(.bottom, 102) // 아래 버튼 줄에 가리지 않게
+            .padding(.bottom, listBottomInset) // 아래 버튼 줄(+ 칩 줄)에 가리지 않게
         }
         .id(browsing)
         .frame(maxWidth: .infinity)
@@ -149,7 +149,48 @@ struct AddIngredientView: View {
 
     // MARK: 아래 버튼 줄
 
+    /// 목록 아래 여백: 버튼 줄 102 (스펙), 칩 줄이 보이면 칩 28 + 간격 12 더 (Figma 898:57123 높이 108 vs 770:70384 68).
+    private var listBottomInset: CGFloat {
+        102 + (picked.isEmpty ? 0 : Chip.rowHeight + DSSpacing.s3)
+    }
+
+    /// Figma `Bottom Bar` 898:57123 — 위 20 · 좌우 20 · 아래 4, 칩 줄과 버튼 줄 사이 12.
+    /// 고른 게 없으면 칩 줄은 없어요 (770:70384).
     private var bottomBar: some View {
+        VStack(spacing: DSSpacing.s3) {
+            if !picked.isEmpty { chipRow }
+            buttonRow
+        }
+        .padding(.top, DSSpacing.s5)
+        .padding(.bottom, DSSpacing.s1)
+        .background(DSColor.Background.default)
+    }
+
+    /// 고른 순서대로 칩. 가로로 스크롤하고, 넘치면 화면 끝까지 이어져요 (Figma 898:57900).
+    private var chipRow: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DSSpacing.s1) {
+                    ForEach(picked.keys, id: \.self) { key in
+                        let name = catalog.ingredient(forKey: key)?.name ?? key
+                        Chip(name, removeAccessibilityLabel: "\(name) 빼기") { picked.unpick(key) }
+                            .id(key)
+                    }
+                }
+            }
+            .contentMargins(.horizontal, DSSpacing.s5, for: .scrollContent)
+            .frame(height: Chip.rowHeight)
+            // 새로 고른 칩이 보이게 끝으로 스크롤해요.
+            .onChange(of: picked.keys.last) { _, last in
+                guard let last else { return }
+                withAnimation { proxy.scrollTo(last, anchor: .trailing) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("고른 재료")
+    }
+
+    private var buttonRow: some View {
         HStack(spacing: DSSpacing.s2) {
             Button("초기화") { picked.clear() }
                 .buttonStyle(TextButtonStyle(.plain))
@@ -162,9 +203,7 @@ struct AddIngredientView: View {
             .buttonStyle(TextButtonStyle(.tinted))
         }
         .disabled(picked.isEmpty)
-        .padding(.top, DSSpacing.s5)
         .padding(.horizontal, DSSpacing.s5)
-        .background(DSColor.Background.default)
     }
 
     // MARK: 추가
