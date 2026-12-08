@@ -140,7 +140,7 @@ struct KitchenIllustration: View {
                 }
             }
             if let firstVisit {
-                FirstVisitOverlay(state: firstVisit, isNight: isNight)
+                FirstVisitOverlay(state: firstVisit)
             }
             if let onEmptyTap {
                 // 영역 버튼 아래에 깔려서, 버튼이 없는 곳을 누를 때만 받아요.
