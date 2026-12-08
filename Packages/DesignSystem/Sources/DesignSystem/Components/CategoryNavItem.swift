@@ -1,23 +1,28 @@
 import SwiftUI
 
 /// `Category Nav Item` — 재료 추가 화면 왼쪽 공간 목록 항목 (87×34, 모서리 8).
-/// 선택: 바탕 `Background.selected` + 글자 `Text.inverse`. (임시) `Dot`은 1차에 안 보여요.
+/// 선택: 바탕 `Background.selected` + 글자 `Text.inverse`.
+/// `Dot`(주황 점 4pt, `Background.indicator`, 글자 뒤 4): 이 공간에서 지금 고른 재료가 있음 (결정 2026-12-07).
 public struct CategoryNavItem: View {
     let title: String
     let icon: ItemIcon
     let isSelected: Bool
+    let showsDot: Bool
     let action: () -> Void
 
-    public init(title: String, icon: ItemIcon, isSelected: Bool, action: @escaping () -> Void) {
+    public init(title: String, icon: ItemIcon, isSelected: Bool, showsDot: Bool = false,
+                action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.isSelected = isSelected
+        self.showsDot = showsDot
         self.action = action
     }
 
     /// SF Symbol 아이콘 (미리보기·임시용).
-    public init(title: String, systemImage: String, isSelected: Bool, action: @escaping () -> Void) {
-        self.init(title: title, icon: .system(systemImage), isSelected: isSelected, action: action)
+    public init(title: String, systemImage: String, isSelected: Bool, showsDot: Bool = false,
+                action: @escaping () -> Void) {
+        self.init(title: title, icon: .system(systemImage), isSelected: isSelected, showsDot: showsDot, action: action)
     }
 
     /// Figma `Category Nav Item` 높이 (그리는 높이). 터치 영역은 `DSSize.s11`.
@@ -32,6 +37,13 @@ public struct CategoryNavItem: View {
                     .dsFont(DSFont.bodyLarge)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+                if showsDot {
+                    // Figma `Dot` 1031:1426 — 4×4, `#FF4E00`
+                    Circle()
+                        .fill(DSColor.Background.indicator)
+                        .frame(width: DSSize.s1, height: DSSize.s1)
+                        .accessibilityHidden(true)
+                }
                 Spacer(minLength: 0)
             }
             .foregroundStyle(isSelected ? DSColor.Text.inverse : DSColor.Text.primary)
@@ -47,6 +59,7 @@ public struct CategoryNavItem: View {
         .buttonStyle(PressDimStyle())
         .accessibilityLabel(title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint(showsDot ? "고른 재료 있음" : "")
     }
 }
 
@@ -63,8 +76,8 @@ public struct CategoryNavItem: View {
 
 #Preview("Category Nav Item · Symbol") {
     VStack(alignment: .leading, spacing: DSSpacing.s2) {
-        CategoryNavItem(title: "냉장", systemImage: "carrot.fill", isSelected: true) {}
-        CategoryNavItem(title: "냉동", systemImage: "snowflake", isSelected: false) {}
+        CategoryNavItem(title: "냉장", systemImage: "carrot.fill", isSelected: true, showsDot: true) {}
+        CategoryNavItem(title: "냉동", systemImage: "snowflake", isSelected: false, showsDot: true) {}
         CategoryNavItem(title: "양념", systemImage: "flask.fill", isSelected: false) {}
     }
     .padding()

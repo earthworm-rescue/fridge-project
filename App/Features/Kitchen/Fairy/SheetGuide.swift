@@ -103,6 +103,17 @@ final class SheetGuide {
         doneCardVisible = false
     }
 
+    /// 다른 공간 토스트를 붙잡아 둘지 (PM 임시 결정 2026-12-09): 8번 카드가 떠 있는 동안은 토스트가 카드를 가리지 않게
+    /// 기다렸다가 카드가 사라지면 띄워요. 8번 3초 시계는 그대로예요. 5 · 6번(`firstVisit`)도 붙잡아요 — 재료를 넣는 순간
+    /// 8번으로 바뀌는데, 시트가 토스트와 "재료가 생김"을 어느 순서로 받을지 몰라서요. 평소엔 붙잡지 않아요.
+    var holdsToasts: Bool {
+        switch mode {
+        case .firstVisit: true
+        case .firstVisitDone: doneCardVisible
+        case .normal: false
+        }
+    }
+
     /// 이 공간에서 카드를 보여 줄지. 첫 방문 5번 · 8번은 재료가 있어도, 6번은 카드 없음, 평소엔 빈 공간에서만.
     func showsCard(spaceEmpty: Bool) -> Bool {
         switch mode {

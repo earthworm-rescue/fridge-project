@@ -10,6 +10,8 @@ import SwiftData
 /// - `-selectItem <재료 키>`: 공간 시트를 열 때 그 재료를 선택해 정보 바를 띄워요.
 /// - `-showUsedUpDialog`: `-selectItem`과 같이 쓰면 그 재료의 `다 썼어요` 확인 창을 바로 띄워요.
 /// - `-openAddIngredient`: 공간 시트를 열고 바로 재료 추가 화면으로 가요. `-browseSpace <공간>`으로 왼쪽 목록을 골라요.
+/// - `-pickIngredients <키,키,...>`: 재료 추가 화면을 열 때 그 재료들을 이 순서로 골라 둬요 (예: `sliced_cheese,egg`).
+/// - `-showAddedToast`: 재료 추가 화면에 "이미 추가한 재료예요." 토스트를 띄워 둬요 (사라지지 않음, 스크린샷용).
 /// - `-openCompartment <칸 키>`: `-openSpace`와 같이 쓰면 그 공간의 칸 상세를 바로 열어요 (예: `-openSpace fridge -openCompartment dairyEgg`).
 ///   `-selectItem`과 같이 쓰면 칸 상세에서 그 재료를 선택해 정보 바를 띄워요.
 /// - `-inMemoryStore`: 저장하지 않는 메모리 저장소로 켜요.
@@ -41,6 +43,10 @@ enum DebugLaunchOptions {
     static var openCompartment: String? { value(after: "-openCompartment") }
     static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
     static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
+    static var pickIngredientKeys: [String] {
+        (value(after: "-pickIngredients") ?? "").split(separator: ",").map(String.init)
+    }
+    static var showsAddedToast: Bool { arguments.contains("-showAddedToast") }
     static var showsKitchenHitAreas: Bool { arguments.contains("-showKitchenHitAreas") }
     static var firstVisitStep: String? { value(after: "-firstVisitStep") }
     static var fairyLine: String? { value(after: "-fairyLine")?.replacingOccurrences(of: "\\n", with: "\n") }

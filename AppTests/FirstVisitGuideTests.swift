@@ -614,6 +614,59 @@ struct FirstVisitGuideTests {
         #expect(!guide.sheet.isDoneCardTimerRunning)
     }
 
+    @Test("8번 카드가 떠 있는 동안 다른 공간 토스트는 기다렸다가 카드가 사라지면 떠요. 3초 시계는 그대로 (PM 임시 2026-12-09)")
+    func elsewhereToastWaitsForDoneCard() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.doneHoldsToast", sleeper: sleeper)
+        let center = AddedElsewhereToastCenter()
+        guide.enter(.appLaunch, animated: false)
+        guide.spaceSheetOpened(hasItems: false)
+        #expect(guide.sheet.holdsToasts, "5 · 6번도 붙잡아요 (재료가 생긴 걸 시트가 늦게 받을 수 있어요)")
+        guide.sheet.listHidden()
+        // 재료 추가 화면이 문구를 맡기고 닫혀요 — 시트가 재료가 생긴 걸 받기 전이어도 붙잡아요.
+        center.show("아이스크림은 냉동에 넣었어요")
+        #expect(center.take(holding: guide.sheet.holdsToasts) == nil)
+        guide.sheet.itemsAppeared(byUser: true)
+        guide.sheet.listShown()
+        #expect(guide.sheet.showsCard(spaceEmpty: false))
+        #expect(guide.sheet.holdsToasts)
+        #expect(center.take(holding: guide.sheet.holdsToasts) == nil, "카드가 떠 있는 동안은 안 떠요")
+        #expect(center.pending?.message == "아이스크림은 냉동에 넣었어요", "버리지 않고 기다려요")
+        #expect(guide.sheet.isDoneCardTimerRunning, "카드 3초 시계는 그대로 돌아요")
+        await waitFor(sleeper, [SheetGuide.doneCardHold])
+        #expect(await sleeper.pending == [SheetGuide.doneCardHold])
+
+        await sleeper.fire(SheetGuide.doneCardHold)
+        await settle { !guide.sheet.doneCardVisible }
+        #expect(!guide.sheet.holdsToasts)
+        #expect(center.take(holding: guide.sheet.holdsToasts) == "아이스크림은 냉동에 넣었어요", "카드가 사라지면 바로")
+        #expect(center.pending == nil)
+    }
+
+    @Test("평소엔 다른 공간 토스트를 붙잡지 않아요. 8번 카드를 누르면 바로 떠요")
+    func elsewhereToastNotHeldNormally() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.normalNoHold", sleeper: sleeper, progress: .done)
+        guide.enter(.appLaunch, animated: false)
+        guide.spaceSheetOpened(hasItems: true)
+        #expect(guide.sheet.mode == .normal)
+        #expect(!guide.sheet.holdsToasts)
+        let center = AddedElsewhereToastCenter()
+        center.show("2개는 냉장에 넣었어요")
+        #expect(center.take(holding: guide.sheet.holdsToasts) == "2개는 냉장에 넣었어요")
+
+        let (first, _) = try makeGuide("FirstVisitGuideTests.doneTapReleases", sleeper: sleeper)
+        first.enter(.appLaunch, animated: false)
+        first.spaceSheetOpened(hasItems: false)
+        first.sheet.listHidden()
+        first.sheet.itemsAppeared(byUser: true)
+        first.sheet.listShown()
+        center.show("우유는 냉장에 넣었어요")
+        #expect(center.take(holding: first.sheet.holdsToasts) == nil)
+        first.sheet.cardTapped()
+        #expect(center.take(holding: first.sheet.holdsToasts) == "우유는 냉장에 넣었어요")
+    }
+
     @Test("8번 중 재료 추가 · 칸 상세로 가면 3초가 멈추고, 돌아오면 카드 그대로 3초를 처음부터 다시 세요")
     func doneCardTimerRestartsAfterLeavingList() async throws {
         let sleeper = ManualSleeper()

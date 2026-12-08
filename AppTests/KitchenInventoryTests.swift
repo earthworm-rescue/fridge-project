@@ -148,15 +148,50 @@ struct KitchenInventoryTests {
         #expect(milk.accessibilityText == "우유, 보통")
     }
 
-    @Test("칸 자동 배정: 같은 키의 칸이 있으면 그 칸, 없으면 물어봐요")
+    @Test("칸 자동 배정: 같은 키의 칸이 있으면 그 칸, 없으면 nil (첫 칸으로 넣지 않아요)")
     func autoAssignment() throws {
         #expect(inventory.autoCompartmentKey(for: "frozen_strawberry", in: .fridge) == "vegetablesFruit")
+        #expect(inventory.autoCompartmentKey(for: "milk", in: .fridge) == "dairyEgg")
         #expect(inventory.autoCompartmentKey(for: "milk", in: .pantry) == nil)
         #expect(throws: KitchenInventory.InventoryError.self) {
             try inventory.add(ingredientKey: "milk", to: .pantry)
         }
-        let milk = try #require(try inventory.add(ingredientKey: "milk", to: .pantry, compartmentKey: "snacksTea"))
-        #expect(milk.compartmentKey == "snacksTea")
+    }
+
+    @Test("재료 추가는 집 공간 · 칸으로: 실온에서 고른 우유 → 냉장 dairyEgg (결정 2026-12-07 A)")
+    func addToHomeSpace() throws {
+        let milk = try #require(try inventory.addToHome(ingredientKey: "milk"))
+        #expect(milk.spaceKey == "fridge")
+        #expect(milk.compartmentKey == "dairyEgg")
+        #expect(inventory.items(in: .pantry).isEmpty)
+        let strawberry = try #require(try inventory.addToHome(ingredientKey: "frozen_strawberry"))
+        #expect(strawberry.spaceKey == "freezer") // 냉장 채소·과일이 아니라 자기 공간
+        #expect(throws: KitchenInventory.InventoryError.self) {
+            try inventory.addToHome(ingredientKey: "no_such_ingredient")
+        }
+    }
+
+    @Test("모든 재료의 집 공간 · 칸이 카탈로그와 같고 그 공간에 있는 칸이에요")
+    func everyIngredientHasAHome() {
+        let catalog = IngredientCatalog.bundled
+        for ingredient in catalog.ingredients {
+            let home = inventory.home(of: ingredient.key)
+            #expect(home?.space.rawValue == ingredient.space, "\(ingredient.key)")
+            #expect(home?.compartment == ingredient.compartment, "\(ingredient.key)")
+            #expect(inventory.autoCompartmentKey(for: ingredient.key, in: home!.space) == ingredient.compartment)
+        }
+    }
+
+    @Test("이미 추가함은 집 공간 기준: 집에 있으면 다시 넣지 않고, 다른 공간에만 있으면 아직 아님")
+    func alreadyAddedUsesHomeSpace() throws {
+        #expect(!inventory.isInHome(ingredientKey: "milk"))
+        // 다른 공간(실온)에 직접 둔 우유는 '집에 있음'이 아니에요.
+        try inventory.add(ingredientKey: "milk", to: .pantry, compartmentKey: "snacksTea")
+        #expect(!inventory.isInHome(ingredientKey: "milk"))
+        try inventory.addToHome(ingredientKey: "milk")
+        #expect(inventory.isInHome(ingredientKey: "milk"))
+        #expect(try inventory.addToHome(ingredientKey: "milk") == nil) // 중복 없음
+        #expect(inventory.items(in: .fridge).filter { $0.ingredientKey == "milk" }.count == 1)
     }
 
     @Test("칸 옮기기는 같은 공간 안에서만, addedAt은 그대로")

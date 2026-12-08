@@ -51,11 +51,33 @@ struct KitchenInventory {
         items(in: space).contains { $0.ingredientKey == ingredientKey }
     }
 
-    /// 칸 자동 배정: 재료의 카탈로그 칸 키와 같은 키의 칸이 이 공간에 있으면 그 칸, 없으면 nil (물어봐야 함).
+    /// 칸 자동 배정: 재료의 카탈로그 칸 키와 같은 키의 칸이 이 공간에 있으면 그 칸, 없으면 nil.
+    /// 재료 추가 화면은 이걸 쓰지 않고 `addToHome`으로 재료의 집 공간 · 칸에 넣어요 (결정 2026-12-07 A).
     func autoCompartmentKey(for ingredientKey: String, in space: SpaceKey) -> String? {
         guard let ingredient = catalog.ingredient(forKey: ingredientKey) else { return nil }
         let keys = catalog.space(space.rawValue)?.compartments.map(\.key) ?? []
         return keys.contains(ingredient.compartment) ? ingredient.compartment : nil
+    }
+
+    /// 재료의 집: 카탈로그(`Data/ingredients.json`)의 `space` · `compartment`.
+    func home(of ingredientKey: String) -> (space: SpaceKey, compartment: String)? {
+        guard let ingredient = catalog.ingredient(forKey: ingredientKey),
+              let space = SpaceKey(rawValue: ingredient.space) else { return nil }
+        return (space, ingredient.compartment)
+    }
+
+    /// 집 공간에 이미 있으면 true — 재료 추가 화면의 `Added` 판정.
+    func isInHome(ingredientKey: String) -> Bool {
+        guard let home = home(of: ingredientKey) else { return false }
+        return contains(ingredientKey: ingredientKey, in: home.space)
+    }
+
+    /// 재료 추가 화면의 `추가하기`: 열어 둔 공간과 상관없이 재료의 집 공간 · 칸에 넣어요
+    /// (사용자 결정 2026-12-07 "A", 예: 실온에서 고른 우유 → 냉장 `dairyEgg`). 이미 있으면 nil.
+    @discardableResult
+    func addToHome(ingredientKey: String, at date: Date = .now) throws -> OwnedItem? {
+        guard let home = home(of: ingredientKey) else { throw InventoryError.unknownIngredient(ingredientKey) }
+        return try add(ingredientKey: ingredientKey, to: home.space, compartmentKey: home.compartment, at: date)
     }
 
     private func isValid(compartment: String, in space: SpaceKey) -> Bool {

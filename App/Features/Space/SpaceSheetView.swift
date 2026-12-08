@@ -28,6 +28,8 @@ struct SpaceSheetView: View {
     @State private var selectedID: UUID?
     @State private var path: [Route]
     @State private var toast: SheetToast?
+    /// 재료 추가 화면이 맡기는 "다른 공간에 넣었어요" 문구 → 위 `toast` 자리로 (한 번에 하나, 정보 바 위).
+    @State private var elsewhereToast = AddedElsewhereToastCenter()
     /// `다 썼어요` 확인 창을 띄운 재료.
     @State private var usedUpItemID: UUID?
     private let initialSelectionKey: String?
@@ -112,6 +114,7 @@ struct SpaceSheetView: View {
                 }
             }
         }
+        .environment(elsewhereToast)
         // 시트 · 칸 상세 어디서든 같은 정보 바 · 토스트 · 확인 창 (재료 추가 화면에서는 숨김 — 그 화면의 아래 버튼 줄)
         // 요정 카드와 같은 자리라, 정보 바 · 토스트가 뜨면 카드를 숨겨요.
         .overlay(alignment: .bottom) { if !isAdding { bottomOverlay } }
@@ -150,6 +153,9 @@ struct SpaceSheetView: View {
             applyInitialSelection()
             announceFirstVisitGuide()
         }
+        // 재료 추가 화면이 맡긴 문구 · 8번 카드가 사라짐 → 다른 공간 토스트를 띄워요.
+        .onChange(of: elsewhereToast.pending?.id) { showElsewhereToast() }
+        .onChange(of: guide?.holdsToasts ?? false) { showElsewhereToast() }
         .onChange(of: guide?.tooltipVisible == true) { _, visible in
             if visible { announceTooltip() }
         }
@@ -408,6 +414,14 @@ struct SpaceSheetView: View {
         guard let removed = try? inventory.remove(item) else { return }
         selectedID = nil
         toast = SheetToast(message: message, removed: removed)
+    }
+
+    /// "다른 공간에 넣었어요" (4초, 글자만). 같은 토스트 자리라 앞 토스트를 바로 바꿔 끼우고, 앞이 삭제였으면 그 삭제는 확정이에요 (4-11).
+    /// 8번 카드가 떠 있으면 카드가 사라질 때까지 기다려요.
+    private func showElsewhereToast() {
+        guard let message = elsewhereToast.take(holding: guide?.holdsToasts ?? false) else { return }
+        toast = SheetToast(message: message)
+        AccessibilityNotification.Announcement(message).post()
     }
 
     private func undo(_ current: SheetToast) {
