@@ -59,6 +59,10 @@ struct AddIngredientView: View {
                 spaceList
                 ingredientList
             }
+            // Figma `Content` 위쪽 테: 머리 아래 화면 폭 전체 1pt 가로 구분선 (디자인 QA 2026-12-09 C5). 내용 자리는 그대로.
+            .overlay(alignment: .top) {
+                Rectangle().fill(DSColor.Border.default).frame(height: DSBorderWidth.s1)
+            }
         }
         .background(DSColor.Background.default)
         .overlay(alignment: .bottom) { bottomBar }
@@ -118,7 +122,8 @@ struct AddIngredientView: View {
                         .padding(.leading, DSSpacing.s3)
                         .padding(.bottom, DSSpacing.s2)
                         .accessibilityAddTraits(.isHeader)
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(60), spacing: DSSpacing.s1), count: 4),
+                    // 두 줄 이름 카드(110)가 있는 줄에서도 카드 위끝을 맞춰요 (Figma, 디자인 QA 2026-12-09 C4).
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(60), spacing: DSSpacing.s1, alignment: .top), count: 4),
                               alignment: .leading, spacing: DSSpacing.s1) {
                         ForEach(catalog.ingredients(in: browsing.rawValue, compartment: compartment.key)) { ingredient in
                             IngredientSelectCard(
@@ -187,6 +192,10 @@ struct AddIngredientView: View {
         .padding(.top, DSSpacing.s5)
         .padding(.bottom, DSSpacing.s1)
         .background(DSColor.Background.default)
+        // 바 전체가 누름을 먹어요: 칩 줄 빈 곳 · 버튼 위 여백을 눌러도 뒤에 가려진 카드가 골라지지 않게 (QA 2026-12-09 버그 B).
+        // 칩 ✕ · 버튼은 자기 누름이 먼저라 그대로예요.
+        .contentShape(Rectangle())
+        .onTapGesture {}
     }
 
     /// 고른 순서대로 칩. 많아도 쌓지 않고 한 줄 가로 스와이프 (사용자 결정 2026-12-07, Figma 898:57900):

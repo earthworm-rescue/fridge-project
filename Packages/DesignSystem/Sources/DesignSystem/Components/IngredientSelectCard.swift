@@ -61,7 +61,7 @@ public struct IngredientSelectCard: View {
         .buttonStyle(PressDimStyle())
         // Added도 눌려요 — 고르지는 않고, 화면이 "이미 추가한 재료예요." 토스트를 띄워요 (Figma 1116:25054).
         .accessibilityLabel(name)
-        .accessibilityValue(state == .added ? "이미 추가한 재료" : "")
+        .accessibilityValue(state == .added ? "이미 있어요" : "") // 스펙 kitchen-space.md 5장
         .accessibilityAddTraits(state == .selected ? .isSelected : [])
     }
 

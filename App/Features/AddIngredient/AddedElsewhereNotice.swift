@@ -34,46 +34,24 @@ enum AddedElsewhereNotice {
     }
 }
 
-/// 공간 시트 위에 띄우는 토스트 자리. 재료 추가 화면은 닫히기 전에 문구를 맡겨요.
+/// "다른 공간에 넣었어요" 문구를 공간 시트에 넘기는 우편함. 재료 추가 화면은 닫히기 전에 문구를 맡기고,
+/// 공간 시트(`SpaceSheetView`)가 꺼내 자기 토스트 자리(정보 바 위, 한 번에 하나)에 띄워요 (QA 2026-12-09 버그 A).
+/// 첫 방문 8번 카드가 떠 있는 동안은 붙잡아 두었다가 카드가 사라지면 꺼내요 (PM 임시 결정 2026-12-09).
 @MainActor @Observable
 final class AddedElsewhereToastCenter {
-    private(set) var current: (id: UUID, message: String)?
+    /// 아직 시트가 띄우지 않은 문구.
+    private(set) var pending: (id: UUID, message: String)?
 
     func show(_ message: String) {
-        current = (UUID(), message)
-        AccessibilityNotification.Announcement(message).post()
+        pending = (UUID(), message)
     }
 
-    func clear() { current = nil }
-}
-
-private struct AddedElsewhereToastOverlay: ViewModifier {
-    let center: AddedElsewhereToastCenter
-
-    func body(content: Content) -> some View {
-        content
-            .environment(center)
-            .overlay(alignment: .bottom) {
-                if let current = center.current {
-                    // 기존 토스트와 같은 모양 · 자리 (공간 시트 아래 가운데), 글자만 → 4초
-                    Toast(message: current.message)
-                        .padding(.horizontal, DSSpacing.s5)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                        .allowsHitTesting(false)
-                        .task(id: current.id) {
-                            try? await Task.sleep(for: .seconds(4))
-                            if center.current?.id == current.id { center.clear() }
-                        }
-                }
-            }
-            .animation(.snappy(duration: 0.25), value: center.current?.id)
-            .onDisappear { center.clear() } // 시트를 닫으면 토스트도 사라져요
+    /// 시트가 띄울 문구를 꺼내요. `holding`(8번 카드가 떠 있음)이면 꺼내지 않고 그대로 둬요.
+    func take(holding: Bool) -> String? {
+        guard !holding, let pending else { return nil }
+        self.pending = nil
+        return pending.message
     }
-}
 
-extension View {
-    /// 공간 시트에 "다른 공간에 넣었어요" 토스트 자리를 달아요 (`RootView`).
-    func addedElsewhereToast(_ center: AddedElsewhereToastCenter) -> some View {
-        modifier(AddedElsewhereToastOverlay(center: center))
-    }
+    func clear() { pending = nil }
 }

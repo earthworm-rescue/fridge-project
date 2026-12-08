@@ -11,8 +11,6 @@ struct RootView: View {
     @State private var tab: AppTab = .kitchen
     @State private var openSpace: SpaceKey?
     @State private var appliedLaunchOptions = false
-    /// 재료 추가 뒤 "다른 공간에 넣었어요" 토스트 (공간 시트 위)
-    @State private var addedElsewhereToast = AddedElsewhereToastCenter()
     /// 요정 멘트 · 첫 방문 안내 (기능 명세 10-2 · 10-3).
     @State private var guide = KitchenGuide.makeForLaunch()
     /// 백그라운드에 갔었는지. 잠깐 비활성(제어 센터 등)은 새로 들어온 게 아니에요.
@@ -92,7 +90,6 @@ struct RootView: View {
                            showUsedUpDialog: launchShowsUsedUpDialog,
                            openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace,
                            openCompartment: launchCompartment)
-                .addedElsewhereToast(addedElsewhereToast)
             #if DEBUG
                 .environment(\.debugReplayItemFilter, guide.debugReplayFilter)
             #endif
