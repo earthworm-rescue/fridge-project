@@ -128,6 +128,8 @@ struct SpaceSheetView: View {
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) { fairyCard }
                 .animation(.easeInOut(duration: SheetGuide.cardFadeOut), value: guide?.firstVisitStep)
+                // 8번 카드가 3초 뒤 (또는 누르면 바로) 사라질 때도 페이드 아웃 0.25.
+                .animation(.easeInOut(duration: SheetGuide.cardFadeOut), value: guide?.doneCardVisible)
         }
         .overlay { usedUpDialog }
         .onChange(of: space) {
