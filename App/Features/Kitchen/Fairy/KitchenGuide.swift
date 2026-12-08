@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 import Observation
 
@@ -48,6 +49,12 @@ final class KitchenGuide {
     /// 4번 장면(다가가기 → 클로즈업 · 문 열림, `FirstVisitDoorTimeline`)이 시작한 순간 (냉장고를 누르고 3번 0.8초 뒤).
     /// 장면을 보여 주는 동안만 값이 있어요 — 냉장고를 누르기 전엔 늘 `nil`이라 클로즈업이 뷰 트리에 없어요.
     private(set) var doorSceneStart: Date?
+    /// 앱이 비활성으로 갈 때 1번 모습으로 되돌려 놓았는지 (`prepareForSnapshot`). 그러면 돌아올 때 1번 멘트를
+    /// 다시 한 글자씩 치지 않고 그대로 보여요 — iOS 화면 사진(다 쓴 멘트)에서 돌아온 화면으로 넘어갈 때 글자가 비쳐 보이지 않게.
+    @ObservationIgnored private var resumesShownLine = false
+    /// 비활성 동안 화살표를 숨겨 둬요 — 화살표는 시계로 그렸다 지웠다 해서, 사진 속 모습과 돌아온 순간의 모습이 달라
+    /// 비쳐 보여요. 돌아오면 (`enter` · `becameActive`) 처음부터(빈 화살표에서) 다시 그려요.
+    private(set) var hidesArrowForSnapshot = false
     /// 멘트를 한 글자씩 말할지 (동작 줄이기가 아니면 참). 새로 들어올 때 받아 둬요.
     @ObservationIgnored private var animated = true
     /// 시트를 닫고 돌아오면 바로 돌려 쓰기 다음 멘트를 말해야 하는지 — 부엌 카드에 첫 방문 멘트가 남아 있을 때
@@ -104,7 +111,8 @@ final class KitchenGuide {
     /// 그림 위에 그릴 첫 방문 안내 (화살표 · 반짝임).
     var overlay: FirstVisitOverlayState? {
         guard let firstVisit, firstVisit.locksKitchen else { return nil }
-        return FirstVisitOverlayState(showsArrow: firstVisit.showsArrow, showsSparkle: firstVisit.showsSparkle)
+        return FirstVisitOverlayState(showsArrow: firstVisit.showsArrow && !hidesArrowForSnapshot,
+                                      showsSparkle: firstVisit.showsSparkle)
     }
 
     /// 앱을 켤 때 재료가 이미 있어요 (iCloud로 받은 새 기기 · 다시 설치) → 첫 방문을 끝난 것으로 쳐요 (명세 10-3).
@@ -142,10 +150,15 @@ final class KitchenGuide {
         cancelRotationTimer()
         cancelFirstVisitTimers()
         endDoorScene()
+        hidesArrowForSnapshot = false
         if progress == .start {
             // 1~4번은 끊기면 1번부터 (화살표 · 멘트 · 재촉 3초 모두 새로). 누른 것이 없어서 폴짝하지 않아요.
             firstVisit = FirstVisitFlow()
-            speech.say(FairyLines.firstVisit, animated: animated, hop: false)
+            if resumesShownLine {
+                speech.show(FairyLines.firstVisit)
+            } else {
+                speech.say(FairyLines.firstVisit, animated: animated, hop: false)
+            }
         } else {
             firstVisit = nil
             sayNextRotationLine(animated: animated)
@@ -166,6 +179,26 @@ final class KitchenGuide {
         isNight = wasNight
     }
     #endif
+
+    /// 앱이 비활성으로 가요 (홈 · 앱 전환기 · 제어 센터 — `.inactive`는 iOS가 화면 사진을 찍기 전에 와요).
+    /// 1~4번이면 돌아왔을 때 보일 1번 모습(1번 멘트 다 쓴 채 · 화살표 · 반짝임 없음 · 4번 장면 없음 · 부엌 원래 크기)으로
+    /// 지금 바로 되돌려요. 그래야 앱 전환기 사진이 돌아온 화면과 같아, 돌아오는 순간 3번 멘트 · 반짝임 · 클로즈업이
+    /// 1번 위에 반투명으로 비치지 않아요 (2026-12-08 사용자 제보 · QA 재현). 바깥(`RootView`)이 움직임을 끄고 불러요.
+    func prepareForSnapshot() {
+        guard firstVisit != nil, progress == .start else { return }
+        cancelFirstVisitTimers()
+        endDoorScene()
+        firstVisit = FirstVisitFlow()
+        speech.show(FairyLines.firstVisit)
+        resumesShownLine = true
+        hidesArrowForSnapshot = true
+    }
+
+    /// 앱이 다시 활성이 됐어요 (돌아오기 처리가 끝난 뒤). 비활성 때 되돌려 둔 표시를 지워요.
+    func becameActive() {
+        resumesShownLine = false
+        hidesArrowForSnapshot = false
+    }
 
     /// 다른 탭으로 갔거나 앱이 백그라운드로 갔어요. 8초를 멈춰요 (돌아오면 새로 들어온 것이라 새 멘트).
     /// 1~4번이었으면 끊긴 것이라 돌아오면 1번부터예요.

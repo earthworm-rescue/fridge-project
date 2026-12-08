@@ -255,6 +255,61 @@ struct FirstVisitGuideTests {
         #expect(guide.isOpeningFridge == false)
     }
 
+    @Test("앱이 비활성으로 가면 (3번 · 다가가기 · 문 열림 중) 바로 1번 모습 — 1번 멘트 다 쓴 채, 반짝임 · 4번 장면 없음",
+          arguments: ["step3", "pushIn", "door"])
+    func inactiveReturnsToStepOne(moment: String) async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.inactive.\(moment)", sleeper: sleeper)
+        var opened: [SpaceKey] = []
+        guide.onOpenSpace = { opened.append($0) }
+        guide.enter(.appLaunch, animated: true)
+        _ = guide.tap(.space(.fridge), instant: false)
+        await waitFor(sleeper, [FirstVisitFlow.openingHold])
+        if moment != "step3" {
+            await sleeper.fire(FirstVisitFlow.openingHold)
+            await settle { guide.doorSceneStart != nil }
+            // 장면 안 시각(다가가기 0.3 · 문 0.9)은 뷰가 시계로 정해요 — 모델은 장면 중이에요.
+            #expect(guide.doorSceneStart != nil)
+        }
+        #expect(guide.overlay?.showsSparkle == true)
+        guide.prepareForSnapshot()
+        #expect(guide.doorSceneStart == nil, "4번 장면 없음 → 부엌 원래 크기 · 카드 · 탭 바 그대로")
+        #expect(FirstVisitDoorTimeline.frame(at: nil) == .rest)
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: false),
+                "반짝임 없음 · 화살표는 돌아올 때 빈 화살표부터 새로 그리려고 잠깐 숨겨요")
+        #expect(!guide.isOpeningFridge)
+        #expect(guide.speech.message == FairyLines.firstVisit)
+        #expect(!guide.speech.isTyping, "글자가 치는 중이 아니에요 (사진과 돌아온 화면이 같게)")
+        #expect(guide.speech.revealed == FairyLines.firstVisit.count)
+        #expect(!guide.speech.isHopping)
+        // 홈으로 나갔다 돌아와도 1번 멘트를 다시 치지 않고 그대로 (사진과 같게).
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: true)
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false), "돌아오면 화살표 새로")
+        guide.becameActive()
+        #expect(guide.speech.message == FairyLines.firstVisit)
+        #expect(!guide.speech.isTyping)
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false))
+        await waitFor(sleeper, [3])
+        #expect(await sleeper.pending == [3], "재촉 3초는 새로 (시트 시계는 없음)")
+        #expect(opened.isEmpty, "시트는 안 열려요")
+        // 그다음 새로 들어오기는 평소처럼 한 글자씩.
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: true)
+        #expect(guide.speech.isTyping)
+    }
+
+    @Test("첫 방문이 아니면 비활성으로 가도 그대로예요")
+    func inactiveOutsideFirstVisitDoesNothing() async throws {
+        let sleeper = ManualSleeper()
+        let (doneGuide, _) = try makeGuide("FirstVisitGuideTests.inactiveDone", sleeper: sleeper, progress: .done)
+        doneGuide.enter(.appLaunch, animated: true)
+        let line = doneGuide.speech.message
+        doneGuide.prepareForSnapshot()
+        #expect(doneGuide.speech.message == line)
+        #expect(doneGuide.overlay == nil)
+    }
+
     @Test("VoiceOver면 4번 장면 · 기다림 없이 바로 열어요")
     func instantOpen() async throws {
         let sleeper = ManualSleeper()

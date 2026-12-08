@@ -148,6 +148,18 @@ final class FairySpeech {
         hopCount += 1
     }
 
+    /// 멘트를 움직임 없이 다 쓴 채로 바로 보여요 (폴짝 · 한 글자씩 · 입 오물오물 없음). 앱이 비활성으로 갈 때
+    /// iOS가 찍는 화면 사진이 돌아왔을 때의 모습과 같게 하려고 써요 (`KitchenGuide.prepareForSnapshot`).
+    func show(_ text: String) {
+        task?.cancel()
+        task = nil
+        stopMouthWiggle()
+        message = text
+        hopsThisLine = false
+        revealed = text.count
+        onFinished?()
+    }
+
     /// 카드를 누르면 남은 글자가 한 번에 나와요.
     func skip() {
         guard let task else { return }

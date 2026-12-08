@@ -117,10 +117,19 @@ struct RootView: View {
                 // 첫 화면으로 겹쳐 바꾸지 않게 해요 — 첫 방문 4번 클로즈업 · "냉장고 문을 열게요!"가 1번 위에 반투명으로
                 // 비쳐 보인 실기기 제보(2026-12-08)의 유력한 원인이에요. 앱 전환기 사진은 그대로 찍혀요.
                 UIApplication.shared.ignoreSnapshotOnNextApplicationLaunch()
+            case .inactive:
+                // iOS가 앱 전환기 사진을 찍기 전에, 돌아왔을 때 보일 첫 방문 1번 모습으로 움직임 없이 바로 바꿔요
+                // (3번 멘트 · 반짝임 · 4번 장면이 사진에 남아 돌아올 때 1번 위에 비치던 문제).
+                guard tab == .kitchen else { return }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { guide.prepareForSnapshot() }
             case .active:
-                guard wasInBackground else { return }
-                wasInBackground = false
-                if tab == .kitchen { enterKitchen(.returnFromBackground) }
+                if wasInBackground {
+                    wasInBackground = false
+                    if tab == .kitchen { enterKitchen(.returnFromBackground) }
+                }
+                guide.becameActive()
             default: break
             }
         }
