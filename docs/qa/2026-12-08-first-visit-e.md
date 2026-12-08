@@ -312,3 +312,44 @@ b6cd825 뒤에 바뀐 세 가지를 확인했습니다: 다시 보기 버튼, 3�
 | --- | --- |
 | 다시 보기 버튼 | `replay-button`, `replay-button-edge-tap`, `replay-empty-sheet`, `card-longpress-nothing`, `release-no-button` |
 | 3번 | `step3-frozen`, `step3-second-tap-sheet`, `step3-tabtap-blocked`, `rm-step3-text` |
+
+---
+
+## 추가 확인 (f3af1fe)
+
+26c7d04 QA의 "판단 필요"(3번에서 탭 바 누르기)를 고친 것과 요정 버튼 모습을 확인했습니다.
+
+**결론: 통과.**
+
+### 테스트
+
+| 묶음 | 결과 |
+| --- | --- |
+| 앱 | 통과 — 테스트 173개 (27묶음) |
+| 디자인 시스템 | 통과 — 테스트 29개 (9묶음) |
+
+### 1. 3번에서 탭 바 누르기
+
+| 확인 | 결과 |
+| --- | --- |
+| 3번에서 탭 바를 누르면 바로 냉장 시트 · 탭은 그대로 | 통과 — 멈춘 3번(`-firstVisitStep opening`)에서 레시피 탭 자리를 누르니 바로 냉장 시트가 열림. 탭은 부엌 그대로 (`step3-frozen`, `step3-tabtap-sheet`) |
+| 문 장면 없이 | 통과 (코드 · 테스트) — 탭 바 누르기는 "한 번 더 누름"과 같은 길로 가서 4번 장면 없이 시트를 엶. 0.8초 안에 손으로 누를 수가 없어서 (도구가 느림) 화면은 멈춘 3번으로만 봄 |
+| 1번에서는 탭 바가 평소처럼 | 통과 — 1번에서 장보기 탭을 누르니 탭이 바뀜 (`step1-tab-switches`) |
+| 시트가 열린 뒤에는 탭 바가 평소처럼 | 통과 — 시트를 닫고 레시피 탭을 누르니 탭이 바뀜 (`after-sheet-tab-works`). 시트를 닫는 중에 누른 첫 번째는 반응하지 않았고, 닫힌 뒤 누르니 됨 |
+
+### 2. 요정 버튼
+
+| 확인 | 결과 |
+| --- | --- |
+| 자리 | 통과 — x 290~330, y 70~110, 가운데 (310, 90) (`replay-button`) |
+| 색 | 통과 — 채움 rgb(255, 232, 133) = #FFE885 (yellow/400) |
+| 누르면 다시 보기 | 통과 — 진행 `start`, 화살표와 1번이 나옴 (`replay-button-start`) |
+
+### 확인 환경
+
+- 화면 확인: Fairy iPhone. 끝나고 main 빌드로 되돌림. 동작 줄이기는 꺼진 상태 (`0`)
+- 테스트: 제가 만든 임시 시뮬레이터 (끝나고 지움)
+
+### 스크린샷
+
+`screenshots/2026-12-08-first-visit-e-qa-f3af1fe-*.png`: `step3-frozen`, `step3-tabtap-sheet`, `step1-tab-switches`, `after-sheet-tab-works`, `replay-button`, `replay-button-start`
