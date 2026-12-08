@@ -113,6 +113,10 @@ struct RootView: View {
             case .background:
                 wasInBackground = true
                 guide.leave()
+                // 다음에 앱을 새로 켤 때 iOS가 지난번 화면 사진(이 순간 · 앱 전환기에서 찍힌 것)을 시작 화면 대신 띄우고
+                // 첫 화면으로 겹쳐 바꾸지 않게 해요 — 첫 방문 4번 클로즈업 · "냉장고 문을 열게요!"가 1번 위에 반투명으로
+                // 비쳐 보인 실기기 제보(2026-12-08)의 유력한 원인이에요. 앱 전환기 사진은 그대로 찍혀요.
+                UIApplication.shared.ignoreSnapshotOnNextApplicationLaunch()
             case .active:
                 guard wasInBackground else { return }
                 wasInBackground = false
