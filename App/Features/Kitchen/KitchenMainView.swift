@@ -65,6 +65,10 @@ struct KitchenMainView: View {
                                             onEmptyTap: locksKitchen ? { onSelect(nil) } : nil) { area in
                             onSelect(area.destination)
                         }
+                        // 그림은 늘 라이트로 풀어요 (그림 · 안내는 모두 고정 색이라 모습은 같아요). 밤엔 상태 바 때문에 화면이
+                        // 다크인데, 첫 방문 밤 다가가기 0.3초에 상태 바를 낮 글자로 바꾸면 그 바뀜이 그림까지 내려와 큰 PDF 조각을
+                        // 메인 스레드에서 다시 그려 0.17초 멈췄어요 (QA 2026-12-09).
+                        .environment(\.colorScheme, .light)
                         // 민 거리 — 키우기 전 좌표(`kitchen`)로 재서 다가가기 중에도 흔들리지 않아요.
                         .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named(Self.kitchenSpace)).minX } action: {
                             scrollX = $0

@@ -292,6 +292,23 @@ struct FirstVisitDoorTimelineTests {
         #expect(FirstVisitDoorTimeline.frame(at: 0.3, reduceMotion: true).nightBlend(isNight: true) == nil, "동작 줄이기는 장면 없음")
     }
 
+    @Test("밤 다가가기: 불빛 그림을 뒤에서 같은 크기 비트맵으로 미리 그려 두고, 다 쓰면 돌려줘요")
+    @MainActor func nightLightBitmaps() async {
+        let bitmaps = KitchenPieceBitmaps()
+        bitmaps.prepare(scale: 3)
+        for _ in 0..<500 where bitmaps.images.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+        for piece in [KitchenNightLight.litFurniture, KitchenNightLight.floorLight] {
+            let image = bitmaps.image(piece.asset)
+            #expect(image != nil, "\(piece.asset)")
+            // 비트맵은 픽셀 단위로 올림 (1픽셀 = 1/3pt 안쪽).
+            #expect(abs((image?.size.width ?? 0) - piece.frame.width) < 1.0 / 3, "SwiftUI가 그리는 크기 그대로")
+            #expect(abs((image?.size.height ?? 0) - piece.frame.height) < 1.0 / 3)
+            #expect(image?.scale == 3)
+        }
+        bitmaps.release()
+        #expect(bitmaps.images.isEmpty)
+    }
+
     @Test("동작 줄이기: 다가가기 · 클로즈업 없이 늘 평소 부엌 (3번 뒤 시트가 바로)")
     func reduceMotion() {
         for t in [0.0, 0.1, 0.3, 0.6, 0.9, 1.5, 1.8] {

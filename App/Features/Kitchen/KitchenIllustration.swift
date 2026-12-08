@@ -107,6 +107,9 @@ struct KitchenIllustration: View {
     @State private var pressedArea: KitchenArea?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.displayScale) private var displayScale
+    /// 밤 불빛 그림의 미리 그린 비트맵 (`KitchenPieceBitmaps`, 첫 방문 밤 다가가기용).
+    private let bitmaps = KitchenPieceBitmaps.shared
     /// 움직임을 처음부터 시작한 순간. Lottie와 SwiftUI 문 흔들림이 같이 써요.
     @State private var motionEpoch = Date()
 
@@ -143,7 +146,9 @@ struct KitchenIllustration: View {
                 case .nightLight:
                     if let nightBlend {
                         if nightBlend > 0 {
-                            KitchenNightLight(epoch: motionEpoch, isPlaying: !reduceMotion, frozenElapsed: frozenSway)
+                            // 밝아지는 동안엔 불빛 그림을 미리 그린 비트맵으로 (벡터를 다시 그리느라 다가가기가 멈추지 않게).
+                            KitchenNightLight(epoch: motionEpoch, isPlaying: !reduceMotion, frozenElapsed: frozenSway,
+                                              bitmaps: bitmaps)
                                 .opacity(nightBlend)
                         }
                     } else if isNight {
@@ -193,7 +198,14 @@ struct KitchenIllustration: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { motionEpoch = Date() }
         }
+        // 첫 방문을 밤에 보는 동안(1~4번) 다가가기에 쓸 불빛 비트맵을 뒤에서 미리 그려 둬요. 끝나면 메모리를 돌려줘요.
+        .task(id: usesBitmaps) {
+            if usesBitmaps { bitmaps.prepare(scale: displayScale) } else { bitmaps.release() }
+        }
     }
+
+    /// 첫 방문 1~4번을 밤에 보는 중이거나 밤 다가가기 장면 중 (시트 뒤에서 장면을 거둘 때까지).
+    private var usesBitmaps: Bool { isNight && (firstVisit != nil || nightBlend != nil) }
 
     /// 문 · 서랍처럼 낮 · 밤 그림을 겹쳐 둔 곳의 밤 그림 불투명도 (낮 그림은 밤이 다 덮을 때만 숨겨요).
     private var nightLevel: Double { nightBlend ?? (isNight ? 1 : 0) }
