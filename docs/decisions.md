@@ -79,6 +79,12 @@
 - `Button/Text` 폭 — Figma는 내용 폭(넓게 쓸 땐 Fill)인데 지금 화면들은 Large를 꽉 채워 써요. 임시: `fillsWidth` 기본값 Large = 채움, Medium · Small = 내용 폭.
 - `Button/Icon` · `Button/Link` 아이콘 — Figma는 20 · 16pt 아이콘 그림(`Icon/stroke/*`)인데 코드는 SF Symbol. 임시: 아이콘 자리는 Figma 크기(`Size/5` 20 · `Size/4` 16)로, 그 안 SF Symbol 글꼴은 `Size/4` 16 · `Size/3` 12(눈에 보이는 크기는 예전과 거의 같음). 아이콘 그림을 에셋으로 넣을지 디자인 담당과 정하기.
 - `Dialog` 폭 320 · 손잡이 폭 45 — Figma도 변수 없는 고정 값이라 토큰이 없어요. 임시: 컴포넌트 상수(`Dialog.width`, `SheetHandle.handleWidth`). Size 토큰으로 만들지 디자인 담당이 정하기.
+- (2026-12-09 PM, ds-audit-fixes QA) `Tinted` · `Filled` 버튼 눌림 — 앱은 2pt 내려가고, Figma 눌림 변형은 제자리에서 아래 테만 없어져요. 임시: 지금처럼 2pt 내려감. 사용자 확인 필요.
+- (2026-12-09 PM) 공간 시트 뒤 어둡게 — Figma 화면은 50%, 앱은 iOS 기본 시트 어둡게(약 20%)라 시트 위 띠가 Figma보다 밝아요. 추천: Figma를 iOS 기본에 맞추기(코드를 바꾸면 모든 공간 시트가 달라져요). 사용자 확인 필요.
+- (2026-12-09 PM) 확인 창(`dsDialog`)이 떴을 때 상태 막대 글자 — 앱은 흰색(대비 약 6:1), Figma는 검정(약 2:1). 추천: 앱 그대로 두고 Figma를 맞추기. 사용자 확인 필요.
+- (2026-12-09 PM) 확인 창 나타남 · 사라짐 — Figma엔 움직임 명세가 없어요. 임시: 0.2초 페이드(나타날 때 easeOut, 사라질 때 easeIn).
+- (2026-12-09 PM) 확인 창이 떴을 때 상태 막대 글자 줄(위 54pt)을 눌러도 창이 닫히지 않아요(iOS가 그 줄 터치를 가져감). 임시: 그대로 둠 — 그 아래 어두운 곳은 모두 닫혀요.
+- (2026-12-09 PM) Flow 페이지 "Used Up Dialog"의 어둡게 2개가 `bg/dim`에 안 묶여 있고, 효과 스타일 `Shadow/Bar` 색이 변수가 아니에요. Figma 수정은 사용자 OK 뒤에만.
 - `Button/Link` 비활성 점 · 셰브런 40%, `PressDimStyle` 60% — Figma에도 투명도 변수가 없어요. 임시: 날값 상수.
 
 
