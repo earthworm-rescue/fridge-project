@@ -6,11 +6,14 @@ import DesignSystem
 /// Figma 구조 그대로: 불빛 모양 마스크 안에 [밝은 바닥색 · 불빛 받은 가구(멈춤) · 노란 삼각형(곱하기)].
 /// 마스크 · 바닥색 · 삼각형은 전등 꼭지(그림 (763.048, 156.373))를 축으로 전등과 같이 흔들려요.
 /// 불빛 받은 가구는 그 자리에 있고, 흔들리는 불빛 안에 들어온 부분만 보여요. 전체는 흔들림 틀
-/// (그림 (387, 0, 767, 639.454))로 잘라요. 바닥 불빛은 멈춰 있어요.
+/// (그림 (387, 0, 767, 639.454))로 잘라요. 바닥 불빛은 돌지 않고, 원뿔 끝을 따라 옆으로만 밀려요
+/// (Figma `Floor light · fixed` TRANSLATION_X, 사용자 결정 2026-12-08).
 struct KitchenNightLight: View {
     /// 전등 Lottie와 같은 순간부터 흔들려요.
     let epoch: Date
     var isPlaying: Bool
+    /// 값이 있으면 이 경과 시간(초)에 멈춰 그려요 (Debug `-freezeSway`, 화면 캡처용).
+    var frozenElapsed: Double?
 
     /// 흔들림 축 (Figma 밤 그림 (765.048, 156.373) − 2).
     static let pivot = CGPoint(x: 763.048, y: 156.373)
@@ -37,6 +40,13 @@ struct KitchenNightLight: View {
     static let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.42, y: 0),
                                         endControlPoint: UnitPoint(x: 0.58, y: 1))
 
+    /// 전등 Lottie(`Motion_pendant`, 120프레임 @60fps = `cycle`)의 진행값 (0–1).
+    /// 갓(Lottie)과 불빛(이 뷰)이 같은 시계(`epoch`)에서 이 값 · `angle(at:)`을 읽어 늘 같이 기울어요 (Figma처럼 한 타임라인).
+    static func pendantProgress(at elapsed: Double) -> CGFloat {
+        let t = elapsed.truncatingRemainder(dividingBy: cycle)
+        return CGFloat((t < 0 ? t + cycle : t) / cycle)
+    }
+
     static func angle(at elapsed: Double) -> Double {
         KitchenMotionKeyframes.value(keyframes, at: elapsed, cycle: cycle, curve: curve)
     }
@@ -52,7 +62,7 @@ struct KitchenNightLight: View {
 
     var body: some View {
         TimelineView(.animation(paused: !isPlaying)) { context in
-            let angle = isPlaying ? Self.angle(at: context.date.timeIntervalSince(epoch)) : 0
+            let angle = isPlaying ? Self.angle(at: frozenElapsed ?? context.date.timeIntervalSince(epoch)) : 0
             let swing = Self.rotation(angle)
             ZStack(alignment: .topLeading) {
                 Self.beamPath.applying(swing).fill(DSColor.Primitive.amber100)
@@ -69,12 +79,25 @@ struct KitchenNightLight: View {
                            height: KitchenHitMap.illustrationSize.height, alignment: .topLeading)
             }
             .clipShape(Rectangle().path(in: Self.clip))
+            .overlay(alignment: .topLeading) {
+                // 같은 각도에서 x만 밀어요 (돌리거나 키우지 않음). 그림 1pt = 화면 1pt.
+                piece(Self.floorLight).offset(x: Self.floorLightOffset(angle: angle))
+            }
         }
-        .overlay(alignment: .topLeading) { piece(Self.floorLight) }
         .frame(width: KitchenHitMap.illustrationSize.width, height: KitchenHitMap.illustrationSize.height,
                alignment: .topLeading)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// 꼭지에서 바닥까지 원뿔 높이 (Figma 그림 좌표). 바닥 불빛이 밀리는 거리의 기준이에요.
+    static let coneHeight: CGFloat = 498.19
+
+    /// 원뿔이 `degrees`만큼 (이 코드 기준: 시계 방향 +) 기울 때 바닥 불빛을 옆으로 미는 거리 (그림 pt).
+    /// Figma는 반시계 방향이 +라 Figma 각도 θ = −`degrees`, 밀림 = 498.19 × sin θ
+    /// (예: Figma −6° → −52.07, +8° → +69.33).
+    static func floorLightOffset(angle degrees: Double) -> CGFloat {
+        -coneHeight * CGFloat(sin(degrees * .pi / 180))
     }
 
     /// 축을 중심으로 `degrees`만큼 (시계 방향 +, Lottie와 같음) 돌리는 변환.

@@ -15,13 +15,20 @@ struct KitchenMotionView: UIViewRepresentable {
     var isNight = false
     /// 낮 ↔ 밤을 천천히 바꿀지 (동작 줄이기면 바로).
     var animatesNight = true
+    /// 값이 있으면 Lottie가 스스로 재생하지 않고 이 진행값(0–1)을 그려요.
+    /// 전등처럼 SwiftUI 그림(흔들리는 불빛)과 같은 시계로 움직여야 할 때 써요.
+    var drivenProgress: CGFloat?
 
     func makeUIView(context: Context) -> KitchenMotionUIView {
         KitchenMotionUIView(motion: motion)
     }
 
     func updateUIView(_ view: KitchenMotionUIView, context: Context) {
-        view.setPlaying(isPlaying, epoch: epoch)
+        if let drivenProgress {
+            view.setDrivenProgress(drivenProgress)
+        } else {
+            view.setPlaying(isPlaying, epoch: epoch)
+        }
         view.setPressedRegion(pressedRegion)
         view.setNight(isNight, animated: animatesNight)
     }
@@ -118,6 +125,14 @@ final class KitchenMotionUIView: UIView {
                 view.stop()
                 view.currentProgress = KitchenMotion.reducedMotionProgress
             }
+        }
+    }
+
+    /// 스스로 재생하지 않고 바깥 시계가 준 진행값을 그려요 (`KitchenMotionView.drivenProgress`).
+    func setDrivenProgress(_ progress: CGFloat) {
+        for view in [animationView, nightView, dimMaskView].compactMap({ $0 }) {
+            if view.isAnimationPlaying { view.stop() }
+            view.currentProgress = progress
         }
     }
 
