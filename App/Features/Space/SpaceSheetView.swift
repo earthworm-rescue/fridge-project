@@ -101,15 +101,24 @@ struct SpaceSheetView: View {
                 }
             }
         }
-        // 요정 카드는 정보 바 · 토스트보다 아래 층 (정보 바가 뜨면 카드를 숨겨요).
-        .overlay(alignment: .bottom) { fairyCard }
         // 시트 · 칸 상세 어디서든 같은 정보 바 · 토스트 · 확인 창 (재료 추가 화면에서는 숨김 — 그 화면의 아래 버튼 줄)
+        // 요정 카드와 같은 자리라, 정보 바 · 토스트가 뜨면 카드를 숨겨요.
         .overlay(alignment: .bottom) { if !isAdding { bottomOverlay } }
-        .overlay(alignment: .topLeading) { addTooltip }
-        .overlay { usedUpDialog }
+        .overlay(alignment: .topLeading) {
+            // 5 → 6번 바뀜(카드 → 툴팁)만 움직여요. 툴팁이 누름으로 사라질 때는 바로.
+            ZStack(alignment: .topLeading) { addTooltip }
+                .animation(.easeInOut(duration: SheetGuide.tooltipFadeIn).delay(SheetGuide.cardFadeOut),
+                           value: guide?.firstVisitStep)
+        }
         // 툴팁은 시간으로 사라지지 않고, 사용자가 무언가 하면 (그 동작은 그대로 하면서) 사라져요 (4-14).
         .simultaneousGesture(TapGesture().onEnded { guide?.userActed() })
         .simultaneousGesture(DragGesture(minimumDistance: DSSpacing.s2).onChanged { _ in guide?.userActed() })
+        // 요정 카드는 위 제스처 밖에 둬요: 5번 카드를 누르면 바로 6번 툴팁이 뜨는데, 같은 누름이 툴팁을 지우면 안 돼요.
+        .overlay(alignment: .bottom) {
+            ZStack(alignment: .bottom) { fairyCard }
+                .animation(.easeInOut(duration: SheetGuide.cardFadeOut), value: guide?.firstVisitStep)
+        }
+        .overlay { usedUpDialog }
         .onChange(of: space) {
             selectedID = nil
             guide?.userActed()
@@ -117,7 +126,7 @@ struct SpaceSheetView: View {
         .onChange(of: path) {
             selectedID = nil // 화면이 바뀌면 선택을 풀어요
             guide?.userActed()
-            if path.isEmpty { guide?.listShown() }
+            if path.isEmpty { guide?.listShown() } else { guide?.listHidden() }
         }
         .onChange(of: items.isEmpty) { wasEmpty, isEmpty in
             // 첫 방문 중 재료가 처음 생겼어요: 재료 추가 화면에서 넣었으면 사용자, 아니면 iCloud 동기화 (명세 10-3).
@@ -126,6 +135,9 @@ struct SpaceSheetView: View {
         .onAppear {
             applyInitialSelection()
             announceFirstVisitGuide()
+        }
+        .onChange(of: guide?.tooltipVisible == true) { _, visible in
+            if visible { announceTooltip() }
         }
         .task(id: toast?.id) {
             guard let current = toast?.id else { return }
@@ -186,12 +198,13 @@ struct SpaceSheetView: View {
     @ViewBuilder
     private var fairyCard: some View {
         if let guide, path.isEmpty, selectedItem == nil, toast == nil, guide.showsCard(spaceEmpty: spaceIsEmpty) {
-            FairyGuideCard(speech: guide.speech)
+            FairyGuideCard(speech: guide.speech, onTap: { guide.cardTapped() })
                 .accessibilityFocused($cardFocused)
                 .padding(.horizontal, DSSpacing.s5)
                 .padding(.bottom, Self.cardBottomInset)
                 .ignoresSafeArea(.container, edges: .bottom)
-                .transition(.opacity)
+                // 5 → 6번: 카드 페이드 아웃 0.25 (동작 줄이기도 같음, 사용자 결정).
+                .transition(.opacity.animation(.easeInOut(duration: SheetGuide.cardFadeOut)))
         }
     }
 
@@ -211,22 +224,30 @@ struct SpaceSheetView: View {
                     .opacity(tooltipSize == .zero ? 0 : 1)
             }
             .allowsHitTesting(false)
-                // VoiceOver는 시트가 열릴 때 한 번 읽고, + 버튼 힌트로도 읽어요.
+                // VoiceOver는 툴팁이 뜰 때 한 번 읽고, + 버튼 힌트로도 읽어요.
                 .accessibilityHidden(true)
-                .transition(.opacity)
+                // 5 → 6번: 카드가 사라진 뒤 툴팁 페이드 인 0.2. 사라질 때는 바로 (누른 동작을 가리지 않게).
+                .transition(.asymmetric(
+                    insertion: .opacity.animation(.easeInOut(duration: SheetGuide.tooltipFadeIn).delay(SheetGuide.cardFadeOut)),
+                    removal: .opacity))
         }
     }
 
-    /// VoiceOver: 첫 방문 시트가 열리면 카드 문장에 초점 → 툴팁 문장을 한 번 읽어요 (명세 10-3 표).
+    /// VoiceOver: 첫 방문 시트가 열리면 카드 문장에 초점을 줘 한 번 읽어요 (명세 10-3 표). 툴팁은 뜰 때 따로 읽어요.
     private func announceFirstVisitGuide() {
         guard let guide, guide.mode == .firstVisit, UIAccessibility.isVoiceOverRunning else { return }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(0.6))
             cardFocused = true
-            var tooltip = AttributedString(FairyLines.addTooltip)
-            tooltip.accessibilitySpeechAnnouncementPriority = .low
-            AccessibilityNotification.Announcement(tooltip).post()
         }
+    }
+
+    /// VoiceOver: 6번 툴팁이 뜨면 그 문구를 한 번 읽어요 (읽던 카드 문장은 끊지 않아요).
+    private func announceTooltip() {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        var tooltip = AttributedString(FairyLines.addTooltip)
+        tooltip.accessibilitySpeechAnnouncementPriority = .default
+        AccessibilityNotification.Announcement(tooltip).post()
     }
 
     // MARK: 칸 영역

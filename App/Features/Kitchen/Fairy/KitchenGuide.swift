@@ -72,7 +72,7 @@ final class KitchenGuide {
          sleep: @escaping @Sendable (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) },
          isVoiceOverRunning: @escaping @MainActor () -> Bool = { false }) {
         self.speech = speech
-        self.sheet = sheet ?? SheetGuide()
+        self.sheet = sheet ?? SheetGuide(sleep: sleep)
         self.store = store
         self.sleep = sleep
         self.isVoiceOverRunning = isVoiceOverRunning
@@ -111,6 +111,7 @@ final class KitchenGuide {
         self.animated = animated
         guard entry.isNewVisit else {
             isSheetOpen = false
+            sheet.end()
             if rotationDueOnSheetClose {
                 rotationDueOnSheetClose = false
                 sayNextRotationLine(animated: animated)
@@ -311,7 +312,7 @@ final class KitchenGuide {
     #endif
 
     /// 공간 시트가 열렸어요. `hasItems`: 재료가 하나라도 있는지 (늦게 온 iCloud 동기화 확인).
-    /// 첫 방문 중이면 5번(요정 카드) + 6번(툴팁)을 함께 바로 띄우고, 진행을 "5번부터"로 저장해요.
+    /// 첫 방문 중이면 5번(요정 카드)을 띄우고 (3초 뒤 6번 툴팁, `SheetGuide`), 진행을 "5번부터"로 저장해요.
     /// 재료가 이미 있으면 5~8번을 건너뛰고 첫 방문을 끝내요 (명세 10-3 "iCloud").
     func spaceSheetOpened(hasItems: Bool) {
         isSheetOpen = true
