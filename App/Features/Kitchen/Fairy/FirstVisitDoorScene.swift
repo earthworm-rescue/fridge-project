@@ -2,15 +2,15 @@ import SwiftUI
 import DesignSystem
 
 /// 첫 방문 E안 3 → 4 → 5 시간표 (기능 명세 10-3 "3 → 4 → 5 움직임", 2026-12-08 사용자 결정 — 시간은 디자인이 정함).
-/// 냉장고를 누른 순간이 0초: 3 → 4 페이드 인 0.2 → 오른쪽 문 열림 0.45 (ease-out) → 머무르기 0.25 → 4 → 5 페이드 아웃 0.25.
+/// 3번 0.8초(`FirstVisitFlow.openingHold`)가 끝난 순간이 0초: 3 → 4 페이드 인 0.2 → 오른쪽 문 열림 0.45 (ease-out) → 머무르기 0.25 → 4 → 5 페이드 아웃 0.25.
 enum FirstVisitDoorTimeline {
     static let fadeIn: Double = 0.2
     static let open: Double = 0.45
     static let hold: Double = 0.25
     static let fadeOut: Double = 0.25
-    /// 누른 뒤 모두 1.15초.
+    /// 4번 장면 모두 1.15초 (누른 뒤로는 0.8 + 1.15 = 약 1.95초).
     static var total: Double { fadeIn + open + hold + fadeOut }
-    /// 냉장 시트를 여는 때 = 페이드 아웃 시작 (0.9초). 시트가 올라오는 동안 4번 장면이 흐려져요.
+    /// 냉장 시트를 여는 때 = 페이드 아웃 시작 (장면 0.9초). 시트가 올라오는 동안 4번 장면이 흐려져요.
     static var sheetAt: Double { fadeIn + open + hold }
 
     struct Frame: Equatable {
@@ -26,7 +26,7 @@ enum FirstVisitDoorTimeline {
     /// 손잡이 · 메모지가 두 벌로 보이지 않게 해요 (디자인 QA 2026-12-08).
     static let crossfadeStart: Double = 0.85
 
-    /// 누른 뒤 `time`초의 모습. 동작 줄이기면 문은 움직이지 않고 Figma 4번 모습으로 페이드만 해요.
+    /// 장면 시작 뒤 `time`초의 모습. 동작 줄이기면 문은 움직이지 않고 Figma 4번 모습으로 페이드만 해요.
     static func frame(at time: Double, reduceMotion: Bool = false) -> Frame {
         let sceneOpacity: Double
         if time < fadeIn {
@@ -53,7 +53,7 @@ enum FirstVisitDoorTimeline {
 /// 경첩(오른쪽 끝)으로 돌려 열고, 끝 무렵 Figma 열린 문으로 겹쳐 바꿔요 → 끝 모습은 Figma 그대로.
 /// 닫힌 문 바깥으로 삐져나온 열린 문 위 · 아래 끝은 냉장고 몸통 · 서랍 그림으로 덮어 둬요.
 struct FirstVisitDoorScene: View {
-    /// 냉장고를 누른 순간.
+    /// 4번 장면이 시작한 순간 (누른 뒤 0.8초).
     let start: Date
     /// Debug 화면 캡처용: 그 시각(초)에 멈춰요.
     var frozenElapsed: Double?
