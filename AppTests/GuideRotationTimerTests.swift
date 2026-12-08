@@ -104,7 +104,7 @@ struct GuideRotationTimerTests {
         let (guide, _) = try makeGuide("GuideRotationTimerTests.sheet", sleeper: sleeper)
         guide.enter(.appLaunch, animated: false)
         await waitFor(sleeper, [8])
-        guide.spaceSheetOpened()
+        guide.spaceSheetOpened(hasItems: false)
         await waitFor(sleeper, [])
         #expect(await sleeper.pending.isEmpty)
         #expect(!guide.isRotationTimerRunning)
@@ -183,8 +183,8 @@ struct GuideRotationTimerTests {
         #expect(guide.speech.message == FairyLines.firstVisit)
         #expect(guide.speech.hopCount == 0)
         await settle { !guide.speech.isTyping }
-        // 첫 방문 D안의 3초 화살표 시계만 있어요.
-        await waitFor(sleeper, [FirstVisitFlow.arrowDelay])
+        // 첫 방문 E안의 3초 재촉 시계만 있어요.
+        await waitFor(sleeper, [FirstVisitFlow.nudgeDelay])
         #expect(!(await sleeper.pending.contains(8)))
         #expect(!guide.isRotationTimerRunning)
     }

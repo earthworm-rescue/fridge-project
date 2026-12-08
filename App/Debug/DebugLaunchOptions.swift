@@ -16,13 +16,14 @@ import SwiftData
 /// - `-showKitchenHitAreas`: 주방 메인 그림 위에 누르는 영역 테두리 · 이름을 그려요.
 /// - `-openTab <kitchen|mealPlan|shopping>`: 켜자마자 그 앱 탭을 골라요.
 /// - `-resetKitchenGuide`: 첫 방문 기록 · 요정 멘트 순서를 지워요 (켤 때 한 번, 저장돼요 — 다음엔 인자 없이 켜도 첫 방문).
-/// - `-forceFirstVisit`: 멘트 순서는 두고 첫 방문 기록만 지워 첫 방문 안내로 켜요.
+/// - `-forceFirstVisit`: 멘트 순서는 두고 첫 방문을 처음(1번)부터 다시 보게 저장하고 켜요.
+/// - `-firstVisitFromSheet`: 첫 방문을 "5번부터" 상태로 저장하고 켜요 (부엌 메인은 평소, 시트를 열면 5 · 6번).
 /// - `-skipFirstVisit`: 첫 방문을 마친 것으로 저장하고 켜요 (돌려 쓰는 멘트부터 봐요).
+/// - `-firstVisitStep <nudge|opening>`: 첫 방문 1번 대신 2번(재촉) · 3번(냉장고를 누른 모습, 시트는 안 열림)에서 멈춰요 (화면 캡처용).
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
 /// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
 /// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
 /// - `-fairyLine <문구>`: 켜자마자 안내 카드 문구를 그 글자로 바꿔요 (`\n`은 줄바꿈). 8초 뒤엔 돌려 쓰는 멘트로 넘어가요 (화면 캡처용).
-/// - `-showFirstVisitBubble <fridge|freezer|pantry|seasoning>`: 첫 방문 중 그 공간을 누른 모습(반짝임 · 말풍선)에서 멈춰요. 시트는 안 열려요 (화면 캡처용).
 enum DebugLaunchOptions {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
@@ -37,7 +38,7 @@ enum DebugLaunchOptions {
     static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
     static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var showsKitchenHitAreas: Bool { arguments.contains("-showKitchenHitAreas") }
-    static var firstVisitBubble: SpaceKey? { value(after: "-showFirstVisitBubble").flatMap(SpaceKey.init(rawValue:)) }
+    static var firstVisitStep: String? { value(after: "-firstVisitStep") }
     static var fairyLine: String? { value(after: "-fairyLine")?.replacingOccurrences(of: "\\n", with: "\n") }
     static var openTab: AppTab? { value(after: "-openTab").flatMap(AppTab.init(rawValue:)) }
 
@@ -49,8 +50,9 @@ enum DebugLaunchOptions {
         guard !appliedKitchenGuide else { return }
         appliedKitchenGuide = true
         if arguments.contains("-resetKitchenGuide") { store.reset() }
-        if arguments.contains("-forceFirstVisit") { store.isFirstVisitComplete = false }
-        if arguments.contains("-skipFirstVisit") { store.isFirstVisitComplete = true }
+        if arguments.contains("-forceFirstVisit") { store.firstVisitProgress = .start }
+        if arguments.contains("-firstVisitFromSheet") { store.firstVisitProgress = .fromSheet }
+        if arguments.contains("-skipFirstVisit") { store.firstVisitProgress = .done }
     }
 
     /// (재료 키, 양 0–100) — 앞쪽이 최근에 넣은 것. 조금 20 · 보통 50 · 넉넉 85가 고루 보이게.

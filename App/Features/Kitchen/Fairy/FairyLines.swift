@@ -2,8 +2,23 @@ import Foundation
 
 /// 사과요정 멘트 (기능 명세 10-2 · 10-4, `docs/features/kitchen-main-fairy-night.md`).
 enum FairyLines {
-    /// 첫 방문(공간 시트를 처음 열 때까지) 고정 멘트.
-    static let firstVisit = "움직이는 곳을 눌러보세요!"
+    /// 첫 방문 E안 (기능 명세 10-3, Figma `최초 플로우`) — 단계마다 정해진 멘트.
+    /// 1번: 부엌 메인 첫 화면 (`주방/메인_최초`).
+    static let firstVisit = "냉장고 문을 열어보세요!"
+    /// 2번: 글자 끝 + 3초 안에 안 누르거나, 냉장고 아닌 곳을 누르면 (`주방/메인_최초_2`).
+    static let firstVisitNudge = "냉장고를 톡 눌러보세요!"
+    /// 3번: 냉장고를 누름 (`주방/메인_최초_3`). 1~4번엔 냉장고만 열려서 늘 이 문구예요.
+    static let firstVisitOpening = "냉장고 문을 열게요!"
+
+    /// 공간 시트 안 요정 카드 (`kitchen-space.md` 4-13).
+    /// 5번: 첫 방문 중 시트 (`1456:32166`).
+    static let sheetFirstVisit = "아직 재료가 없어요.\n우리 같이 재료를 채워볼까요?"
+    /// 8번: 첫 방문에 재료를 넣고 시트로 돌아옴 (`1456:39089`).
+    static let sheetFirstVisitDone = "잘하셨어요!\n이제 다른 재료도 채워 볼까요?"
+    /// 첫 방문이 끝난 뒤 빈 공간 시트.
+    static let sheetEmpty = "아직 재료가 없어요.\n+ 버튼으로 채워 보세요!"
+    /// 6번: `+`를 가리키는 툴팁 (`1456:34234`).
+    static let addTooltip = "여기서 재료를 추가해요!"
 
     /// 첫 방문 뒤 돌려 쓰는 멘트 7개 (기능 명세 10-2, 2026-12-08 사용자 결정). 처음 한 바퀴는 이 순서대로예요.
     static let rotation = [
@@ -88,10 +103,22 @@ struct FairyRotation: Codable, Equatable, Sendable {
     }
 }
 
+/// 첫 방문 진행 (기능 명세 10-3 "끝 · 끊김 · 다시 시작"). 기기에만 저장해요 (동기화 안 함).
+enum FirstVisitProgress: String, Sendable {
+    /// 처음부터 (1번). 1~4번에서 끊기면 여기로 돌아와요.
+    case start
+    /// 5번부터 — 냉장 시트까지 열었지만 재료를 아직 넣지 않았어요. 부엌 메인은 평소대로, 시트를 열면 5 · 6번.
+    case fromSheet
+    /// 끝 — 재료를 1개 이상 넣었어요 (또는 iCloud로 재료가 이미 있었어요).
+    case done
+}
+
 /// 요정 멘트 · 첫 방문 기록 저장소 (UserDefaults).
 struct FairyGuideStore {
     static let rotationKey = "kitchen.fairyRotation"
+    /// 예전(D안) 참/거짓 기록. 참이었으면 끝난 것으로 읽어요.
     static let firstVisitCompleteKey = "kitchen.firstVisitComplete"
+    static let firstVisitProgressKey = "kitchen.firstVisitProgress"
 
     let defaults: UserDefaults
 
@@ -110,15 +137,29 @@ struct FairyGuideStore {
         }
     }
 
-    /// 공간 시트를 한 번이라도 열었는지. 열기 전에 앱을 끄면 다음에도 첫 방문이에요.
+    /// 첫 방문 진행. 저장값이 없으면 예전 기록(`firstVisitComplete` 참 → 끝)을 따르고, 그것도 없으면 처음.
+    var firstVisitProgress: FirstVisitProgress {
+        get {
+            if let raw = defaults.string(forKey: Self.firstVisitProgressKey),
+               let value = FirstVisitProgress(rawValue: raw) { return value }
+            return defaults.bool(forKey: Self.firstVisitCompleteKey) ? .done : .start
+        }
+        nonmutating set {
+            defaults.set(newValue.rawValue, forKey: Self.firstVisitProgressKey)
+            defaults.removeObject(forKey: Self.firstVisitCompleteKey)
+        }
+    }
+
+    /// 첫 방문이 끝났는지 (재료를 1개 이상 넣었는지). 거짓으로 두면 처음부터예요.
     var isFirstVisitComplete: Bool {
-        get { defaults.bool(forKey: Self.firstVisitCompleteKey) }
-        nonmutating set { defaults.set(newValue, forKey: Self.firstVisitCompleteKey) }
+        get { firstVisitProgress == .done }
+        nonmutating set { firstVisitProgress = newValue ? .done : .start }
     }
 
     /// 첫 방문 · 멘트 순서를 처음으로 돌려요 (디버그 `-resetKitchenGuide`).
     func reset() {
         defaults.removeObject(forKey: Self.rotationKey)
         defaults.removeObject(forKey: Self.firstVisitCompleteKey)
+        defaults.removeObject(forKey: Self.firstVisitProgressKey)
     }
 }

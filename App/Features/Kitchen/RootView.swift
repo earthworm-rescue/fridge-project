@@ -42,13 +42,15 @@ struct RootView: View {
             // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
             .padding(.bottom, DSSpacing.s6)
             .ignoresSafeArea(edges: .bottom)
+            // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭 바가 반응하지 않아요 (명세 10-3).
+            .allowsHitTesting(!guide.isOpeningFridge)
         }
         .background(KitchenMainView.background(isNight: isNight))
         // 밤엔 상태 바 글자를 희게 하려고 이 화면만 다크로 둬요 (색은 모두 고정 토큰이라 모습은 같아요).
         // 시트가 열려 있으면 라이트 (결정 2026-12-07, 앱 설정 `UIUserInterfaceStyle: Light`는 그대로).
         .preferredColorScheme(isNight && openSpace == nil ? .dark : nil)
         .sheet(item: $openSpace) { space in
-            SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
+            SpaceSheetView(initialSpace: space, guide: guide.sheet, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
                            openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace,
                            openCompartment: launchCompartment)
@@ -59,6 +61,8 @@ struct RootView: View {
         }
         .onAppear {
             guide.onOpenSpace = { openSpace = $0 }
+            // 재료가 이미 있으면 (iCloud로 받은 새 기기 · 다시 설치) 첫 방문을 끝난 것으로 (명세 10-3).
+            if hasAnyItem { guide.itemsExistAtLaunch() }
             applyLaunchOptions()
         }
         .onChange(of: tab) { old, new in
@@ -78,7 +82,8 @@ struct RootView: View {
             }
         }
         .onChange(of: openSpace) { old, new in
-            if new != nil { guide.spaceSheetOpened() }
+            // 늦게 온 iCloud 동기화도 여기서 확인해요 (재료가 있으면 5~8번을 건너뛰어요).
+            if new != nil { guide.spaceSheetOpened(hasItems: hasAnyItem) }
             if old != nil, new == nil { enterKitchen(.sheetClosed) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
@@ -88,10 +93,12 @@ struct RootView: View {
         }
     }
 
-    private func open(_ destination: KitchenDestination, tap: KitchenTap?) {
-        // 첫 방문 중이면 반짝임 · 말풍선 뒤에 열어요. 동작 줄이기 · VoiceOver(누른 자리 없음)면 바로.
-        let instant = reduceMotion || tap == nil || UIAccessibility.isVoiceOverRunning
-        if guide.tap(destination, at: tap, instant: instant) { return }
+    /// 그림 · VoiceOver 버튼을 눌렀어요. `nil`이면 누르는 영역 밖 (첫 방문 1~4번만 받아요).
+    private func open(_ destination: KitchenDestination?) {
+        // 첫 방문 1~4번이면 안내가 먼저 받아요. 동작 줄이기 · VoiceOver면 반짝임 없이 바로 열어요.
+        let instant = reduceMotion || UIAccessibility.isVoiceOverRunning
+        if guide.tap(destination, instant: instant) { return }
+        guard let destination else { return }
         switch destination {
         case .space(let space): openSpace = space
         case .shopping: tab = .shopping
@@ -101,6 +108,11 @@ struct RootView: View {
 
     /// 밤은 부엌 탭에서만이에요. 다른 탭으로 가면 그 사이 낮으로 보여요 (돌아오면 새로 들어온 것이라 낮).
     private var isNight: Bool { guide.isNight && tab == .kitchen }
+
+    /// 재료가 하나라도 있는지 (어느 공간이든).
+    private var hasAnyItem: Bool {
+        ((try? context.fetchCount(FetchDescriptor<OwnedItem>())) ?? 0) > 0
+    }
 
     private func toggleLight() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: KitchenMotionUIView.nightFade)) {
@@ -166,7 +178,7 @@ struct RootView: View {
         #endif
         if tab == .kitchen { enterKitchen(.appLaunch) }
         #if DEBUG
-        if let space = DebugLaunchOptions.firstVisitBubble { guide.debugHoldOpening(space) }
+        if let step = DebugLaunchOptions.firstVisitStep { guide.debugHoldFirstVisit(step: step) }
         if DebugLaunchOptions.arguments.contains("-startNight") { guide.toggleLight(animated: !reduceMotion) }
         if let line = DebugLaunchOptions.fairyLine { guide.speech.say(line, animated: false, hop: false) }
         #endif

@@ -1,188 +1,109 @@
 import SwiftUI
 import DesignSystem
 
-/// 부엌 그림 위에서 누른 자리 (그림 좌표 + 화면 x). 반짝임 · 말풍선을 놓을 때 써요.
-struct KitchenTap: Equatable, Sendable {
-    let point: CGPoint
-    /// 누른 곳의 화면 x. 말풍선 꼬리를 왼쪽 · 가운데 · 오른쪽 중 어디에 둘지 정해요.
-    let screenX: CGFloat
-}
-
-/// 첫 방문 안내가 그림 위에 그리는 것 (기능 명세 10-3, Figma `1346:18630` · `1346:20806` · `1346:22758`).
+/// 첫 방문 E안 1~4번이 그림 위에 그리는 것 (기능 명세 10-3, Figma `최초 플로우`).
 struct FirstVisitOverlayState: Equatable {
-    var showsLabels: Bool
+    /// 1 · 2번: 냉장고 위 화살표 (그렸다 지웠다 되풀이).
     var showsArrow: Bool
-    /// 공간을 눌러 시트를 기다리는 중이면 그 공간과 누른 자리.
-    var opening: Opening?
-
-    struct Opening: Equatable {
-        let space: SpaceKey
-        let tap: KitchenTap
-    }
+    /// 3 · 4번: 냉장고 위 반짝임.
+    var showsSparkle: Bool = false
 }
 
-/// 이름표 4개 자리 (그림 좌표). Figma D안 프레임에서 냉장고가 0, 앱 그림에서는 −9라 x를 9 빼요.
-enum FirstVisitLabel: CaseIterable {
-    case fridge, freezer, seasoning, pantry
+/// 화살표 한 바퀴 (3.2초, 디자인 전달 메모). 몸통을 그리고 → 화살촉 → 잠깐 둔 뒤 → 앞에서부터 지우고 → 빈 채로 잠깐.
+/// Figma 타임라인은 2.64초라 조금 달라요 (decisions.md 미정).
+enum FirstVisitArrowLoop {
+    static let duration: Double = 3.2
 
-    static let size = CGSize(width: 74.902, height: 58.033)
-
-    var asset: String {
-        switch self {
-        case .fridge: "first_visit_label_fridge"
-        case .freezer: "first_visit_label_freezer"
-        case .seasoning: "first_visit_label_seasoning"
-        case .pantry: "first_visit_label_pantry"
-        }
+    struct Frame: Equatable {
+        /// 몸통 그리는 구간 (trimStart ~ trimEnd, 0~1).
+        var bodyFrom: CGFloat
+        var bodyTo: CGFloat
+        /// 화살촉 그린 만큼 (trimEnd).
+        var headTo: CGFloat
+        var headOpacity: Double
     }
 
-    init(space: SpaceKey) {
-        switch space {
-        case .fridge: self = .fridge
-        case .freezer: self = .freezer
-        case .seasoning: self = .seasoning
-        case .pantry: self = .pantry
-        }
+    /// 동작 줄이기: 다 그린 채 멈춰 있어요.
+    static let still = Frame(bodyFrom: 0, bodyTo: 1, headTo: 1, headOpacity: 1)
+
+    /// 한 바퀴 안 `t`초의 모습.
+    static func frame(at time: Double) -> Frame {
+        let t = time.truncatingRemainder(dividingBy: duration)
+        let bodyTo = easeOut(progress(t, from: 0, to: 0.7))
+        let bodyFrom = easeInOut(progress(t, from: 2.4, to: 2.9))
+        let headTo = easeOut(progress(t, from: 0.65, to: 0.85))
+        let headOpacity = 1 - progress(t, from: 2.4, to: 2.6)
+        return Frame(bodyFrom: CGFloat(bodyFrom), bodyTo: CGFloat(bodyTo), headTo: CGFloat(headTo),
+                     headOpacity: headOpacity)
     }
 
-    /// 이름표 가운데 (그림이 밀리지 않았다고 보고 화면 x도 같게).
-    var centerTap: KitchenTap {
-        let point = CGPoint(x: origin.x + Self.size.width / 2, y: origin.y + Self.size.height / 2)
-        return KitchenTap(point: point, screenX: point.x)
+    private static func progress(_ t: Double, from start: Double, to end: Double) -> Double {
+        min(1, max(0, (t - start) / (end - start)))
     }
 
-    var origin: CGPoint {
-        switch self {
-        case .fridge: CGPoint(x: 83, y: 112)
-        case .freezer: CGPoint(x: 19, y: 530)
-        case .seasoning: CGPoint(x: 263, y: 262)
-        case .pantry: CGPoint(x: 281, y: 432)
-        }
-    }
+    private static func easeOut(_ x: Double) -> Double { 1 - (1 - x) * (1 - x) }
+    private static func easeInOut(_ x: Double) -> Double { x < 0.5 ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2 }
 }
 
-/// 말풍선 문구 (결정 2026-12-07, 아이콘은 네 공간 모두 사과요정).
-extension SpaceKey {
-    var firstVisitBubble: String {
-        switch self {
-        case .fridge: "냉장고를 열게요!"
-        case .freezer: "냉동실을 열게요!"
-        case .pantry: "바구니를 볼게요!"
-        case .seasoning: "양념 선반을 볼게요!"
-        }
-    }
-}
-
-/// 그림 좌표로 그리는 첫 방문 안내 (그림과 함께 옆으로 밀려요). 누르기는 받지 않고, VoiceOver도 읽지 않아요.
+/// 그림 좌표로 그리는 첫 방문 안내 (그림과 함께 그려져요 — 1~4번은 가로 스크롤이 막혀 있어요).
+/// 누르기는 받지 않고, VoiceOver도 읽지 않아요.
 struct FirstVisitOverlay: View {
     let state: FirstVisitOverlayState
-    /// 화면 너비 (말풍선 꼬리 자리를 고를 때).
-    let screenWidth: CGFloat
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var arrowProgress: CGFloat = 0
-    @State private var bubbleSize: CGSize = .zero
+    @State private var arrowStart = Date()
 
-    /// 화살표 자리 (Figma D안 (142.507, 146.233) − 9).
-    static let arrowOrigin = CGPoint(x: 133.507, y: 146.233)
-    /// 이름표가 나타나고 사라지는 시간 · 화살표를 그리는 시간 (임시 — Figma에 움직임 값이 없어요).
-    static let labelFade: Double = 0.3
-    static let arrowDraw: Double = 0.8
-    /// 반짝임 가운데 → 말풍선 꼬리 끝 (Figma: 반짝임 (200.78, 221.81), 말풍선 꼬리 끝 y 250).
-    static let bubbleGap: CGFloat = 28
-    /// 말풍선 높이 어림 (여백 16 + 글자 28 + 여백 16 + 꼬리 8). 아래로 넘치면 위로 올려요.
-    static let bubbleHeight: CGFloat = 68
+    /// 화살표 자리 (Figma `Fridge Arrow` (134, 138) − 냉장고 차이 9). 디자인 QA 확인 필요 (decisions.md 미정).
+    static let arrowOrigin = CGPoint(x: 125, y: 138)
+    /// 반짝임 가운데 (Figma 3번 화면 약 (201, 214) − 9).
+    static let sparkleCenter = CGPoint(x: 191.78, y: 214)
+    static let lineWidth: CGFloat = 2
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            if state.showsLabels {
-                ForEach(FirstVisitLabel.allCases, id: \.self) { label in
-                    Image(label.asset)
-                        .resizable()
-                        .frame(width: FirstVisitLabel.size.width, height: FirstVisitLabel.size.height)
-                        .offset(x: label.origin.x, y: label.origin.y)
-                }
-                .transition(.opacity)
-            }
             if state.showsArrow {
-                FirstVisitArrow(progress: reduceMotion ? 1 : arrowProgress)
-                    .stroke(DSColor.Primitive.brown600,
-                            style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                    .frame(width: FirstVisitArrowShape.size.width, height: FirstVisitArrowShape.size.height)
-                    .offset(x: Self.arrowOrigin.x, y: Self.arrowOrigin.y)
-                    .onAppear {
-                        guard !reduceMotion else { return }
-                        arrowProgress = 0
-                        withAnimation(.easeInOut(duration: Self.arrowDraw)) { arrowProgress = 1 }
-                    }
+                TimelineView(.animation(paused: reduceMotion)) { context in
+                    let frame = reduceMotion
+                        ? FirstVisitArrowLoop.still
+                        : FirstVisitArrowLoop.frame(at: context.date.timeIntervalSince(arrowStart))
+                    arrow(frame)
+                }
+                .frame(width: FirstVisitArrowShape.size.width, height: FirstVisitArrowShape.size.height)
+                .offset(x: Self.arrowOrigin.x, y: Self.arrowOrigin.y)
+                .onAppear { arrowStart = Date() }
             }
-            if let opening = state.opening {
-                sparkleAndBubble(opening)
+            if state.showsSparkle {
+                let box = FirstVisitSparkleShape.boxSize
+                FirstVisitSparkleShape.path
+                    .offsetBy(dx: box / 2, dy: box / 2)
+                    .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: 1.5))
+                    .frame(width: box, height: box)
+                    .offset(x: Self.sparkleCenter.x - box / 2, y: Self.sparkleCenter.y - box / 2)
+                    .transition(reduceMotion ? .identity : .opacity)
             }
         }
         .frame(width: KitchenHitMap.illustrationSize.width, height: KitchenHitMap.illustrationSize.height,
                alignment: .topLeading)
-        .animation(reduceMotion ? nil : .easeInOut(duration: Self.labelFade), value: state.showsLabels)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    private func sparkleAndBubble(_ opening: FirstVisitOverlayState.Opening) -> some View {
-        let tip = opening.tap.point
-        let height = bubbleSize == .zero ? Self.bubbleHeight : bubbleSize.height
-        let below = tip.y + Self.bubbleGap + height <= KitchenHitMap.illustrationSize.height
-        let position = Self.arrowPosition(screenX: opening.tap.screenX, screenWidth: screenWidth)
-        return ZStack(alignment: .topLeading) {
-            // 반짝임 좌표는 가운데가 (0, 0)이라 틀 가운데로 옮겨 그리고, 틀을 누른 곳에 놓아요.
-            let box = FirstVisitSparkleShape.boxSize
-            FirstVisitSparkleShape.path
-                .offsetBy(dx: box / 2, dy: box / 2)
-                .stroke(DSColor.Primitive.brown600,
-                        style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                .frame(width: box, height: box)
-                .offset(x: tip.x - box / 2, y: tip.y - box / 2)
-            Tooltip(opening.space.firstVisitBubble, icon: Image("fairy_icon"),
-                    arrowEdge: below ? .top : .bottom, arrowPosition: position)
-                .fixedSize()
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { bubbleSize = $0 }
-                .offset(x: tip.x - Tooltip.arrowTipX(position: position, bubbleWidth: bubbleSize.width),
-                        y: below ? tip.y + Self.bubbleGap : tip.y - Self.bubbleGap - height)
-                .opacity(bubbleSize == .zero ? 0 : 1)
-        }
-    }
-
-    /// 누른 곳이 화면 왼쪽 1/3이면 꼬리 왼쪽, 오른쪽 1/3이면 오른쪽, 아니면 가운데 (말풍선이 화면 밖으로 안 나가게).
-    static func arrowPosition(screenX: CGFloat, screenWidth: CGFloat) -> Tooltip.ArrowPosition {
-        guard screenWidth > 0 else { return .leading }
-        switch screenX / screenWidth {
-        case ..<(1.0 / 3): return .leading
-        case (2.0 / 3)...: return .trailing
-        default: return .center
-        }
-    }
-}
-
-/// 화살표를 순서대로 그려요: 몸통(앞 75%) → 화살촉 두 줄(뒤 25%를 함께).
-struct FirstVisitArrow: Shape {
-    var progress: CGFloat
-
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    static let bodyShare: CGFloat = 0.75
-
-    func path(in rect: CGRect) -> Path {
+    private func arrow(_ frame: FirstVisitArrowLoop.Frame) -> some View {
         let paths = FirstVisitArrowShape.paths
-        guard let body = paths.first else { return Path() }
-        var result = body.trimmedPath(from: 0, to: min(1, progress / Self.bodyShare))
-        let headProgress = max(0, (progress - Self.bodyShare) / (1 - Self.bodyShare))
-        if headProgress > 0 {
-            for head in paths.dropFirst() {
-                result.addPath(head.trimmedPath(from: 0, to: headProgress))
+        return ZStack {
+            if let body = paths.first {
+                body.trimmedPath(from: min(frame.bodyFrom, frame.bodyTo), to: frame.bodyTo)
+                    .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: Self.lineWidth))
+            }
+            ForEach(Array(paths.dropFirst().enumerated()), id: \.offset) { _, head in
+                head.trimmedPath(from: 0, to: frame.headTo)
+                    .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: Self.lineWidth))
+                    .opacity(frame.headOpacity)
             }
         }
-        return result
+    }
+
+    private static func strokeStyle(lineWidth: CGFloat) -> StrokeStyle {
+        StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
     }
 }

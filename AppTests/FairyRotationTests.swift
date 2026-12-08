@@ -100,32 +100,35 @@ struct KitchenGuideLineTests {
         #expect(store.rotation == .initial())
     }
 
-    @Test("시트를 처음 열면 첫 방문이 끝나고, 닫아도 멘트는 그대로, 다음에 새로 들어오면 1번부터")
+    @Test("첫 방문 중 시트를 열면 \"5번부터\"로 저장되고, 닫으면 바로 돌려 쓰기 멘트예요")
     func rotationStartsAfterFirstSheet() throws {
         let store = try makeStore("KitchenGuideLineTests.after")
         let guide = KitchenGuide(store: store)
         guide.enter(.appLaunch, animated: false)
-        guide.spaceSheetOpened()
-        #expect(!guide.isFirstVisit)
-        #expect(store.isFirstVisitComplete)
+        guide.spaceSheetOpened(hasItems: false)
+        #expect(guide.isFirstVisit, "재료를 넣기 전까지는 첫 방문이에요")
+        #expect(store.firstVisitProgress == .fromSheet)
         guide.enter(.sheetClosed, animated: false)
-        #expect(guide.speech.message == FairyLines.firstVisit)
+        #expect(guide.speech.message == FairyLines.rotation[0], "부엌 카드의 첫 방문 멘트는 닫으면 바로 바뀌어요")
         guide.enter(.returnFromOtherTab, animated: false)
-        #expect(guide.speech.message == FairyLines.rotation[0])
-        guide.enter(.returnFromBackground, animated: false)
         #expect(guide.speech.message == FairyLines.rotation[1])
+        #expect(guide.overlay == nil, "5번부터 상태의 부엌 메인은 평소 화면")
     }
 
-    @Test("시트를 열기 전에 앱을 끄면 다음에도 첫 방문이에요")
-    func firstVisitSurvivesRelaunchUntilSheetOpens() throws {
+    @Test("시트를 열기 전에 앱을 끄면 다음에도 1번부터, 연 뒤면 5번부터예요")
+    func firstVisitSurvivesRelaunch() throws {
         let store = try makeStore("KitchenGuideLineTests.relaunch")
         KitchenGuide(store: store).enter(.appLaunch, animated: false)
         let relaunched = KitchenGuide(store: store)
-        #expect(relaunched.isFirstVisit)
-        relaunched.spaceSheetOpened()
+        #expect(relaunched.progress == .start)
+        relaunched.enter(.appLaunch, animated: false)
+        #expect(relaunched.speech.message == FairyLines.firstVisit)
+        relaunched.spaceSheetOpened(hasItems: false)
         let third = KitchenGuide(store: store)
-        #expect(!third.isFirstVisit)
+        #expect(third.progress == .fromSheet)
+        #expect(third.isFirstVisit)
         third.enter(.appLaunch, animated: false)
         #expect(third.speech.message == FairyLines.rotation[0])
+        #expect(!third.locksKitchen)
     }
 }

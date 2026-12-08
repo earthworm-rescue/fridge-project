@@ -36,7 +36,9 @@ struct KitchenLayoutTests {
 
     @Test("한 줄 · 두 줄 멘트는 높이 100 그대로예요 (8초마다 바뀌어도 들썩이지 않아요)",
           arguments: FairyLines.rotation + [FairyLines.lightsOff, FairyLines.lightsOn, FairyLines.firstVisit,
-                                            "아직 재료가 없어요.\n우리 같이 재료를 채워볼까요?"])
+                                            FairyLines.firstVisitNudge, FairyLines.firstVisitOpening,
+                                            FairyLines.sheetFirstVisit, FairyLines.sheetFirstVisitDone,
+                                            FairyLines.sheetEmpty])
     func upToTwoLinesKeepHeight(message: String) {
         #expect(cardHeight(message) == 100)
         #expect(cardHeight(message, mode: .night) == 100)

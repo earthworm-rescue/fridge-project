@@ -55,7 +55,7 @@ enum FirstVisitArrowShape {
     static let paths: [Path] = strokes.map { SVGPath.path($0) }
 }
 
-/// 누른 곳의 반짝임 6줄 (Figma `1346:22758` 안 `Vector 23699`~`23704`, 선 1.5 둥근 끝 brown/600).
+/// 냉장고 위 반짝임 6줄 (Figma 첫 방문 D안 `1346:22758`, E안 3번도 같은 모양 안 `Vector 23699`~`23704`, 선 1.5 둥근 끝 brown/600).
 /// 좌표는 반짝임 가운데(Figma 프레임의 (200.78, 221.81)) 기준이에요.
 enum FirstVisitSparkleShape {
     static let center = CGPoint(x: 200.78, y: 221.81)

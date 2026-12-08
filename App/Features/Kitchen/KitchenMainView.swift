@@ -15,8 +15,8 @@ struct KitchenMainView: View {
     var tabBarMinY: CGFloat?
     /// 안내 카드를 눌렀어요 (돌려 쓰기 8초를 다시 세요).
     var onCardTap: (() -> Void)?
-    /// 갈 곳과 누른 자리 (VoiceOver 버튼이면 `nil`).
-    let onSelect: (KitchenDestination, KitchenTap?) -> Void
+    /// 갈 곳. `nil`이면 누르는 영역 밖을 눌렀어요 (첫 방문 1~4번에만 알려요).
+    let onSelect: (KitchenDestination?) -> Void
 
     /// Figma 탭 바 자리: 알약(52) 아래 끝이 화면 아래 끝에서 24 위, 유리 배경은 알약보다 사방 4 커요 → 위 끝 80.
     static let tabBarClearance: CGFloat = DSSpacing.s6 + 52 + DSSpacing.s1
@@ -46,12 +46,14 @@ struct KitchenMainView: View {
                 Self.background(isNight: isNight)
 
                 ScrollView(.horizontal) {
-                    KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit,
-                                        screenWidth: geo.size.width, isNight: isNight) { area, tap in
-                        onSelect(area.destination, tap)
+                    KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit, isNight: isNight,
+                                        onEmptyTap: locksKitchen ? { onSelect(nil) } : nil) { area in
+                        onSelect(area.destination)
                     }
                 }
                 .scrollIndicators(.hidden)
+                // 첫 방문 1~4번엔 가로로 밀리지 않아요 (명세 10-3).
+                .scrollDisabled(locksKitchen)
                 .defaultScrollAnchor(Self.initialScrollAnchor)
                 .frame(height: KitchenHitMap.illustrationSize.height)
                 .offset(y: illustrationTop)
@@ -85,6 +87,14 @@ struct KitchenMainView: View {
         isNight ? DSColor.Background.inverseStrong : DSColor.Primitive.orange100
     }
 
+    /// 첫 방문 1~4번 (그림 위에 안내가 있으면) — 스크롤을 막고 냉장고만 열려요.
+    private var locksKitchen: Bool { firstVisit != nil }
+
+    /// VoiceOver 버튼. 첫 방문 1~4번엔 냉장고 하나만 (힌트도 바꿔요, 명세 10-3 표).
+    private var accessibilityItems: [KitchenAccessibilityItem] {
+        locksKitchen ? [KitchenAccessibilityItem.firstVisitFridge] : KitchenAccessibilityItem.all
+    }
+
     /// VoiceOver 전용 버튼 6개 (기능 명세 4-2 + 장바구니 결정). 그림을 밀어도 항상 다 있어요.
     /// 화면에는 안 보이고 손가락 터치도 받지 않아요 — 실제 누르기는 그림 위 버튼이 해요.
     private var accessibilityButtons: some View {
@@ -93,8 +103,8 @@ struct KitchenMainView: View {
             .accessibilityElement(children: .contain)
             .accessibilityChildren {
                 VStack(spacing: 0) {
-                    ForEach(KitchenAccessibilityItem.all, id: \.label) { item in
-                        Button(item.label) { onSelect(item.destination, nil) }
+                    ForEach(accessibilityItems, id: \.label) { item in
+                        Button(item.label) { onSelect(item.destination) }
                             .accessibilityHint(item.hint)
                             .accessibilityValue(item.destination == .light ? (isNight ? "꺼짐" : "켜짐") : "")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,6 +129,10 @@ struct KitchenAccessibilityItem {
         // 기능 명세 10-4.
         .init(label: "조명", hint: "두 번 탭하면 불을 끄거나 켜요", destination: .light),
     ]
+
+    /// 첫 방문 1~4번 — 냉장고만 읽고 열어요 (명세 10-3 VoiceOver 표).
+    static let firstVisitFridge = KitchenAccessibilityItem(label: "냉장고 냉장칸", hint: "두 번 탭하면 냉장고를 열어요",
+                                                           destination: .space(.fridge))
 }
 
 /// 사과요정 안내 카드 — DesignSystem `GuideCard`(Figma `Guide Card` `1481:21768`)에 요정과 한 글자씩 나오는 멘트를 넣어요.
@@ -181,7 +195,7 @@ struct ComingSoonView: View {
 
 #Preview("Kitchen Main") {
     KitchenMainView(speech: FairySpeech(message: FairyLines.firstVisit),
-                    firstVisit: FirstVisitOverlayState(showsLabels: true, showsArrow: true)) { _, _ in }
+                    firstVisit: FirstVisitOverlayState(showsArrow: true)) { _ in }
 }
 
 #Preview("Fairy Guide Card") {

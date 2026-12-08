@@ -67,7 +67,7 @@ final class FairySpeech {
     private(set) var mouth: FairyMouth = .closed
     /// 바뀔 때마다 요정이 한 번 폴짝 뛰어요.
     private(set) var hopCount = 0
-    /// 글자가 다 나왔을 때 (카드를 눌러 건너뛴 때도) 불러요. 첫 방문 화살표 시계가 여기서 시작해요.
+    /// 글자가 다 나왔을 때 (카드를 눌러 건너뛴 때도) 불러요. 첫 방문 재촉 3초 시계가 여기서 시작해요.
     @ObservationIgnored var onFinished: (() -> Void)?
 
     @ObservationIgnored private var task: Task<Void, Never>?
@@ -140,6 +140,12 @@ final class FairySpeech {
         mouthTask?.cancel()
         mouthTask = nil
         mouth = .closed
+    }
+
+    /// 멘트는 그대로 두고 요정만 한 번 폴짝해요 (첫 방문 2번에서 냉장고 아닌 곳을 누름, 기능 명세 10-3).
+    /// 동작 줄이기면 부르지 않아요 (멈춘 그림이라 폴짝이 없어요).
+    func hop() {
+        hopCount += 1
     }
 
     /// 카드를 누르면 남은 글자가 한 번에 나와요.
