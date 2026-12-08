@@ -156,6 +156,28 @@ struct FirstVisitGuideTests {
         #expect(opened == [.fridge])
     }
 
+    @Test("3번 중 탭 바 자리를 누르면 탭은 그대로, 두 번째 누르기로 쳐서 바로 냉장 시트 (한 번만)")
+    func tabBarTapInStepThreeOpensSheet() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.tabBar3", sleeper: sleeper)
+        var opened: [SpaceKey] = []
+        guide.onOpenSpace = { opened.append($0) }
+        guide.enter(.appLaunch, animated: true)
+        #expect(!guide.tabBarTapped(), "1번엔 탭 바가 평소처럼 (탭을 바꿔요)")
+        #expect(opened.isEmpty)
+        _ = guide.tap(.space(.fridge), instant: false)
+        await waitFor(sleeper, [FirstVisitFlow.openingHold])
+        #expect(guide.doorSceneStart == nil, "아직 3번")
+        #expect(guide.tabBarTapped(), "3번엔 탭 바 누르기를 가져가요 → 탭은 그대로")
+        #expect(opened == [.fridge])
+        #expect(guide.doorSceneStart == nil, "4번 장면 없이")
+        await waitFor(sleeper, [])
+        #expect(await sleeper.pending.isEmpty, "0.8초 시계도 멈춰요")
+        guide.spaceSheetOpened(hasItems: false)
+        #expect(!guide.tabBarTapped(), "시트가 열린 뒤엔 평소처럼")
+        #expect(opened == [.fridge])
+    }
+
     @Test("4번 장면 중 한 번 더 누르면 바로 열고 장면을 거둬요 (한 번만)")
     func tapAgainInDoorSceneOpensNow() async throws {
         let sleeper = ManualSleeper()
