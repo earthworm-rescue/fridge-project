@@ -65,6 +65,9 @@ struct KitchenMainView: View {
 
                 // 카드 아래 끝을 탭 바 위 20에 붙여요. 세 줄 이상(큰 글자)이면 위로 커져요.
                 FairyGuideCard(speech: speech, mode: isNight ? .night : .day, onTap: onCardTap)
+                #if DEBUG
+                    .modifier(DebugReplayFirstVisitGesture())
+                #endif
                     .padding(.horizontal, DSSpacing.s5)
                     .frame(width: geo.size.width, height: cardBottom, alignment: .bottom)
             }
@@ -213,3 +216,32 @@ struct ComingSoonView: View {
 #Preview("Coming Soon") {
     ComingSoonView(icon: "tab_shopping_off")
 }
+
+#if DEBUG
+/// (Debug 전용, 임시) "첫 방문 다시 보기" — 앱에 설정 화면 · 설정 버튼이 아직 없어서, 부엌 안내 카드를 1초 길게 누르면
+/// 시작해요 (화면 모습은 그대로). VoiceOver는 카드의 동작 "첫 방문 다시 보기"로 써요.
+struct DebugReplayFirstVisitKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable () -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var debugReplayFirstVisit: (@MainActor @Sendable () -> Void)? {
+        get { self[DebugReplayFirstVisitKey.self] }
+        set { self[DebugReplayFirstVisitKey.self] = newValue }
+    }
+}
+
+struct DebugReplayFirstVisitGesture: ViewModifier {
+    @Environment(\.debugReplayFirstVisit) private var replay
+
+    func body(content: Content) -> some View {
+        if let replay {
+            content
+                .onLongPressGesture(minimumDuration: 1) { replay() }
+                .accessibilityAction(named: "첫 방문 다시 보기") { replay() }
+        } else {
+            content
+        }
+    }
+}
+#endif

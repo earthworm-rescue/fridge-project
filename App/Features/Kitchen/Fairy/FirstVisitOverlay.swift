@@ -9,40 +9,67 @@ struct FirstVisitOverlayState: Equatable {
     var showsSparkle: Bool = false
 }
 
-/// 화살표 한 바퀴 (3.2초, 디자인 전달 메모). 몸통을 그리고 → 화살촉 → 잠깐 둔 뒤 → 앞에서부터 지우고 → 빈 채로 잠깐.
-/// Figma 타임라인은 2.64초라 조금 달라요 (decisions.md 미정).
+/// 화살표 한 바퀴 (4.25초 되풀이, Figma `motion_curve_arrow` `1499:28678` — 2026-12-08 사용자 결정).
+/// 줄마다 끝(trim end)이 0 → 1로 그려졌다가, 머문 뒤 1 → 0으로 시작점 쪽으로 거둬져요. 곡선은 모두 cubic-bezier(0.5, 0, 0.5, 1).
+/// - 몸통 `Vector 2369`: 그리기 0~0.80초, 거두기 2.72~3.47초 (Figma는 step-end로 툭 나타나지만, 사용자 결정으로 부드럽게).
+/// - 화살촉 `2370`: 0.60~0.90초, 거두기 2.84~3.14초.
+/// - 화살촉 `2371`: 0.75~1.00초, 거두기 3.00~3.25초.
+/// - 3.47~4.25초는 빈 채로.
 enum FirstVisitArrowLoop {
-    static let duration: Double = 3.2
+    static let duration: Double = 4.25
+
+    /// 한 줄의 (그리기 시작, 그리기 끝, 거두기 시작, 거두기 끝) 초.
+    struct Stroke: Equatable, Sendable {
+        let drawStart: Double
+        let drawEnd: Double
+        let eraseStart: Double
+        let eraseEnd: Double
+    }
+
+    /// 몸통 · 화살촉 두 줄 (`FirstVisitArrowShape.paths`와 같은 순서).
+    static let strokes: [Stroke] = [
+        Stroke(drawStart: 0, drawEnd: 0.80, eraseStart: 2.72, eraseEnd: 3.47),
+        Stroke(drawStart: 0.60, drawEnd: 0.90, eraseStart: 2.84, eraseEnd: 3.14),
+        Stroke(drawStart: 0.75, drawEnd: 1.00, eraseStart: 3.00, eraseEnd: 3.25),
+    ]
 
     struct Frame: Equatable {
-        /// 몸통 그리는 구간 (trimStart ~ trimEnd, 0~1).
-        var bodyFrom: CGFloat
-        var bodyTo: CGFloat
-        /// 화살촉 그린 만큼 (trimEnd).
-        var headTo: CGFloat
-        var headOpacity: Double
+        /// 줄마다 그려진 만큼 (trim end, 0~1).
+        var trims: [CGFloat]
     }
 
     /// 동작 줄이기: 다 그린 채 멈춰 있어요.
-    static let still = Frame(bodyFrom: 0, bodyTo: 1, headTo: 1, headOpacity: 1)
+    static let still = Frame(trims: strokes.map { _ in 1 })
 
-    /// 한 바퀴 안 `t`초의 모습.
+    /// 한 바퀴 안 `time`초의 모습.
     static func frame(at time: Double) -> Frame {
         let t = time.truncatingRemainder(dividingBy: duration)
-        let bodyTo = easeOut(progress(t, from: 0, to: 0.7))
-        let bodyFrom = easeInOut(progress(t, from: 2.4, to: 2.9))
-        let headTo = easeOut(progress(t, from: 0.65, to: 0.85))
-        let headOpacity = 1 - progress(t, from: 2.4, to: 2.6)
-        return Frame(bodyFrom: CGFloat(bodyFrom), bodyTo: CGFloat(bodyTo), headTo: CGFloat(headTo),
-                     headOpacity: headOpacity)
+        return Frame(trims: strokes.map { stroke in
+            let drawn = ease(progress(t, from: stroke.drawStart, to: stroke.drawEnd))
+            let erased = ease(progress(t, from: stroke.eraseStart, to: stroke.eraseEnd))
+            return CGFloat(drawn - erased)
+        })
     }
 
     private static func progress(_ t: Double, from start: Double, to end: Double) -> Double {
         min(1, max(0, (t - start) / (end - start)))
     }
 
-    private static func easeOut(_ x: Double) -> Double { 1 - (1 - x) * (1 - x) }
-    private static func easeInOut(_ x: Double) -> Double { x < 0.5 ? 2 * x * x : 1 - pow(-2 * x + 2, 2) / 2 }
+    /// cubic-bezier(0.5, 0, 0.5, 1) — x로 t를 찾고 (이분법) y를 돌려줘요.
+    static func ease(_ x: Double) -> Double {
+        guard x > 0 else { return 0 }
+        guard x < 1 else { return 1 }
+        func bezier(_ t: Double, _ p1: Double, _ p2: Double) -> Double {
+            let u = 1 - t
+            return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t
+        }
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<40 {
+            let mid = (lo + hi) / 2
+            if bezier(mid, 0.5, 0.5) < x { lo = mid } else { hi = mid }
+        }
+        return bezier((lo + hi) / 2, 0, 1)
+    }
 }
 
 /// 그림 좌표로 그리는 첫 방문 안내 (그림과 함께 그려져요 — 1~4번은 가로 스크롤이 막혀 있어요).
@@ -53,8 +80,9 @@ struct FirstVisitOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var arrowStart = Date()
 
-    /// 화살표 자리 (Figma `Fridge Arrow` (134, 138) − 냉장고 차이 9). 디자인 QA 확인 필요 (decisions.md 미정).
-    static let arrowOrigin = CGPoint(x: 125, y: 138)
+    /// 화살표 내보내기 틀 자리: Figma 화면 (149, 131) − 냉장고 차이 9 (x만) → 그림 (140, 131).
+    /// 화살표 틀 자체는 그림 (141, 132) — Figma (150, 132).
+    static let arrowOrigin = CGPoint(x: 140, y: 131)
     /// 반짝임 가운데 (Figma E안 3번, 그림 좌표 — 디자인 QA 2026-12-08).
     static let sparkleCenter = CGPoint(x: 191.78, y: 215.8)
     static let lineWidth: CGFloat = 2
@@ -92,14 +120,9 @@ struct FirstVisitOverlay: View {
     private func arrow(_ frame: FirstVisitArrowLoop.Frame) -> some View {
         let paths = FirstVisitArrowShape.paths
         return ZStack {
-            if let body = paths.first {
-                body.trimmedPath(from: min(frame.bodyFrom, frame.bodyTo), to: frame.bodyTo)
+            ForEach(Array(zip(paths, frame.trims).enumerated()), id: \.offset) { _, pair in
+                pair.0.trimmedPath(from: 0, to: pair.1)
                     .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: Self.lineWidth))
-            }
-            ForEach(Array(paths.dropFirst().enumerated()), id: \.offset) { _, head in
-                head.trimmedPath(from: 0, to: frame.headTo)
-                    .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: Self.lineWidth))
-                    .opacity(frame.headOpacity)
             }
         }
     }

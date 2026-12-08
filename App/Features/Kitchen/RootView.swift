@@ -27,6 +27,13 @@ struct RootView: View {
                 KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, firstVisit: guide.overlay,
                                 isNight: isNight, tabBarMinY: tabBarMinY,
                                 onCardTap: { guide.cardTapped() }, onSelect: open)
+                #if DEBUG
+                .environment(\.debugReplayFirstVisit, {
+                    openSpace = nil
+                    let ids = ((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).map(\.id)
+                    guide.debugReplayFirstVisit(hiding: ids, animated: !reduceMotion)
+                })
+                #endif
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -61,6 +68,9 @@ struct RootView: View {
                            showUsedUpDialog: launchShowsUsedUpDialog,
                            openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace,
                            openCompartment: launchCompartment)
+            #if DEBUG
+                .environment(\.debugReplayItemFilter, guide.debugReplayFilter)
+            #endif
                 .appTextSizeLimit()
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
@@ -119,7 +129,13 @@ struct RootView: View {
 
     /// 재료가 하나라도 있는지 (어느 공간이든).
     private var hasAnyItem: Bool {
-        ((try? context.fetchCount(FetchDescriptor<OwnedItem>())) ?? 0) > 0
+        #if DEBUG
+        // 첫 방문 다시 보기 중이면 숨긴 재료는 없는 것으로 (명세 10-3 "재료가 있으면 5~8번 건너뜀"도 같은 눈으로).
+        if guide.debugReplayFilter.isActive {
+            return !guide.debugReplayFilter.visible((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).isEmpty
+        }
+        #endif
+        return ((try? context.fetchCount(FetchDescriptor<OwnedItem>())) ?? 0) > 0
     }
 
     private func toggleLight() {

@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import CoreGraphics
+import SwiftUI
 @testable import Fridge
 
 /// 첫 방문 E안 1~4번 상태 기계 (기능 명세 10-3).
@@ -92,27 +93,64 @@ struct FirstVisitFlowTests {
 /// 화살표 한 바퀴 3.2초 (디자인 전달 메모).
 @Suite("First visit arrow loop")
 struct FirstVisitArrowLoopTests {
-    @Test("0초엔 비어 있고, 0.7초에 몸통 · 0.85초에 화살촉까지 다 그려요")
+    @Test("4.25초 한 바퀴: 몸통 0~0.80초 · 화살촉 0.60~0.90 · 0.75~1.00초에 그려요")
     func draws() {
-        let start = FirstVisitArrowLoop.frame(at: 0)
-        #expect(start.bodyTo == 0)
-        #expect(start.headTo == 0)
-        let body = FirstVisitArrowLoop.frame(at: 0.7)
-        #expect(body.bodyTo == 1)
-        #expect(body.headTo < 1)
-        let full = FirstVisitArrowLoop.frame(at: 1.5)
-        #expect(full == FirstVisitArrowLoop.still)
+        #expect(FirstVisitArrowLoop.duration == 4.25)
+        #expect(FirstVisitArrowLoop.frame(at: 0).trims == [0, 0, 0])
+        let mid = FirstVisitArrowLoop.frame(at: 0.4)
+        #expect(abs(mid.trims[0] - 0.5) < 0.001, "곡선 가운데는 절반")
+        #expect(mid.trims[1] == 0 && mid.trims[2] == 0)
+        let early = FirstVisitArrowLoop.frame(at: 0.7)
+        #expect(early.trims[0] > 0.9 && early.trims[0] < 1)
+        #expect(early.trims[1] > 0 && early.trims[1] < 1)
+        #expect(early.trims[2] == 0, "두 번째 화살촉은 0.75초부터")
+        #expect(FirstVisitArrowLoop.frame(at: 1.0) == FirstVisitArrowLoop.still)
+        #expect(FirstVisitArrowLoop.frame(at: 2.7) == FirstVisitArrowLoop.still)
     }
 
-    @Test("2.4초부터 앞에서 지우고 화살촉은 흐려져, 2.9초 뒤엔 빈 채로, 3.2초에 다시")
+    @Test("거두기: 몸통 2.72~3.47 · 화살촉 2.84~3.14 · 3.00~3.25초, 3.47~4.25초는 빈 채, 4.25초에 다시")
     func erasesAndLoops() {
-        let erasing = FirstVisitArrowLoop.frame(at: 2.65)
-        #expect(erasing.bodyFrom > 0 && erasing.bodyFrom < 1)
-        #expect(erasing.headOpacity == 0)
-        let empty = FirstVisitArrowLoop.frame(at: 3.0)
-        #expect(empty.bodyFrom == 1)
-        #expect(FirstVisitArrowLoop.duration == 3.2)
-        #expect(FirstVisitArrowLoop.frame(at: 3.2 + 1.5) == FirstVisitArrowLoop.frame(at: 1.5))
+        let erasing = FirstVisitArrowLoop.frame(at: 2.99)
+        #expect(erasing.trims[0] > 0 && erasing.trims[0] < 1)
+        #expect(abs(erasing.trims[1] - 0.5) < 0.001)
+        #expect(erasing.trims[2] == 1)
+        let headsGone = FirstVisitArrowLoop.frame(at: 3.3)
+        #expect(headsGone.trims[1] == 0 && headsGone.trims[2] == 0)
+        #expect(headsGone.trims[0] > 0)
+        #expect(FirstVisitArrowLoop.frame(at: 3.5).trims == [0, 0, 0])
+        #expect(FirstVisitArrowLoop.frame(at: 4.2).trims == [0, 0, 0])
+        let again = FirstVisitArrowLoop.frame(at: 4.25 + 0.4).trims
+        let first = FirstVisitArrowLoop.frame(at: 0.4).trims
+        #expect(zip(again, first).allSatisfy { abs($0 - $1) < 0.0001 })
+        #expect(FirstVisitArrowLoop.strokes.count == FirstVisitArrowShape.paths.count)
+    }
+
+    @Test("곡선 cubic-bezier(0.5, 0, 0.5, 1): 0 · 1 · 가운데 0.5, 대칭")
+    func easeCurve() {
+        #expect(FirstVisitArrowLoop.ease(0) == 0)
+        #expect(FirstVisitArrowLoop.ease(1) == 1)
+        #expect(abs(FirstVisitArrowLoop.ease(0.5) - 0.5) < 0.0001)
+        #expect(abs(FirstVisitArrowLoop.ease(0.2) + FirstVisitArrowLoop.ease(0.8) - 1) < 0.0001)
+        #expect(FirstVisitArrowLoop.ease(0.2) < 0.2)
+    }
+
+    @Test("고리 두 개 화살표 3줄이 Figma 보이는 화살표 틀 (150, 132) 60.22×88.47 → 그림 (141, 132)에 들어가요")
+    @MainActor
+    func visibleArrowFrame() {
+        let paths = FirstVisitArrowShape.paths
+        #expect(paths.count == 3)
+        let bounds = paths.dropFirst().reduce(paths[0].boundingRect) { $0.union($1.boundingRect) }
+        let origin = FirstVisitOverlay.arrowOrigin
+        #expect(abs(bounds.minX + origin.x - 141) < 0.5)
+        #expect(abs(bounds.minY + origin.y - 132) < 0.5)
+        #expect(abs(bounds.width - 60.22) < 0.5)
+        #expect(abs(bounds.height - 88.47) < 0.5)
+        // 화살촉 두 줄은 몸통 끝(화살 끝)에서 시작해요.
+        let tip = paths[0].currentPoint ?? .zero
+        for head in paths.dropFirst() {
+            let start = head.trimmedPath(from: 0, to: 0.001).boundingRect.origin
+            #expect(hypot(start.x - tip.x, start.y - tip.y) < 6)
+        }
     }
 }
 

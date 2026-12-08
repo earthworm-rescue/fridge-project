@@ -9,8 +9,19 @@ struct SpaceSheetView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var items: [OwnedItem]
+    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var allItems: [OwnedItem]
     @Query(sort: \KitchenCompartment.sortIndex) private var compartments: [KitchenCompartment]
+    #if DEBUG
+    @Environment(\.debugReplayItemFilter) private var replayFilter
+    #endif
+    /// 보이는 재료. Debug 첫 방문 다시 보기 중이면 그 전 재료는 빼요 (`DebugReplayItemFilter`).
+    private var items: [OwnedItem] {
+        #if DEBUG
+        replayFilter?.visible(allItems) ?? allItems
+        #else
+        allItems
+        #endif
+    }
     @Query(sort: \KitchenSpace.sortIndex) private var spaces: [KitchenSpace]
 
     @State private var space: SpaceKey
@@ -168,16 +179,22 @@ struct SpaceSheetView: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                             addButtonFrame = $0
                         }
+                        .offset(x: -Self.headerIconNudge)
                 } trailing: {
                     Button { dismiss() } label: { IconPairLabel(systemName: "xmark") }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("닫기")
+                        .offset(x: Self.headerIconNudge)
                 }
             }
             .padding(.horizontal, DSSpacing.s5)
             .frame(minHeight: DSSize.s12)
         }
     }
+
+    /// 머리 + · × 아이콘을 알약 바깥쪽으로 옮기는 거리. Figma 시트 머리는 아이콘 가운데가 알약 끝에서 14
+    /// (+ x 323 · × x 368, 알약 309~382)인데, `IconPair` 칸(36)은 가운데가 18이라 4씩 바깥으로 (2026-12-08 사용자 결정).
+    static let headerIconNudge: CGFloat = DSSpacing.s1
 
     // MARK: 요정 카드 · 툴팁
 
