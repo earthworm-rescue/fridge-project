@@ -230,10 +230,8 @@ struct KitchenIllustration: View {
                           animatesNight: !reduceMotion,
                           drivenProgress: drivenProgress)
             .frame(width: motion.frame.width, height: motion.frame.height)
-            .offset(x: (isNight ? motion.nightFrame : motion.frame).minX,
-                    y: (isNight ? motion.nightFrame : motion.frame).minY)
-            // 밤 ↔ 낮에 전등 자리가 바뀌는 것은 미끄러지지 않고 바로 (불빛은 겹쳐 바뀌어요).
-            .animation(nil, value: isNight)
+            // 밤에도 낮과 같은 자리예요 (전등 포함, 2026-12-08 사용자 결정 "밤 전등은 낮 자리").
+            .offset(x: motion.frame.minX, y: motion.frame.minY)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

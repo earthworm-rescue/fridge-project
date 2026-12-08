@@ -70,20 +70,6 @@ enum KitchenMotion: String, CaseIterable, Sendable {
         }
     }
 
-    /// 밤 장면에서 그릴 자리. 전등만 달라요 — 밤 그림 `Illust_v2_dark`(`1346:28251`)의 `Pendant lamp`는
-    /// 줄 위 끝이 y −20이라 갓 위 끝(= 불빛 꼭지)이 156.37인데, 낮 `Motion_pendant`(`1322:96772`, y 0)는 갓 위 끝이 176.37이에요.
-    /// 그래서 밤엔 Lottie를 갓 꼭지가 흔들리는 불빛 축(`KitchenNightLight.pivot`)에 오도록 옮겨요.
-    /// 안 옮기면 갓이 20pt 아래에 그려져 불빛 원뿔이 갓 위(줄 근처)에서 시작하고 갓 테두리 밖으로 넓게 보여요.
-    var nightFrame: CGRect {
-        switch self {
-        case .pendant:
-            let shadeTop = CGPoint(x: frame.minX + Self.pendantShadeTop.x, y: frame.minY + Self.pendantShadeTop.y)
-            return frame.offsetBy(dx: KitchenNightLight.pivot.x - shadeTop.x, dy: KitchenNightLight.pivot.y - shadeTop.y)
-        case .fridge, .toaster, .pepper, .basket:
-            return frame
-        }
-    }
-
     /// `Motion_pendant.json` 안 갓(`Union`) 회전 축 = 갓 위 끝 가운데 (Lottie 좌표).
     /// `Pendant lamp` 위치 (23, 0) + 갓 위치 (37.492, 176.374), 기준점 (37.492, 0).
     static let pendantShadeTop = CGPoint(x: 23 + 37.492188, y: 176.37436)

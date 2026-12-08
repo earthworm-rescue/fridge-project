@@ -104,20 +104,21 @@ struct KitchenNightTests {
     }
 
     /// Lottie 모양 안에서 이름이 `name`인 묶음(`gr`).
-    @Test("밤에는 전등 Lottie를 옮겨 갓 꼭지가 흔들리는 불빛 축과 같은 자리예요 (`Illust_v2_dark` 갓 위 끝 156.37)")
-    func nightPendantShadeMeetsLightApex() {
-        let night = KitchenMotion.pendant.nightFrame
-        let shadeTop = CGPoint(x: night.minX + KitchenMotion.pendantShadeTop.x,
-                               y: night.minY + KitchenMotion.pendantShadeTop.y)
-        #expect(abs(shadeTop.x - KitchenNightLight.pivot.x) < 0.001)
-        #expect(abs(shadeTop.y - KitchenNightLight.pivot.y) < 0.001)
-        // 낮 자리에서 20pt 위로 (밤 그림의 전등 묶음 y −20).
-        #expect(abs(night.minY - (KitchenMotion.pendant.frame.minY - 20)) < 0.01)
-        #expect(abs(night.minX - KitchenMotion.pendant.frame.minX) < 1)
-        // 낮은 그대로, 다른 움직임도 그대로.
-        for motion in KitchenMotion.allCases where motion != .pendant {
-            #expect(motion.nightFrame == motion.frame)
-        }
+    @Test("밤 전등은 낮과 같은 자리이고, 흔들리는 불빛 꼭지가 갓 위 끝에 붙어 있어요 (2026-12-08 사용자 결정)")
+    func nightPendantAtDayPosition() {
+        let frame = KitchenMotion.pendant.frame
+        let shadeTop = CGPoint(x: frame.minX + KitchenMotion.pendantShadeTop.x,
+                               y: frame.minY + KitchenMotion.pendantShadeTop.y)
+        // 갓 위 끝 (762.49, 176.37). 원뿔 꼭지는 Figma처럼 0.34pt 오른쪽.
+        #expect(abs(shadeTop.x - KitchenNightLight.pivot.x) < 0.5)
+        #expect(abs(shadeTop.y - KitchenNightLight.pivot.y) < 0.01)
+        // 밤 Figma 전등 x 718.002가 낮 전등 그림 x 725에 와요.
+        #expect(abs(718.0017 + KitchenNightLight.lampGroupDX - (frame.minX + 23)) < 0.001)
+        // 원뿔 · 삼각형 꼭지가 축과 같은 자리.
+        #expect(abs(KitchenNightLight.triangle[0].x - KitchenNightLight.pivot.x) < 0.25)
+        #expect(abs(KitchenNightLight.triangle[0].y - KitchenNightLight.pivot.y) < 0.5)
+        // 바닥 불빛 틀 가운데가 원뿔 축 바로 아래 (Figma 바닥 불빛 안 그림을 원뿔과 같이 옮김).
+        #expect(abs(KitchenNightLight.floorLight.frame.midX - KitchenNightLight.pivot.x) < 15)
     }
 
     @Test("`pendantShadeTop`은 Lottie 파일의 갓 회전 축과 같아요")
@@ -184,17 +185,17 @@ struct KitchenNightTests {
         #expect(abs(KitchenNightLight.angle(at: 2.32) - 6) < 0.0001)
     }
 
-    @Test("바닥 불빛은 원뿔과 같은 각도에서 498.19 × sin θ만큼 옆으로 밀려요 (Figma 키프레임 값)")
+    @Test("바닥 불빛은 원뿔과 같은 각도에서 478.19 × sin θ만큼 옆으로 밀려요 (Figma 키프레임 값)")
     func floorLightSlidesWithCone() {
         // 코드 각도는 시계 방향 + (Figma 각도의 반대). Figma −6° = 코드 +6°.
-        #expect(abs(KitchenNightLight.floorLightOffset(angle: 6) - -52.07) < 0.01)
-        #expect(abs(KitchenNightLight.floorLightOffset(angle: -8) - 69.33) < 0.01)
-        #expect(abs(KitchenNightLight.floorLightOffset(angle: 4.8) - -41.69) < 0.01)
-        #expect(abs(KitchenNightLight.floorLightOffset(angle: -2.6) - 22.60) < 0.01)
+        #expect(abs(KitchenNightLight.floorLightOffset(angle: 6) - -49.98) < 0.01)
+        #expect(abs(KitchenNightLight.floorLightOffset(angle: -8) - 66.55) < 0.01)
+        #expect(abs(KitchenNightLight.floorLightOffset(angle: 4.8) - -40.01) < 0.01)
+        #expect(abs(KitchenNightLight.floorLightOffset(angle: -2.6) - 21.69) < 0.01)
         #expect(KitchenNightLight.floorLightOffset(angle: 0) == 0)
-        // 흔들림 키프레임 순간 (2.0초 반복): 0.32초 −52.07, 0.59초 +69.33.
-        #expect(abs(KitchenNightLight.floorLightOffset(angle: KitchenNightLight.angle(at: 0.32)) - -52.07) < 0.01)
-        #expect(abs(KitchenNightLight.floorLightOffset(angle: KitchenNightLight.angle(at: 0.59)) - 69.33) < 0.01)
+        // 흔들림 키프레임 순간 (2.0초 반복): 0.32초 −49.98, 0.59초 +66.55.
+        #expect(abs(KitchenNightLight.floorLightOffset(angle: KitchenNightLight.angle(at: 0.32)) - -49.98) < 0.01)
+        #expect(abs(KitchenNightLight.floorLightOffset(angle: KitchenNightLight.angle(at: 0.59)) - 66.55) < 0.01)
     }
 
     @Test("늘린 원뿔은 흔들려도 바닥 선까지 닿아요: 바닥 불빛 양 끝 바로 위가 늘 빛 안이에요",
@@ -203,11 +204,17 @@ struct KitchenNightTests {
         let swing = KitchenNightLight.rotation(angle)
         let mask = KitchenNightLight.maskPath.applying(swing)
         let beam = KitchenNightLight.beamPath.applying(swing)
-        let floor = KitchenNightLight.floorLight.frame
         let dx = KitchenNightLight.floorLightOffset(angle: angle)
         let y = KitchenNightLight.clip.maxY - 2
-        // 바닥 불빛 띠의 양 끝(밀린 자리)에서 안쪽으로 16pt — 원뿔 옆 선 모양(손 그림 물결)만큼 여유를 둬요.
-        for x in [floor.minX + dx + 16, floor.midX + dx, floor.maxX + dx - 16] {
+        // 바닥 불빛 그림 = 멈춘 원뿔이 바닥 선을 지나는 자리 (Figma `Floor light · static artwork`).
+        // 그 띠는 바닥 불빛 틀 안에 있고, 밀린 뒤 양 끝에서 안쪽으로 16pt (손 그림 물결 여유)가 흔들리는 원뿔 안이에요.
+        let floorY = KitchenNightLight.clip.maxY + 1
+        let lit = stride(from: 400.0, through: 1150.0, by: 0.5)
+            .filter { KitchenNightLight.maskPath.contains(CGPoint(x: $0, y: floorY)) }
+        let floorStart = lit.min() ?? 0, floorEnd = lit.max() ?? 0
+        let frame = KitchenNightLight.floorLight.frame
+        #expect(floorStart > frame.minX - 1 && floorEnd < frame.maxX + 1, "바닥 불빛 틀 안 \(floorStart)–\(floorEnd)")
+        for x in [floorStart + dx + 16, (floorStart + floorEnd) / 2 + dx, floorEnd + dx - 16] {
             let point = CGPoint(x: x, y: y)
             #expect(mask.contains(point), "mask \(angle)° x \(x)")
             #expect(beam.contains(point), "beam \(angle)° x \(x)")

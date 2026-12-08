@@ -129,13 +129,13 @@ Figma 그림이 바뀌면 아래 순서로 다시 만들어요. Figma 파일은 
 | `kitchen_night_cabinet_upper` | `1346:28525` | 891.37, 38.08 | 256.13 × 232.33 |
 | `kitchen_night_seasoning_shelf` | `Group 522` 안 (후추 `Motion_pepper_dark` 뺌) | 259, 188 | 375.37 × 83.39 |
 | `kitchen_night_lit_furniture` | 불빛 받은 가구 `Group 768` `1346:28820` | 387.00, 269.85 | 763.44 × 369.60 |
-| `kitchen_night_floor_light` | `Floor light · fixed` `1346:29095` | 535.33, 639.45 | 455.38 × 10.55 |
+| `kitchen_night_floor_light` | `Floor light · fixed` `1346:29095` | 544.33, 639.45 (전등 묶음과 같이 옮김, 아래 참고) | 455.38 × 10.55 |
 | `kitchen_night_fridge_right_door` | `1384:18895` | 낮 문 자리 (126.62, 180.35) | 128.00 × 305.69 |
 | `kitchen_night_freezer_drawer` | `1384:18888` | 낮 서랍 자리 (0.99, 485.48) | 252.07 × 154.04 |
 | `first_visit_label_fridge` · `freezer` · `seasoning` · `pantry` | `1384:26755` · `27860` · `27864` · `27868` | (83, 112) · (19, 530) · (263, 262) · (281, 432) | 74.90 × 58.03 |
 | `Fairy/fairy_icon` | `Icon/illust/fairy` `1346:40923` | — | 24 × 24 |
 
-- 흔들리는 불빛 원뿔(마스크 `1346:28818` · 밝은 바닥 `28819` · 노란 삼각형 `29094`)은 PDF가 아니라 코드의 벡터 경로예요 (`KitchenNightLightPaths`, `KitchenNightLight`). 마스크 PDF는 크기가 `-inf`로 깨지고, 나머지 둘은 프레임에 잘려 돌리면 틈이 생겨요. 경로는 `download_assets`의 SVG에서 그대로 옮겼어요. 흔들림 축은 그림 (763.048, 156.373), 각도는 `Motion_pendant` 갓 회전 키프레임과 같아요. 2026-12-08 Figma에서 세 모양의 아래 끝을 55pt 늘렸어요 (흔들려도 바닥까지 빛이 닿게, 바닥 선 y 639.454에서 잘림) — 새 SVG로 다시 옮김. 마스크·밝은 바닥은 바닥 선에서 곡선을 나눠 바닥 아래 점만 늘렸어요 (바닥 위는 원래 경로 그대로라 쉴 때 모습이 같아요).
+- 흔들리는 불빛 원뿔(마스크 `1346:28818` · 밝은 바닥 `28819` · 노란 삼각형 `29094`)은 PDF가 아니라 코드의 벡터 경로예요 (`KitchenNightLightPaths`, `KitchenNightLight`). 마스크 PDF는 크기가 `-inf`로 깨지고, 나머지 둘은 프레임에 잘려 돌리면 틈이 생겨요. 경로는 `download_assets`의 SVG에서 그대로 옮겼어요. 흔들림 축은 그림 (762.826, 176.373) (2026-12-08 밤 전등을 낮 자리로: 전등 · 원뿔 · 바닥 불빛을 밤 Figma x + `lampGroupDX`(≈ 7.00)로 놓아 낮 전등 x 725에 맞춤, 가구는 그대로 밤 Figma x − 2), 각도는 `Motion_pendant` 갓 회전 키프레임과 같아요. 2026-12-08 Figma에서 세 모양의 아래 끝을 55pt 늘렸어요 (흔들려도 바닥까지 빛이 닿게, 바닥 선 y 639.454에서 잘림) — 새 SVG로 다시 옮김. 마스크·밝은 바닥은 바닥 선에서 곡선을 나눠 바닥 아래 점만 늘렸어요 (바닥 위는 원래 경로 그대로라 쉴 때 모습이 같아요). 2026-12-08 원뿔을 x −9.22, y +20 옮긴 뒤 바닥 불빛 PDF(`1346:29095`)를 다시 받아 `tools/export_kitchen.py`의 같은 방법으로 바꿨어요.
 - 첫 방문 화살표(`Fridge Arrow`)와 반짝임 6줄도 trim path로 그리려고 벡터 경로로 넣었어요 (`KitchenVectorPaths.swift`).
 - 밤 Lottie `Motion_fridge_dark` · `Motion_toaster_dark` · `Motion_pepper_dark`: 낮 파일과 크기(272 × 484 · 110 × 127 · 60 × 102) · 60fps · 159프레임 · 냉장고 문/서랍 묶음 이름이 같은지 확인했어요.
 - 확인: 모든 PDF가 `%PDF`로 시작하고 `nan`이 없어요. `sips`로 PNG로 바꿔 낮 그림과 겹쳐 봤어요.
