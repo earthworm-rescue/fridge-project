@@ -49,8 +49,17 @@ struct RootView: View {
             // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
             .padding(.bottom, DSSpacing.s6)
             .ignoresSafeArea(edges: .bottom)
-            // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭 바가 반응하지 않아요 (명세 10-3).
+            // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
+            // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
             .allowsHitTesting(!guide.isOpeningFridge)
+            .overlay {
+                if guide.isOpeningFridge {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { _ = guide.tabBarTapped() }
+                        .accessibilityHidden(true)
+                }
+            }
 
             // 4번 클로즈업 — 탭 바 · 카드까지 덮어요. 누르면 남은 움직임을 건너뛰고 바로 시트.
             if let start = guide.doorSceneStart {
