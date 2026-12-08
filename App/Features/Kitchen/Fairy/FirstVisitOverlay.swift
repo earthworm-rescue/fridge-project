@@ -61,20 +61,9 @@ enum FirstVisitArrowLoop {
         min(1, max(0, (t - start) / (end - start)))
     }
 
-    /// cubic-bezier(0.5, 0, 0.5, 1) — x로 t를 찾고 (이분법) y를 돌려줘요.
+    /// cubic-bezier(0.5, 0, 0.5, 1).
     static func ease(_ x: Double) -> Double {
-        guard x > 0 else { return 0 }
-        guard x < 1 else { return 1 }
-        func bezier(_ t: Double, _ p1: Double, _ p2: Double) -> Double {
-            let u = 1 - t
-            return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t
-        }
-        var lo = 0.0, hi = 1.0
-        for _ in 0..<40 {
-            let mid = (lo + hi) / 2
-            if bezier(mid, 0.5, 0.5) < x { lo = mid } else { hi = mid }
-        }
-        return bezier((lo + hi) / 2, 0, 1)
+        CubicBezierEasing.value(at: x, x1: 0.5, y1: 0, x2: 0.5, y2: 1)
     }
 }
 

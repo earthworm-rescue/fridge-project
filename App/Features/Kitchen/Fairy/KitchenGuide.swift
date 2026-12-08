@@ -268,7 +268,7 @@ final class KitchenGuide {
         return true
     }
 
-    /// 4번 장면 (1.15초): 0.9초에 시트를 열고, 페이드 아웃이 끝나는 1.15초에 장면을 거둬요.
+    /// 4번 장면 (1.9초): 장면 1.4초(페이드 아웃 시작)에 시트를 열고, 페이드 아웃이 끝나는 1.9초에 장면을 거둬요.
     private func startDoorScene() {
         doorSceneStart = Date()
         openTask = Task { [weak self, sleep] in

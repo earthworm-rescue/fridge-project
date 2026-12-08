@@ -78,7 +78,7 @@ struct FirstVisitGuideTests {
         #expect(guide.speech.hopCount == 0)
     }
 
-    @Test("냉장고를 누르면 3번(반짝임 · 폴짝 · \"열게요\") 0.8초 → 4번 장면, 장면 0.9초에 냉장 시트, 1.15초에 장면을 거둬요. 그동안 탭 바는 막혀요")
+    @Test("냉장고를 누르면 3번(반짝임 · 폴짝 · \"열게요\") 0.8초 → 4번 장면, 장면 1.4초에 냉장 시트, 1.9초에 장면을 거둬요. 그동안 탭 바는 막혀요")
     func fridgeOpensAfterDoorScene() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.open", sleeper: sleeper)
@@ -104,19 +104,19 @@ struct FirstVisitGuideTests {
         #expect(guide.doorSceneStart != nil, "0.8초에 4번 장면")
         #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: true))
         #expect(guide.isOpeningFridge, "탭 바는 4번에도 막혀요")
-        await waitFor(sleeper, [0.9, 1.15])
-        #expect(await sleeper.pending.sorted() == [0.9, 1.15])
+        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
+        #expect(await sleeper.pending.sorted() == [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
         #expect(opened.isEmpty)
-        await sleeper.fire(0.9)
+        await sleeper.fire(FirstVisitDoorTimeline.sheetAt)
         await settle { !opened.isEmpty }
         #expect(opened == [.fridge])
         guide.spaceSheetOpened(hasItems: false)
         #expect(guide.doorSceneStart != nil, "시트가 올라오는 동안 장면이 흐려져요")
-        await sleeper.fire(1.15)
+        await sleeper.fire(FirstVisitDoorTimeline.total)
         await settle { guide.doorSceneStart == nil }
         #expect(guide.doorSceneStart == nil)
-        #expect(abs(FirstVisitFlow.sheetAfterTap - 1.7) < 0.0001)
-        #expect(abs(FirstVisitFlow.doneAfterTap - 1.95) < 0.0001, "누른 뒤 모두 약 1.95초")
+        #expect(abs(FirstVisitFlow.sheetAfterTap - 2.2) < 0.0001)
+        #expect(abs(FirstVisitFlow.doneAfterTap - 2.7) < 0.0001, "누른 뒤 모두 약 2.7초")
     }
 
     @Test("3번 0.8초에 글자가 덜 나왔으면 남은 글자를 한 번에 보이고 4번 장면으로")
@@ -196,7 +196,7 @@ struct FirstVisitGuideTests {
         #expect(await sleeper.pending.isEmpty)
     }
 
-    @Test("동작 줄이기: 3번 글자는 한 번에 (폴짝 없음), 0.8초는 그대로, 4번 장면(페이드만)을 거쳐 장면 0.9초에 열어요")
+    @Test("동작 줄이기: 3번 글자는 한 번에 (폴짝 없음), 0.8초는 그대로, 4번 장면(페이드만, 같은 시간)을 거쳐 장면 1.4초에 열어요")
     func reduceMotionUsesFades() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.rmOpen", sleeper: sleeper)
@@ -211,8 +211,8 @@ struct FirstVisitGuideTests {
         await sleeper.fire(FirstVisitFlow.openingHold)
         await settle { guide.doorSceneStart != nil }
         #expect(guide.doorSceneStart != nil)
-        await waitFor(sleeper, [0.9, 1.15])
-        #expect(await sleeper.pending.sorted() == [0.9, 1.15])
+        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
+        #expect(await sleeper.pending.sorted() == [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
         let frame = FirstVisitDoorTimeline.frame(at: 0.4, reduceMotion: true)
         #expect(frame.doorProgress == 1 && frame.closedDoorOpacity == 0, "문은 움직이지 않고 페이드만")
     }
