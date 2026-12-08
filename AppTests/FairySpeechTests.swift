@@ -88,7 +88,7 @@ struct FairySpeechTests {
 
     @Test("카드 글자: 아직 안 나온 글자도 자리를 차지해요 (높이 고정)")
     func typedTextKeepsFullLength() {
-        let text = GuideCard.typedText("안녕하세요", revealed: 2)
+        let text = FairyGuideCard.typedText("안녕하세요", revealed: 2)
         #expect(String(text.characters) == "안녕하세요")
     }
 }
