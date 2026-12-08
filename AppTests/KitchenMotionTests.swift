@@ -53,7 +53,9 @@ struct KitchenMotionTests {
     func drawingOrder() {
         #expect(KitchenLayer.drawingOrder.map(\.id) == [
             "kitchen_background", "kitchen_cabinet_lower", "Motion_fridge", "kitchen_fridge_right_door", "kitchen_freezer_drawer", "kitchen_cabinet_upper",
-            "kitchen_background_front", "Motion_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pepper", "Motion_pendant",
+            // 밤에만 그리는 불빛은 전등 바로 아래 (2026-12-07, Figma `Illust_v2_dark` 순서).
+            "kitchen_background_front", "Motion_basket", "Motion_toaster", "kitchen_seasoning_shelf", "Motion_pepper",
+            "kitchen_night_light", "Motion_pendant",
         ])
     }
 

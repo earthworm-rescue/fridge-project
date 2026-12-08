@@ -3,23 +3,49 @@ import SwiftData
 import DesignSystem
 
 /// 공간 시트 (`743:47125`). 머리 · 공간 탭 · 칸 카드 · 정보 바(시트 안 오버레이) · 실행취소 토스트.
+/// 칸 뱃지 → 칸 상세(`675:26224`), `+` → 재료 추가 — 둘 다 시트 안 `NavigationStack` push.
+/// 정보 바 · 토스트 · `다 썼어요` 확인 창은 칸 상세 위에도 같이 떠요 (`752:66999`).
 struct SpaceSheetView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var items: [OwnedItem]
+    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var allItems: [OwnedItem]
     @Query(sort: \KitchenCompartment.sortIndex) private var compartments: [KitchenCompartment]
+    #if DEBUG
+    @Environment(\.debugReplayItemFilter) private var replayFilter
+    #endif
+    /// 보이는 재료. Debug 첫 방문 다시 보기 중이면 그 전 재료는 빼요 (`DebugReplayItemFilter`).
+    private var items: [OwnedItem] {
+        #if DEBUG
+        replayFilter?.visible(allItems) ?? allItems
+        #else
+        allItems
+        #endif
+    }
     @Query(sort: \KitchenSpace.sortIndex) private var spaces: [KitchenSpace]
 
     @State private var space: SpaceKey
     @State private var selectedID: UUID?
-    @State private var showAdd = false
+    @State private var path: [Route]
     @State private var toast: SheetToast?
     /// `다 썼어요` 확인 창을 띄운 재료.
     @State private var usedUpItemID: UUID?
     private let initialSelectionKey: String?
     private let showUsedUpDialogOnAppear: Bool
-    private let initialBrowseSpace: SpaceKey?
+    /// 요정 카드 · + 툴팁 (`kitchen-space.md` 4-13 · 4-14). `nil`이면 안 그려요 (미리보기).
+    private let guide: SheetGuide?
+    /// + 버튼 자리 (화면 좌표). 툴팁 꼬리를 그 가운데 아래에 붙여요.
+    @State private var addButtonFrame: CGRect = .zero
+    @State private var tooltipSize: CGSize = .zero
+    @AccessibilityFocusState private var cardFocused: Bool
+
+    /// 시트 안에서 넘어가는 화면.
+    enum Route: Hashable {
+        /// 칸 상세 (칸 키).
+        case compartment(String)
+        /// 재료 추가. `browsing`은 왼쪽 목록에서 처음 고를 공간 (nil이면 지금 탭).
+        case add(browsing: SpaceKey?)
+    }
 
     struct SheetToast: Equatable {
         let id = UUID()
@@ -27,21 +53,31 @@ struct SpaceSheetView: View {
         var systemImage: String? = nil
         /// 있으면 `실행취소` 버튼을 보여요.
         var removed: KitchenInventory.RemovedItem? = nil
+
+        /// 보여 주는 시간: 실행취소가 있으면 6초, 글만 있으면 4초, VoiceOver를 켜면 실행취소 토스트는 10초.
+        static func duration(hasAction: Bool, voiceOver: Bool) -> Duration {
+            guard hasAction else { return .seconds(4) }
+            return voiceOver ? .seconds(10) : .seconds(6)
+        }
     }
 
-    init(initialSpace: SpaceKey, initialSelectionKey: String? = nil, showUsedUpDialog: Bool = false,
-         openAddIngredient: Bool = false, browseSpace: SpaceKey? = nil) {
-        _showAdd = State(initialValue: openAddIngredient)
-        self.initialBrowseSpace = browseSpace
+    init(initialSpace: SpaceKey, guide: SheetGuide? = nil, initialSelectionKey: String? = nil,
+         showUsedUpDialog: Bool = false,
+         openAddIngredient: Bool = false, browseSpace: SpaceKey? = nil, openCompartment: String? = nil) {
+        var initialPath: [Route] = []
+        if let openCompartment { initialPath.append(.compartment(openCompartment)) }
+        if openAddIngredient { initialPath.append(.add(browsing: browseSpace)) }
+        _path = State(initialValue: initialPath)
         _space = State(initialValue: initialSpace)
         self.initialSelectionKey = initialSelectionKey
         self.showUsedUpDialogOnAppear = showUsedUpDialog
+        self.guide = guide
     }
 
     private var inventory: KitchenInventory { KitchenInventory(context: context) }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 header
                 SpaceTabBar(items: SpaceKey.allCases.map {
@@ -62,18 +98,64 @@ struct SpaceSheetView: View {
                 .ignoresSafeArea(.container, edges: .bottom)
             }
             .background(DSColor.Background.default)
-            .overlay(alignment: .bottom) { bottomOverlay }
-            .overlay { usedUpDialog }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showAdd) {
-                AddIngredientView(space: space, browsing: initialBrowseSpace)
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .compartment(let key):
+                    CompartmentDetailView(space: space, compartmentKey: key,
+                                          title: compartmentName(key, in: space),
+                                          selectedID: $selectedID,
+                                          onBack: { if !path.isEmpty { path.removeLast() } },
+                                          onAdd: { selectedID = nil; path.append(.add(browsing: nil)) })
+                case .add(let browsing):
+                    AddIngredientView(space: space, browsing: browsing)
+                }
             }
         }
-        .onChange(of: space) { selectedID = nil }
-        .onAppear(perform: applyInitialSelection)
+        // 시트 · 칸 상세 어디서든 같은 정보 바 · 토스트 · 확인 창 (재료 추가 화면에서는 숨김 — 그 화면의 아래 버튼 줄)
+        // 요정 카드와 같은 자리라, 정보 바 · 토스트가 뜨면 카드를 숨겨요.
+        .overlay(alignment: .bottom) { if !isAdding { bottomOverlay } }
+        .overlay(alignment: .topLeading) {
+            // 5 → 6번 바뀜(카드 → 툴팁)만 움직여요. 툴팁이 누름으로 사라질 때는 바로.
+            ZStack(alignment: .topLeading) { addTooltip }
+                .animation(.easeInOut(duration: SheetGuide.tooltipFadeIn).delay(SheetGuide.cardFadeOut),
+                           value: guide?.firstVisitStep)
+        }
+        // 툴팁은 시간으로 사라지지 않고, 사용자가 무언가 하면 (그 동작은 그대로 하면서) 사라져요 (4-14).
+        .simultaneousGesture(TapGesture().onEnded { guide?.userActed() })
+        .simultaneousGesture(DragGesture(minimumDistance: DSSpacing.s2).onChanged { _ in guide?.userActed() })
+        // 요정 카드는 위 제스처 밖에 둬요: 5번 카드를 누르면 바로 6번 툴팁이 뜨는데, 같은 누름이 툴팁을 지우면 안 돼요.
+        .overlay(alignment: .bottom) {
+            ZStack(alignment: .bottom) { fairyCard }
+                .animation(.easeInOut(duration: SheetGuide.cardFadeOut), value: guide?.firstVisitStep)
+                // 8번 카드가 3초 뒤 (또는 누르면 바로) 사라질 때도 페이드 아웃 0.25.
+                .animation(.easeInOut(duration: SheetGuide.cardFadeOut), value: guide?.doneCardVisible)
+        }
+        .overlay { usedUpDialog }
+        .onChange(of: space) {
+            selectedID = nil
+            guide?.userActed()
+        }
+        .onChange(of: path) {
+            selectedID = nil // 화면이 바뀌면 선택을 풀어요
+            guide?.userActed()
+            if path.isEmpty { guide?.listShown() } else { guide?.listHidden() }
+        }
+        .onChange(of: items.isEmpty) { wasEmpty, isEmpty in
+            // 첫 방문 중 재료가 처음 생겼어요: 재료 추가 화면에서 넣었으면 사용자, 아니면 iCloud 동기화 (명세 10-3).
+            if wasEmpty, !isEmpty { guide?.itemsAppeared(byUser: isAdding) }
+        }
+        .onAppear {
+            applyInitialSelection()
+            announceFirstVisitGuide()
+        }
+        .onChange(of: guide?.tooltipVisible == true) { _, visible in
+            if visible { announceTooltip() }
+        }
         .task(id: toast?.id) {
             guard let current = toast?.id else { return }
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: SheetToast.duration(hasAction: toast?.removed != nil,
+                                                           voiceOver: UIAccessibility.isVoiceOverRunning))
             if toast?.id == current { withAnimation { toast = nil } }
         }
     }
@@ -91,18 +173,100 @@ struct SpaceSheetView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 IconPair {
-                    Button { selectedID = nil; showAdd = true } label: { IconPairLabel(systemName: "plus") }
+                    Button { selectedID = nil; path.append(.add(browsing: nil)) } label: { IconPairLabel(systemName: "plus") }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("재료 추가")
+                        // 툴팁이 떠 있는 동안 VoiceOver 힌트로 같은 말을 읽어요 (4-14).
+                        .accessibilityHint(guide?.tooltipVisible == true ? FairyLines.addTooltip : "")
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            addButtonFrame = $0
+                        }
+                        .offset(x: -Self.headerIconNudge)
                 } trailing: {
                     Button { dismiss() } label: { IconPairLabel(systemName: "xmark") }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("닫기")
+                        .offset(x: Self.headerIconNudge)
                 }
             }
             .padding(.horizontal, DSSpacing.s5)
             .frame(minHeight: DSSize.s12)
         }
+    }
+
+    /// 머리 + · × 아이콘을 알약 바깥쪽으로 옮기는 거리. Figma 시트 머리는 아이콘 가운데가 알약 끝에서 14
+    /// (+ x 323 · × x 368, 알약 309~382)인데, `IconPair` 칸(36)은 가운데가 18이라 4씩 바깥으로 (2026-12-08 사용자 결정).
+    static let headerIconNudge: CGFloat = DSSpacing.s1
+
+    // MARK: 요정 카드 · 툴팁
+
+    /// 툴팁 위 끝과 + 버튼(누르는 틀) 아래 끝 사이. 누르는 틀이 보이는 알약보다 커서, Figma 툴팁 위 끝(시트 위에서 76,
+    /// 보이는 알약 아래 끝에서 약 5)에 맞추려고 4 올려요.
+    static let tooltipGap: CGFloat = -DSSpacing.s1
+
+    /// 탭 바가 없는 화면의 안내 카드 아래 끝 ~ 화면 아래 끝.
+    static let cardBottomInset: CGFloat = DSSpacing.s5
+
+    /// 지금 공간에 재료가 없는지.
+    private var spaceIsEmpty: Bool {
+        !items.contains { $0.spaceKey == space.rawValue }
+    }
+
+    /// 요정 카드 — 탭 바가 없는 화면이라 아래 끝을 화면 아래에서 20에 둬요 (`kitchen-main.md` 3-4, 2026-12-08 사용자 결정).
+    /// 시트 목록에서만, 정보 바 · 토스트가 떠 있지 않을 때만 보여요 (같은 자리라 겹쳐요).
+    @ViewBuilder
+    private var fairyCard: some View {
+        if let guide, path.isEmpty, selectedItem == nil, toast == nil, guide.showsCard(spaceEmpty: spaceIsEmpty) {
+            FairyGuideCard(speech: guide.speech, onTap: { guide.cardTapped() })
+                .accessibilityFocused($cardFocused)
+                .padding(.horizontal, DSSpacing.s5)
+                .padding(.bottom, Self.cardBottomInset)
+                .ignoresSafeArea(.container, edges: .bottom)
+                // 5 → 6번: 카드 페이드 아웃 0.25 (동작 줄이기도 같음, 사용자 결정).
+                .transition(.opacity.animation(.easeInOut(duration: SheetGuide.cardFadeOut)))
+        }
+    }
+
+    /// + 버튼 아래 툴팁 (DS `Tooltip`, 꼬리 위 · 오른쪽). 꼬리 끝이 + 버튼 가운데예요.
+    @ViewBuilder
+    private var addTooltip: some View {
+        if let guide, guide.tooltipVisible, path.isEmpty, addButtonFrame != .zero {
+            // + 버튼은 NavigationStack 안이라 이름 붙인 좌표를 못 써요. 둘 다 화면 좌표로 재서 빼요.
+            GeometryReader { geo in
+                let origin = geo.frame(in: .global).origin
+                Tooltip(FairyLines.addTooltip, icon: Image("fairy_icon"), arrowEdge: .top, arrowPosition: .trailing)
+                    .fixedSize()
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { tooltipSize = $0 }
+                    .offset(x: addButtonFrame.midX - origin.x
+                                - Tooltip.arrowTipX(position: .trailing, bubbleWidth: tooltipSize.width),
+                            y: addButtonFrame.maxY - origin.y + Self.tooltipGap)
+                    .opacity(tooltipSize == .zero ? 0 : 1)
+            }
+            .allowsHitTesting(false)
+                // VoiceOver는 툴팁이 뜰 때 한 번 읽고, + 버튼 힌트로도 읽어요.
+                .accessibilityHidden(true)
+                // 5 → 6번: 카드가 사라진 뒤 툴팁 페이드 인 0.2. 사라질 때는 바로 (누른 동작을 가리지 않게).
+                .transition(.asymmetric(
+                    insertion: .opacity.animation(.easeInOut(duration: SheetGuide.tooltipFadeIn).delay(SheetGuide.cardFadeOut)),
+                    removal: .opacity))
+        }
+    }
+
+    /// VoiceOver: 첫 방문 시트가 열리면 카드 문장에 초점을 줘 한 번 읽어요 (명세 10-3 표). 툴팁은 뜰 때 따로 읽어요.
+    private func announceFirstVisitGuide() {
+        guard let guide, guide.mode == .firstVisit, UIAccessibility.isVoiceOverRunning else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.6))
+            cardFocused = true
+        }
+    }
+
+    /// VoiceOver: 6번 툴팁이 뜨면 그 문구를 한 번 읽어요 (읽던 카드 문장은 끊지 않아요).
+    private func announceTooltip() {
+        guard UIAccessibility.isVoiceOverRunning else { return }
+        var tooltip = AttributedString(FairyLines.addTooltip)
+        tooltip.accessibilitySpeechAnnouncementPriority = .default
+        AccessibilityNotification.Announcement(tooltip).post()
     }
 
     // MARK: 칸 영역
@@ -145,7 +309,8 @@ struct SpaceSheetView: View {
         let inCompartment = items.filter { $0.spaceKey == space.rawValue && $0.compartmentKey == compartmentKey }
         let limit = CompartmentArrangement.visibleLimit(space: space, compartment: compartmentKey)
         let visible = Array(inCompartment.prefix(limit))
-        return CompartmentCard(title: compartmentName(compartmentKey, in: space), count: inCompartment.count) {
+        return CompartmentCard(title: compartmentName(compartmentKey, in: space), count: inCompartment.count,
+                               onBadgeTap: { selectedID = nil; path.append(.compartment(compartmentKey)) }) {
             // 최근 순으로 들어가는 만큼만 (최대 6/10/6). 넘치는 그림은 자르거나 줄이지 않고 빼요 (QA B2-2).
             GeometryReader { geo in
                 let sizes = visible.map {
@@ -165,6 +330,11 @@ struct SpaceSheetView: View {
     }
 
     // MARK: 정보 바 · 토스트
+
+    private var isAdding: Bool {
+        if case .add = path.last { return true }
+        return false
+    }
 
     private var selectedItem: OwnedItem? {
         guard let selectedID else { return nil }
@@ -191,15 +361,18 @@ struct SpaceSheetView: View {
             }
         }
         .padding(.horizontal, DSSpacing.s5)
+        // Figma: 정보 바 · 토스트는 화면 아래 끝에서 20pt. 아래 안전 영역(34pt) 대신 20pt를 써요.
+        .padding(.bottom, DSSpacing.s5)
+        .ignoresSafeArea(.container, edges: .bottom)
         .animation(.snappy(duration: 0.25), value: selectedID)
         .animation(.snappy(duration: 0.25), value: toast)
     }
 
     private func infoBar(for item: OwnedItem) -> some View {
-        let quantity: Binding<QuantityLevel>? = (item.space?.tracksAmount ?? false)
+        let quantity: Binding<Int>? = (item.space?.tracksAmount ?? false)
             ? Binding(
-                get: { (item.amountLevel ?? .normal).quantityLevel },
-                set: { try? inventory.setAmount(Amount($0), for: item) }
+                get: { item.amountPercent ?? Amount.defaultPercent },
+                set: { try? inventory.setAmount(percent: $0, for: item) }
             )
             : nil
         return InfoBar(

@@ -53,28 +53,40 @@ final class OwnedItem {
     var customName: String?
     var spaceKey: String = ""
     var compartmentKey: String = ""
-    /// `Amount.rawValue`. 양념 공간이면 항상 nil.
+    /// 양 0–100 (정수). 단계는 이 값에서 계산해요 (기능 명세 3-6). 양념 공간이면 항상 nil.
+    /// 2026-12-07에 생긴 필드라 옛 기록은 nil이고, 켤 때 `KitchenSeeder.migrateAmountPercent`가 채워요.
+    var amountPercent: Int?
+    /// `Amount.rawValue` — `amountPercent`에서 계산해 함께 저장하는 값 (옛 기록 · 정렬 · 필터용).
+    /// 직접 바꾸지 않고 `setAmountPercent`로 바꿔요. 양념 공간이면 항상 nil.
     var amount: String?
     /// 보유중이 된 시각. 장면 정렬("최근 담은 순")에 써요. 칸 옮기기로 바뀌지 않아요.
     var addedAt: Date = Date.now
     var updatedAt: Date = Date.now
 
     init(ingredientKey: String?, spaceKey: String, compartmentKey: String,
-         amount: Amount?, addedAt: Date = .now) {
+         amountPercent: Int?, addedAt: Date = .now) {
         self.id = UUID()
         self.ingredientKey = ingredientKey
         self.spaceKey = spaceKey
         self.compartmentKey = compartmentKey
-        self.amount = amount?.rawValue
         self.addedAt = addedAt
         self.updatedAt = addedAt
+        setAmountPercent(amountPercent)
+    }
+
+    /// 양을 0–100으로 잘라 저장하고, 단계(`amount`)도 함께 계산해 저장해요. nil이면 둘 다 지워요.
+    func setAmountPercent(_ percent: Int?) {
+        let clamped = percent.map(Amount.clamp)
+        amountPercent = clamped
+        amount = clamped.map { Amount(percent: $0).rawValue }
     }
 
     var space: SpaceKey? { SpaceKey(rawValue: spaceKey) }
 
+    /// 양 단계. `amountPercent`에서 계산하고, 없으면(옮기기 전 옛 기록) 저장된 `amount`.
     var amountLevel: Amount? {
-        get { amount.flatMap(Amount.init(rawValue:)) }
-        set { amount = newValue?.rawValue }
+        if let amountPercent { return Amount(percent: amountPercent) }
+        return amount.flatMap(Amount.init(rawValue:))
     }
 
     var ingredient: IngredientCatalog.Ingredient? {
