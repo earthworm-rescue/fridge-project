@@ -15,8 +15,8 @@ struct KitchenMainView: View {
     var tabBarMinY: CGFloat?
     /// 안내 카드를 눌렀어요 (돌려 쓰기 8초를 다시 세요).
     var onCardTap: (() -> Void)?
-    /// 갈 곳과 누른 자리 (VoiceOver 버튼이면 `nil`).
-    let onSelect: (KitchenDestination, KitchenTap?) -> Void
+    /// 갈 곳. `nil`이면 누르는 영역 밖을 눌렀어요 (첫 방문 1~4번에만 알려요).
+    let onSelect: (KitchenDestination?) -> Void
 
     /// Figma 탭 바 자리: 알약(52) 아래 끝이 화면 아래 끝에서 24 위, 유리 배경은 알약보다 사방 4 커요 → 위 끝 80.
     static let tabBarClearance: CGFloat = DSSpacing.s6 + 52 + DSSpacing.s1
@@ -46,12 +46,14 @@ struct KitchenMainView: View {
                 Self.background(isNight: isNight)
 
                 ScrollView(.horizontal) {
-                    KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit,
-                                        screenWidth: geo.size.width, isNight: isNight) { area, tap in
-                        onSelect(area.destination, tap)
+                    KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit, isNight: isNight,
+                                        onEmptyTap: locksKitchen ? { onSelect(nil) } : nil) { area in
+                        onSelect(area.destination)
                     }
                 }
                 .scrollIndicators(.hidden)
+                // 첫 방문 1~4번엔 가로로 밀리지 않아요 (명세 10-3).
+                .scrollDisabled(locksKitchen)
                 .defaultScrollAnchor(Self.initialScrollAnchor)
                 .frame(height: KitchenHitMap.illustrationSize.height)
                 .offset(y: illustrationTop)
@@ -69,6 +71,14 @@ struct KitchenMainView: View {
             .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
         }
         .ignoresSafeArea()
+        #if DEBUG
+        // 위 바는 안전 영역 바로 아래 — 이 겹침은 안전 영역을 지켜요.
+        .overlay(alignment: .topTrailing) {
+            DebugReplayFirstVisitButton()
+                .padding(.top, DebugReplayFirstVisitButton.topInBar - DebugReplayFirstVisitButton.hitInset)
+                .padding(.trailing, DebugReplayFirstVisitButton.trailingInset - DebugReplayFirstVisitButton.hitInset)
+        }
+        #endif
     }
 
     /// 처음 그림 위치 — 왼쪽 끝. Debug `-kitchenScrollEnd`면 오른쪽 끝 (전등 · 불빛 화면 캡처용).
@@ -85,6 +95,14 @@ struct KitchenMainView: View {
         isNight ? DSColor.Background.inverseStrong : DSColor.Primitive.orange100
     }
 
+    /// 첫 방문 1~4번 (그림 위에 안내가 있으면) — 스크롤을 막고 냉장고만 열려요.
+    private var locksKitchen: Bool { firstVisit != nil }
+
+    /// VoiceOver 버튼. 첫 방문 1~4번엔 냉장고 하나만 (힌트도 바꿔요, 명세 10-3 표).
+    private var accessibilityItems: [KitchenAccessibilityItem] {
+        locksKitchen ? [KitchenAccessibilityItem.firstVisitFridge] : KitchenAccessibilityItem.all
+    }
+
     /// VoiceOver 전용 버튼 6개 (기능 명세 4-2 + 장바구니 결정). 그림을 밀어도 항상 다 있어요.
     /// 화면에는 안 보이고 손가락 터치도 받지 않아요 — 실제 누르기는 그림 위 버튼이 해요.
     private var accessibilityButtons: some View {
@@ -93,8 +111,8 @@ struct KitchenMainView: View {
             .accessibilityElement(children: .contain)
             .accessibilityChildren {
                 VStack(spacing: 0) {
-                    ForEach(KitchenAccessibilityItem.all, id: \.label) { item in
-                        Button(item.label) { onSelect(item.destination, nil) }
+                    ForEach(accessibilityItems, id: \.label) { item in
+                        Button(item.label) { onSelect(item.destination) }
                             .accessibilityHint(item.hint)
                             .accessibilityValue(item.destination == .light ? (isNight ? "꺼짐" : "켜짐") : "")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,10 +137,14 @@ struct KitchenAccessibilityItem {
         // 기능 명세 10-4.
         .init(label: "조명", hint: "두 번 탭하면 불을 끄거나 켜요", destination: .light),
     ]
+
+    /// 첫 방문 1~4번 — 냉장고만 읽고 열어요 (명세 10-3 VoiceOver 표).
+    static let firstVisitFridge = KitchenAccessibilityItem(label: "냉장고 냉장칸", hint: "두 번 탭하면 냉장고를 열어요",
+                                                           destination: .space(.fridge))
 }
 
 /// 사과요정 안내 카드 — DesignSystem `GuideCard`(Figma `Guide Card` `1481:21768`)에 요정과 한 글자씩 나오는 멘트를 넣어요.
-/// 부엌 메인 · 첫 방문 · 공간 시트 위 카드가 모두 이걸 같은 자리(탭 바 위 20)에 써요 (기능 명세 3-4 · 10-1).
+/// 부엌 메인 · 첫 방문 · 공간 시트 위 카드가 모두 이걸 써요. 아래 끝은 탭 바가 있으면 탭 바 위 20, 없으면 (공간 시트) 화면 아래에서 20 (기능 명세 3-4 · 10-1).
 /// 멘트는 한 글자씩 나오지만 줄바꿈 · 높이는 처음부터 다 쓴 문장 기준이에요 (남은 글자는 투명하게 그려 자리만 차지).
 /// 카드를 누르면 남은 글자가 한 번에 나와요. VoiceOver는 문장 전체를 한 번만 읽어요.
 struct FairyGuideCard: View {
@@ -181,7 +203,7 @@ struct ComingSoonView: View {
 
 #Preview("Kitchen Main") {
     KitchenMainView(speech: FairySpeech(message: FairyLines.firstVisit),
-                    firstVisit: FirstVisitOverlayState(showsLabels: true, showsArrow: true)) { _, _ in }
+                    firstVisit: FirstVisitOverlayState(showsArrow: true)) { _ in }
 }
 
 #Preview("Fairy Guide Card") {
@@ -199,3 +221,58 @@ struct ComingSoonView: View {
 #Preview("Coming Soon") {
     ComingSoonView(icon: "tab_shopping_off")
 }
+
+#if DEBUG
+/// (Debug 전용, 임시) "첫 방문 다시 보기" — 바깥(`RootView`)이 넘겨요. 없으면 버튼도 안 보여요.
+struct DebugReplayFirstVisitKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable () -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var debugReplayFirstVisit: (@MainActor @Sendable () -> Void)? {
+        get { self[DebugReplayFirstVisitKey.self] }
+        set { self[DebugReplayFirstVisitKey.self] = newValue }
+    }
+}
+
+/// (Debug 전용) 위 바의 요정 버튼 — Figma `주방/메인_최초_2` 'Custom Top Bar'의 `Button/Icon`(Accent, `1500:30182`)
+/// 요정 아이콘 + 채움 primitive/yellow/400. 동그라미 40 + 아이콘 24. 누르면 첫 방문을 처음부터 다시 봐요.
+/// 앱에 설정 버튼이 아직 없어서, 그 자리(오른쪽 끝)는 비워 두고 요정 버튼만 놓아요.
+/// (임시) DS `IconButton`에 Accent 스타일 · 그림 아이콘 · 채움 바꾸기가 아직 없어 여기서 같은 모양으로 그려요.
+struct DebugReplayFirstVisitButton: View {
+    @Environment(\.debugReplayFirstVisit) private var replay
+
+    /// 동그라미 지름 (Figma 40).
+    static let size: CGFloat = DSSize.s10
+    /// 아이콘 (Figma 24).
+    static let iconSize: CGFloat = DSSize.s6
+    /// 누르는 영역 44 — 동그라미보다 사방 2 커요.
+    static let hitInset: CGFloat = (DSSize.s11 - DSSize.s10) / 2
+    /// 위 바(안전 영역 바로 아래, 높이 56) 안 y (Figma 8).
+    static let topInBar: CGFloat = DSSpacing.s2
+    /// 오른쪽 끝 여백 24 + 설정 버튼 자리 40 + 사이 8 (Figma 위 바 자동 배치: 설정 338, 요정 290, 너비 402).
+    static let trailingInset: CGFloat = DSSpacing.s6 + DSSize.s10 + DSSpacing.s2
+
+    /// 동그라미 왼쪽 끝의 화면 x (402 너비에서 290).
+    static func minX(screenWidth: CGFloat) -> CGFloat {
+        screenWidth - trailingInset - size
+    }
+
+    var body: some View {
+        if let replay {
+            Button(action: replay) {
+                Image("fairy_icon")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: Self.iconSize, height: Self.iconSize)
+                    .frame(width: Self.size, height: Self.size)
+                    .background(DSColor.Primitive.yellow400, in: RoundedRectangle(cornerRadius: DSRadius.full))
+                    .padding(Self.hitInset)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("첫 방문 다시 보기")
+        }
+    }
+}
+#endif

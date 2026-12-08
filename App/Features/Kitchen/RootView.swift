@@ -27,6 +27,13 @@ struct RootView: View {
                 KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, firstVisit: guide.overlay,
                                 isNight: isNight, tabBarMinY: tabBarMinY,
                                 onCardTap: { guide.cardTapped() }, onSelect: open)
+                #if DEBUG
+                .environment(\.debugReplayFirstVisit, {
+                    openSpace = nil
+                    let ids = ((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).map(\.id)
+                    guide.debugReplayFirstVisit(hiding: ids, animated: !reduceMotion)
+                })
+                #endif
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -42,16 +49,37 @@ struct RootView: View {
             // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
             .padding(.bottom, DSSpacing.s6)
             .ignoresSafeArea(edges: .bottom)
+            // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
+            // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
+            .allowsHitTesting(!guide.isOpeningFridge)
+            .overlay {
+                if guide.isOpeningFridge {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { _ = guide.tabBarTapped() }
+                        .accessibilityHidden(true)
+                }
+            }
+
+            // 4번 클로즈업 — 탭 바 · 카드까지 덮어요. 누르면 남은 움직임을 건너뛰고 바로 시트.
+            if let start = guide.doorSceneStart {
+                FirstVisitDoorScene(start: start, frozenElapsed: launchDoorElapsed) {
+                    _ = guide.tap(nil, instant: false)
+                }
+            }
         }
         .background(KitchenMainView.background(isNight: isNight))
         // 밤엔 상태 바 글자를 희게 하려고 이 화면만 다크로 둬요 (색은 모두 고정 토큰이라 모습은 같아요).
         // 시트가 열려 있으면 라이트 (결정 2026-12-07, 앱 설정 `UIUserInterfaceStyle: Light`는 그대로).
         .preferredColorScheme(isNight && openSpace == nil ? .dark : nil)
         .sheet(item: $openSpace) { space in
-            SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
+            SpaceSheetView(initialSpace: space, guide: guide.sheet, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
                            openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace,
                            openCompartment: launchCompartment)
+            #if DEBUG
+                .environment(\.debugReplayItemFilter, guide.debugReplayFilter)
+            #endif
                 .appTextSizeLimit()
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
@@ -59,6 +87,8 @@ struct RootView: View {
         }
         .onAppear {
             guide.onOpenSpace = { openSpace = $0 }
+            // 재료가 이미 있으면 (iCloud로 받은 새 기기 · 다시 설치) 첫 방문을 끝난 것으로 (명세 10-3).
+            if hasAnyItem { guide.itemsExistAtLaunch() }
             applyLaunchOptions()
         }
         .onChange(of: tab) { old, new in
@@ -78,7 +108,8 @@ struct RootView: View {
             }
         }
         .onChange(of: openSpace) { old, new in
-            if new != nil { guide.spaceSheetOpened() }
+            // 늦게 온 iCloud 동기화도 여기서 확인해요 (재료가 있으면 5~8번을 건너뛰어요).
+            if new != nil { guide.spaceSheetOpened(hasItems: hasAnyItem) }
             if old != nil, new == nil { enterKitchen(.sheetClosed) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
@@ -88,10 +119,13 @@ struct RootView: View {
         }
     }
 
-    private func open(_ destination: KitchenDestination, tap: KitchenTap?) {
-        // 첫 방문 중이면 반짝임 · 말풍선 뒤에 열어요. 동작 줄이기 · VoiceOver(누른 자리 없음)면 바로.
-        let instant = reduceMotion || tap == nil || UIAccessibility.isVoiceOverRunning
-        if guide.tap(destination, at: tap, instant: instant) { return }
+    /// 그림 · VoiceOver 버튼을 눌렀어요. `nil`이면 누르는 영역 밖 (첫 방문 1~4번만 받아요).
+    private func open(_ destination: KitchenDestination?) {
+        // 첫 방문 1~4번이면 안내가 먼저 받아요. VoiceOver면 4번 장면 없이 바로 열어요
+        // (동작 줄이기는 문 움직임 없이 페이드만 하는 4번 장면을 거쳐요, 명세 10-3 표).
+        let instant = UIAccessibility.isVoiceOverRunning
+        if guide.tap(destination, instant: instant) { return }
+        guard let destination else { return }
         switch destination {
         case .space(let space): openSpace = space
         case .shopping: tab = .shopping
@@ -101,6 +135,17 @@ struct RootView: View {
 
     /// 밤은 부엌 탭에서만이에요. 다른 탭으로 가면 그 사이 낮으로 보여요 (돌아오면 새로 들어온 것이라 낮).
     private var isNight: Bool { guide.isNight && tab == .kitchen }
+
+    /// 재료가 하나라도 있는지 (어느 공간이든).
+    private var hasAnyItem: Bool {
+        #if DEBUG
+        // 첫 방문 다시 보기 중이면 숨긴 재료는 없는 것으로 (명세 10-3 "재료가 있으면 5~8번 건너뜀"도 같은 눈으로).
+        if guide.debugReplayFilter.isActive {
+            return !guide.debugReplayFilter.visible((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).isEmpty
+        }
+        #endif
+        return ((try? context.fetchCount(FetchDescriptor<OwnedItem>())) ?? 0) > 0
+    }
 
     private func toggleLight() {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: KitchenMotionUIView.nightFade)) {
@@ -114,6 +159,14 @@ struct RootView: View {
         DebugLaunchOptions.showsKitchenHitAreas
         #else
         false
+        #endif
+    }
+
+    private var launchDoorElapsed: Double? {
+        #if DEBUG
+        DebugLaunchOptions.value(after: "-firstVisitDoorAt").flatMap(Double.init)
+        #else
+        nil
         #endif
     }
 
@@ -166,7 +219,7 @@ struct RootView: View {
         #endif
         if tab == .kitchen { enterKitchen(.appLaunch) }
         #if DEBUG
-        if let space = DebugLaunchOptions.firstVisitBubble { guide.debugHoldOpening(space) }
+        if let step = DebugLaunchOptions.firstVisitStep { guide.debugHoldFirstVisit(step: step) }
         if DebugLaunchOptions.arguments.contains("-startNight") { guide.toggleLight(animated: !reduceMotion) }
         if let line = DebugLaunchOptions.fairyLine { guide.speech.say(line, animated: false, hop: false) }
         #endif
