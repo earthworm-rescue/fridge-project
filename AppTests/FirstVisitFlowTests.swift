@@ -269,6 +269,29 @@ struct FirstVisitDoorTimelineTests {
         #expect(FirstVisitDoorTimeline.frame(at: 1.9) == end, "시트가 덮는 동안에도 그대로")
     }
 
+    @Test("밤 다가가기: 밤 그림이 다가가기와 같이 낮으로 밝아져 0.6초에 낮, 상태 바는 0.3초에 낮 글자색")
+    func nightPushInBrightensToDay() {
+        #expect(FirstVisitDoorTimeline.frame(at: 0).nightBlend(isNight: true) == 1, "시작은 밤 그대로")
+        #expect(FirstVisitDoorTimeline.frame(at: 0).darkStatusBar(isNight: true))
+        let mid = FirstVisitDoorTimeline.frame(at: 0.3)
+        #expect(abs((mid.nightBlend(isNight: true) ?? -1) - 0.5) < 0.01, "가운데 시간에 절반 (다가가기와 같은 곡선)")
+        #expect(!mid.darkStatusBar(isNight: true), "0.3초에 낮 글자색")
+        #expect(FirstVisitDoorTimeline.frame(at: 0.29).darkStatusBar(isNight: true))
+        #expect(FirstVisitDoorTimeline.frame(at: 0.6).nightBlend(isNight: true) == 0, "바꿔 끼우는 순간 낮 — 낮 클로즈업과 같아요")
+        #expect(FirstVisitDoorTimeline.frame(at: 1.5).nightBlend(isNight: true) == 0)
+        #expect(!FirstVisitDoorTimeline.frame(at: 1.5).darkStatusBar(isNight: true))
+        #expect(FirstVisitDoorTimeline.frame(at: 0.3).nightBlend(isNight: false) == nil, "낮엔 상관없음")
+        #expect(!FirstVisitDoorTimeline.frame(at: 0).darkStatusBar(isNight: false))
+    }
+
+    @Test("밤: 장면을 거두면 (시트 뒤) 부엌 · 상태 바가 밤으로 돌아와요")
+    func nightRestoredAfterReset() {
+        let rest = FirstVisitDoorTimeline.frame(at: nil)
+        #expect(rest.nightBlend(isNight: true) == nil, "nil = 부엌이 isNight(밤)대로")
+        #expect(rest.darkStatusBar(isNight: true))
+        #expect(FirstVisitDoorTimeline.frame(at: 0.3, reduceMotion: true).nightBlend(isNight: true) == nil, "동작 줄이기는 장면 없음")
+    }
+
     @Test("동작 줄이기: 다가가기 · 클로즈업 없이 늘 평소 부엌 (3번 뒤 시트가 바로)")
     func reduceMotion() {
         for t in [0.0, 0.1, 0.3, 0.6, 0.9, 1.5, 1.8] {

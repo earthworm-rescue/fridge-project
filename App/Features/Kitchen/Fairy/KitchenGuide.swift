@@ -336,7 +336,13 @@ final class KitchenGuide {
             do { try await sleep(delay) } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.doorSceneTask = nil
-            self.doorSceneStart = nil
+            if self.isNight {
+                // 밤이면 시트 위 끝 너머(상태 바 자리)로 비치는 바탕이 클로즈업(낮)에서 밤으로 돌아와요 — 평소 낮 ↔ 밤
+                // 바꿈처럼 0.4초 겹쳐 바꿔요 (한 번에 바뀌면 그 띠가 툭 어두워져요). 나머지는 시트 뒤라 안 보여요.
+                withAnimation(.easeInOut(duration: KitchenMotionUIView.nightFade)) { self.doorSceneStart = nil }
+            } else {
+                self.doorSceneStart = nil
+            }
         }
     }
 

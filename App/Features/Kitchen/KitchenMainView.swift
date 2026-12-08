@@ -20,6 +20,9 @@ struct KitchenMainView: View {
     var pushIn: Double = 0
     /// 안내 카드 · 요정 버튼 불투명도 (다가가기 동안 사라져요 — Figma 4번엔 없음).
     var chromeOpacity: Double = 1
+    /// 밤 그림 정도 (0 낮 ~ 1 밤)를 바깥 시계가 정해요 — 첫 방문 밤 다가가기에서 밤 → 낮으로 밝아질 때.
+    /// `nil`이면 `isNight`대로.
+    var nightBlend: Double?
     /// 갈 곳. `nil`이면 누르는 영역 밖을 눌렀어요 (첫 방문 1~4번에만 알려요).
     let onSelect: (KitchenDestination?) -> Void
 
@@ -54,10 +57,11 @@ struct KitchenMainView: View {
 
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
-                    Self.background(isNight: isNight)
+                    Self.background(isNight: isNight, nightBlend: nightBlend)
 
                     ScrollView(.horizontal) {
                         KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit, isNight: isNight,
+                                            nightBlend: nightBlend,
                                             onEmptyTap: locksKitchen ? { onSelect(nil) } : nil) { area in
                             onSelect(area.destination)
                         }
@@ -125,6 +129,15 @@ struct KitchenMainView: View {
     /// 그림 뒤 바탕. 밤은 `primitive/black` (Figma `주방/메인_night`).
     static func background(isNight: Bool) -> Color {
         isNight ? DSColor.Background.inverseStrong : DSColor.Primitive.orange100
+    }
+
+    /// 바탕 — 낮 바탕 위에 밤 바탕을 밤 정도(`nightBlend`, 없으면 `isNight`대로 0 · 1)의 불투명도로 덮어요.
+    /// 늘 같은 두 겹이라 밤 정도가 바뀔 때 (첫 방문 밤 다가가기 · 시트 뒤에서 밤으로 돌아올 때) 매끄럽게 섞여요.
+    static func background(isNight: Bool, nightBlend: Double?) -> some View {
+        ZStack {
+            background(isNight: false)
+            background(isNight: true).opacity(nightBlend ?? (isNight ? 1 : 0))
+        }
     }
 
     /// 첫 방문 1~4번 (그림 위에 안내가 있으면) — 스크롤을 막고 냉장고만 열려요.

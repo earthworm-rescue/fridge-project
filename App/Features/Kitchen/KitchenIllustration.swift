@@ -95,6 +95,10 @@ struct KitchenIllustration: View {
     var firstVisit: FirstVisitOverlayState?
     /// 조명을 꺼 밤 장면인지 (기능 명세 10-4).
     var isNight = false
+    /// 밤 그림을 얼마나 덮을지 (0 낮 ~ 1 밤)를 바깥 시계가 정해요. `nil`이면 `isNight`대로 (바뀔 때 0.4초 겹쳐 바뀜).
+    /// 첫 방문 4번 밤 다가가기에서 밤 → 낮으로 점점 밝아질 때 써요 (명세 10-3, 2026-12-09 사용자 결정) —
+    /// 낮 그림 위에 같은 자리 · 같은 크기의 밤 그림을 이 불투명도로 덮어요 (평소 낮 ↔ 밤 바꿈과 같은 두 겹).
+    var nightBlend: Double?
     /// 누르는 영역 밖(싱크대 · 오븐 · 벽 등)을 눌렀어요. `nil`이면 받지 않아요 (첫 방문 1~4번만 받아요).
     var onEmptyTap: (() -> Void)?
     /// 누른 영역.
@@ -137,7 +141,12 @@ struct KitchenIllustration: View {
                 case .fridgeDoor: fridgeDoorView
                 case .freezerDrawer: freezerDrawerView
                 case .nightLight:
-                    if isNight {
+                    if let nightBlend {
+                        if nightBlend > 0 {
+                            KitchenNightLight(epoch: motionEpoch, isPlaying: !reduceMotion, frozenElapsed: frozenSway)
+                                .opacity(nightBlend)
+                        }
+                    } else if isNight {
                         KitchenNightLight(epoch: motionEpoch, isPlaying: !reduceMotion, frozenElapsed: frozenSway)
                             .transition(.opacity)
                     }
@@ -186,9 +195,19 @@ struct KitchenIllustration: View {
         }
     }
 
+    /// 문 · 서랍처럼 낮 · 밤 그림을 겹쳐 둔 곳의 밤 그림 불투명도 (낮 그림은 밤이 다 덮을 때만 숨겨요).
+    private var nightLevel: Double { nightBlend ?? (isNight ? 1 : 0) }
+
     @ViewBuilder
     private func pieceView(_ piece: KitchenPiece) -> some View {
-        if isNight, let night = piece.night {
+        if let nightBlend, let night = piece.night {
+            // 밤 → 낮으로 밝아지는 중: 낮 그림 위에 밤 그림을 덮어요.
+            ZStack(alignment: .topLeading) {
+                pieceImage(piece.asset, frame: piece.frame, pressArea: piece.pressArea)
+                pieceImage(night.asset, frame: night.frame, pressArea: piece.pressArea)
+                    .opacity(nightBlend)
+            }
+        } else if isNight, let night = piece.night {
             pieceImage(night.asset, frame: night.frame, pressArea: piece.pressArea)
                 .transition(.opacity)
         } else {
@@ -228,6 +247,7 @@ struct KitchenIllustration: View {
                           pressedRegion: pressedArea.flatMap { motion.pressRegions[$0] },
                           epoch: motionEpoch,
                           isNight: isNight,
+                          nightLevel: nightBlend.map { CGFloat($0) },
                           animatesNight: !reduceMotion,
                           drivenProgress: drivenProgress)
             .frame(width: motion.frame.width, height: motion.frame.height)
@@ -243,8 +263,8 @@ struct KitchenIllustration: View {
         return TimelineView(.animation(paused: holdsFridgeStill)) { context in
             let angle = holdsFridgeStill ? 0 : KitchenDoorWobble.angle(at: context.date.timeIntervalSince(motionEpoch))
             ZStack {
-                Image(KitchenDoorWobble.doorAsset).resizable().opacity(isNight ? 0 : 1)
-                Image(KitchenDoorWobble.nightDoorAsset).resizable().opacity(isNight ? 1 : 0)
+                Image(KitchenDoorWobble.doorAsset).resizable().opacity(nightLevel < 1 ? 1 : 0)
+                Image(KitchenDoorWobble.nightDoorAsset).resizable().opacity(nightLevel)
             }
                 .frame(width: frame.width, height: frame.height)
                 // 옆 왼쪽 문(Lottie, 검은색 12% 덮기)과 같은 밝기가 되게 곱하기로 어둡게 해요.
@@ -269,8 +289,8 @@ struct KitchenIllustration: View {
                 // 멈춰 있을 땐 그리지 않아요 → 멈춘 모습은 예전과 한 점도 다르지 않아요.
                 if outline > 0 { drawerOutline(width: outline, size: frame.size) }
                 ZStack {
-                    Image(KitchenDrawerSlide.drawerAsset).resizable().opacity(isNight ? 0 : 1)
-                    Image(KitchenDrawerSlide.nightDrawerAsset).resizable().opacity(isNight ? 1 : 0)
+                    Image(KitchenDrawerSlide.drawerAsset).resizable().opacity(nightLevel < 1 ? 1 : 0)
+                    Image(KitchenDrawerSlide.nightDrawerAsset).resizable().opacity(nightLevel)
                 }
                 .frame(width: frame.width, height: frame.height)
             }

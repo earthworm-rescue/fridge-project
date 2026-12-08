@@ -55,9 +55,27 @@ enum FirstVisitDoorTimeline {
         var doorProgress: Double
         /// 닫힌 문(돌아가는 문) 불투명도. 문 열림 끝 무렵 Figma 4번의 열린 문으로 겹쳐 바뀌어요 (같은 클로즈업 안의 문 두 장).
         var closedDoorOpacity: Double
+        /// 4번 장면 중인지 (`rest`가 아님).
+        var isInScene = true
+        /// 밤이어도 상태 바를 낮 글자색으로 바꿨는지 — 다가가기 가운데(0.3초)부터 (2026-12-09 사용자 결정).
+        var daylightStatusBar = false
 
         /// 장면이 없을 때 (평소 부엌).
-        static let rest = Frame(pushIn: 0, chromeOpacity: 1, showsCloseup: false, doorProgress: 0, closedDoorOpacity: 1)
+        static let rest = Frame(pushIn: 0, chromeOpacity: 1, showsCloseup: false, doorProgress: 0, closedDoorOpacity: 1,
+                                isInScene: false)
+
+        /// 밤 부엌 그림 정도 (0 낮 ~ 1 밤). 밤에 다가가는 동안 밤 → 낮으로 밝아져 0.6초에 낮 — 낮 클로즈업으로 바꿔 끼워도
+        /// 튀지 않아요 (명세 10-3, 2026-12-09 사용자 결정). 장면이 없거나 낮이면 `nil` — 부엌이 `isNight`대로 (시트 뒤에서
+        /// 장면을 거두면 그대로 밤으로 돌아와요).
+        func nightBlend(isNight: Bool) -> Double? {
+            guard isNight, isInScene else { return nil }
+            return 1 - pushIn
+        }
+
+        /// 상태 바 글자를 밤(흰 글자)으로 둘지.
+        func darkStatusBar(isNight: Bool) -> Bool {
+            isNight && !daylightStatusBar
+        }
     }
 
     /// 돌아가는 문이 Figma 열린 문으로 바뀌기 시작하는 문 열림 진행 (시간 기준). 두 문이 거의 겹치는 마지막 15%만 겹쳐
@@ -75,7 +93,8 @@ enum FirstVisitDoorTimeline {
                      chromeOpacity: 1 - ease(progress(0, chromeFade)),
                      showsCloseup: time >= pushIn,
                      doorProgress: ease(raw),
-                     closedDoorOpacity: 1 - crossfade)
+                     closedDoorOpacity: 1 - crossfade,
+                     daylightStatusBar: time >= pushIn / 2)
     }
 }
 
