@@ -107,7 +107,9 @@ struct FirstVisitDoorScene: View {
         ZStack(alignment: .topLeading) {
             placed("first_visit_door_scene", Self.sceneFrame)
             if frame.closedDoorOpacity > 0 {
-                // 열린 문이 삐져나온 띠를 바탕 · 몸통 · 서랍으로 덮어요.
+                // 열린 문이 삐져나온 띠를 바탕 · 몸통 · 서랍으로 덮어요. 겹쳐 바뀌기 시작하면 (돌아가는 문이 Figma 열린 문과
+                // 거의 겹쳐) 필요 없어서 바로 걷어요 — 흐려지는 동안 네모 띠가 계단처럼 비치지 않게 (디자인 QA 2026-12-08).
+                if frame.closedDoorOpacity >= 1 {
                 ZStack(alignment: .topLeading) {
                     KitchenMainView.background(isNight: false)
                     placed("first_visit_door_fridge_shape", Self.shapeFrame)
@@ -121,7 +123,7 @@ struct FirstVisitDoorScene: View {
                         }
                     }
                 }
-                .opacity(frame.closedDoorOpacity)
+                }
                 placed("first_visit_door_fridge_shape", Self.shapeFrame)
                     .mask(alignment: .topLeading) {
                         Rectangle()
