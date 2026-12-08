@@ -6,13 +6,14 @@ import SwiftUI
 public struct InfoBar<MoveControl: View>: View {
     let title: String
     let subtitle: String?
-    let quantity: Binding<QuantityLevel>?
+    /// 양 0–100. nil이면 양 막대 줄이 없어요 (양념).
+    let quantity: Binding<Int>?
     let onDelete: () -> Void
     let onClose: () -> Void
     let onUsedUp: () -> Void
     let moveControl: MoveControl
 
-    public init(title: String, subtitle: String?, quantity: Binding<QuantityLevel>?,
+    public init(title: String, subtitle: String?, quantity: Binding<Int>?,
                 onDelete: @escaping () -> Void, onClose: @escaping () -> Void, onUsedUp: @escaping () -> Void,
                 @ViewBuilder moveControl: () -> MoveControl) {
         self.title = title
@@ -54,7 +55,7 @@ public struct InfoBar<MoveControl: View>: View {
 
             VStack(spacing: DSSpacing.s5) {
                 if let quantity {
-                    QuantityBar(level: quantity)
+                    QuantityBar(percent: quantity)
                 }
                 Button(action: onUsedUp) {
                     Label("다 썼어요!", systemImage: "bolt.fill")
@@ -74,9 +75,9 @@ public struct InfoBar<MoveControl: View>: View {
 }
 
 #Preview("Info Bar") {
-    @Previewable @State var level = QuantityLevel.normal
+    @Previewable @State var percent = 50
     VStack(spacing: DSSpacing.s4) {
-        InfoBar(title: "버터", subtitle: "유제품·계란", quantity: $level,
+        InfoBar(title: "버터", subtitle: "유제품·계란", quantity: $percent,
                 onDelete: {}, onClose: {}, onUsedUp: {}) {
             Menu { Button("기타") {} } label: { IconPairLabel(systemName: "arrow.left.arrow.right") }
         }

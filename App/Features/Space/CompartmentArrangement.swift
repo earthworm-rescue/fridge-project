@@ -31,22 +31,3 @@ enum CompartmentArrangement {
         return row.count > 1 ? 6 : 10
     }
 }
-
-extension Amount {
-    /// DesignSystem `QuantityLevel` ↔ 앱 `Amount`.
-    init(_ level: QuantityLevel) {
-        switch level {
-        case .low: self = .low
-        case .normal: self = .normal
-        case .plenty: self = .plenty
-        }
-    }
-
-    var quantityLevel: QuantityLevel {
-        switch self {
-        case .low: .low
-        case .normal: .normal
-        case .plenty: .plenty
-        }
-    }
-}

@@ -18,6 +18,21 @@ public struct TabBarItem<ID: Hashable>: Identifiable {
     }
 }
 
+/// 탭 바 모양. `night`는 부엌 밤 장면 전용이에요 (Figma `주방/메인_night` `1375:18775`):
+/// 배경 `gray/900` 채움, 선택 알약 `gray/700`. 아이콘은 같아요.
+public enum TabBarStyle: Sendable {
+    case standard
+    case night
+
+    /// 선택 알약 색.
+    public var selectionColor: Color {
+        switch self {
+        case .standard: DSColor.Background.default
+        case .night: DSColor.Primitive.gray700
+        }
+    }
+}
+
 /// `Tab Bar` (`814:1131`) — 화면 아래 가운데에 떠 있는 알약 모양 앱 탭 바. 아이콘만 있어요.
 ///
 /// Figma 규격: 항목 80×52가 8pt씩 겹쳐 놓이고(묶음 폭 = 항목 수 × 72 + 12), 선택 항목은 흰 알약(좌우 2pt 더 넓게).
@@ -34,6 +49,7 @@ public struct TabBarItem<ID: Hashable>: Identifiable {
 public struct TabBar<ID: Hashable>: View {
     let items: [TabBarItem<ID>]
     @Binding var selection: ID
+    let style: TabBarStyle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 선택 알약 위치 (항목 순서 단위, 움직이는 중엔 소수). 아이콘 켜짐도 이 값을 따라가요.
     @State private var pillPosition: CGFloat
@@ -41,9 +57,10 @@ public struct TabBar<ID: Hashable>: View {
     @State private var pillTarget: Int
     @State private var pillOrigin: Int
 
-    public init(items: [TabBarItem<ID>], selection: Binding<ID>) {
+    public init(items: [TabBarItem<ID>], selection: Binding<ID>, style: TabBarStyle = .standard) {
         self.items = items
         self._selection = selection
+        self.style = style
         let index = items.firstIndex { $0.id == selection.wrappedValue } ?? 0
         self._pillPosition = State(initialValue: CGFloat(index))
         self._pillTarget = State(initialValue: index)
@@ -102,7 +119,7 @@ public struct TabBar<ID: Hashable>: View {
         // 선택 알약은 항목마다 따로 켜고 끄지 않고, 한 장을 옮겨요 (깜빡임 없이 미끄러짐).
         .background(alignment: .leading) {
             Capsule()
-                .fill(DSColor.Background.default)
+                .fill(style.selectionColor)
                 .frame(width: Self.itemWidth + Self.selectionOutset * 2, height: Self.itemHeight)
                 .offset(x: Self.selectionOffset(position: pillPosition))
                 .accessibilityHidden(true)
@@ -115,7 +132,7 @@ public struct TabBar<ID: Hashable>: View {
             }
         }
         .background {
-            TabBarBackground()
+            TabBarBackground(style: style)
                 .padding(-DSSpacing.s1)
         }
         .sensoryFeedback(.selection, trigger: selection)
@@ -126,6 +143,8 @@ public struct TabBar<ID: Hashable>: View {
 
 /// Figma `BG` — Liquid Glass 알약 + 그림자 0/8/40 검정 12%.
 private struct TabBarBackground: View {
+    let style: TabBarStyle
+
     /// Figma 유리 깊이 음영 (Depth 16): 위 안쪽 `#f3`에서 12pt 동안 `#f8`로 밝아지고, 가운데 `#f8`,
     /// 아래 12pt 동안 `#fe`까지 밝아져요 (높이 60 → 12pt = 20%).
     /// `#f3` · `#f8` · `#fe`는 토큰이 아니라 `gray200`(`#eaeaea`)과 `white`의 투명도로 만들어요.
@@ -146,7 +165,10 @@ private struct TabBarBackground: View {
     }
 
     @ViewBuilder private var glass: some View {
-        if #available(iOS 26.0, *) {
+        if style == .night {
+            // 밤: Figma `BG` 채움 `gray/900`이 불투명이라 유리 아래가 비치지 않아요.
+            Capsule().fill(DSColor.Background.inverse)
+        } else if #available(iOS 26.0, *) {
             Capsule()
                 // 유리 위에 깊이 음영을 깔아요 (`tint`는 유리를 하얗게 띄워 알약이 묻혀서 안 씀).
                 .fill(Self.depthShading)
@@ -224,6 +246,17 @@ private enum PreviewTab: String, CaseIterable, Hashable {
     .padding(DSSpacing.s10)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(DSColor.Primitive.orange100)
+}
+
+#Preview("Tab Bar / Night") {
+    VStack(spacing: DSSpacing.s8) {
+        ForEach(PreviewTab.allCases, id: \.self) { tab in
+            TabBar(items: previewItems, selection: .constant(tab), style: .night)
+        }
+    }
+    .padding(DSSpacing.s10)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(DSColor.Primitive.black)
 }
 
 #Preview("Tab Bar / Interactive") {

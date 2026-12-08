@@ -3,15 +3,31 @@ import Foundation
 import SwiftData
 
 /// 개발·QA용 실행 인자 (Debug 빌드에서만).
-/// - `-seedSampleItems`: 냉장 재료를 지우고 샘플 재료를 칸마다 넣어요 (유제품·계란 7개 → 장면 6개 · 뱃지 7).
+/// - `-seedSampleItems`: 냉장 · 양념 재료를 지우고 샘플 재료를 넣어요 (냉장 유제품·계란 7개 → 장면 6개 · 뱃지 7,
+///   양 20 / 50 / 85가 고루, 양념 장류·소스 6개).
 /// - `-removeItem <재료 키>`: `-seedSampleItems` 뒤 그 재료를 냉장에서 빼요 (예: `milk` → 유제품·계란 6개).
 /// - `-openSpace <fridge|freezer|pantry|seasoning>`: 켜자마자 그 공간 시트를 열어요.
 /// - `-selectItem <재료 키>`: 공간 시트를 열 때 그 재료를 선택해 정보 바를 띄워요.
 /// - `-showUsedUpDialog`: `-selectItem`과 같이 쓰면 그 재료의 `다 썼어요` 확인 창을 바로 띄워요.
 /// - `-openAddIngredient`: 공간 시트를 열고 바로 재료 추가 화면으로 가요. `-browseSpace <공간>`으로 왼쪽 목록을 골라요.
+/// - `-openCompartment <칸 키>`: `-openSpace`와 같이 쓰면 그 공간의 칸 상세를 바로 열어요 (예: `-openSpace fridge -openCompartment dairyEgg`).
+///   `-selectItem`과 같이 쓰면 칸 상세에서 그 재료를 선택해 정보 바를 띄워요.
 /// - `-inMemoryStore`: 저장하지 않는 메모리 저장소로 켜요.
 /// - `-showKitchenHitAreas`: 주방 메인 그림 위에 누르는 영역 테두리 · 이름을 그려요.
 /// - `-openTab <kitchen|mealPlan|shopping>`: 켜자마자 그 앱 탭을 골라요.
+/// - `-resetKitchenGuide`: 첫 방문 기록 · 요정 멘트 순서를 지워요 (켤 때 한 번, 저장돼요 — 다음엔 인자 없이 켜도 첫 방문).
+/// - `-forceFirstVisit`: 멘트 순서는 두고 첫 방문을 처음(1번)부터 다시 보게 저장하고 켜요.
+/// - `-firstVisitFromSheet`: 첫 방문을 "5번부터" 상태로 저장하고 켜요 (부엌 메인은 평소, 시트를 열면 5 · 6번).
+/// - `-skipFirstVisit`: 첫 방문을 마친 것으로 저장하고 켜요 (돌려 쓰는 멘트부터 봐요).
+/// - `-firstVisitStep <nudge|opening|door|play>`: 첫 방문 1번 대신 2번(재촉) · 3번(냉장고를 누른 모습) · 4번 장면(문 열림)에서
+///   멈춰요. 시트는 안 열려요 (화면 캡처용). `opening`은 3번(누른 뒤 0.8초 동안의 모습, 글자는 끝까지)에서 멈추고, `door`는 3번 0.8초를 건너뛰어 4번 장면(카메라가 다가가기)을 `-firstVisitDoorAt <초>`(다가가기 시작 뒤 시각 — 0.15 · 0.3 다가가기 중 · 0.6 클로즈업으로 바꿔 끼운 순간 · 0.9 문 열림 중간 · 1.2 다 열림 · 1.5 머무르기 끝)에 멈춰 그려요. 시각이 없으면 장면이 한 번 흘러 Figma 4번 모습에서 멈춰요.
+///   `play`는 켜고 2초 뒤 냉장고를 누른 것처럼 3 → 4 → 5를 실제 시간으로 끝까지 보여요 (시트까지 — 화면 녹화로 시트가 덮는 순간을 볼 때).
+///   `tooltip`은 시트 6번(툴팁만, 카드 없음)으로 바로 가요 — `-forceFirstVisit -openSpace fridge -firstVisitStep tooltip`.
+///   (5번 카드만인 모습은 `-forceFirstVisit -openSpace fridge`, 3초 뒤 6번으로 넘어가요.)
+/// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
+/// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
+/// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
+/// - `-fairyLine <문구>`: 켜자마자 안내 카드 문구를 그 글자로 바꿔요 (`\n`은 줄바꿈). 8초 뒤엔 돌려 쓰는 멘트로 넘어가요 (화면 캡처용).
 enum DebugLaunchOptions {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
 
@@ -22,20 +38,40 @@ enum DebugLaunchOptions {
 
     static var openSpace: SpaceKey? { value(after: "-openSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var selectItemKey: String? { value(after: "-selectItem") }
+    static var openCompartment: String? { value(after: "-openCompartment") }
     static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
     static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var showsKitchenHitAreas: Bool { arguments.contains("-showKitchenHitAreas") }
+    static var firstVisitStep: String? { value(after: "-firstVisitStep") }
+    static var fairyLine: String? { value(after: "-fairyLine")?.replacingOccurrences(of: "\\n", with: "\n") }
     static var openTab: AppTab? { value(after: "-openTab").flatMap(AppTab.init(rawValue:)) }
 
-    /// (재료 키, 양) — 앞쪽이 최근에 넣은 것.
-    static let sampleFridgeItems: [(String, Amount)] = [
-        ("milk", .normal), ("unsalted_butter", .plenty), ("egg", .low), ("sliced_cheese", .normal),
-        ("yogurt_cup", .plenty), ("cream_cheese", .low), ("pizza_cheese", .normal),
-        ("water", .plenty), ("cola", .normal), ("orange_juice", .low),
-        ("beef", .normal), ("pork", .low), ("sausage", .plenty),
-        ("tofu", .normal), ("kimchi", .plenty),
-        ("green_onion", .normal), ("carrot", .low), ("tomato", .plenty), ("broccoli", .normal),
+    /// 앱 실행마다 한 번만 적용해요 (`RootView`가 다시 만들어져도 지우지 않게).
+    @MainActor private static var appliedKitchenGuide = false
+
+    @MainActor
+    static func applyKitchenGuide(to store: FairyGuideStore) {
+        guard !appliedKitchenGuide else { return }
+        appliedKitchenGuide = true
+        if arguments.contains("-resetKitchenGuide") { store.reset() }
+        if arguments.contains("-forceFirstVisit") { store.firstVisitProgress = .start }
+        if arguments.contains("-firstVisitFromSheet") { store.firstVisitProgress = .fromSheet }
+        if arguments.contains("-skipFirstVisit") { store.firstVisitProgress = .done }
+    }
+
+    /// (재료 키, 양 0–100) — 앞쪽이 최근에 넣은 것. 조금 20 · 보통 50 · 넉넉 85가 고루 보이게.
+    static let sampleFridgeItems: [(String, Int)] = [
+        ("milk", 50), ("unsalted_butter", 85), ("egg", 20), ("sliced_cheese", 50),
+        ("yogurt_cup", 85), ("cream_cheese", 20), ("pizza_cheese", 50),
+        ("water", 85), ("cola", 50), ("orange_juice", 20),
+        ("beef", 50), ("pork", 20), ("sausage", 85),
+        ("tofu", 50), ("kimchi", 85),
+        ("green_onion", 50), ("carrot", 20), ("tomato", 85), ("broccoli", 50),
     ]
+
+    /// 양념 장류·소스 샘플 (양 없음) — 칸 상세 양념 화면 확인용. 앞쪽이 최근.
+    static let sampleSeasoningItems = ["gochujang", "doenjang", "ketchup", "mayonnaise",
+                                       "tomato_pasta_sauce", "wholegrain_mustard"]
 
     @MainActor
     static func apply(to context: ModelContext) {
@@ -46,8 +82,12 @@ enum DebugLaunchOptions {
         for (index, sample) in sampleFridgeItems.enumerated() {
             let date = now.addingTimeInterval(-Double(index) * 60)
             if let item = try? inventory.add(ingredientKey: sample.0, to: .fridge, at: date) {
-                item.amountLevel = sample.1
+                item.setAmountPercent(sample.1)
             }
+        }
+        for item in inventory.items(in: .seasoning) { context.delete(item) }
+        for (index, key) in sampleSeasoningItems.enumerated() {
+            _ = try? inventory.add(ingredientKey: key, to: .seasoning, at: now.addingTimeInterval(-Double(index) * 60))
         }
         if let key = value(after: "-removeItem") {
             for item in inventory.items(in: .fridge) where item.ingredientKey == key { context.delete(item) }
