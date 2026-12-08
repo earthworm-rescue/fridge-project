@@ -16,15 +16,16 @@ struct SeededGenerator: RandomNumberGenerator {
 
 @Suite("Fairy line rotation")
 struct FairyRotationTests {
-    @Test("처음 한 바퀴는 1 → 5 순서대로예요")
+    @Test("처음 한 바퀴는 1 → 7 순서대로예요")
     func firstCycleInOrder() {
         var rotation = FairyRotation.initial()
         var generator = SeededGenerator(state: 1)
-        let lines = (0..<5).map { _ in rotation.next(using: &generator) }
-        #expect(lines == [0, 1, 2, 3, 4])
+        let lines = (0..<7).map { _ in rotation.next(using: &generator) }
+        #expect(lines == [0, 1, 2, 3, 4, 5, 6])
+        #expect(FairyLines.rotation.count == 7)
     }
 
-    @Test("다음 바퀴부터는 다섯 줄을 한 번씩 섞어 쓰고, 바퀴가 넘어갈 때 바로 전 멘트가 다시 나오지 않아요",
+    @Test("다음 바퀴부터는 일곱 줄을 한 번씩 섞어 쓰고, 바퀴가 넘어갈 때 바로 전 멘트가 다시 나오지 않아요",
           arguments: UInt64(0)..<200)
     func shuffledCyclesNeverRepeatPrevious(seed: UInt64) {
         var rotation = FairyRotation.initial()
@@ -32,13 +33,13 @@ struct FairyRotationTests {
         var previous: Int?
         for cycle in 0..<6 {
             var seen: [Int] = []
-            for _ in 0..<5 {
+            for _ in 0..<7 {
                 let line = rotation.next(using: &generator)
                 #expect(line != previous, "cycle \(cycle)")
                 previous = line
                 seen.append(line)
             }
-            #expect(Set(seen) == Set(0..<5))
+            #expect(Set(seen) == Set(0..<7))
         }
     }
 

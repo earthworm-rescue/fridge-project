@@ -2,24 +2,6 @@ import Testing
 import Foundation
 @testable import Fridge
 
-/// 기다림을 테스트가 직접 끝내는 시계. 기다리는 시간들을 모아 두고 `fire`로 깨워요.
-private actor ManualSleeper {
-    private var waiters: [(seconds: Double, continuation: CheckedContinuation<Void, Never>)] = []
-
-    func sleep(_ seconds: Double) async throws {
-        await withCheckedContinuation { waiters.append((seconds, $0)) }
-        try Task.checkCancellation()
-    }
-
-    var pending: [Double] { waiters.map(\.seconds) }
-
-    func fire(_ seconds: Double) {
-        let ready = waiters.filter { $0.seconds == seconds }
-        waiters.removeAll { $0.seconds == seconds }
-        ready.forEach { $0.continuation.resume() }
-    }
-}
-
 @MainActor
 @Suite("Lamp reply returns to the previous line")
 struct LightReplyTests {
@@ -33,8 +15,9 @@ struct LightReplyTests {
         return (guide, store)
     }
 
-    private func waitForTimer(_ sleeper: ManualSleeper, count: Int = 1) async {
-        for _ in 0..<2000 where await sleeper.pending.count < count { await Task.yield() }
+    /// 살아 있는 시계가 `expected`가 될 때까지 기다려요 (취소 · 새 시계가 비동기로 반영돼요).
+    private func waitFor(_ sleeper: ManualSleeper, _ expected: [Double]) async {
+        for _ in 0..<5000 where await sleeper.pending.sorted() != expected.sorted() { await Task.yield() }
     }
 
     private func settle(_ until: @MainActor () -> Bool) async {
@@ -52,10 +35,10 @@ struct LightReplyTests {
         guide.toggleLight(animated: true)
         #expect(guide.speech.message == FairyLines.lightsOff)
         #expect(guide.speech.hopCount == 1)
-        // 글자가 다 나오기 전에는 3초를 세지 않아요.
-        #expect(await sleeper.pending.isEmpty)
+        // 글자가 다 나오기 전에는 3초를 세지 않고, 8초 돌려 쓰기 시계도 멈춰요.
+        #expect(!(await sleeper.pending.contains(3)))
         await settle { !guide.speech.isTyping }
-        await waitForTimer(sleeper)
+        await waitFor(sleeper, [3])
         #expect(guide.speech.revealed == FairyLines.lightsOff.count)
         #expect(await sleeper.pending == [KitchenGuide.lightReplyHold])
         #expect(KitchenGuide.lightReplyHold == 3)
@@ -70,8 +53,9 @@ struct LightReplyTests {
         #expect(guide.lineBeforeLightReply == nil)
         #expect(guide.isNight, "멘트만 돌아가고 밤은 그대로예요")
         #expect(store.rotation == rotation, "돌려 쓰기 순서는 넘어가지 않아요")
-        // 원래 멘트가 다 나온 뒤에는 더 세지 않아요.
-        #expect(await sleeper.pending.isEmpty)
+        // 원래 멘트가 다 나온 뒤에는 3초는 더 세지 않고, 돌려 쓰기 8초를 처음부터 세요.
+        await waitFor(sleeper, [KitchenGuide.rotationInterval])
+        #expect(await sleeper.pending == [8])
     }
 
     @Test("3초 안에 다시 누르면 새 대답으로 바뀌고 3초를 다시 세요. 돌아갈 멘트는 처음 것이에요")
@@ -82,13 +66,15 @@ struct LightReplyTests {
         let before = guide.speech.message
 
         guide.toggleLight(animated: false)
-        await waitForTimer(sleeper)
+        await waitFor(sleeper, [3])
         #expect(await sleeper.pending == [3])
         guide.toggleLight(animated: false)
-        await waitForTimer(sleeper, count: 2)
+        // 앞 3초 시계는 취소되고 새 시계 하나만 남아요.
+        for _ in 0..<20 { await Task.yield() }
+        await waitFor(sleeper, [3])
+        #expect(await sleeper.pending == [3])
         #expect(guide.speech.message == FairyLines.lightsOn)
         #expect(guide.lineBeforeLightReply == before)
-        // 앞 시계는 취소됐고 새 시계 하나만 남아요 (취소된 것은 깨워도 아무 일 없어요).
         await sleeper.fire(3)
         await settle { guide.speech.message == before }
         #expect(guide.speech.message == before)
@@ -106,7 +92,7 @@ struct LightReplyTests {
         #expect(guide.speech.message == FairyLines.lightsOff)
         #expect(guide.speech.revealed == FairyLines.lightsOff.count)
         #expect(!guide.speech.isTyping)
-        await waitForTimer(sleeper)
+        await waitFor(sleeper, [3])
         #expect(await sleeper.pending == [3])
         await sleeper.fire(3)
         await settle { guide.speech.message == before }
@@ -121,7 +107,7 @@ struct LightReplyTests {
         let (guide, _) = try makeGuide("LightReplyTests.visit", sleeper: sleeper)
         guide.enter(.appLaunch, animated: false)
         guide.toggleLight(animated: false)
-        await waitForTimer(sleeper)
+        await waitFor(sleeper, [3])
         guide.enter(.returnFromOtherTab, animated: false)
         let fresh = guide.speech.message
         #expect(guide.lineBeforeLightReply == nil)
