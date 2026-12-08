@@ -207,16 +207,16 @@ struct FairyGuideCard: View {
 
     var body: some View {
         GuideCard(mode: mode) {
-            FairyView(mouth: speech.mouth, hopCount: speech.hopCount, isHopping: speech.isHopping)
+            FairyView(mouth: speech.shownMouth, hopCount: speech.hopCount, isHopping: speech.isHopping)
         } message: {
-            Text(Self.typedText(speech.message, revealed: speech.revealed, color: mode.textColor))
+            Text(Self.typedText(speech.shownText, revealed: speech.shownRevealed, color: mode.textColor))
         }
         .onTapGesture {
             speech.skip()
             onTap?()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(speech.message)
+        .accessibilityLabel(speech.shownText)
         .accessibilityAddTraits(.isStaticText)
     }
 
