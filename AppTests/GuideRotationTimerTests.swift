@@ -46,30 +46,41 @@ struct GuideRotationTimerTests {
         #expect(guide.speech.message == FairyLines.rotation[2])
     }
 
+    /// 글자 시계를 한 박자씩 깨우며 입이 벌어진 적이 있는지 봐요 (글자가 다 나올 때까지).
+    private func typeThrough(_ speech: FairySpeech, _ typing: ManualSleeper) async -> Bool {
+        var sawOpenMouth = false
+        for _ in 0..<200 where speech.isTyping {
+            for _ in 0..<5000 where await typing.pending.isEmpty && speech.isTyping { await Task.yield() }
+            guard let next = await typing.pending.first else { break }
+            let before = speech.revealed
+            await typing.fire(next)
+            await settle { speech.revealed != before || !speech.isTyping || speech.mouth == .closed }
+            if speech.mouth != .closed { sawOpenMouth = true }
+        }
+        return sawOpenMouth
+    }
+
     @Test("8초로 바뀔 때도 한 글자씩 나오고 입이 움직여요 (폴짝은 없음)")
     func eightSecondChangeTypesWithMouth() async throws {
         let sleeper = ManualSleeper()
-        let (guide, _) = try makeGuide("GuideRotationTimerTests.mouth", sleeper: sleeper)
+        let typing = ManualSleeper()
+        let defaults = try #require(UserDefaults(suiteName: "GuideRotationTimerTests.mouth"))
+        defaults.removePersistentDomain(forName: "GuideRotationTimerTests.mouth")
+        let store = FairyGuideStore(defaults: defaults)
+        store.isFirstVisitComplete = true
+        let guide = KitchenGuide(speech: FairySpeech(sleep: { try await typing.sleep($0) }), store: store,
+                                 sleep: { try await sleeper.sleep($0) })
         guide.enter(.appLaunch, animated: true)
         #expect(guide.speech.hopCount == 0, "앱을 열 때는 폴짝하지 않아요")
         #expect(!guide.speech.isHopping)
-        var sawOpenMouth = false
-        for _ in 0..<5000 where guide.speech.isTyping {
-            if guide.speech.mouth != .closed { sawOpenMouth = true }
-            await Task.yield()
-        }
-        #expect(sawOpenMouth, "말할 때 입이 움직여요")
+        #expect(await typeThrough(guide.speech, typing), "말할 때 입이 움직여요")
+        #expect(!guide.speech.isTyping)
         await waitFor(sleeper, [8])
         await sleeper.fire(8)
         await settle { guide.speech.message == FairyLines.rotation[1] }
         #expect(guide.speech.isTyping, "한 글자씩 나와요")
         #expect(guide.speech.revealed < FairyLines.rotation[1].count)
-        sawOpenMouth = false
-        for _ in 0..<5000 where guide.speech.isTyping {
-            if guide.speech.mouth != .closed { sawOpenMouth = true }
-            await Task.yield()
-        }
-        #expect(sawOpenMouth)
+        #expect(await typeThrough(guide.speech, typing))
         #expect(guide.speech.hopCount == 0, "8초로 바뀔 때 폴짝하지 않아요")
     }
 

@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Lottie
+import DesignSystem
 
 /// 안내 카드의 사과요정 (80×76). 몸 · 날개 · 떠 있기 · 깜빡임은 Lottie `Motion_fairy`(3.2초 반복),
 /// 멘트가 바뀌면 `Motion_fairy_hop`(0.56초)을 한 번 뛰고 다시 `Motion_fairy` 0프레임부터 반복해요.
@@ -18,8 +19,23 @@ struct FairyView: View {
         Group {
             if reduceMotion || !FairyMotion.isBundled() {
                 // 멈춘 그림은 입을 다문 웃는 얼굴이에요 (Figma `Fairy Still` `1369:18934`).
-                Image("fairy_still")
-                    .resizable()
+                // 동작 줄이기에서도 멘트가 바뀌면 입만 잠깐 오물오물해요 (2026-12-08 사용자 결정 B):
+                // 그림에 그려진 웃는 입을 얼굴색으로 덮고 그 자리에 입 그림을 얹어요. 몸 · 날개는 그대로.
+                ZStack(alignment: .topLeading) {
+                    Image("fairy_still")
+                        .resizable()
+                    if mouth != .closed {
+                        let origin = FairyMotion.stillMouthOrigin
+                        Capsule()
+                            .fill(DSColor.Primitive.rose100)
+                            .frame(width: 4.8, height: 2.6)
+                            .offset(x: origin.x + 1.6, y: origin.y + 2.7)
+                        Image(mouth.asset)
+                            .resizable()
+                            .frame(width: FairyMotion.mouthFrame.width, height: FairyMotion.mouthFrame.height)
+                            .offset(x: origin.x, y: origin.y)
+                    }
+                }
             } else {
                 FairyLottieView(mouth: mouth, hopCount: hopCount, startWithHop: isHopping)
             }
@@ -38,6 +54,9 @@ enum FairyMotion {
     static let mouthLayer = "Fairy"
     /// `Fairy` 레이어 좌표의 입 자리 (`Mouth Anchor` 8×8). 쉬는 자세에서 80×76 화면 기준 가운데 (38.24, 38.72).
     static let mouthFrame = CGRect(x: 28.92, y: 20.72, width: 8, height: 8)
+    /// 멈춘 그림(80×76)에서 입 자리 8×8의 왼쪽 위 — 쉬는 자세 입 가운데 (38.24, 38.72)에서 4씩 뺀 값.
+    /// 그림의 웃는 입도 이 자리에 그려져 있어요. 얼굴색은 `primitive/rose/100` (#FFF0F9, 그림 PDF와 같음).
+    static let stillMouthOrigin = CGPoint(x: 34.24, y: 34.72)
 
     static func isBundled(in bundle: Bundle = .main) -> Bool {
         [loop, hop].allSatisfy { bundle.url(forResource: $0, withExtension: "json") != nil }
