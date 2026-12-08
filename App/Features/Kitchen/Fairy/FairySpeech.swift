@@ -64,6 +64,10 @@ final class FairySpeech {
     @ObservationIgnored private let sleep: @Sendable (Double) async throws -> Void
 
     var isTyping: Bool { task != nil }
+    /// 지금 멘트가 폴짝으로 시작하는지 (`say(_:animated:hop:)`의 `hop`).
+    @ObservationIgnored private var hopsThisLine = false
+    /// 폴짝 중 (글자가 아직 하나도 안 나왔고 이 멘트가 폴짝으로 시작해요).
+    var isHopping: Bool { isTyping && revealed == 0 && hopsThisLine }
 
     init(message: String = "",
          sleep: @escaping @Sendable (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
@@ -73,10 +77,12 @@ final class FairySpeech {
     }
 
     /// 새 멘트를 말해요. `animated`이면 폴짝 → 착지하면서 한 글자씩, 아니면 (동작 줄이기) 한 번에 · 입 다묾.
-    func say(_ text: String, animated: Bool) {
+    /// `hop: false`면 폴짝 없이 바로 한 글자씩 나와요 (조명 대답 뒤 원래 멘트로 돌아갈 때, 명세 10-4).
+    func say(_ text: String, animated: Bool, hop: Bool = true) {
         task?.cancel()
         task = nil
         message = text
+        hopsThisLine = animated && hop
         guard animated, !text.isEmpty else {
             revealed = text.count
             mouth = .closed
@@ -85,8 +91,8 @@ final class FairySpeech {
         }
         revealed = 0
         mouth = .closed
-        hopCount += 1
-        let steps = FairyTyping.script(for: text, startDelay: FairyTyping.hopLanding)
+        if hop { hopCount += 1 }
+        let steps = FairyTyping.script(for: text, startDelay: hop ? FairyTyping.hopLanding : 0)
         task = Task { [weak self, sleep] in
             for step in steps {
                 do { try await sleep(step.delay) } catch { return }

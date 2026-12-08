@@ -134,7 +134,7 @@ struct GuideCard: View {
     var body: some View {
         VStack(spacing: DSSpacing.s0_5) {
             FairyView(mouth: speech.mouth, hopCount: speech.hopCount,
-                      isHopping: speech.isTyping && speech.revealed == 0)
+                      isHopping: speech.isHopping)
             Text(Self.typedText(speech.message, revealed: speech.revealed,
                                 color: isNight ? DSColor.Text.inverse : DSColor.Text.primary))
                 .dsFont(DSFont.bodyLarge)
