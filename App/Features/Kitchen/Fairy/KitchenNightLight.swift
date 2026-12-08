@@ -14,6 +14,9 @@ struct KitchenNightLight: View {
     var isPlaying: Bool
     /// 값이 있으면 이 경과 시간(초)에 멈춰 그려요 (Debug `-freezeSway`, 화면 캡처용).
     var frozenElapsed: Double?
+    /// 있으면 그림(불빛 받은 가구 · 바닥 불빛)을 미리 그린 비트맵으로 그려요 — 첫 방문 밤 다가가기에서 이 뷰가 밝아지며
+    /// 사라질 때, 벡터 그림을 메인 스레드에서 다시 그려 다가가기가 멈추지 않게 (QA 2026-12-09, `KitchenPieceBitmaps`).
+    var bitmaps: KitchenPieceBitmaps?
 
     /// 흔들림 축 = 원뿔 꼭지 (밤 Figma (765.048, 176.373) − 2, 갓 위 끝 가운데에서 0.34pt 오른쪽 — Figma 그대로).
     /// 밤 전등 `1346:29374`는 낮과 같은 자리예요 (2026-12-08 사용자 결정, 밤 Figma x 727.222 → 그림 725.22, 낮 725).
@@ -114,9 +117,13 @@ struct KitchenNightLight: View {
     }
 
     private func piece(_ piece: KitchenPiece) -> some View {
-        Image(piece.asset)
+        image(piece.asset)
             .resizable()
             .frame(width: piece.frame.width, height: piece.frame.height)
             .offset(x: piece.frame.minX, y: piece.frame.minY)
+    }
+
+    private func image(_ asset: String) -> Image {
+        if let bitmap = bitmaps?.image(asset) { Image(uiImage: bitmap) } else { Image(asset) }
     }
 }

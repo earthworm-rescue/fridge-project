@@ -7,6 +7,8 @@ struct FirstVisitOverlayState: Equatable {
     var showsArrow: Bool
     /// 3 · 4번: 냉장고 위 반짝임.
     var showsSparkle: Bool = false
+    /// 반짝임 불투명도 — 4번 다가가기 동안 카드 · 탭 바와 같이 사라져요 (Figma 4번엔 없음).
+    var sparkleOpacity: Double = 1
 }
 
 /// 화살표 한 바퀴 (4.25초 되풀이, Figma `motion_curve_arrow` `1499:28678` — 2026-12-08 사용자 결정).
@@ -106,6 +108,7 @@ struct FirstVisitOverlay: View {
                     .stroke(Self.strokeColor, style: Self.strokeStyle(lineWidth: Self.lineWidth))
                     .frame(width: box, height: box)
                     .offset(x: Self.sparkleCenter.x - box / 2, y: Self.sparkleCenter.y - box / 2)
+                    .opacity(state.sparkleOpacity)
                     .transition(.opacity)
             }
         }

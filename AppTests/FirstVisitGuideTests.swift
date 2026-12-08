@@ -79,7 +79,7 @@ struct FirstVisitGuideTests {
         #expect(guide.speech.hopCount == 0)
     }
 
-    @Test("냉장고를 누르면 3번(반짝임 · 폴짝 · \"열게요\") 0.8초 → 4번 장면, 장면 1.4초에 냉장 시트, 1.9초에 장면을 거둬요. 그동안 탭 바는 막혀요")
+    @Test("냉장고를 누르면 3번(반짝임 · 폴짝 · \"열게요\") 0.8초 → 4번 장면(다가가기), 장면 1.5초에 냉장 시트, 시트가 올라오고 0.7초 뒤 장면을 거둬요. 그동안 탭 바는 막혀요")
     func fridgeOpensAfterDoorScene() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.open", sleeper: sleeper)
@@ -105,19 +105,23 @@ struct FirstVisitGuideTests {
         #expect(guide.doorSceneStart != nil, "0.8초에 4번 장면")
         #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: true))
         #expect(guide.isOpeningFridge, "탭 바는 4번에도 막혀요")
-        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
-        #expect(await sleeper.pending.sorted() == [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
+        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt])
+        #expect(await sleeper.pending == [FirstVisitDoorTimeline.sheetAt])
         #expect(opened.isEmpty)
         await sleeper.fire(FirstVisitDoorTimeline.sheetAt)
         await settle { !opened.isEmpty }
         #expect(opened == [.fridge])
         guide.spaceSheetOpened(hasItems: false)
-        #expect(guide.doorSceneStart != nil, "시트가 올라오는 동안 장면이 흐려져요")
-        await sleeper.fire(FirstVisitDoorTimeline.total)
+        await waitFor(sleeper, [])
+        #expect(guide.doorSceneStart != nil, "시트가 늦게 올라와도 그 전엔 거두지 않아요")
+        guide.spaceSheetAppeared()
+        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetCover])
+        #expect(guide.doorSceneStart != nil, "시트가 올라와 덮는 동안 클로즈업은 그대로 (페이드 없음)")
+        await sleeper.fire(FirstVisitDoorTimeline.sheetCover)
         await settle { guide.doorSceneStart == nil }
         #expect(guide.doorSceneStart == nil)
-        #expect(abs(FirstVisitFlow.sheetAfterTap - 2.2) < 0.0001)
-        #expect(abs(FirstVisitFlow.doneAfterTap - 2.7) < 0.0001, "누른 뒤 모두 약 2.7초")
+        #expect(abs(FirstVisitFlow.sheetAfterTap - 2.3) < 0.0001)
+        #expect(abs(FirstVisitFlow.doneAfterTap - 3.0) < 0.0001, "시트 뒤에서 거두기까지 3.0초 (눈에 보이는 흐름은 약 2.8초)")
     }
 
     @Test("3번 0.8초에 글자가 덜 나왔으면 남은 글자를 한 번에 보이고 4번 장면으로")
@@ -179,7 +183,7 @@ struct FirstVisitGuideTests {
         #expect(opened == [.fridge])
     }
 
-    @Test("4번 장면 중 한 번 더 누르면 바로 열고 장면을 거둬요 (한 번만)")
+    @Test("4번 장면 중 한 번 더 누르면 바로 열고, 시트가 올라와 덮은 뒤(0.7초) 장면을 거둬요 (한 번만)")
     func tapAgainInDoorSceneOpensNow() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.skip4", sleeper: sleeper)
@@ -192,15 +196,23 @@ struct FirstVisitGuideTests {
         await settle { guide.doorSceneStart != nil }
         #expect(guide.tap(nil, instant: false), "장면 위 누르기는 그림 밖 누르기로 와요")
         #expect(opened == [.fridge])
-        #expect(guide.doorSceneStart == nil)
+        #expect(guide.doorSceneStart != nil, "바로 거두면 시트가 올라오는 동안 부엌이 튀어 보여요")
         await waitFor(sleeper, [])
-        #expect(await sleeper.pending.isEmpty)
+        #expect(await sleeper.pending.isEmpty, "1.5초 시트 시계는 취소")
+        guide.spaceSheetAppeared()
+        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetCover])
+        await sleeper.fire(FirstVisitDoorTimeline.sheetCover)
+        await settle { guide.doorSceneStart == nil }
+        #expect(guide.doorSceneStart == nil)
+        #expect(opened == [.fridge])
     }
 
-    @Test("동작 줄이기: 3번 글자는 한 번에 (폴짝 없음), 0.8초는 그대로, 4번 장면(페이드만, 같은 시간)을 거쳐 장면 1.4초에 열어요")
-    func reduceMotionUsesFades() async throws {
+    @Test("동작 줄이기: 3번 글자는 한 번에 (폴짝 없음), 0.8초는 그대로, 그 뒤 4번 장면 없이 바로 시트")
+    func reduceMotionOpensSheetAfterStepThree() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.rmOpen", sleeper: sleeper)
+        var opened: [SpaceKey] = []
+        guide.onOpenSpace = { opened.append($0) }
         guide.enter(.appLaunch, animated: false)
         _ = guide.tap(.space(.fridge), instant: false)
         #expect(guide.speech.hopCount == 0)
@@ -209,13 +221,178 @@ struct FirstVisitGuideTests {
         #expect(guide.doorSceneStart == nil)
         await waitFor(sleeper, [FirstVisitFlow.openingHold])
         #expect(await sleeper.pending == [0.8])
+        #expect(opened.isEmpty)
+        await sleeper.fire(FirstVisitFlow.openingHold)
+        await settle { !opened.isEmpty }
+        #expect(opened == [.fridge], "0.8초에 바로 시트")
+        #expect(guide.doorSceneStart == nil, "다가가기 · 클로즈업 없음")
+        await waitFor(sleeper, [])
+        #expect(await sleeper.pending.isEmpty)
+    }
+
+    @Test("냉장고를 누르기 전엔 (앱 켜기 · 돌아오기 · 재촉 · 다시 보기) 4번 장면이 한 번도 시작하지 않아요")
+    func noDoorSceneBeforeFridgeTap() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.noCloseupBeforeTap", sleeper: sleeper)
+        guide.enter(.appLaunch, animated: true)
+        #expect(guide.doorSceneStart == nil)
+        #expect(FirstVisitDoorTimeline.frame(at: nil).showsCloseup == false)
+        await waitFor(sleeper, [3])
+        await sleeper.fire(3)
+        await settle { guide.speech.message == FairyLines.firstVisitNudge }
+        #expect(guide.doorSceneStart == nil, "2번 재촉")
+        _ = guide.tap(nil, instant: false)
+        #expect(guide.doorSceneStart == nil, "냉장고 아닌 곳 누름")
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: true)
+        #expect(guide.doorSceneStart == nil, "돌아오기")
+        #if DEBUG
+        guide.debugReplayFirstVisit(hiding: [UUID](), animated: true)
+        #expect(guide.doorSceneStart == nil, "다시 보기")
+        #endif
+        guide.enter(.appLaunch, animated: false)
+        #expect(guide.doorSceneStart == nil, "동작 줄이기로 켜기")
+        #expect(guide.isOpeningFridge == false)
+    }
+
+    @Test("홈으로 나가면 (3번 · 다가가기 · 문 열림 중) 비활성에 바로 1번 모습, 백그라운드에 진짜로 1번 — 1번 멘트 다 쓴 채, 반짝임 · 4번 장면 없음",
+          arguments: ["step3", "pushIn", "door"])
+    func inactiveReturnsToStepOne(moment: String) async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.inactive.\(moment)", sleeper: sleeper)
+        var opened: [SpaceKey] = []
+        guide.onOpenSpace = { opened.append($0) }
+        guide.enter(.appLaunch, animated: true)
+        _ = guide.tap(.space(.fridge), instant: false)
+        await waitFor(sleeper, [FirstVisitFlow.openingHold])
+        if moment != "step3" {
+            await sleeper.fire(FirstVisitFlow.openingHold)
+            await settle { guide.doorSceneStart != nil }
+            // 장면 안 시각(다가가기 0.3 · 문 0.9)은 뷰가 시계로 정해요 — 모델은 장면 중이에요.
+            #expect(guide.doorSceneStart != nil)
+        }
+        #expect(guide.overlay?.showsSparkle == true)
+        // 비활성 (앱 전환기 사진 전): 보이는 것만 1번.
+        guide.coverForSnapshot()
+        #expect(guide.isCoveredForSnapshot, "덮는 동안 바깥은 4번 장면 대신 평소 부엌을 그려요")
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: false))
+        #expect(guide.speech.shownText == FairyLines.firstVisit)
+        #expect(guide.speech.shownRevealed == FairyLines.firstVisit.count)
+        #expect(guide.speech.shownMouth == .closed)
+        #expect(!guide.speech.isHopping)
+        // 백그라운드: 진짜로 1번.
+        guide.prepareForSnapshot()
+        #expect(guide.doorSceneStart == nil, "4번 장면 없음 → 부엌 원래 크기 · 카드 · 탭 바 그대로")
+        #expect(FirstVisitDoorTimeline.frame(at: nil) == .rest)
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: false),
+                "반짝임 없음 · 화살표는 돌아올 때 빈 화살표부터 새로 그리려고 잠깐 숨겨요")
+        #expect(!guide.isOpeningFridge)
+        #expect(guide.speech.message == FairyLines.firstVisit)
+        #expect(!guide.speech.isTyping, "글자가 치는 중이 아니에요 (사진과 돌아온 화면이 같게)")
+        #expect(guide.speech.revealed == FairyLines.firstVisit.count)
+        #expect(!guide.speech.isHopping)
+        // 홈으로 나갔다 돌아와도 1번 멘트를 다시 치지 않고 그대로 (사진과 같게).
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: true)
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false), "돌아오면 화살표 새로")
+        guide.becameActive()
+        #expect(!guide.isCoveredForSnapshot)
+        #expect(guide.speech.message == FairyLines.firstVisit)
+        #expect(guide.speech.shownText == FairyLines.firstVisit)
+        #expect(!guide.speech.isTyping)
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false))
+        await waitFor(sleeper, [3])
+        #expect(await sleeper.pending == [3], "재촉 3초는 새로 (시트 시계는 없음)")
+        #expect(opened.isEmpty, "시트는 안 열려요")
+        // 그다음 새로 들어오기는 평소처럼 한 글자씩.
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: true)
+        #expect(guide.speech.isTyping)
+    }
+
+    @Test("제어 센터 · 알림 센터처럼 비활성만 갔다 오면 (3번 · 다가가기 중) 1번으로 돌아가지 않고 하던 대로 이어져요",
+          arguments: ["step3", "pushIn"])
+    func inactiveOnlyKeepsProgress(moment: String) async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.inactiveOnly.\(moment)", sleeper: sleeper)
+        var opened: [SpaceKey] = []
+        guide.onOpenSpace = { opened.append($0) }
+        guide.enter(.appLaunch, animated: true)
+        _ = guide.tap(.space(.fridge), instant: false)
+        await waitFor(sleeper, [FirstVisitFlow.openingHold])
+        if moment == "pushIn" {
+            await sleeper.fire(FirstVisitFlow.openingHold)
+            await settle { guide.doorSceneStart != nil }
+        }
+        let sceneStart = guide.doorSceneStart
+        let line = guide.speech.message
+        #expect(line == FairyLines.firstVisitOpening)
+
+        guide.coverForSnapshot()
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: false))
+        #expect(guide.speech.shownText == FairyLines.firstVisit, "사진엔 1번 멘트")
+        #expect(guide.speech.message == line, "말하던 멘트는 그대로")
+        #expect(guide.doorSceneStart == sceneStart, "4번 장면 시계도 그대로 (보이는 건 평소 부엌)")
+        #expect(guide.isOpeningFridge)
+
+        if moment == "pushIn" {
+            // 덮어 둔 동안 장면이 끝나도 시트는 돌아올 때까지 미뤄요 (그 사이 백그라운드로 가면 1번부터라).
+            await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt])
+            await sleeper.fire(FirstVisitDoorTimeline.sheetAt)
+            await settle { false }
+            #expect(opened.isEmpty)
+        }
+
+        guide.becameActive()
+        #expect(!guide.isCoveredForSnapshot)
+        #expect(guide.overlay?.showsSparkle == true, "3번 반짝임 그대로")
+        #expect(guide.speech.shownText == line)
+        #expect(guide.doorSceneStart == sceneStart)
+        // 남은 시계대로 이어져요.
+        if moment == "step3" {
+            await sleeper.fire(FirstVisitFlow.openingHold)
+            await settle { guide.doorSceneStart != nil }
+            #expect(guide.doorSceneStart != nil, "0.8초 뒤 4번 장면")
+        } else {
+            #expect(opened == [.fridge], "돌아오자마자 미뤄 둔 시트")
+        }
+    }
+
+    @Test("홈으로 나가는 중 (비활성) 4번 장면이 끝나도 시트를 열지 않고, 백그라운드로 가면 돌아왔을 때 1번")
+    func sheetHeldWhileLeaving() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.sheetHeld", sleeper: sleeper)
+        var opened: [SpaceKey] = []
+        guide.onOpenSpace = { opened.append($0) }
+        guide.enter(.appLaunch, animated: true)
+        _ = guide.tap(.space(.fridge), instant: false)
+        await waitFor(sleeper, [FirstVisitFlow.openingHold])
         await sleeper.fire(FirstVisitFlow.openingHold)
         await settle { guide.doorSceneStart != nil }
-        #expect(guide.doorSceneStart != nil)
-        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
-        #expect(await sleeper.pending.sorted() == [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
-        let frame = FirstVisitDoorTimeline.frame(at: 0.4, reduceMotion: true)
-        #expect(frame.doorProgress == 1 && frame.closedDoorOpacity == 0, "문은 움직이지 않고 페이드만")
+        guide.coverForSnapshot()
+        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt])
+        await sleeper.fire(FirstVisitDoorTimeline.sheetAt)
+        await settle { false }
+        guide.prepareForSnapshot()
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: true)
+        guide.becameActive()
+        #expect(opened.isEmpty, "1번부터 — 시트는 안 열려요")
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false))
+    }
+
+    @Test("첫 방문이 아니면 비활성 · 백그라운드로 가도 그대로예요")
+    func inactiveOutsideFirstVisitDoesNothing() async throws {
+        let sleeper = ManualSleeper()
+        let (doneGuide, _) = try makeGuide("FirstVisitGuideTests.inactiveDone", sleeper: sleeper, progress: .done)
+        doneGuide.enter(.appLaunch, animated: true)
+        let line = doneGuide.speech.message
+        doneGuide.coverForSnapshot()
+        #expect(!doneGuide.isCoveredForSnapshot)
+        #expect(doneGuide.speech.shownText == line)
+        doneGuide.prepareForSnapshot()
+        #expect(doneGuide.speech.message == line)
+        #expect(doneGuide.overlay == nil)
     }
 
     @Test("VoiceOver면 4번 장면 · 기다림 없이 바로 열어요")

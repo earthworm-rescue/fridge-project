@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 import Observation
 
@@ -43,10 +44,22 @@ final class KitchenGuide {
 
     @ObservationIgnored private var nudgeTask: Task<Void, Never>?
     @ObservationIgnored private var openTask: Task<Void, Never>?
-    /// 4번 클로즈업을 거두는 시계 (시트가 열린 뒤에도 페이드 아웃이 끝날 때까지 남아요).
+    /// 4번 장면을 거두는 시계 (시트가 다 올라와 클로즈업을 덮은 뒤 부엌을 원래대로).
     @ObservationIgnored private var doorSceneTask: Task<Void, Never>?
-    /// 4번 클로즈업(`FirstVisitDoorScene`)이 시작한 순간 (냉장고를 누르고 3번 0.8초 뒤) — 장면을 보여 주는 동안만 값이 있어요.
+    /// 4번 장면(다가가기 → 클로즈업 · 문 열림, `FirstVisitDoorTimeline`)이 시작한 순간 (냉장고를 누르고 3번 0.8초 뒤).
+    /// 장면을 보여 주는 동안만 값이 있어요 — 냉장고를 누르기 전엔 늘 `nil`이라 클로즈업이 뷰 트리에 없어요.
     private(set) var doorSceneStart: Date?
+    /// 앱이 비활성으로 갈 때 1번 모습으로 되돌려 놓았는지 (`prepareForSnapshot`). 그러면 돌아올 때 1번 멘트를
+    /// 다시 한 글자씩 치지 않고 그대로 보여요 — iOS 화면 사진(다 쓴 멘트)에서 돌아온 화면으로 넘어갈 때 글자가 비쳐 보이지 않게.
+    @ObservationIgnored private var resumesShownLine = false
+    /// 비활성 동안 화살표를 숨겨 둬요 — 화살표는 시계로 그렸다 지웠다 해서, 사진 속 모습과 돌아온 순간의 모습이 달라
+    /// 비쳐 보여요. 돌아오면 (`enter` · `becameActive`) 처음부터(빈 화살표에서) 다시 그려요.
+    private(set) var hidesArrowForSnapshot = false
+    /// 비활성 동안 1번 모습으로 덮어 보이는 중 (`coverForSnapshot`) — 진행은 그대로, 보이는 것만 1번이에요.
+    /// 바깥(`RootView`)은 이 동안 4번 장면을 평소 부엌(`Frame.rest`)으로 그려요.
+    private(set) var isCoveredForSnapshot = false
+    /// 덮어 둔 동안 3 · 4번이 끝나 냉장 시트를 열 때가 됐어요 — 돌아오면 (`becameActive`) 열어요.
+    @ObservationIgnored private var opensFridgeWhenActive = false
     /// 멘트를 한 글자씩 말할지 (동작 줄이기가 아니면 참). 새로 들어올 때 받아 둬요.
     @ObservationIgnored private var animated = true
     /// 시트를 닫고 돌아오면 바로 돌려 쓰기 다음 멘트를 말해야 하는지 — 부엌 카드에 첫 방문 멘트가 남아 있을 때
@@ -103,7 +116,8 @@ final class KitchenGuide {
     /// 그림 위에 그릴 첫 방문 안내 (화살표 · 반짝임).
     var overlay: FirstVisitOverlayState? {
         guard let firstVisit, firstVisit.locksKitchen else { return nil }
-        return FirstVisitOverlayState(showsArrow: firstVisit.showsArrow, showsSparkle: firstVisit.showsSparkle)
+        return FirstVisitOverlayState(showsArrow: firstVisit.showsArrow && !hidesArrowForSnapshot,
+                                      showsSparkle: firstVisit.showsSparkle && !isCoveredForSnapshot)
     }
 
     /// 앱을 켤 때 재료가 이미 있어요 (iCloud로 받은 새 기기 · 다시 설치) → 첫 방문을 끝난 것으로 쳐요 (명세 10-3).
@@ -141,10 +155,15 @@ final class KitchenGuide {
         cancelRotationTimer()
         cancelFirstVisitTimers()
         endDoorScene()
+        hidesArrowForSnapshot = false
         if progress == .start {
             // 1~4번은 끊기면 1번부터 (화살표 · 멘트 · 재촉 3초 모두 새로). 누른 것이 없어서 폴짝하지 않아요.
             firstVisit = FirstVisitFlow()
-            speech.say(FairyLines.firstVisit, animated: animated, hop: false)
+            if resumesShownLine {
+                speech.show(FairyLines.firstVisit)
+            } else {
+                speech.say(FairyLines.firstVisit, animated: animated, hop: false)
+            }
         } else {
             firstVisit = nil
             sayNextRotationLine(animated: animated)
@@ -165,6 +184,44 @@ final class KitchenGuide {
         isNight = wasNight
     }
     #endif
+
+    /// 앱이 비활성으로 가요 (홈 · 앱 전환기 · 제어 센터 · 알림 센터 — `.inactive`는 iOS가 앱 전환기 사진을 찍기 전에 와요).
+    /// 1~4번이면 돌아왔을 때 보일 1번 모습(1번 멘트 다 쓴 채 · 화살표 · 반짝임 없음 · 4번 장면 없음 · 부엌 원래 크기)으로
+    /// 지금 바로 **덮어** 보여요. 그래야 앱 전환기 사진이 돌아온 화면과 같아, 돌아오는 순간 3번 멘트 · 반짝임 · 클로즈업이
+    /// 1번 위에 반투명으로 비치지 않아요 (2026-12-08 사용자 제보 · QA 재현). 진행 · 시계는 그대로라, 제어 센터처럼
+    /// 백그라운드로 가지 않고 돌아오면 (`becameActive`) 덮개만 걷혀 하던 대로 이어져요. 백그라운드로 가면
+    /// `prepareForSnapshot`이 진짜로 1번으로 되돌려요. 바깥(`RootView`)이 움직임을 끄고 불러요.
+    func coverForSnapshot() {
+        guard firstVisit != nil, progress == .start else { return }
+        isCoveredForSnapshot = true
+        hidesArrowForSnapshot = true
+        speech.cover(FairyLines.firstVisit)
+    }
+
+    /// 앱이 백그라운드로 가요. 1~4번이면 돌아왔을 때 1번부터라 지금 진짜로 1번으로 되돌려요 (덮어 둔 모습과 같아요).
+    /// 1번 멘트는 다 쓴 채로 둬서 돌아왔을 때 다시 치지 않아요.
+    func prepareForSnapshot() {
+        guard firstVisit != nil, progress == .start else { return }
+        opensFridgeWhenActive = false
+        cancelFirstVisitTimers()
+        endDoorScene()
+        firstVisit = FirstVisitFlow()
+        speech.show(FairyLines.firstVisit)
+        resumesShownLine = true
+        hidesArrowForSnapshot = true
+    }
+
+    /// 앱이 다시 활성이 됐어요 (돌아오기 처리가 끝난 뒤). 비활성 때 덮어 둔 것 · 되돌려 둔 표시를 지워요.
+    func becameActive() {
+        resumesShownLine = false
+        hidesArrowForSnapshot = false
+        isCoveredForSnapshot = false
+        speech.cover(nil)
+        if opensFridgeWhenActive {
+            opensFridgeWhenActive = false
+            if firstVisit?.isOpening == true { onOpenSpace?(.fridge) }
+        }
+    }
 
     /// 다른 탭으로 갔거나 앱이 백그라운드로 갔어요. 8초를 멈춰요 (돌아오면 새로 들어온 것이라 새 멘트).
     /// 1~4번이었으면 끊긴 것이라 돌아오면 1번부터예요.
@@ -227,7 +284,7 @@ final class KitchenGuide {
 
     /// 그림(또는 VoiceOver 버튼)을 눌렀어요. 1~4번 안내가 처리했으면 `true` — 바깥은 아무것도 안 해요.
     /// `destination`이 `nil`이면 누르는 영역 밖(싱크대 · 오븐 등 그 밖의 그림)을 누른 거예요.
-    /// `instant`: VoiceOver면 3 · 4번 없이 바로 열어요 (동작 줄이기는 3번 0.8초 + 페이드만 하는 4번 장면을 거쳐요).
+    /// `instant`: VoiceOver면 3 · 4번 없이 바로 열어요 (동작 줄이기는 3번 0.8초 뒤 4번 장면 없이 바로 시트).
     func tap(_ destination: KitchenDestination?, instant: Bool) -> Bool {
         guard var flow = firstVisit, flow.locksKitchen else { return false }
         let effect = flow.tap(destination, instant: instant)
@@ -248,7 +305,7 @@ final class KitchenGuide {
             nudgeTask?.cancel()
             nudgeTask = nil
             // 3번 (0.8초): 화살표 대신 반짝임 + "냉장고 문을 열게요!"(폴짝, 보통 빠르기로 한 글자씩).
-            // 동작 줄이기면 글자는 한 번에, 폴짝 없이 — 0.8초는 그대로 (2026-12-08 사용자 결정).
+            // 동작 줄이기면 글자는 한 번에, 폴짝 없이 — 0.8초는 그대로 (2026-12-08 사용자 결정), 그 뒤 4번 장면 없이 바로 시트.
             speech.say(FairyLines.firstVisitOpening, animated: animated, hop: animated)
             openTask = Task { [weak self, sleep] in
                 do { try await sleep(FirstVisitFlow.openingHold) } catch { return }
@@ -256,7 +313,11 @@ final class KitchenGuide {
                 self.openTask = nil
                 // 0.8초에 글자가 덜 나왔으면 남은 글자를 한 번에.
                 self.speech.skip()
-                self.startDoorScene()
+                if self.animated {
+                    self.startDoorScene()
+                } else {
+                    self.openFridgeAfterScene()
+                }
             }
         case .openNow:
             nudgeTask?.cancel()
@@ -266,26 +327,55 @@ final class KitchenGuide {
         case .skipToSheet:
             openTask?.cancel()
             openTask = nil
-            endDoorScene()
+            // 4번 장면 중이면 바로 거두지 않고 (부엌이 튀어 보이지 않게) 시트가 다 올라와 덮은 뒤에 거둬요 (`spaceSheetAppeared`).
             onOpenSpace?(.fridge)
         }
         return true
     }
 
-    /// 4번 장면 (1.9초): 장면 1.4초(페이드 아웃 시작)에 시트를 열고, 페이드 아웃이 끝나는 1.9초에 장면을 거둬요.
+    /// 4번 장면: 다가가기 0.6 → 문 열림 0.6 → 머무르기 0.3, 장면 1.5초에 시트를 열어요. 장면은 시트가 올라오기 시작하고
+    /// `sheetCover`(0.7)초 뒤(다 덮은 뒤)에 거둬요 — `spaceSheetAppeared` (부엌 크기 · 카드 · 탭 바가 시트 뒤에서 원래대로).
+    /// 시간으로만 거두면 시트를 처음 그리느라 늦게 올라올 때 (Debug 시뮬레이터에서 1초 넘게) 평소 부엌이 먼저 비쳐요.
     private func startDoorScene() {
         doorSceneStart = Date()
         openTask = Task { [weak self, sleep] in
             do { try await sleep(FirstVisitDoorTimeline.sheetAt) } catch { return }
             guard let self, !Task.isCancelled, self.firstVisit?.isOpening == true else { return }
             self.openTask = nil
-            self.onOpenSpace?(.fridge)
+            self.openFridgeAfterScene()
         }
+    }
+
+    /// 3 · 4번 끝에 냉장 시트를 열어요. 비활성으로 덮어 둔 동안이면 (제어 센터 · 알림 센터, 또는 홈으로 나가는 중) 돌아올 때까지
+    /// 미뤄요 — 그 사이 백그라운드로 가면 1번부터라 열지 않아요 (`prepareForSnapshot`).
+    private func openFridgeAfterScene() {
+        if isCoveredForSnapshot {
+            opensFridgeWhenActive = true
+        } else {
+            onOpenSpace?(.fridge)
+        }
+    }
+
+    /// 공간 시트가 올라오기 시작했어요 (시트 내용이 화면에 나타남). 4번 장면 중이었으면 시트가 다 덮은 뒤 거둬요.
+    func spaceSheetAppeared() {
+        guard doorSceneStart != nil else { return }
+        endDoorScene(after: FirstVisitDoorTimeline.sheetCover)
+    }
+
+    /// `delay`초 뒤 4번 장면을 거둬요 (그 전 시계는 취소).
+    private func endDoorScene(after delay: Double) {
+        doorSceneTask?.cancel()
         doorSceneTask = Task { [weak self, sleep] in
-            do { try await sleep(FirstVisitDoorTimeline.total) } catch { return }
+            do { try await sleep(delay) } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.doorSceneTask = nil
-            self.doorSceneStart = nil
+            if self.isNight {
+                // 밤이면 시트 위 끝 너머(상태 바 자리)로 비치는 바탕이 클로즈업(낮)에서 밤으로 돌아와요 — 평소 낮 ↔ 밤
+                // 바꿈처럼 0.4초 겹쳐 바꿔요 (한 번에 바뀌면 그 띠가 툭 어두워져요). 나머지는 시트 뒤라 안 보여요.
+                withAnimation(.easeInOut(duration: KitchenMotionUIView.nightFade)) { self.doorSceneStart = nil }
+            } else {
+                self.doorSceneStart = nil
+            }
         }
     }
 
@@ -335,7 +425,9 @@ final class KitchenGuide {
 
     #if DEBUG
     /// QA 화면 캡처용 (`-firstVisitStep`): 1번 대신 2번(`nudge`), 3번(`opening`, 0.8초에서 멈춤) 또는 4번 장면(`door`)에서 멈춰요.
-    /// 시트는 열지 않아요. 4번 장면의 시각은 `-firstVisitDoorAt <초>`로 골라요.
+    /// 시트는 열지 않아요. 4번 장면의 시각은 `-firstVisitDoorAt <초>`(다가가기 시작 뒤, 0.3 다가가기 중간 · 0.6 바꿔 끼움 ·
+    /// 0.9 문 열림 중간 · 1.5 머무르기 끝)로 골라요. 없으면 장면이 한 번 흘러가 Figma 4번 모습에서 멈춰요.
+    /// `play`는 2초 뒤 냉장고를 누른 것처럼 실제 시간으로 끝까지 흘러가 시트도 열려요 (녹화로 시트가 덮는 순간을 볼 때).
     func debugHoldFirstVisit(step: String) {
         guard var flow = firstVisit else { return }
         cancelFirstVisitTimers()
@@ -344,6 +436,12 @@ final class KitchenGuide {
             _ = flow.nudgeTimerFired()
             firstVisit = flow
             speech.say(FairyLines.firstVisitNudge, animated: false, hop: false)
+        case "play":
+            // 2초 뒤 냉장고를 누른 것처럼 3 → 4 → 5를 실제 시간으로 끝까지 (시트도 열려요) — 화면 녹화용.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                _ = self?.tap(.space(.fridge), instant: false)
+            }
         case "opening", "door":
             // 3번(0.8초)에서 멈추거나, 0.8초를 건너뛰고 4번 장면에서 멈춰요.
             _ = tap(.space(.fridge), instant: false)

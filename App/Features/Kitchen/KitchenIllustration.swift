@@ -95,6 +95,10 @@ struct KitchenIllustration: View {
     var firstVisit: FirstVisitOverlayState?
     /// 조명을 꺼 밤 장면인지 (기능 명세 10-4).
     var isNight = false
+    /// 밤 그림을 얼마나 덮을지 (0 낮 ~ 1 밤)를 바깥 시계가 정해요. `nil`이면 `isNight`대로 (바뀔 때 0.4초 겹쳐 바뀜).
+    /// 첫 방문 4번 밤 다가가기에서 밤 → 낮으로 점점 밝아질 때 써요 (명세 10-3, 2026-12-09 사용자 결정) —
+    /// 낮 그림 위에 같은 자리 · 같은 크기의 밤 그림을 이 불투명도로 덮어요 (평소 낮 ↔ 밤 바꿈과 같은 두 겹).
+    var nightBlend: Double?
     /// 누르는 영역 밖(싱크대 · 오븐 · 벽 등)을 눌렀어요. `nil`이면 받지 않아요 (첫 방문 1~4번만 받아요).
     var onEmptyTap: (() -> Void)?
     /// 누른 영역.
@@ -103,6 +107,9 @@ struct KitchenIllustration: View {
     @State private var pressedArea: KitchenArea?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.displayScale) private var displayScale
+    /// 밤 불빛 그림의 미리 그린 비트맵 (`KitchenPieceBitmaps`, 첫 방문 밤 다가가기용).
+    private let bitmaps = KitchenPieceBitmaps.shared
     /// 움직임을 처음부터 시작한 순간. Lottie와 SwiftUI 문 흔들림이 같이 써요.
     @State private var motionEpoch = Date()
 
@@ -114,6 +121,10 @@ struct KitchenIllustration: View {
         nil
         #endif
     }
+
+    /// 냉장고(문 흔들림 · 서랍 · 냉장고 Lottie)를 닫힌 모습으로 멈출지. 동작 줄이기, 그리고 첫 방문 3 · 4번 —
+    /// 다가가기 끝에 닫힌 문 클로즈업으로 바꿔 끼울 때 문이 흔들리던 각도로 튀지 않게 (명세 10-3 "카메라가 다가가기").
+    private var holdsFridgeStill: Bool { reduceMotion || firstVisit?.showsSparkle == true }
 
     /// 눌린 조각을 어둡게 하는 정도 (기존 `PressDimStyle`처럼 살짝).
     private static let pressedBrightness: Double = -0.12
@@ -133,7 +144,14 @@ struct KitchenIllustration: View {
                 case .fridgeDoor: fridgeDoorView
                 case .freezerDrawer: freezerDrawerView
                 case .nightLight:
-                    if isNight {
+                    if let nightBlend {
+                        if nightBlend > 0 {
+                            // 밝아지는 동안엔 불빛 그림을 미리 그린 비트맵으로 (벡터를 다시 그리느라 다가가기가 멈추지 않게).
+                            KitchenNightLight(epoch: motionEpoch, isPlaying: !reduceMotion, frozenElapsed: frozenSway,
+                                              bitmaps: bitmaps)
+                                .opacity(nightBlend)
+                        }
+                    } else if isNight {
                         KitchenNightLight(epoch: motionEpoch, isPlaying: !reduceMotion, frozenElapsed: frozenSway)
                             .transition(.opacity)
                     }
@@ -172,15 +190,36 @@ struct KitchenIllustration: View {
         // 낮 ↔ 밤: 그림 조각 · 불빛이 겹쳐 바뀌어요 (Lottie는 `KitchenMotionUIView`가 같은 시간으로 바꿔요).
         .animation(reduceMotion ? nil : .easeInOut(duration: KitchenMotionUIView.nightFade), value: isNight)
         .onAppear { motionEpoch = Date() }
+        // 3 · 4번에 멈췄던 냉장고가 다시 움직이면 Lottie(처음부터 재생)와 SwiftUI 문 · 서랍이 같이 처음부터.
+        .onChange(of: holdsFridgeStill) { _, still in
+            if !still { motionEpoch = Date() }
+        }
         // 백그라운드에서 돌아오면 Lottie(멈췄다 이어 재생)와 문 흔들림(시계 기준)이 어긋나지 않게 둘 다 처음부터.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { motionEpoch = Date() }
         }
+        // 첫 방문을 밤에 보는 동안(1~4번) 다가가기에 쓸 불빛 비트맵을 뒤에서 미리 그려 둬요. 끝나면 메모리를 돌려줘요.
+        .task(id: usesBitmaps) {
+            if usesBitmaps { bitmaps.prepare(scale: displayScale) } else { bitmaps.release() }
+        }
     }
+
+    /// 첫 방문 1~4번을 밤에 보는 중이거나 밤 다가가기 장면 중 (시트 뒤에서 장면을 거둘 때까지).
+    private var usesBitmaps: Bool { isNight && (firstVisit != nil || nightBlend != nil) }
+
+    /// 문 · 서랍처럼 낮 · 밤 그림을 겹쳐 둔 곳의 밤 그림 불투명도 (낮 그림은 밤이 다 덮을 때만 숨겨요).
+    private var nightLevel: Double { nightBlend ?? (isNight ? 1 : 0) }
 
     @ViewBuilder
     private func pieceView(_ piece: KitchenPiece) -> some View {
-        if isNight, let night = piece.night {
+        if let nightBlend, let night = piece.night {
+            // 밤 → 낮으로 밝아지는 중: 낮 그림 위에 밤 그림을 덮어요.
+            ZStack(alignment: .topLeading) {
+                pieceImage(piece.asset, frame: piece.frame, pressArea: piece.pressArea)
+                pieceImage(night.asset, frame: night.frame, pressArea: piece.pressArea)
+                    .opacity(nightBlend)
+            }
+        } else if isNight, let night = piece.night {
             pieceImage(night.asset, frame: night.frame, pressArea: piece.pressArea)
                 .transition(.opacity)
         } else {
@@ -216,10 +255,11 @@ struct KitchenIllustration: View {
 
     private func placedMotionView(_ motion: KitchenMotion, drivenProgress: CGFloat?) -> some View {
         KitchenMotionView(motion: motion,
-                          isPlaying: !reduceMotion,
+                          isPlaying: motion == .fridge ? !holdsFridgeStill : !reduceMotion,
                           pressedRegion: pressedArea.flatMap { motion.pressRegions[$0] },
                           epoch: motionEpoch,
                           isNight: isNight,
+                          nightLevel: nightBlend.map { CGFloat($0) },
                           animatesNight: !reduceMotion,
                           drivenProgress: drivenProgress)
             .frame(width: motion.frame.width, height: motion.frame.height)
@@ -232,11 +272,11 @@ struct KitchenIllustration: View {
     /// 경첩(오른쪽 끝)을 축으로 Y축 회전. 손 움직임 줄이기가 켜져 있으면 닫힌 채로 있어요.
     private var fridgeDoorView: some View {
         let frame = KitchenDoorWobble.doorFrame
-        return TimelineView(.animation(paused: reduceMotion)) { context in
-            let angle = reduceMotion ? 0 : KitchenDoorWobble.angle(at: context.date.timeIntervalSince(motionEpoch))
+        return TimelineView(.animation(paused: holdsFridgeStill)) { context in
+            let angle = holdsFridgeStill ? 0 : KitchenDoorWobble.angle(at: context.date.timeIntervalSince(motionEpoch))
             ZStack {
-                Image(KitchenDoorWobble.doorAsset).resizable().opacity(isNight ? 0 : 1)
-                Image(KitchenDoorWobble.nightDoorAsset).resizable().opacity(isNight ? 1 : 0)
+                Image(KitchenDoorWobble.doorAsset).resizable().opacity(nightLevel < 1 ? 1 : 0)
+                Image(KitchenDoorWobble.nightDoorAsset).resizable().opacity(nightLevel)
             }
                 .frame(width: frame.width, height: frame.height)
                 // 옆 왼쪽 문(Lottie, 검은색 12% 덮기)과 같은 밝기가 되게 곱하기로 어둡게 해요.
@@ -254,15 +294,15 @@ struct KitchenIllustration: View {
     /// 나와 있는 동안은 서랍 둘레에 몸통과 같은 노란 테두리를 붙여 함께 움직여요 (몸통 테두리는 뒤에 그대로 보여요).
     private var freezerDrawerView: some View {
         let frame = KitchenDrawerSlide.drawerFrame
-        return TimelineView(.animation(paused: reduceMotion)) { context in
-            let p = reduceMotion ? 0 : KitchenDrawerSlide.progress(at: context.date.timeIntervalSince(motionEpoch))
+        return TimelineView(.animation(paused: holdsFridgeStill)) { context in
+            let p = holdsFridgeStill ? 0 : KitchenDrawerSlide.progress(at: context.date.timeIntervalSince(motionEpoch))
             let outline = KitchenDrawerSlide.outlineWidth(at: p)
             ZStack {
                 // 멈춰 있을 땐 그리지 않아요 → 멈춘 모습은 예전과 한 점도 다르지 않아요.
                 if outline > 0 { drawerOutline(width: outline, size: frame.size) }
                 ZStack {
-                    Image(KitchenDrawerSlide.drawerAsset).resizable().opacity(isNight ? 0 : 1)
-                    Image(KitchenDrawerSlide.nightDrawerAsset).resizable().opacity(isNight ? 1 : 0)
+                    Image(KitchenDrawerSlide.drawerAsset).resizable().opacity(nightLevel < 1 ? 1 : 0)
+                    Image(KitchenDrawerSlide.nightDrawerAsset).resizable().opacity(nightLevel)
                 }
                 .frame(width: frame.width, height: frame.height)
             }

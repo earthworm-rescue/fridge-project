@@ -15,8 +15,19 @@ struct KitchenMainView: View {
     var tabBarMinY: CGFloat?
     /// 안내 카드를 눌렀어요 (돌려 쓰기 8초를 다시 세요).
     var onCardTap: (() -> Void)?
+    /// 첫 방문 다가가기 진행 (ease-in-out을 거친 0~1, `FirstVisitDoorTimeline`). 0이면 평소 크기.
+    /// 부엌 그림이 냉장고 쪽으로 커져, 1이면 부엌 오른쪽 문이 4번 클로즈업의 닫힌 문 자리에 와요 (`FirstVisitPushIn`).
+    var pushIn: Double = 0
+    /// 안내 카드 · 요정 버튼 불투명도 (다가가기 동안 사라져요 — Figma 4번엔 없음).
+    var chromeOpacity: Double = 1
+    /// 밤 그림 정도 (0 낮 ~ 1 밤)를 바깥 시계가 정해요 — 첫 방문 밤 다가가기에서 밤 → 낮으로 밝아질 때.
+    /// `nil`이면 `isNight`대로.
+    var nightBlend: Double?
     /// 갈 곳. `nil`이면 누르는 영역 밖을 눌렀어요 (첫 방문 1~4번에만 알려요).
     let onSelect: (KitchenDestination?) -> Void
+
+    /// 부엌 그림을 옆으로 민 거리 (다가가기 기준점을 실제 냉장고 자리로 잡으려고 재요).
+    @State private var scrollX: CGFloat = 0
 
     /// Figma 탭 바 자리: 알약(52) 아래 끝이 화면 아래 끝에서 24 위, 유리 배경은 알약보다 사방 4 커요 → 위 끝 80.
     static let tabBarClearance: CGFloat = DSSpacing.s6 + 52 + DSSpacing.s1
@@ -42,31 +53,51 @@ struct KitchenMainView: View {
             let cardBottom = Self.cardBottom(screenHeight: screenHeight, tabBarMinY: tabBarMinY)
             let illustrationTop = Self.illustrationTop(cardBottom: cardBottom)
 
+            let pushGeometry = Self.pushIn(screenWidth: geo.size.width, illustrationTop: illustrationTop, scrollX: scrollX)
+
             ZStack(alignment: .topLeading) {
-                Self.background(isNight: isNight)
+                ZStack(alignment: .topLeading) {
+                    Self.background(isNight: isNight, nightBlend: nightBlend)
 
-                ScrollView(.horizontal) {
-                    KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit, isNight: isNight,
-                                        onEmptyTap: locksKitchen ? { onSelect(nil) } : nil) { area in
-                        onSelect(area.destination)
+                    ScrollView(.horizontal) {
+                        KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit, isNight: isNight,
+                                            nightBlend: nightBlend,
+                                            onEmptyTap: locksKitchen ? { onSelect(nil) } : nil) { area in
+                            onSelect(area.destination)
+                        }
+                        // 그림은 늘 라이트로 풀어요 (그림 · 안내는 모두 고정 색이라 모습은 같아요). 밤엔 상태 바 때문에 화면이
+                        // 다크인데, 첫 방문 밤 다가가기 0.3초에 상태 바를 낮 글자로 바꾸면 그 바뀜이 그림까지 내려와 큰 PDF 조각을
+                        // 메인 스레드에서 다시 그려 0.17초 멈췄어요 (QA 2026-12-09).
+                        .environment(\.colorScheme, .light)
+                        // 민 거리 — 키우기 전 좌표(`kitchen`)로 재서 다가가기 중에도 흔들리지 않아요.
+                        .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named(Self.kitchenSpace)).minX } action: {
+                            scrollX = $0
+                        }
                     }
-                }
-                .scrollIndicators(.hidden)
-                // 첫 방문 1~4번엔 가로로 밀리지 않아요 (명세 10-3).
-                .scrollDisabled(locksKitchen)
-                .defaultScrollAnchor(Self.initialScrollAnchor)
-                .frame(height: KitchenHitMap.illustrationSize.height)
-                .offset(y: illustrationTop)
-                .accessibilityHidden(true)
-
-                accessibilityButtons
-                    .frame(width: geo.size.width, height: KitchenHitMap.illustrationSize.height)
+                    .scrollIndicators(.hidden)
+                    // 첫 방문 1~4번엔 가로로 밀리지 않아요 (명세 10-3).
+                    .scrollDisabled(locksKitchen)
+                    .defaultScrollAnchor(Self.initialScrollAnchor)
+                    .frame(height: KitchenHitMap.illustrationSize.height)
                     .offset(y: illustrationTop)
+                    .accessibilityHidden(true)
+
+                    accessibilityButtons
+                        .frame(width: geo.size.width, height: KitchenHitMap.illustrationSize.height)
+                        .offset(y: illustrationTop)
+                }
+                .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
+                .coordinateSpace(.named(Self.kitchenSpace))
+                // 첫 방문 다가가기: 고정점 기준으로 키워요 (평소엔 1배).
+                .scaleEffect(pushGeometry.scale(at: pushIn),
+                             anchor: UnitPoint(x: pushGeometry.anchor.x / max(geo.size.width, 1),
+                                               y: pushGeometry.anchor.y / max(screenHeight, 1)))
 
                 // 카드 아래 끝을 탭 바 위 20에 붙여요. 세 줄 이상(큰 글자)이면 위로 커져요.
                 FairyGuideCard(speech: speech, mode: isNight ? .night : .day, onTap: onCardTap)
                     .padding(.horizontal, DSSpacing.s5)
                     .frame(width: geo.size.width, height: cardBottom, alignment: .bottom)
+                    .opacity(chromeOpacity)
             }
             .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
         }
@@ -77,8 +108,17 @@ struct KitchenMainView: View {
             DebugReplayFirstVisitButton()
                 .padding(.top, DebugReplayFirstVisitButton.topInBar - DebugReplayFirstVisitButton.hitInset)
                 .padding(.trailing, DebugReplayFirstVisitButton.trailingInset - DebugReplayFirstVisitButton.hitInset)
+                .opacity(chromeOpacity)
         }
         #endif
+    }
+
+    private static let kitchenSpace = "kitchen"
+
+    /// 첫 방문 다가가기 기하: 화면 위 부엌 오른쪽 문(그림 자리 − 민 거리, 그림 위 끝만큼 아래) → 클로즈업 닫힌 문.
+    static func pushIn(screenWidth: CGFloat, illustrationTop: CGFloat, scrollX: CGFloat) -> FirstVisitPushIn {
+        let door = KitchenDoorWobble.doorFrame.offsetBy(dx: -scrollX, dy: illustrationTop)
+        return FirstVisitPushIn(kitchenDoor: door, closeupDoor: FirstVisitPushIn.closeupDoor(screenWidth: screenWidth))
     }
 
     /// 처음 그림 위치 — 왼쪽 끝. Debug `-kitchenScrollEnd`면 오른쪽 끝 (전등 · 불빛 화면 캡처용).
@@ -93,6 +133,15 @@ struct KitchenMainView: View {
     /// 그림 뒤 바탕. 밤은 `primitive/black` (Figma `주방/메인_night`).
     static func background(isNight: Bool) -> Color {
         isNight ? DSColor.Background.inverseStrong : DSColor.Primitive.orange100
+    }
+
+    /// 바탕 — 낮 바탕 위에 밤 바탕을 밤 정도(`nightBlend`, 없으면 `isNight`대로 0 · 1)의 불투명도로 덮어요.
+    /// 늘 같은 두 겹이라 밤 정도가 바뀔 때 (첫 방문 밤 다가가기 · 시트 뒤에서 밤으로 돌아올 때) 매끄럽게 섞여요.
+    static func background(isNight: Bool, nightBlend: Double?) -> some View {
+        ZStack {
+            background(isNight: false)
+            background(isNight: true).opacity(nightBlend ?? (isNight ? 1 : 0))
+        }
     }
 
     /// 첫 방문 1~4번 (그림 위에 안내가 있으면) — 스크롤을 막고 냉장고만 열려요.
@@ -158,16 +207,16 @@ struct FairyGuideCard: View {
 
     var body: some View {
         GuideCard(mode: mode) {
-            FairyView(mouth: speech.mouth, hopCount: speech.hopCount, isHopping: speech.isHopping)
+            FairyView(mouth: speech.shownMouth, hopCount: speech.hopCount, isHopping: speech.isHopping)
         } message: {
-            Text(Self.typedText(speech.message, revealed: speech.revealed, color: mode.textColor))
+            Text(Self.typedText(speech.shownText, revealed: speech.shownRevealed, color: mode.textColor))
         }
         .onTapGesture {
             speech.skip()
             onTap?()
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(speech.message)
+        .accessibilityLabel(speech.shownText)
         .accessibilityAddTraits(.isStaticText)
     }
 
