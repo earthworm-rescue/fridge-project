@@ -197,6 +197,26 @@ struct KitchenNightTests {
         #expect(abs(KitchenNightLight.floorLightOffset(angle: KitchenNightLight.angle(at: 0.59)) - 69.33) < 0.01)
     }
 
+    @Test("늘린 원뿔은 흔들려도 바닥 선까지 닿아요: 바닥 불빛 양 끝 바로 위가 늘 빛 안이에요",
+          arguments: [0.0, 6, -8, 4.8, -2.6, 1.2])
+    func extendedConeReachesFloor(angle: Double) {
+        let swing = KitchenNightLight.rotation(angle)
+        let mask = KitchenNightLight.maskPath.applying(swing)
+        let beam = KitchenNightLight.beamPath.applying(swing)
+        let floor = KitchenNightLight.floorLight.frame
+        let dx = KitchenNightLight.floorLightOffset(angle: angle)
+        let y = KitchenNightLight.clip.maxY - 2
+        // 바닥 불빛 띠의 양 끝(밀린 자리)에서 안쪽으로 16pt — 원뿔 옆 선 모양(손 그림 물결)만큼 여유를 둬요.
+        for x in [floor.minX + dx + 16, floor.midX + dx, floor.maxX + dx - 16] {
+            let point = CGPoint(x: x, y: y)
+            #expect(mask.contains(point), "mask \(angle)° x \(x)")
+            #expect(beam.contains(point), "beam \(angle)° x \(x)")
+        }
+        // 원뿔 꼭지 = 흔들림 축.
+        #expect(abs(KitchenNightLight.triangle[0].x - KitchenNightLight.pivot.x) < 0.25)
+        #expect(KitchenNightLight.triangle[1].y > KitchenNightLight.clip.maxY + 55)
+    }
+
     private static func group(named name: String, in shapes: [[String: Any]]) -> [String: Any]? {
         for shape in shapes where shape["ty"] as? String == "gr" {
             if shape["nm"] as? String == name { return shape }
