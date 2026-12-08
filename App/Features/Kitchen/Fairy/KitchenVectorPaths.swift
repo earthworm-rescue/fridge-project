@@ -40,7 +40,7 @@ enum SVGPath {
     }
 }
 
-/// 첫 방문 냉장 화살표 (Figma `Fridge Arrow`, 59.36×85.61, 선 1.5 둥근 끝 brown/600).
+/// 첫 방문 냉장 화살표 (Figma `Fridge Arrow`, 59.36×85.61, 선 2 둥근 끝 brown/600).
 /// 그리는 순서: 고리 모양 몸통(`Vector 2357`) → 화살촉 두 줄(`2358` · `2359`).
 enum FirstVisitArrowShape {
     static let size = CGSize(width: 59.3598, height: 85.6116)
@@ -55,7 +55,7 @@ enum FirstVisitArrowShape {
     static let paths: [Path] = strokes.map { SVGPath.path($0) }
 }
 
-/// 냉장고 위 반짝임 6줄 (Figma 첫 방문 D안 `1346:22758`, E안 3번도 같은 모양 안 `Vector 23699`~`23704`, 선 1.5 둥근 끝 brown/600).
+/// 냉장고 위 반짝임 6줄 (Figma 첫 방문 D안 `1346:22758` 안 `Vector 23699`~`23704` 모양, E안 3번도 같은 모양 — E안은 선 2 둥근 끝 brown/600).
 /// 좌표는 반짝임 가운데(Figma 프레임의 (200.78, 221.81)) 기준이에요.
 enum FirstVisitSparkleShape {
     static let center = CGPoint(x: 200.78, y: 221.81)
