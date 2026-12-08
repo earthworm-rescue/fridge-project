@@ -110,6 +110,15 @@ struct KitchenIllustration: View {
     /// 움직임을 처음부터 시작한 순간. Lottie와 SwiftUI 문 흔들림이 같이 써요.
     @State private var motionEpoch = Date()
 
+    /// Debug `-freezeSway <초>`: 전등 · 불빛을 그 순간에 멈춰요 (화면 캡처용). 출시 빌드는 늘 `nil`.
+    private var frozenSway: Double? {
+        #if DEBUG
+        DebugLaunchOptions.value(after: "-freezeSway").flatMap(Double.init)
+        #else
+        nil
+        #endif
+    }
+
     /// 눌린 조각을 어둡게 하는 정도 (기존 `PressDimStyle`처럼 살짝).
     private static let pressedBrightness: Double = -0.12
 
@@ -129,7 +138,7 @@ struct KitchenIllustration: View {
                 case .freezerDrawer: freezerDrawerView
                 case .nightLight:
                     if isNight {
-                        KitchenNightLight(epoch: motionEpoch, isPlaying: !reduceMotion)
+                        KitchenNightLight(epoch: motionEpoch, isPlaying: !reduceMotion, frozenElapsed: frozenSway)
                             .transition(.opacity)
                     }
                 }
@@ -196,15 +205,35 @@ struct KitchenIllustration: View {
             .allowsHitTesting(false)
     }
 
+    @ViewBuilder
     private func motionView(_ motion: KitchenMotion) -> some View {
+        if motion == .pendant {
+            // 전등은 Lottie가 스스로 재생하지 않고, 흔들리는 불빛(`KitchenNightLight`)과 같은 시계로 그려요.
+            // 따로 재생하면 부하 · 늦은 시작으로 갓과 불빛 기울기가 어긋나요 (디자인 QA 2026-12-08 2c).
+            TimelineView(.animation(paused: reduceMotion)) { context in
+                let progress = reduceMotion
+                    ? KitchenMotion.reducedMotionProgress
+                    : KitchenNightLight.pendantProgress(at: frozenSway ?? context.date.timeIntervalSince(motionEpoch))
+                placedMotionView(motion, drivenProgress: progress)
+            }
+        } else {
+            placedMotionView(motion, drivenProgress: nil)
+        }
+    }
+
+    private func placedMotionView(_ motion: KitchenMotion, drivenProgress: CGFloat?) -> some View {
         KitchenMotionView(motion: motion,
                           isPlaying: !reduceMotion,
                           pressedRegion: pressedArea.flatMap { motion.pressRegions[$0] },
                           epoch: motionEpoch,
                           isNight: isNight,
-                          animatesNight: !reduceMotion)
+                          animatesNight: !reduceMotion,
+                          drivenProgress: drivenProgress)
             .frame(width: motion.frame.width, height: motion.frame.height)
-            .offset(x: motion.frame.minX, y: motion.frame.minY)
+            .offset(x: (isNight ? motion.nightFrame : motion.frame).minX,
+                    y: (isNight ? motion.nightFrame : motion.frame).minY)
+            // 밤 ↔ 낮에 전등 자리가 바뀌는 것은 미끄러지지 않고 바로 (불빛은 겹쳐 바뀌어요).
+            .animation(nil, value: isNight)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
