@@ -22,8 +22,9 @@ enum FirstVisitDoorTimeline {
         var closedDoorOpacity: Double
     }
 
-    /// 돌아가는 문이 Figma 열린 문으로 바뀌기 시작하는 문 열림 진행 (시간 기준).
-    static let crossfadeStart: Double = 0.65
+    /// 돌아가는 문이 Figma 열린 문으로 바뀌기 시작하는 문 열림 진행 (시간 기준). 두 문이 거의 겹치는 마지막 15%만 겹쳐
+    /// 손잡이 · 메모지가 두 벌로 보이지 않게 해요 (디자인 QA 2026-12-08).
+    static let crossfadeStart: Double = 0.85
 
     /// 누른 뒤 `time`초의 모습. 동작 줄이기면 문은 움직이지 않고 Figma 4번 모습으로 페이드만 해요.
     static func frame(at time: Double, reduceMotion: Bool = false) -> Frame {
@@ -72,8 +73,10 @@ struct FirstVisitDoorScene: View {
     /// 닫혀 있을 때 두 문 사이 틈 — 손그림 문 가장자리 사이로 안쪽 그림이 비치지 않게 몸통 색으로 덮어요.
     /// 문이 열리기 시작하면 바로 걷어요.
     static let closedSeam = CGRect(x: 176, y: 88.82, width: 14, height: 622.24)
-    /// 다 열렸을 때 각도 — 보이는 폭이 Figma 열린 문(173)쯤 되게.
+    /// 다 열렸을 때 각도 · 원근. 바깥 끝(왼쪽)이 보는 쪽으로 다가오며 길어져, 다 열리면 Figma 열린 문과 겹쳐요
+    /// (바깥 끝 x ≈ 262 · 위 끝 y ≈ 68~70, 손잡이 자리 1pt 안 — 2026-12-08 디자인 QA로 맞춤).
     static let openAngle: Double = 50
+    static let perspective: CGFloat = 0.18
     /// 열린 문이 닫힌 문 바깥으로 삐져나오는 위 · 아래 띠 (Figma `Door-right` y 68~725).
     static let slivers = [CGRect(x: 250, y: 60, width: 152, height: 28.82),
                           CGRect(x: 250, y: 711.06, width: 152, height: 20)]
@@ -89,6 +92,8 @@ struct FirstVisitDoorScene: View {
                     .scaleEffect(scale, anchor: .topLeading)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                     .background(KitchenMainView.background(isNight: false))
+                    // 한 장으로 합친 뒤 흐리게 — 반투명일 때 닫힌 문 뒤 안쪽 그림 · 열린 문이 비치지 않게.
+                    .compositingGroup()
                     .opacity(frame.sceneOpacity)
             }
         }
@@ -127,8 +132,8 @@ struct FirstVisitDoorScene: View {
                 Image(KitchenDoorWobble.doorAsset)
                     .resizable()
                     .frame(width: Self.closedDoorFrame.width, height: Self.closedDoorFrame.height)
-                    .rotation3DEffect(.degrees(-Self.openAngle * frame.doorProgress), axis: (x: 0, y: 1, z: 0),
-                                      anchor: .trailing, perspective: 0.6)
+                    .rotation3DEffect(.degrees(Self.openAngle * frame.doorProgress), axis: (x: 0, y: 1, z: 0),
+                                      anchor: .trailing, perspective: Self.perspective)
                     .offset(x: Self.closedDoorFrame.minX, y: Self.closedDoorFrame.minY)
                     .opacity(frame.closedDoorOpacity)
             }
@@ -142,3 +147,4 @@ struct FirstVisitDoorScene: View {
             .offset(x: rect.minX, y: rect.minY)
     }
 }
+
