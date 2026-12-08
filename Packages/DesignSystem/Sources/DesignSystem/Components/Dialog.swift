@@ -1,18 +1,26 @@
 import SwiftUI
 
-/// `Dialog` — 가운데 뜨는 확인 창 (폭 320, 모서리 32, 흰 바탕).
-/// 가운데 정렬 문구 · 주 버튼(`Button/Text` Tinted Large) · 보조 텍스트 버튼(Plain).
+/// `Dialog` `1065:1928` — 가운데 뜨는 확인 창 (폭 320, 모서리 32, 흰 바탕, 그림자 `Shadow/Float`).
+/// 여백 사방 24(`Spacing/6`) · 제목–버튼 16(`Spacing/4`) · 버튼 사이 8(`Spacing/2`).
+/// 가운데 정렬 문구 · 주 버튼(`Button/Text` Tinted Large) · 보조 버튼(Plain Large, 글자 `Text.tertiary`).
+/// 보조 버튼은 Figma `Show secondary`처럼 `secondaryTitle`을 주면 보여요.
 /// 뒤 어둡게(`Dim`)와 바깥 누르면 닫기는 `DialogOverlay`가 맡아요.
 public struct Dialog: View {
+    /// Figma 고정 폭 320. Size 토큰에 320이 없어 (Figma도 변수 없이 고정 폭) 여기 한 곳에 둬요.
+    public static let width: CGFloat = 320
+    /// 문구 위아래 반줄 여백 — `Round/Headline` 줄 높이 32와 글꼴 기본 줄 높이의 차이를 반씩.
+    static var messageVerticalPadding: CGFloat { DSFont.headline.lineSpacing / 2 }
+
     let message: String
     let primaryTitle: String
     let primarySystemImage: String?
-    let secondaryTitle: String
+    let secondaryTitle: String?
     let onPrimary: () -> Void
     let onSecondary: () -> Void
 
     public init(message: String, primaryTitle: String, primarySystemImage: String? = nil,
-                secondaryTitle: String, onPrimary: @escaping () -> Void, onSecondary: @escaping () -> Void) {
+                secondaryTitle: String? = nil, onPrimary: @escaping () -> Void,
+                onSecondary: @escaping () -> Void = {}) {
         self.message = message
         self.primaryTitle = primaryTitle
         self.primarySystemImage = primarySystemImage
@@ -22,12 +30,14 @@ public struct Dialog: View {
     }
 
     public var body: some View {
-        VStack(spacing: DSSpacing.s6) {
+        VStack(spacing: DSSpacing.s4) {
             Text(message)
                 .dsFont(DSFont.headline)
                 .foregroundStyle(DSColor.Text.primary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                // Figma 줄 높이 32: `lineSpacing`은 줄 사이에만 들어가서, 위아래에 절반씩 더해 줄마다 32가 되게 해요 (`Tooltip`과 같은 방법).
+                .padding(.vertical, Self.messageVerticalPadding)
             VStack(spacing: DSSpacing.s2) {
                 Button(action: onPrimary) {
                     HStack(spacing: DSSpacing.s1) {
@@ -36,22 +46,30 @@ public struct Dialog: View {
                     }
                 }
                 .buttonStyle(TextButtonStyle(.tinted))
-                Button(secondaryTitle, action: onSecondary)
+                if let secondaryTitle {
+                    // Figma Dialog 안 Secondary는 Plain 글자를 `text/tertiary`로 바꿔 둔 인스턴스예요.
+                    Button(action: onSecondary) {
+                        Text(secondaryTitle).foregroundStyle(DSColor.Text.tertiary)
+                    }
                     .buttonStyle(TextButtonStyle(.plain))
+                }
             }
         }
-        .padding(.top, DSSpacing.s8)
-        .padding(.horizontal, DSSpacing.s6)
-        .padding(.bottom, DSSpacing.s3)
-        .frame(width: 320)
-        .background(RoundedRectangle(cornerRadius: DSRadius.s8).fill(DSColor.Background.default))
+        .padding(DSSpacing.s6)
+        .frame(width: Self.width)
+        .background(
+            RoundedRectangle(cornerRadius: DSRadius.s8)
+                .fill(DSColor.Background.default)
+                .dsShadow(DSShadow.float) // Figma 효과 스타일 `Shadow/Float` — 글자에 번지지 않게 바탕에만
+        )
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
 }
 
-/// 화면 전체를 어둡게 덮고 가운데에 `Dialog`를 띄워요. 어두운 곳을 누르면 `onDismiss`.
-/// Figma `Dim` 색은 토큰이 없어 `Background.inverseStrong` 40%로 그려요.
+/// 화면 전체를 어둡게 덮고 화면 전체(안전 영역 무시)의 가운데에 `Dialog`를 띄워요. 어두운 곳을 누르면 `onDismiss`.
+/// 뒤 어둡게는 Figma `bg/dim` (검정 50%) = `DSColor.Background.dim`.
+/// 시트 안에서 띄우면 시트 위 띠까지 덮지 못해요 — 그땐 `dsDialog(item:onDismiss:content:)`를 써요.
 public struct DialogOverlay<Content: View>: View {
     let onDismiss: () -> Void
     let content: Content
@@ -63,14 +81,79 @@ public struct DialogOverlay<Content: View>: View {
 
     public var body: some View {
         ZStack {
-            DSColor.Background.inverseStrong.opacity(0.4)
-                .ignoresSafeArea()
+            DSColor.Background.dim
                 .onTapGesture(perform: onDismiss)
                 .accessibilityLabel("닫기")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction(.escape, onDismiss)
             content
         }
+        // Figma는 창을 화면 전체(상태 막대 포함) 가운데에 놓아요 — 어둡게도 창 자리도 안전 영역을 무시해요.
+        .ignoresSafeArea()
+    }
+}
+
+/// 페이드 시간 — 어둡게 · 창이 함께 나타나고 사라져요.
+let dialogFadeDuration: Double = 0.2
+
+public extension View {
+    /// `item`이 생기면 화면 전체를 덮는 창(`DialogOverlay`)을 띄워요. 시트 안에서 써도 시트 위 띠 · 상태 막대까지 어두워져요.
+    /// 투명한 전체 화면 덮개 위에 그려서, 시트처럼 올라오지 않고 페이드로 나타나고 사라져요.
+    /// 어두운 곳을 누르면 `onDismiss` — 보통 `item`을 `nil`로 만들어요.
+    func dsDialog<Item: Equatable, Content: View>(
+        item: Binding<Item?>, onDismiss: @escaping () -> Void,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        modifier(DialogPresenter(item: item, onDismiss: onDismiss, dialog: content))
+    }
+}
+
+struct DialogPresenter<Item: Equatable, DialogContent: View>: ViewModifier {
+    @Binding var item: Item?
+    let onDismiss: () -> Void
+    let dialog: (Item) -> DialogContent
+
+    /// 사라지는 페이드 동안에도 창 내용을 그대로 그리려고 마지막 값을 들고 있어요.
+    @State private var shownItem: Item?
+    @State private var coverPresented = false
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        content
+            .fullScreenCover(isPresented: $coverPresented) {
+                Group {
+                    if let shownItem {
+                        DialogOverlay(onDismiss: onDismiss) { dialog(shownItem) }
+                    }
+                }
+                .opacity(visible ? 1 : 0)
+                .presentationBackground(.clear)
+                .onAppear { withAnimation(.easeOut(duration: dialogFadeDuration)) { visible = true } }
+            }
+            .onChange(of: item, initial: true) { _, new in
+                if let new {
+                    shownItem = new
+                    if coverPresented { // 사라지는 중에 다시 띄웠어요
+                        withAnimation(.easeOut(duration: dialogFadeDuration)) { visible = true }
+                    } else {
+                        withoutAnimation { coverPresented = true }
+                    }
+                } else if coverPresented {
+                    withAnimation(.easeIn(duration: dialogFadeDuration)) {
+                        visible = false
+                    } completion: {
+                        guard item == nil else { return } // 페이드 중 다시 띄웠으면 그대로 둬요
+                        withoutAnimation { coverPresented = false }
+                        shownItem = nil
+                    }
+                }
+            }
+    }
+
+    private func withoutAnimation(_ body: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, body)
     }
 }
 
@@ -79,5 +162,11 @@ public struct DialogOverlay<Content: View>: View {
         Dialog(message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
                primaryTitle: "장보기 목록에 추가하고 삭제", primarySystemImage: "arrow.turn.down.right",
                secondaryTitle: "재료만 삭제할게요", onPrimary: {}, onSecondary: {})
+    }
+}
+
+#Preview("Dialog — 보조 버튼 없음") {
+    DialogOverlay(onDismiss: {}) {
+        Dialog(message: "재료를 삭제했어요", primaryTitle: "확인", onPrimary: {})
     }
 }

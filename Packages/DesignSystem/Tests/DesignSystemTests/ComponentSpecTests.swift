@@ -1,0 +1,110 @@
+import CoreGraphics
+import SwiftUI
+import Testing
+@testable import DesignSystem
+
+/// 디자인 시스템 점검(2026-12-07) 묶음 A — 컴포넌트 값이 Figma와 같은지.
+@Suite("Component specs")
+struct ComponentSpecTests {
+    // MARK: Button/Text `1045:1590`
+
+    @Test("Button/Text 크기: Large 44 · Medium 40 · Small 28, 모서리 12 · 12 · 8")
+    func textButtonSizes() {
+        typealias Size = TextButtonStyle.Size
+        #expect(Size.large.height == 44)
+        #expect(Size.medium.height == 40)
+        #expect(Size.small.height == 28)
+        #expect(Size.large.cornerRadius == 12)
+        #expect(Size.medium.cornerRadius == 12)
+        #expect(Size.small.cornerRadius == 8)
+        #expect(Size.large.horizontalPadding == 16 && Size.large.verticalPadding == 8)
+        #expect(Size.medium.horizontalPadding == 16 && Size.medium.verticalPadding == 8)
+        #expect(Size.small.horizontalPadding == 8 && Size.small.verticalPadding == 4)
+        #expect(Size.large.rimHeight == 4 && Size.medium.rimHeight == 4 && Size.small.rimHeight == 2)
+        #expect(Size.large.textStyle == DSFont.bodyLarge)
+        #expect(Size.medium.textStyle == DSFont.body)
+        #expect(Size.small.textStyle == DSFont.label)
+    }
+
+    @Test("Button/Text 내용(줄 높이 + 위아래 여백)이 높이 안에 들어가요 — Medium은 36 → 고정 높이 40")
+    func textButtonContentFitsHeight() {
+        for size in TextButtonStyle.Size.allCases {
+            #expect(size.textStyle.lineHeight + size.verticalPadding * 2 <= size.height)
+        }
+        #expect(DSFont.body.lineHeight + TextButtonStyle.Size.medium.verticalPadding * 2 == 36)
+    }
+
+    @Test("Button/Text 색: Plain 글자 text/primary, 비활성 글자 text/on-disabled, 비활성 테 shadow/neutral")
+    func textButtonColors() {
+        typealias S = TextButtonStyle
+        #expect(S.foreground(.plain, isEnabled: true) == DSColor.Text.primary)
+        #expect(S.foreground(.filled, isEnabled: true) == DSColor.Text.primary)
+        #expect(S.foreground(.tinted, isEnabled: true) == DSColor.Text.onTinted)
+        for kind in S.Kind.allCases {
+            #expect(S.foreground(kind, isEnabled: false) == DSColor.Text.onDisabled)
+        }
+        #expect(S.background(.plain, pressed: false, isEnabled: true) == nil)
+        #expect(S.background(.plain, pressed: true, isEnabled: true) == DSColor.Background.subtlePressed)
+        #expect(S.background(.filled, pressed: false, isEnabled: true) == DSColor.Background.filled)
+        #expect(S.background(.filled, pressed: true, isEnabled: true) == DSColor.Background.filledPressed)
+        #expect(S.background(.tinted, pressed: true, isEnabled: true) == DSColor.Background.tintedPressed)
+        #expect(S.background(.tinted, pressed: false, isEnabled: false) == DSColor.Background.disabled)
+        #expect(S.rim(.plain, isEnabled: true) == nil)
+        #expect(S.rim(.tinted, isEnabled: true) == DSColor.Shadow.tinted)
+        #expect(S.rim(.filled, isEnabled: true) == DSColor.Shadow.filled)
+        #expect(S.rim(.tinted, isEnabled: false) == DSColor.Shadow.neutral)
+        #expect(S.rim(.filled, isEnabled: false) == DSColor.Shadow.neutral)
+    }
+
+    @Test("Button/Text 폭: Large는 꽉 채움, Medium·Small은 내용 폭 (기본값)")
+    func textButtonWidthDefaults() {
+        #expect(TextButtonStyle(.tinted).fillsWidth)
+        #expect(!TextButtonStyle(.filled, size: .medium).fillsWidth)
+        #expect(!TextButtonStyle(.tinted, size: .small).fillsWidth)
+        #expect(TextButtonStyle(.plain, size: .small, fillsWidth: true).fillsWidth)
+    }
+
+    // MARK: Button/Icon `1032:1331`
+
+    @Test("Button/Icon: 원 28 · 아이콘 자리 20 · 터치 44, 눌림 바탕 bg/subtle-pressed")
+    func iconButton() {
+        #expect(IconButton.diameter == 28)
+        #expect(IconButton.iconSize == 20)
+        #expect(IconButtonStyle.background(.subtle, pressed: false) == DSColor.Background.subtle)
+        #expect(IconButtonStyle.background(.plain, pressed: false) == .clear)
+        #expect(IconButtonStyle.background(.subtle, pressed: true) == DSColor.Background.subtlePressed)
+        #expect(IconButtonStyle.background(.plain, pressed: true) == DSColor.Background.subtlePressed)
+    }
+
+    // MARK: Dialog `1065:1928`
+
+    @Test("Dialog 폭 320 (Figma 고정 폭)")
+    func dialogWidth() {
+        #expect(Dialog.width == 320)
+    }
+
+    // MARK: Button/Link `1063:1847`
+
+    @Test("Button/Link 눌림은 바탕만 bg/subtle-pressed")
+    func linkButtonPressed() {
+        #expect(CompartmentBadge.background(pressed: false) == DSColor.Background.default)
+        #expect(CompartmentBadge.background(pressed: true) == DSColor.Background.subtlePressed)
+    }
+
+    // MARK: Selected Item · Sheet
+
+    @Test("선택 꺾쇠: 선반은 한 변 8 · 4pt 바깥(기본), 칸 상세 그림 칸은 12 · 안쪽")
+    func selectionCorners() {
+        let shelf = SelectionCorners()
+        #expect(shelf.armLength == 8 && shelf.placement == .outside)
+        #expect(SelectionCorners.padding(for: .outside) == -4)
+        let tile = SelectionCorners(armLength: DSSize.s3, placement: .inside)
+        #expect(tile.armLength == 12)
+        #expect(SelectionCorners.padding(for: .inside) == 0.5)
+    }
+
+    @Test("Sheet Header: 뒤로 버튼은 터치 영역을 8pt씩 당겨 그리는 원(28) 기준으로 놓여요")
+    func sheetHeaderBackOffset() {
+        #expect(SheetHeader<EmptyView>.touchOutset == 8)
+    }
+}

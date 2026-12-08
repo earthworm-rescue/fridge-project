@@ -157,6 +157,7 @@ public enum DSColor {
         public static let warning = Primitive.yellow500  // semantic/bg
         public static let chip = Primitive.brown600  // semantic/bg
         public static let indicator = Primitive.orange500  // semantic/bg
+        public static let dim = Color(hex: 0x000000, opacity: 0.5)  // semantic/bg
     }
 
     public enum Border {
@@ -180,5 +181,6 @@ public enum DSColor {
         public static let tinted = Primitive.rose300  // semantic/shadow
         public static let neutral = Primitive.gray300  // semantic/shadow
         public static let filled = Primitive.lime600  // semantic/shadow
+        public static let ambient = Color(hex: 0x000000, opacity: 0.08)  // semantic/shadow
     }
 }
