@@ -173,20 +173,23 @@ struct SpaceSheetView: View {
     /// 보이는 알약 아래 끝에서 약 5)에 맞추려고 4 올려요.
     static let tooltipGap: CGFloat = -DSSpacing.s1
 
+    /// 탭 바가 없는 화면의 안내 카드 아래 끝 ~ 화면 아래 끝.
+    static let cardBottomInset: CGFloat = DSSpacing.s5
+
     /// 지금 공간에 재료가 없는지.
     private var spaceIsEmpty: Bool {
         !items.contains { $0.spaceKey == space.rawValue }
     }
 
-    /// 요정 카드 — 부엌 메인과 같은 자리 (화면 아래 끝에서 탭 바 자리 80 + 20 위). 시트 목록에서만,
-    /// 정보 바가 떠 있지 않을 때만 보여요.
+    /// 요정 카드 — 탭 바가 없는 화면이라 아래 끝을 화면 아래에서 20에 둬요 (`kitchen-main.md` 3-4, 2026-12-08 사용자 결정).
+    /// 시트 목록에서만, 정보 바 · 토스트가 떠 있지 않을 때만 보여요 (같은 자리라 겹쳐요).
     @ViewBuilder
     private var fairyCard: some View {
-        if let guide, path.isEmpty, selectedItem == nil, guide.showsCard(spaceEmpty: spaceIsEmpty) {
+        if let guide, path.isEmpty, selectedItem == nil, toast == nil, guide.showsCard(spaceEmpty: spaceIsEmpty) {
             FairyGuideCard(speech: guide.speech)
                 .accessibilityFocused($cardFocused)
                 .padding(.horizontal, DSSpacing.s5)
-                .padding(.bottom, KitchenMainView.tabBarClearance + KitchenMainView.cardToTabBarGap)
+                .padding(.bottom, Self.cardBottomInset)
                 .ignoresSafeArea(.container, edges: .bottom)
                 .transition(.opacity)
         }
