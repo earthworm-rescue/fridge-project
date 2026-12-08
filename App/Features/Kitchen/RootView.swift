@@ -15,7 +15,7 @@ struct RootView: View {
     @State private var guide = KitchenGuide.makeForLaunch()
     /// 백그라운드에 갔었는지. 잠깐 비활성(제어 센터 등)은 새로 들어온 게 아니에요.
     @State private var wasInBackground = false
-    /// 탭 바 유리 배경 위 끝의 화면 y (안내 카드 멘트가 탭 바에 가려지지 않게 부엌 화면에 넘겨요).
+    /// 탭 바 유리 배경 위 끝의 화면 y (안내 카드를 탭 바 위 20pt에 띄우려고 부엌 화면에 넘겨요).
     @State private var tabBarMinY: CGFloat?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -25,7 +25,8 @@ struct RootView: View {
             switch tab {
             case .kitchen:
                 KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, firstVisit: guide.overlay,
-                                isNight: isNight, tabBarMinY: tabBarMinY, onSelect: open)
+                                isNight: isNight, tabBarMinY: tabBarMinY,
+                                onCardTap: { guide.cardTapped() }, onSelect: open)
             case .mealPlan:
                 ComingSoonView(icon: "tab_mealplan_off")
             case .shopping:
@@ -62,10 +63,13 @@ struct RootView: View {
         }
         .onChange(of: tab) { old, new in
             if new == .kitchen, old != .kitchen { enterKitchen(.returnFromOtherTab) }
+            if old == .kitchen, new != .kitchen { guide.leave() }
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .background: wasInBackground = true
+            case .background:
+                wasInBackground = true
+                guide.leave()
             case .active:
                 guard wasInBackground else { return }
                 wasInBackground = false
@@ -164,6 +168,7 @@ struct RootView: View {
         #if DEBUG
         if let space = DebugLaunchOptions.firstVisitBubble { guide.debugHoldOpening(space) }
         if DebugLaunchOptions.arguments.contains("-startNight") { guide.toggleLight(animated: !reduceMotion) }
+        if let line = DebugLaunchOptions.fairyLine { guide.speech.say(line, animated: false, hop: false) }
         #endif
     }
 

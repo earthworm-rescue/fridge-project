@@ -44,6 +44,16 @@ enum FairyTyping {
         steps.append(Step(delay: interval, revealed: characters.count, mouth: .closed))
         return steps
     }
+
+    /// 동작 줄이기에서 멘트가 바뀔 때 입만 오물오물하는 횟수 (임시 — 글자 다섯 개 말하는 정도, 약 0.36초).
+    static let reduceMotionMouthBeats = 5
+
+    /// 동작 줄이기의 입 오물오물 (2026-12-08 사용자 결정 B, 명세 10-1). 글자는 이미 다 보이고, 입만
+    /// 평소처럼 벌림 ↔ 동그라미를 `reduceMotionMouthBeats`번 한 뒤 다음 박자에 다물어요.
+    static func mouthWiggle(beats: Int = reduceMotionMouthBeats) -> [FairyMouth] {
+        guard beats > 0 else { return [] }
+        return (1...beats).map { $0.isMultiple(of: 2) ? FairyMouth.round : .open } + [.closed]
+    }
 }
 
 /// 사과요정이 지금 하는 말. 글자 수 · 입 모양 · 폴짝 신호를 화면에 알려요.
@@ -61,6 +71,10 @@ final class FairySpeech {
     @ObservationIgnored var onFinished: (() -> Void)?
 
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// 동작 줄이기에서 입만 움직이는 시계. 글자는 다 나온 상태라 `isTyping`에 들지 않아요.
+    @ObservationIgnored private var mouthTask: Task<Void, Never>?
+    /// 동작 줄이기 입 오물오물 중.
+    var isMouthWiggling: Bool { mouthTask != nil }
     @ObservationIgnored private let sleep: @Sendable (Double) async throws -> Void
 
     var isTyping: Bool { task != nil }
@@ -76,16 +90,19 @@ final class FairySpeech {
         self.sleep = sleep
     }
 
-    /// 새 멘트를 말해요. `animated`이면 폴짝 → 착지하면서 한 글자씩, 아니면 (동작 줄이기) 한 번에 · 입 다묾.
+    /// 새 멘트를 말해요. `animated`이면 폴짝 → 착지하면서 한 글자씩, 아니면 (동작 줄이기) 글자는 한 번에 ·
+    /// 폴짝 없이 입만 잠깐 오물오물한 뒤 다묾 (2026-12-08 사용자 결정 B).
     /// `hop: false`면 폴짝 없이 바로 한 글자씩 나와요 (조명 대답 뒤 원래 멘트로 돌아갈 때, 명세 10-4).
     func say(_ text: String, animated: Bool, hop: Bool = true) {
         task?.cancel()
         task = nil
+        stopMouthWiggle()
         message = text
         hopsThisLine = animated && hop
         guard animated, !text.isEmpty else {
             revealed = text.count
             mouth = .closed
+            if !text.isEmpty { startMouthWiggle() }
             onFinished?()
             return
         }
@@ -104,6 +121,25 @@ final class FairySpeech {
             self.task = nil
             self.onFinished?()
         }
+    }
+
+    private func startMouthWiggle() {
+        let mouths = FairyTyping.mouthWiggle()
+        mouthTask = Task { [weak self, sleep] in
+            for mouth in mouths {
+                do { try await sleep(FairyTyping.characterInterval) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                self.mouth = mouth
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.mouthTask = nil
+        }
+    }
+
+    private func stopMouthWiggle() {
+        mouthTask?.cancel()
+        mouthTask = nil
+        mouth = .closed
     }
 
     /// 카드를 누르면 남은 글자가 한 번에 나와요.

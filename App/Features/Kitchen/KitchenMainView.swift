@@ -13,31 +13,34 @@ struct KitchenMainView: View {
     /// 탭 바(유리 알약 배경) 위 끝의 화면 y. 바깥(`RootView`)이 실제 탭 바 자리를 재서 넘겨요.
     /// `nil`이면 Figma 자리(화면 아래 끝에서 `tabBarClearance`)로 셈해요.
     var tabBarMinY: CGFloat?
+    /// 안내 카드를 눌렀어요 (돌려 쓰기 8초를 다시 세요).
+    var onCardTap: (() -> Void)?
     /// 갈 곳과 누른 자리 (VoiceOver 버튼이면 `nil`).
     let onSelect: (KitchenDestination, KitchenTap?) -> Void
 
-    /// 안내 카드 (`599:20736`) 크기 · 위치. 화면 아래 끝에서 20pt 위, 높이 184 (멘트가 길면 위로 커져요).
-    static let cardHeight: CGFloat = 184
-    static let cardBottomInset: CGFloat = DSSpacing.s5
     /// Figma 탭 바 자리: 알약(52) 아래 끝이 화면 아래 끝에서 24 위, 유리 배경은 알약보다 사방 4 커요 → 위 끝 80.
     static let tabBarClearance: CGFloat = DSSpacing.s6 + 52 + DSSpacing.s1
-    /// 멘트 아래 끝과 탭 바 위 끝 사이 최소 여백.
-    static let textToTabBarGap: CGFloat = DSSpacing.s2
+    /// 안내 카드 아래 끝과 탭 바 위 끝 사이 (Figma 카드 아래 774, 탭 바 794).
+    static let cardToTabBarGap: CGFloat = DSSpacing.s5
+    /// 그림 아래 끝과 안내 카드 위 끝 사이 (Figma 그림 650, 카드 674).
+    static let illustrationGap: CGFloat = DSSpacing.s6
 
-    /// 카드 아래쪽에서 탭 바가 덮는 높이 + 여백. 멘트는 이 위에서 끝나야 해요 (카드가 탭 바에 가려지지 않게).
-    static func cardBottomClearance(tabBarHeightFromBottom: CGFloat) -> CGFloat {
-        max(tabBarHeightFromBottom - cardBottomInset, 0) + textToTabBarGap
+    /// 안내 카드 아래 끝의 화면 y. 카드는 탭 바 위 20pt에 떠 있어 멘트가 탭 바에 가려지지 않아요.
+    static func cardBottom(screenHeight: CGFloat, tabBarMinY: CGFloat?) -> CGFloat {
+        (tabBarMinY ?? screenHeight - tabBarClearance) - cardToTabBarGap
     }
-    /// 그림 아래 끝과 안내 카드 사이.
-    private static let illustrationGap: CGFloat = DSSpacing.s5
+
+    /// 그림 위 끝의 화면 y. 카드 기본 높이(100) 기준이라 카드가 세 줄 이상으로 커져도 그림은 그 자리예요
+    /// (커진 카드가 그림 아래쪽을 조금 덮어요). 낮은 기기에서는 그림 위쪽이 화면 밖으로 나가요 (임시).
+    static func illustrationTop(cardBottom: CGFloat) -> CGFloat {
+        cardBottom - FairyGuideCard.height - illustrationGap - KitchenHitMap.illustrationSize.height
+    }
 
     var body: some View {
         GeometryReader { geo in
             let screenHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
-            let tabBarHeight = tabBarMinY.map { max(screenHeight - $0, 0) } ?? Self.tabBarClearance
-            let cardTop = screenHeight - Self.cardBottomInset - Self.cardHeight
-            // 그림 아래 끝을 안내 카드 위 20pt에 맞춰요. 낮은 기기에서는 그림 위쪽이 화면 밖으로 나가요 (임시).
-            let illustrationTop = cardTop - Self.illustrationGap - KitchenHitMap.illustrationSize.height
+            let cardBottom = Self.cardBottom(screenHeight: screenHeight, tabBarMinY: tabBarMinY)
+            let illustrationTop = Self.illustrationTop(cardBottom: cardBottom)
 
             ZStack(alignment: .topLeading) {
                 Self.background(isNight: isNight)
@@ -58,12 +61,10 @@ struct KitchenMainView: View {
                     .frame(width: geo.size.width, height: KitchenHitMap.illustrationSize.height)
                     .offset(y: illustrationTop)
 
-                // 카드는 아래 끝(화면 아래 20)에 붙이고, 멘트가 탭 바 위에서 끝나도록 필요하면 위로 커져요.
-                GuideCard(speech: speech, isNight: isNight,
-                          bottomClearance: Self.cardBottomClearance(
-                            tabBarHeightFromBottom: tabBarHeight))
+                // 카드 아래 끝을 탭 바 위 20에 붙여요. 세 줄 이상(큰 글자)이면 위로 커져요.
+                FairyGuideCard(speech: speech, mode: isNight ? .night : .day, onTap: onCardTap)
                     .padding(.horizontal, DSSpacing.s5)
-                    .frame(width: geo.size.width, height: screenHeight - Self.cardBottomInset, alignment: .bottom)
+                    .frame(width: geo.size.width, height: cardBottom, alignment: .bottom)
             }
             .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
         }
@@ -120,45 +121,29 @@ struct KitchenAccessibilityItem {
     ]
 }
 
-/// 안내 카드 (`Sheet` `599:20736`, 사과요정 시안 `1346:22760`). 1차는 흰 배경 + 옅은 그림자 (임시 — Glass 효과 대신).
-/// 위에 사과요정(80×76, 카드 위 끝에서 8), 그 아래 2pt 띄워 멘트 (기능 명세 10-1).
-/// 멘트는 한 글자씩 나오지만 카드 높이 · 줄바꿈은 처음부터 다 쓴 문장 기준이에요 (남은 글자는 투명하게 그려 자리만 차지).
+/// 사과요정 안내 카드 — DesignSystem `GuideCard`(Figma `Guide Card` `1481:21768`)에 요정과 한 글자씩 나오는 멘트를 넣어요.
+/// 부엌 메인 · 첫 방문 · 공간 시트 위 카드가 모두 이걸 같은 자리(탭 바 위 20)에 써요 (기능 명세 3-4 · 10-1).
+/// 멘트는 한 글자씩 나오지만 줄바꿈 · 높이는 처음부터 다 쓴 문장 기준이에요 (남은 글자는 투명하게 그려 자리만 차지).
 /// 카드를 누르면 남은 글자가 한 번에 나와요. VoiceOver는 문장 전체를 한 번만 읽어요.
-struct GuideCard: View {
+struct FairyGuideCard: View {
     let speech: FairySpeech
-    /// 밤: 카드 `gray/800` + 흰 글자 (Figma `주방/메인_night`, 대비 9.1:1).
-    var isNight = false
-    /// 카드 아래에서 비워 둘 높이 (탭 바가 카드 아래쪽을 덮어요). 멘트가 길어도 이 위에서 끝나고, 카드가 위로 커져요.
-    var bottomClearance: CGFloat = 0
+    var mode: GuideCardMode = .day
+    /// 카드를 눌렀어요 (남은 글자를 다 보여 준 뒤). 돌려 쓰기 8초를 다시 세요.
+    var onTap: (() -> Void)?
+
+    /// 카드 기본 높이 (두 줄 멘트까지).
+    static var height: CGFloat { GuideCard<EmptyView, EmptyView>.minHeight }
 
     var body: some View {
-        VStack(spacing: DSSpacing.s0_5) {
-            FairyView(mouth: speech.mouth, hopCount: speech.hopCount,
-                      isHopping: speech.isHopping)
-            Text(Self.typedText(speech.message, revealed: speech.revealed,
-                                color: isNight ? DSColor.Text.inverse : DSColor.Text.primary))
-                .dsFont(DSFont.bodyLarge)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+        GuideCard(mode: mode) {
+            FairyView(mouth: speech.mouth, hopCount: speech.hopCount, isHopping: speech.isHopping)
+        } message: {
+            Text(Self.typedText(speech.message, revealed: speech.revealed, color: mode.textColor))
         }
-        .padding(.top, DSSpacing.s2)
-        .padding(.horizontal, DSSpacing.s5)
-        .padding(.bottom, bottomClearance)
-        .frame(maxWidth: .infinity, minHeight: KitchenMainView.cardHeight, alignment: .top)
-        .background {
-            if isNight {
-                // Figma 밤 카드: 채움 gray/800, 그림자 0/0/16 검정 8%.
-                RoundedRectangle(cornerRadius: DSRadius.s8)
-                    .fill(DSColor.Background.inverseMuted)
-                    .shadow(color: DSColor.Primitive.black.opacity(0.08), radius: DSSpacing.s2)
-            } else {
-                RoundedRectangle(cornerRadius: DSRadius.s8)
-                    .fill(DSColor.Background.default)
-                    .shadow(color: DSColor.Shadow.neutral.opacity(0.5), radius: DSSpacing.s3, y: DSSpacing.s1)
-            }
+        .onTapGesture {
+            speech.skip()
+            onTap?()
         }
-        .contentShape(RoundedRectangle(cornerRadius: DSRadius.s8))
-        .onTapGesture { speech.skip() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(speech.message)
         .accessibilityAddTraits(.isStaticText)
@@ -199,13 +184,16 @@ struct ComingSoonView: View {
                     firstVisit: FirstVisitOverlayState(showsLabels: true, showsArrow: true)) { _, _ in }
 }
 
-#Preview("Guide Card") {
+#Preview("Fairy Guide Card") {
     @Previewable @State var speech = FairySpeech(message: "옆으로 밀면 부엌이 더 있어요")
-    GuideCard(speech: speech)
-        .frame(width: 362, height: 184)
-        .padding()
-        .background(DSColor.Primitive.orange100)
-        .onAppear { speech.say("재료가 있는 곳을 눌러 무엇이 있는지 볼까요?", animated: true) }
+    VStack(spacing: DSSpacing.s6) {
+        FairyGuideCard(speech: speech)
+        FairyGuideCard(speech: FairySpeech(message: FairyLines.lightsOff), mode: .night)
+    }
+    .frame(width: 362)
+    .padding()
+    .background(DSColor.Primitive.orange100)
+    .onAppear { speech.say(FairyLines.rotation[6], animated: true, hop: false) }
 }
 
 #Preview("Coming Soon") {

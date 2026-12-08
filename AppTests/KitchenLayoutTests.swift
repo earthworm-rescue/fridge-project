@@ -4,48 +4,60 @@ import UIKit
 import DesignSystem
 @testable import Fridge
 
-/// 안내 카드 멘트가 탭 바에 가려지지 않는지 (2026-12-08 버그 수정).
+/// 안내 카드 자리 · 크기 (Figma `Guide Card` `1481:21768`, 기능 명세 3-4, 2026-12-08 새 카드).
 @MainActor
 @Suite("Kitchen layout")
 struct KitchenLayoutTests {
-    /// 카드 아래 끝 = 화면 아래 20, 탭 바 유리 배경 위 끝 = 화면 아래 80 (Figma).
-    @Test("Figma 자리의 탭 바는 카드 아래 60pt를 덮고, 멘트는 그 위 8pt에서 끝나요")
-    func clearanceMatchesFigma() {
+    @Test("카드는 탭 바 위 20에 떠 있어요: iPhone 17 (874)에서 카드 아래 774, 위 674, 그림 아래 650")
+    func cardSitsAboveTabBar() {
         #expect(KitchenMainView.tabBarClearance == 80)
-        #expect(KitchenMainView.cardBottomClearance(tabBarHeightFromBottom: 80) == 68)
-        // 탭 바가 더 높이 있으면 (예: 아래 안전 영역만큼 떠 있을 때) 그만큼 더 비워요.
-        #expect(KitchenMainView.cardBottomClearance(tabBarHeightFromBottom: 114) == 102)
+        let bottom = KitchenMainView.cardBottom(screenHeight: 874, tabBarMinY: nil)
+        #expect(bottom == 774)
+        #expect(bottom - FairyGuideCard.height == 674)
+        #expect(KitchenMainView.illustrationTop(cardBottom: bottom) + KitchenHitMap.illustrationSize.height == 650)
+        // 실제 탭 바를 재서 넘기면 그 위 20.
+        #expect(KitchenMainView.cardBottom(screenHeight: 874, tabBarMinY: 794) == 774)
+        #expect(KitchenMainView.cardBottom(screenHeight: 874, tabBarMinY: 760) == 740)
     }
 
-    private func cardHeight(_ message: String, width: CGFloat, clearance: CGFloat,
+    private func cardHeight(_ message: String, width: CGFloat = 362, mode: GuideCardMode = .day,
                             dynamicType: DynamicTypeSize = .large) -> CGFloat {
-        let card = GuideCard(speech: FairySpeech(message: message), bottomClearance: clearance)
+        let card = FairyGuideCard(speech: FairySpeech(message: message), mode: mode)
             .environment(\.dynamicTypeSize, dynamicType)
         let host = UIHostingController(rootView: card)
         return host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
     }
 
-    @Test("한 줄 멘트는 Figma 카드 높이 184 그대로예요", arguments: FairyLines.rotation + [FairyLines.lightsOff])
-    func oneLineKeepsFigmaHeight(message: String) {
-        // iPhone 17 (402pt) 카드 폭 362.
-        let clearance = KitchenMainView.cardBottomClearance(tabBarHeightFromBottom: KitchenMainView.tabBarClearance)
-        #expect(cardHeight(message, width: 362, clearance: clearance) == KitchenMainView.cardHeight)
+    private func textHeight(_ message: String, width: CGFloat, dynamicType: DynamicTypeSize = .large) -> CGFloat {
+        let text = Text(message).dsFont(DSFont.bodyLarge).environment(\.dynamicTypeSize, dynamicType)
+        return UIHostingController(rootView: text)
+            .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
     }
 
-    @Test("줄이 늘면 카드가 위로 커져 마지막 줄도 탭 바 위에서 끝나요")
-    func multiLineGrowsCard() {
-        let clearance = KitchenMainView.cardBottomClearance(tabBarHeightFromBottom: KitchenMainView.tabBarClearance)
-        let message = FairyLines.rotation[0]
-        let oneLine = cardHeight(message, width: 362, clearance: clearance)
-        // 좁은 카드 + 가장 큰 글자 → 두 줄 이상.
-        let wrapped = cardHeight(message, width: 200, clearance: clearance, dynamicType: .xLarge)
-        #expect(wrapped > oneLine)
-        // 카드 = 위 여백 8 + 요정 76 + 2 + 멘트 전체 높이 + 아래 비움. 멘트 마지막 줄까지 비움(탭 바) 위에 있어요.
-        let text = Text(message).dsFont(DSFont.bodyLarge).multilineTextAlignment(.center)
-            .environment(\.dynamicTypeSize, .xLarge)
-        let textHeight = UIHostingController(rootView: text)
-            .sizeThatFits(in: CGSize(width: CGFloat(160), height: .greatestFiniteMagnitude)).height
-        #expect(textHeight > 40, "두 줄 이상이어야 해요: \(textHeight)")
-        #expect(abs(wrapped - (8 + 76 + 2 + textHeight + clearance)) < 1, "wrapped \(wrapped) text \(textHeight)")
+    @Test("한 줄 · 두 줄 멘트는 높이 100 그대로예요 (8초마다 바뀌어도 들썩이지 않아요)",
+          arguments: FairyLines.rotation + [FairyLines.lightsOff, FairyLines.lightsOn, FairyLines.firstVisit,
+                                            "아직 재료가 없어요.\n우리 같이 재료를 채워볼까요?"])
+    func upToTwoLinesKeepHeight(message: String) {
+        #expect(cardHeight(message) == 100)
+        #expect(cardHeight(message, mode: .night) == 100)
+        // 글자 자리 폭 230 (362 − 20 − 80 − 12 − 20).
+        #expect(textHeight(message, width: 230) <= 76)
+    }
+
+    @Test("아주 큰 글자에서 세 줄 이상이면 카드가 커지고, 멘트 전체가 카드 안에 들어가요")
+    func threeLinesGrow() {
+        let message = "아직 재료가 없어요.\n우리 같이 재료를 채워볼까요?"
+        let text = textHeight(message, width: 230, dynamicType: .xLarge)
+        let card = cardHeight(message, dynamicType: .xLarge)
+        if text > 76 {
+            #expect(abs(card - (text + 24)) < 1, "card \(card) text \(text)")
+        } else {
+            #expect(card == 100)
+        }
+        // 폭이 좁은 화면(320)에서 큰 글자면 확실히 세 줄 이상 → 카드가 커져요.
+        let narrowText = textHeight(message, width: 320 - 40 - 80 - 12 - 40, dynamicType: .xLarge)
+        let narrowCard = cardHeight(message, width: 320 - 40, dynamicType: .xLarge)
+        #expect(narrowText > 76, "\(narrowText)")
+        #expect(abs(narrowCard - (narrowText + 24)) < 1, "card \(narrowCard) text \(narrowText)")
     }
 }
