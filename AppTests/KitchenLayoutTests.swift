@@ -62,4 +62,15 @@ struct KitchenLayoutTests {
         #expect(narrowText > 76, "\(narrowText)")
         #expect(abs(narrowCard - (narrowText + 24)) < 1, "card \(narrowCard) text \(narrowText)")
     }
+
+    #if DEBUG
+    @Test("(Debug) 요정 버튼: Figma 'Frame 131' 자리 x 292 (너비 402), 위 바 안 y 8, 동그라미 40, 아이콘 24, 누르는 영역 44")
+    func debugReplayButtonFrame() {
+        #expect(DebugReplayFirstVisitButton.minX(screenWidth: 402) == 292)
+        #expect(DebugReplayFirstVisitButton.topInBar == 8)
+        #expect(DebugReplayFirstVisitButton.size == 40)
+        #expect(DebugReplayFirstVisitButton.iconSize == 24)
+        #expect(DebugReplayFirstVisitButton.size + DebugReplayFirstVisitButton.hitInset * 2 == 44)
+    }
+    #endif
 }
