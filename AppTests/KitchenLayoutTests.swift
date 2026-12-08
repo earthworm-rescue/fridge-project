@@ -64,9 +64,9 @@ struct KitchenLayoutTests {
     }
 
     #if DEBUG
-    @Test("(Debug) 요정 버튼: Figma 'Frame 131' 자리 x 292 (너비 402), 위 바 안 y 8, 동그라미 40, 아이콘 24, 누르는 영역 44")
+    @Test("(Debug) 요정 버튼: Figma 위 바 `Button/Icon` 자리 x 290 (너비 402, 설정 자리와 8 사이), 위 바 안 y 8, 동그라미 40, 아이콘 24, 누르는 영역 44")
     func debugReplayButtonFrame() {
-        #expect(DebugReplayFirstVisitButton.minX(screenWidth: 402) == 292)
+        #expect(DebugReplayFirstVisitButton.minX(screenWidth: 402) == 290)
         #expect(DebugReplayFirstVisitButton.topInBar == 8)
         #expect(DebugReplayFirstVisitButton.size == 40)
         #expect(DebugReplayFirstVisitButton.iconSize == 24)

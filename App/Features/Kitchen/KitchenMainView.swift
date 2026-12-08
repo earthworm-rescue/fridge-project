@@ -235,9 +235,10 @@ extension EnvironmentValues {
     }
 }
 
-/// (Debug 전용) 위 바의 요정 버튼 — Figma `주방/메인_최초_2` 'Custom Top Bar'의 'Frame 131'.
-/// 노란(primitive/yellow/500) 동그라미 40 + 요정 아이콘 24. 누르면 첫 방문을 처음부터 다시 봐요.
-/// 앱에 설정 버튼이 아직 없어서, 그 자리(오른쪽 끝, 'Frame 130')는 비워 두고 요정 버튼만 놓아요.
+/// (Debug 전용) 위 바의 요정 버튼 — Figma `주방/메인_최초_2` 'Custom Top Bar'의 `Button/Icon`(Accent, `1500:30182`)
+/// 요정 아이콘 + 채움 primitive/yellow/400. 동그라미 40 + 아이콘 24. 누르면 첫 방문을 처음부터 다시 봐요.
+/// 앱에 설정 버튼이 아직 없어서, 그 자리(오른쪽 끝)는 비워 두고 요정 버튼만 놓아요.
+/// (임시) DS `IconButton`에 Accent 스타일 · 그림 아이콘 · 채움 바꾸기가 아직 없어 여기서 같은 모양으로 그려요.
 struct DebugReplayFirstVisitButton: View {
     @Environment(\.debugReplayFirstVisit) private var replay
 
@@ -249,10 +250,10 @@ struct DebugReplayFirstVisitButton: View {
     static let hitInset: CGFloat = (DSSize.s11 - DSSize.s10) / 2
     /// 위 바(안전 영역 바로 아래, 높이 56) 안 y (Figma 8).
     static let topInBar: CGFloat = DSSpacing.s2
-    /// 오른쪽 끝 여백 24 + 설정 버튼 자리 40 + 사이 6 (Figma 설정 338, 요정 292, 너비 402).
-    static let trailingInset: CGFloat = DSSpacing.s6 + DSSize.s10 + 6
+    /// 오른쪽 끝 여백 24 + 설정 버튼 자리 40 + 사이 8 (Figma 위 바 자동 배치: 설정 338, 요정 290, 너비 402).
+    static let trailingInset: CGFloat = DSSpacing.s6 + DSSize.s10 + DSSpacing.s2
 
-    /// 동그라미 왼쪽 끝의 화면 x (402 너비에서 292).
+    /// 동그라미 왼쪽 끝의 화면 x (402 너비에서 290).
     static func minX(screenWidth: CGFloat) -> CGFloat {
         screenWidth - trailingInset - size
     }
@@ -265,7 +266,7 @@ struct DebugReplayFirstVisitButton: View {
                     .scaledToFit()
                     .frame(width: Self.iconSize, height: Self.iconSize)
                     .frame(width: Self.size, height: Self.size)
-                    .background(DSColor.Primitive.yellow500, in: RoundedRectangle(cornerRadius: DSRadius.full))
+                    .background(DSColor.Primitive.yellow400, in: RoundedRectangle(cornerRadius: DSRadius.full))
                     .padding(Self.hitInset)
                     .contentShape(Rectangle())
             }
