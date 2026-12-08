@@ -21,50 +21,61 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            switch tab {
-            case .kitchen:
-                KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech, firstVisit: guide.overlay,
-                                isNight: isNight, tabBarMinY: tabBarMinY,
-                                onCardTap: { guide.cardTapped() }, onSelect: open)
-                #if DEBUG
-                .environment(\.debugReplayFirstVisit, {
-                    openSpace = nil
-                    let ids = ((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).map(\.id)
-                    guide.debugReplayFirstVisit(hiding: ids, animated: !reduceMotion)
-                })
-                #endif
-            case .mealPlan:
-                ComingSoonView(icon: "tab_mealplan_off")
-            case .shopping:
-                ComingSoonView(icon: "tab_shopping_off")
-            }
-
-            TabBar(items: AppTab.allCases.map {
-                TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
-            }, selection: $tab, style: isNight ? .night : .standard)
-            // 유리 배경은 알약보다 사방 4pt 커요 (`TabBar`).
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY - DSSpacing.s1 } action: { tabBarMinY = $0 }
-            .padding(.top, DSSpacing.s4)
-            // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
-            .padding(.bottom, DSSpacing.s6)
-            .ignoresSafeArea(edges: .bottom)
-            // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
-            // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
-            .allowsHitTesting(!guide.isOpeningFridge)
-            .overlay {
-                if guide.isOpeningFridge {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture { _ = guide.tabBarTapped() }
-                        .accessibilityHidden(true)
+        // 첫 방문 4번 장면(다가가기 → 클로즈업 · 문 열림)의 시계. 장면이 없으면 멈춰 있고 평소 모습(`Frame.rest`)이에요.
+        TimelineView(.animation(paused: guide.doorSceneStart == nil || launchDoorElapsed != nil)) { timeline in
+            let scene = FirstVisitDoorTimeline.frame(at: doorSceneElapsed(at: timeline.date), reduceMotion: reduceMotion)
+            ZStack(alignment: .bottom) {
+                switch tab {
+                case .kitchen:
+                    KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech,
+                                    firstVisit: firstVisitOverlay(sparkleOpacity: scene.chromeOpacity),
+                                    isNight: isNight, tabBarMinY: tabBarMinY,
+                                    onCardTap: { guide.cardTapped() },
+                                    pushIn: scene.pushIn, chromeOpacity: scene.chromeOpacity, onSelect: open)
+                    #if DEBUG
+                    .environment(\.debugReplayFirstVisit, {
+                        openSpace = nil
+                        let ids = ((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).map(\.id)
+                        guide.debugReplayFirstVisit(hiding: ids, animated: !reduceMotion)
+                    })
+                    #endif
+                case .mealPlan:
+                    ComingSoonView(icon: "tab_mealplan_off")
+                case .shopping:
+                    ComingSoonView(icon: "tab_shopping_off")
                 }
-            }
 
-            // 4번 클로즈업 — 탭 바 · 카드까지 덮어요. 누르면 남은 움직임을 건너뛰고 바로 시트.
-            if let start = guide.doorSceneStart {
-                FirstVisitDoorScene(start: start, frozenElapsed: launchDoorElapsed) {
-                    _ = guide.tap(nil, instant: false)
+                TabBar(items: AppTab.allCases.map {
+                    TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
+                }, selection: $tab, style: isNight ? .night : .standard)
+                // 유리 배경은 알약보다 사방 4pt 커요 (`TabBar`).
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY - DSSpacing.s1 } action: { tabBarMinY = $0 }
+                .padding(.top, DSSpacing.s4)
+                // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
+                .padding(.bottom, DSSpacing.s6)
+                .ignoresSafeArea(edges: .bottom)
+                // 4번 다가가기 동안 사라져요 (Figma 4번엔 없음).
+                .opacity(scene.chromeOpacity)
+                // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
+                // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
+                .allowsHitTesting(!guide.isOpeningFridge)
+                .overlay {
+                    if guide.isOpeningFridge {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { _ = guide.tabBarTapped() }
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                // 4번 클로즈업 — 다가가기가 끝난 순간에만 뷰 트리에 들어와요 (냉장고를 누르기 전엔 한 순간도 없음).
+                // 페이드 · 암시적 움직임 없이 한 프레임에 바꿔 끼워요. 탭 바 · 카드까지 덮고, 누르면 남은 움직임을 건너뛰고 바로 시트.
+                if scene.showsCloseup {
+                    FirstVisitDoorScene(frame: scene) {
+                        _ = guide.tap(nil, instant: false)
+                    }
+                    .transition(.identity)
+                    .transaction { $0.animation = nil }
                 }
             }
         }
@@ -81,6 +92,8 @@ struct RootView: View {
                 .environment(\.debugReplayItemFilter, guide.debugReplayFilter)
             #endif
                 .appTextSizeLimit()
+                // 시트가 올라오기 시작했어요 → 다 덮은 뒤 4번 장면을 거둬요 (시트를 그리느라 늦게 올라와도 그 전엔 안 거둬요).
+                .onAppear { guide.spaceSheetAppeared() }
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
                 .presentationDragIndicator(.hidden)
@@ -122,7 +135,7 @@ struct RootView: View {
     /// 그림 · VoiceOver 버튼을 눌렀어요. `nil`이면 누르는 영역 밖 (첫 방문 1~4번만 받아요).
     private func open(_ destination: KitchenDestination?) {
         // 첫 방문 1~4번이면 안내가 먼저 받아요. VoiceOver면 4번 장면 없이 바로 열어요
-        // (동작 줄이기는 문 움직임 없이 페이드만 하는 4번 장면을 거쳐요, 명세 10-3 표).
+        // (동작 줄이기는 3번 0.8초 뒤 장면 없이 시트가 바로 올라와요, 명세 10-3 표).
         let instant = UIAccessibility.isVoiceOverRunning
         if guide.tap(destination, instant: instant) { return }
         guard let destination else { return }
@@ -160,6 +173,19 @@ struct RootView: View {
         #else
         false
         #endif
+    }
+
+    /// 그림 위 첫 방문 안내. 반짝임은 4번 다가가기 동안 카드 · 탭 바와 같이 사라져요.
+    private func firstVisitOverlay(sparkleOpacity: Double) -> FirstVisitOverlayState? {
+        guard var overlay = guide.overlay else { return nil }
+        overlay.sparkleOpacity = sparkleOpacity
+        return overlay
+    }
+
+    /// 4번 장면이 시작한 뒤 흐른 시간. 장면이 없으면 `nil`. Debug `-firstVisitDoorAt`이면 그 시각에 멈춰요.
+    private func doorSceneElapsed(at date: Date) -> Double? {
+        guard let start = guide.doorSceneStart else { return nil }
+        return launchDoorElapsed ?? date.timeIntervalSince(start)
     }
 
     private var launchDoorElapsed: Double? {

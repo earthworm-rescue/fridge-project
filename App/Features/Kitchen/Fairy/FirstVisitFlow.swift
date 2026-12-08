@@ -5,11 +5,11 @@ import Foundation
 /// ```
 /// prompt(1) ──글자 끝 + 3초──▶ nudged(2)
 ///   │  └──냉장고 아닌 곳 누름──▶ nudged(2) (폴짝)      nudged에서 냉장고 아닌 곳 → 폴짝만
-///   └────────── 냉장고 누름 ──────────────▶ opening(3 · 4) ──0.8 + 1.4초 또는 다시 누름──▶ 시트 열기
+///   └────────── 냉장고 누름 ──────────────▶ opening(3 · 4) ──0.8 + 1.5초 또는 다시 누름──▶ 시트 열기
 ///                                                       시트 열림 ──▶ handedOff (5번부터는 시트가 맡아요)
 /// ```
 /// 1~4번 동안은 냉장고만 열려요. VoiceOver면 냉장고를 누르자마자 열어요 (`instant`).
-/// 3번은 0.8초(`openingHold`), 4 → 5 시간표(1.9초)는 `FirstVisitDoorTimeline`.
+/// 3번은 0.8초(`openingHold`), 4번 "카메라가 다가가기" 시간표(시트까지 1.5초, 장면 2.0초)는 `FirstVisitDoorTimeline`.
 struct FirstVisitFlow: Equatable, Sendable {
     enum Phase: Equatable, Sendable {
         /// 1번: "냉장고 문을 열어보세요!" + 화살표.
@@ -31,7 +31,8 @@ struct FirstVisitFlow: Equatable, Sendable {
         case sayNudge(hop: Bool)
         /// 멘트는 그대로 두고 요정만 한 번 폴짝 (2번에서 냉장고 아닌 곳을 누름).
         case hopOnly
-        /// "냉장고 문을 열게요!"(폴짝)를 말하고 3번 0.8초 → 4번 장면(문 열림) 뒤 냉장 시트를 열어요 (`FirstVisitDoorTimeline`).
+        /// "냉장고 문을 열게요!"(폴짝)를 말하고 3번 0.8초 → 4번 장면(다가가기 · 문 열림) 뒤 냉장 시트를 열어요 (`FirstVisitDoorTimeline`).
+        /// 동작 줄이기면 4번 장면 없이 0.8초 뒤 바로 시트.
         case openAfterDelay
         /// "냉장고 문을 열게요!"를 말하고 바로 냉장 시트를 열어요 (VoiceOver).
         case openNow
@@ -46,7 +47,8 @@ struct FirstVisitFlow: Equatable, Sendable {
     /// 3번을 보여 주는 시간 — 냉장고를 누른 뒤 4번 장면이 시작하기까지 (2026-12-08 사용자 결정).
     /// 글자가 먼저 끝나도 0.8초를 채우고, 덜 나왔으면 0.8초에 남은 글자를 한 번에 보여요.
     static let openingHold: Double = 0.8
-    /// 누른 뒤 시트가 열리기까지 (0.8 + 1.4 = 2.2초) · 4번 장면이 걷히기까지 (0.8 + 1.9 = 약 2.7초).
+    /// 누른 뒤 시트가 열리기까지 (0.8 + 1.5 = 2.3초, 시트는 약 0.5초에 올라와 눈에 보이는 흐름은 약 2.8초) ·
+    /// 시트 뒤에서 4번 장면을 거두기까지 (0.8 + 2.2 = 3.0초).
     static var sheetAfterTap: Double { openingHold + FirstVisitDoorTimeline.sheetAt }
     static var doneAfterTap: Double { openingHold + FirstVisitDoorTimeline.total }
 

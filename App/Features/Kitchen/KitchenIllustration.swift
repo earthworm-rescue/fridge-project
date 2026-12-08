@@ -115,6 +115,10 @@ struct KitchenIllustration: View {
         #endif
     }
 
+    /// 냉장고(문 흔들림 · 서랍 · 냉장고 Lottie)를 닫힌 모습으로 멈출지. 동작 줄이기, 그리고 첫 방문 3 · 4번 —
+    /// 다가가기 끝에 닫힌 문 클로즈업으로 바꿔 끼울 때 문이 흔들리던 각도로 튀지 않게 (명세 10-3 "카메라가 다가가기").
+    private var holdsFridgeStill: Bool { reduceMotion || firstVisit?.showsSparkle == true }
+
     /// 눌린 조각을 어둡게 하는 정도 (기존 `PressDimStyle`처럼 살짝).
     private static let pressedBrightness: Double = -0.12
 
@@ -172,6 +176,10 @@ struct KitchenIllustration: View {
         // 낮 ↔ 밤: 그림 조각 · 불빛이 겹쳐 바뀌어요 (Lottie는 `KitchenMotionUIView`가 같은 시간으로 바꿔요).
         .animation(reduceMotion ? nil : .easeInOut(duration: KitchenMotionUIView.nightFade), value: isNight)
         .onAppear { motionEpoch = Date() }
+        // 3 · 4번에 멈췄던 냉장고가 다시 움직이면 Lottie(처음부터 재생)와 SwiftUI 문 · 서랍이 같이 처음부터.
+        .onChange(of: holdsFridgeStill) { _, still in
+            if !still { motionEpoch = Date() }
+        }
         // 백그라운드에서 돌아오면 Lottie(멈췄다 이어 재생)와 문 흔들림(시계 기준)이 어긋나지 않게 둘 다 처음부터.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { motionEpoch = Date() }
@@ -216,7 +224,7 @@ struct KitchenIllustration: View {
 
     private func placedMotionView(_ motion: KitchenMotion, drivenProgress: CGFloat?) -> some View {
         KitchenMotionView(motion: motion,
-                          isPlaying: !reduceMotion,
+                          isPlaying: motion == .fridge ? !holdsFridgeStill : !reduceMotion,
                           pressedRegion: pressedArea.flatMap { motion.pressRegions[$0] },
                           epoch: motionEpoch,
                           isNight: isNight,
@@ -232,8 +240,8 @@ struct KitchenIllustration: View {
     /// 경첩(오른쪽 끝)을 축으로 Y축 회전. 손 움직임 줄이기가 켜져 있으면 닫힌 채로 있어요.
     private var fridgeDoorView: some View {
         let frame = KitchenDoorWobble.doorFrame
-        return TimelineView(.animation(paused: reduceMotion)) { context in
-            let angle = reduceMotion ? 0 : KitchenDoorWobble.angle(at: context.date.timeIntervalSince(motionEpoch))
+        return TimelineView(.animation(paused: holdsFridgeStill)) { context in
+            let angle = holdsFridgeStill ? 0 : KitchenDoorWobble.angle(at: context.date.timeIntervalSince(motionEpoch))
             ZStack {
                 Image(KitchenDoorWobble.doorAsset).resizable().opacity(isNight ? 0 : 1)
                 Image(KitchenDoorWobble.nightDoorAsset).resizable().opacity(isNight ? 1 : 0)
@@ -254,8 +262,8 @@ struct KitchenIllustration: View {
     /// 나와 있는 동안은 서랍 둘레에 몸통과 같은 노란 테두리를 붙여 함께 움직여요 (몸통 테두리는 뒤에 그대로 보여요).
     private var freezerDrawerView: some View {
         let frame = KitchenDrawerSlide.drawerFrame
-        return TimelineView(.animation(paused: reduceMotion)) { context in
-            let p = reduceMotion ? 0 : KitchenDrawerSlide.progress(at: context.date.timeIntervalSince(motionEpoch))
+        return TimelineView(.animation(paused: holdsFridgeStill)) { context in
+            let p = holdsFridgeStill ? 0 : KitchenDrawerSlide.progress(at: context.date.timeIntervalSince(motionEpoch))
             let outline = KitchenDrawerSlide.outlineWidth(at: p)
             ZStack {
                 // 멈춰 있을 땐 그리지 않아요 → 멈춘 모습은 예전과 한 점도 다르지 않아요.

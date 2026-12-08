@@ -43,9 +43,10 @@ final class KitchenGuide {
 
     @ObservationIgnored private var nudgeTask: Task<Void, Never>?
     @ObservationIgnored private var openTask: Task<Void, Never>?
-    /// 4번 클로즈업을 거두는 시계 (시트가 열린 뒤에도 페이드 아웃이 끝날 때까지 남아요).
+    /// 4번 장면을 거두는 시계 (시트가 다 올라와 클로즈업을 덮은 뒤 부엌을 원래대로).
     @ObservationIgnored private var doorSceneTask: Task<Void, Never>?
-    /// 4번 클로즈업(`FirstVisitDoorScene`)이 시작한 순간 (냉장고를 누르고 3번 0.8초 뒤) — 장면을 보여 주는 동안만 값이 있어요.
+    /// 4번 장면(다가가기 → 클로즈업 · 문 열림, `FirstVisitDoorTimeline`)이 시작한 순간 (냉장고를 누르고 3번 0.8초 뒤).
+    /// 장면을 보여 주는 동안만 값이 있어요 — 냉장고를 누르기 전엔 늘 `nil`이라 클로즈업이 뷰 트리에 없어요.
     private(set) var doorSceneStart: Date?
     /// 멘트를 한 글자씩 말할지 (동작 줄이기가 아니면 참). 새로 들어올 때 받아 둬요.
     @ObservationIgnored private var animated = true
@@ -227,7 +228,7 @@ final class KitchenGuide {
 
     /// 그림(또는 VoiceOver 버튼)을 눌렀어요. 1~4번 안내가 처리했으면 `true` — 바깥은 아무것도 안 해요.
     /// `destination`이 `nil`이면 누르는 영역 밖(싱크대 · 오븐 등 그 밖의 그림)을 누른 거예요.
-    /// `instant`: VoiceOver면 3 · 4번 없이 바로 열어요 (동작 줄이기는 3번 0.8초 + 페이드만 하는 4번 장면을 거쳐요).
+    /// `instant`: VoiceOver면 3 · 4번 없이 바로 열어요 (동작 줄이기는 3번 0.8초 뒤 4번 장면 없이 바로 시트).
     func tap(_ destination: KitchenDestination?, instant: Bool) -> Bool {
         guard var flow = firstVisit, flow.locksKitchen else { return false }
         let effect = flow.tap(destination, instant: instant)
@@ -248,7 +249,7 @@ final class KitchenGuide {
             nudgeTask?.cancel()
             nudgeTask = nil
             // 3번 (0.8초): 화살표 대신 반짝임 + "냉장고 문을 열게요!"(폴짝, 보통 빠르기로 한 글자씩).
-            // 동작 줄이기면 글자는 한 번에, 폴짝 없이 — 0.8초는 그대로 (2026-12-08 사용자 결정).
+            // 동작 줄이기면 글자는 한 번에, 폴짝 없이 — 0.8초는 그대로 (2026-12-08 사용자 결정), 그 뒤 4번 장면 없이 바로 시트.
             speech.say(FairyLines.firstVisitOpening, animated: animated, hop: animated)
             openTask = Task { [weak self, sleep] in
                 do { try await sleep(FirstVisitFlow.openingHold) } catch { return }
@@ -256,7 +257,11 @@ final class KitchenGuide {
                 self.openTask = nil
                 // 0.8초에 글자가 덜 나왔으면 남은 글자를 한 번에.
                 self.speech.skip()
-                self.startDoorScene()
+                if self.animated {
+                    self.startDoorScene()
+                } else {
+                    self.onOpenSpace?(.fridge)
+                }
             }
         case .openNow:
             nudgeTask?.cancel()
@@ -266,13 +271,15 @@ final class KitchenGuide {
         case .skipToSheet:
             openTask?.cancel()
             openTask = nil
-            endDoorScene()
+            // 4번 장면 중이면 바로 거두지 않고 (부엌이 튀어 보이지 않게) 시트가 다 올라와 덮은 뒤에 거둬요 (`spaceSheetAppeared`).
             onOpenSpace?(.fridge)
         }
         return true
     }
 
-    /// 4번 장면 (1.9초): 장면 1.4초(페이드 아웃 시작)에 시트를 열고, 페이드 아웃이 끝나는 1.9초에 장면을 거둬요.
+    /// 4번 장면: 다가가기 0.6 → 문 열림 0.6 → 머무르기 0.3, 장면 1.5초에 시트를 열어요. 장면은 시트가 올라오기 시작하고
+    /// `sheetCover`(0.7)초 뒤(다 덮은 뒤)에 거둬요 — `spaceSheetAppeared` (부엌 크기 · 카드 · 탭 바가 시트 뒤에서 원래대로).
+    /// 시간으로만 거두면 시트를 처음 그리느라 늦게 올라올 때 (Debug 시뮬레이터에서 1초 넘게) 평소 부엌이 먼저 비쳐요.
     private func startDoorScene() {
         doorSceneStart = Date()
         openTask = Task { [weak self, sleep] in
@@ -281,8 +288,19 @@ final class KitchenGuide {
             self.openTask = nil
             self.onOpenSpace?(.fridge)
         }
+    }
+
+    /// 공간 시트가 올라오기 시작했어요 (시트 내용이 화면에 나타남). 4번 장면 중이었으면 시트가 다 덮은 뒤 거둬요.
+    func spaceSheetAppeared() {
+        guard doorSceneStart != nil else { return }
+        endDoorScene(after: FirstVisitDoorTimeline.sheetCover)
+    }
+
+    /// `delay`초 뒤 4번 장면을 거둬요 (그 전 시계는 취소).
+    private func endDoorScene(after delay: Double) {
+        doorSceneTask?.cancel()
         doorSceneTask = Task { [weak self, sleep] in
-            do { try await sleep(FirstVisitDoorTimeline.total) } catch { return }
+            do { try await sleep(delay) } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.doorSceneTask = nil
             self.doorSceneStart = nil
@@ -335,7 +353,9 @@ final class KitchenGuide {
 
     #if DEBUG
     /// QA 화면 캡처용 (`-firstVisitStep`): 1번 대신 2번(`nudge`), 3번(`opening`, 0.8초에서 멈춤) 또는 4번 장면(`door`)에서 멈춰요.
-    /// 시트는 열지 않아요. 4번 장면의 시각은 `-firstVisitDoorAt <초>`로 골라요.
+    /// 시트는 열지 않아요. 4번 장면의 시각은 `-firstVisitDoorAt <초>`(다가가기 시작 뒤, 0.3 다가가기 중간 · 0.6 바꿔 끼움 ·
+    /// 0.9 문 열림 중간 · 1.5 머무르기 끝)로 골라요. 없으면 장면이 한 번 흘러가 Figma 4번 모습에서 멈춰요.
+    /// `play`는 2초 뒤 냉장고를 누른 것처럼 실제 시간으로 끝까지 흘러가 시트도 열려요 (녹화로 시트가 덮는 순간을 볼 때).
     func debugHoldFirstVisit(step: String) {
         guard var flow = firstVisit else { return }
         cancelFirstVisitTimers()
@@ -344,6 +364,12 @@ final class KitchenGuide {
             _ = flow.nudgeTimerFired()
             firstVisit = flow
             speech.say(FairyLines.firstVisitNudge, animated: false, hop: false)
+        case "play":
+            // 2초 뒤 냉장고를 누른 것처럼 3 → 4 → 5를 실제 시간으로 끝까지 (시트도 열려요) — 화면 녹화용.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                _ = self?.tap(.space(.fridge), instant: false)
+            }
         case "opening", "door":
             // 3번(0.8초)에서 멈추거나, 0.8초를 건너뛰고 4번 장면에서 멈춰요.
             _ = tap(.space(.fridge), instant: false)

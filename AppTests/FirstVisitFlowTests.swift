@@ -204,61 +204,111 @@ struct FirstVisitProgressStoreTests {
     }
 }
 
-/// 4 → 5 시간표 1.9초, 모두 ease-in-out (2026-12-08 사용자 "더 천천히 · 부드럽게").
+/// 3 → 4 → 5 "카메라가 다가가기" (2026-12-08 사용자 결정 — 화면 두 장이 반투명으로 겹치는 순간이 없어요). 모두 ease-in-out.
 @Suite("First visit door scene timeline")
 struct FirstVisitDoorTimelineTests {
-    @Test("페이드 인 0.4 · 문 0.6 · 머무르기 0.4 · 페이드 아웃 0.5 = 1.9, 시트는 1.4초에")
+    @Test("다가가기 0.6 (카드 등 0.3) · 문 0.6 · 머무르기 0.3 → 시트 1.5초, 시트가 덮은 뒤 2.2초에 거둬요 (누른 뒤 2.3 · 3.0초)")
     func durations() {
-        #expect(FirstVisitDoorTimeline.fadeIn == 0.4)
+        #expect(FirstVisitDoorTimeline.pushIn == 0.6)
+        #expect(FirstVisitDoorTimeline.chromeFade == 0.3)
         #expect(FirstVisitDoorTimeline.open == 0.6)
-        #expect(FirstVisitDoorTimeline.hold == 0.4)
-        #expect(FirstVisitDoorTimeline.fadeOut == 0.5)
-        #expect(abs(FirstVisitDoorTimeline.total - 1.9) < 1e-9)
-        #expect(abs(FirstVisitDoorTimeline.sheetAt - 1.4) < 1e-9)
+        #expect(FirstVisitDoorTimeline.hold == 0.3)
+        #expect(abs(FirstVisitDoorTimeline.sheetAt - 1.5) < 1e-9)
+        #expect(FirstVisitDoorTimeline.sheetCover == 0.7)
+        #expect(abs(FirstVisitDoorTimeline.total - 2.2) < 1e-9)
+        #expect(abs(FirstVisitFlow.sheetAfterTap - 2.3) < 1e-9, "시트가 약 0.5초에 올라와 눈에 보이는 흐름은 약 2.8초")
+        #expect(abs(FirstVisitFlow.doneAfterTap - 3.0) < 1e-9, "시트 뒤에서 거두기까지")
     }
 
-    @Test("0초엔 문 닫힌 채 투명, 페이드 인은 ease-in-out (가운데 절반), 0.4초에 다 보이고 문은 아직 닫힘")
-    func start() {
-        let zero = FirstVisitDoorTimeline.frame(at: 0)
-        #expect(zero.sceneOpacity == 0)
-        #expect(zero.doorProgress == 0)
-        #expect(zero.closedDoorOpacity == 1)
-        #expect(FirstVisitDoorTimeline.frame(at: 0.04).sceneOpacity < 0.1, "천천히 시작")
-        #expect(abs(FirstVisitDoorTimeline.frame(at: 0.2).sceneOpacity - 0.5) < 0.01)
-        let shown = FirstVisitDoorTimeline.frame(at: 0.4)
-        #expect(shown.sceneOpacity == 1)
-        #expect(shown.doorProgress == 0)
+    @Test("장면이 없으면 (nil) 평소 부엌 — 클로즈업은 그리지 않아요 (앱을 켤 때 클로즈업이 비치던 문제 지킴)")
+    func restHasNoCloseup() {
+        let rest = FirstVisitDoorTimeline.frame(at: nil)
+        #expect(rest == .rest)
+        #expect(!rest.showsCloseup)
+        #expect(rest.pushIn == 0)
+        #expect(rest.chromeOpacity == 1)
     }
 
-    @Test("문은 ease-in-out으로 1.0초에 다 열리고 Figma 4번 모습(돌아가는 문 없음)으로 머물러요")
+    @Test("다가가기 동안엔 클로즈업이 뷰에 없고, 0.6초 그 순간부터 한 번에 (투명도 없이) 나와요")
+    func closeupOnlyAfterPushIn() {
+        for t in [-1.0, 0, 0.1, 0.3, 0.5, 0.599] {
+            #expect(!FirstVisitDoorTimeline.frame(at: t).showsCloseup, "t = \(t)")
+        }
+        for t in [0.6, 0.9, 1.5, 1.9, 2.5] {
+            #expect(FirstVisitDoorTimeline.frame(at: t).showsCloseup, "t = \(t)")
+        }
+        let swap = FirstVisitDoorTimeline.frame(at: 0.6)
+        #expect(swap.pushIn == 1, "바꿔 끼우는 순간 부엌은 다 다가간 모습")
+        #expect(swap.doorProgress == 0, "문은 아직 닫힘")
+        #expect(swap.closedDoorOpacity == 1)
+        #expect(swap.chromeOpacity == 0)
+    }
+
+    @Test("다가가기는 ease-in-out 0.6초, 카드 · 탭 바 · 요정 버튼은 앞 0.3초에 사라져요")
+    func pushInAndChrome() {
+        #expect(FirstVisitDoorTimeline.frame(at: 0).pushIn == 0)
+        #expect(FirstVisitDoorTimeline.frame(at: 0.04).pushIn < 0.05, "천천히 시작")
+        #expect(abs(FirstVisitDoorTimeline.frame(at: 0.3).pushIn - 0.5) < 0.01, "가운데 시간에 절반")
+        #expect(FirstVisitDoorTimeline.frame(at: 0).chromeOpacity == 1)
+        #expect(abs(FirstVisitDoorTimeline.frame(at: 0.15).chromeOpacity - 0.5) < 0.01)
+        #expect(FirstVisitDoorTimeline.frame(at: 0.3).chromeOpacity == 0)
+        #expect(FirstVisitDoorTimeline.frame(at: 1.0).chromeOpacity == 0)
+    }
+
+    @Test("문은 0.6초부터 ease-in-out으로 1.2초에 다 열리고 Figma 4번 모습으로 머물러요 (클로즈업은 흐려지지 않음)")
     func opens() {
-        let early = FirstVisitDoorTimeline.frame(at: 0.4 + 0.06)
+        let early = FirstVisitDoorTimeline.frame(at: 0.6 + 0.06)
         #expect(early.doorProgress < 0.1, "천천히 시작")
-        let mid = FirstVisitDoorTimeline.frame(at: 0.4 + 0.3)
+        let mid = FirstVisitDoorTimeline.frame(at: 0.6 + 0.3)
         #expect(abs(mid.doorProgress - 0.5) < 0.01, "가운데 시간에 절반")
         #expect(mid.closedDoorOpacity == 1)
-        let end = FirstVisitDoorTimeline.frame(at: 1.0)
+        let end = FirstVisitDoorTimeline.frame(at: 1.2)
         #expect(end.doorProgress == 1)
         #expect(end.closedDoorOpacity == 0)
-        #expect(FirstVisitDoorTimeline.frame(at: 1.2) == end)
+        #expect(FirstVisitDoorTimeline.frame(at: 1.5) == end)
+        #expect(FirstVisitDoorTimeline.frame(at: 1.9) == end, "시트가 덮는 동안에도 그대로")
     }
 
-    @Test("1.4초부터 ease-in-out으로 흐려져 1.9초에 사라져요")
-    func fadesOut() {
-        #expect(FirstVisitDoorTimeline.frame(at: 1.4).sceneOpacity == 1)
-        #expect(FirstVisitDoorTimeline.frame(at: 1.45).sceneOpacity > 0.9, "천천히 시작")
-        let half = FirstVisitDoorTimeline.frame(at: 1.65).sceneOpacity
-        #expect(abs(half - 0.5) < 0.01)
-        #expect(FirstVisitDoorTimeline.frame(at: 1.9).sceneOpacity == 0)
-    }
-
-    @Test("동작 줄이기: 문은 움직이지 않고 Figma 4번 모습으로 페이드만")
+    @Test("동작 줄이기: 다가가기 · 클로즈업 없이 늘 평소 부엌 (3번 뒤 시트가 바로)")
     func reduceMotion() {
-        for t in [0.0, 0.1, 0.3, 0.5, 0.9, 1.1, 1.5, 1.8] {
-            let frame = FirstVisitDoorTimeline.frame(at: t, reduceMotion: true)
-            #expect(frame.doorProgress == 1)
-            #expect(frame.closedDoorOpacity == 0)
-            #expect(frame.sceneOpacity == FirstVisitDoorTimeline.frame(at: t).sceneOpacity)
+        for t in [0.0, 0.1, 0.3, 0.6, 0.9, 1.5, 1.8] {
+            #expect(FirstVisitDoorTimeline.frame(at: t, reduceMotion: true) == .rest)
+        }
+    }
+}
+
+/// 다가가기 기하 — 끝에서 부엌 오른쪽 문이 클로즈업 닫힌 문에 정확히 와요.
+@MainActor
+@Suite("First visit push-in geometry")
+struct FirstVisitPushInTests {
+    @Test("402 폭 Figma 자리: ×2.0355, 진행 1에서 부엌 문 네 귀퉁이가 클로즈업 닫힌 문과 겹쳐요")
+    func mapsDoorOntoCloseup() {
+        let kitchenDoor = KitchenDoorWobble.doorFrame.offsetBy(dx: 0, dy: 0)
+        let closeup = FirstVisitPushIn.closeupDoor(screenWidth: 402)
+        #expect(closeup == FirstVisitDoorScene.closedDoorFrame)
+        let push = FirstVisitPushIn(kitchenDoor: kitchenDoor, closeupDoor: closeup)
+        #expect(abs(push.scale - 2.0355) < 0.001)
+        for corner in [CGPoint(x: kitchenDoor.minX, y: kitchenDoor.minY), CGPoint(x: kitchenDoor.maxX, y: kitchenDoor.maxY)] {
+            let p = push.apply(corner, progress: 1)
+            let target = CGPoint(x: corner.x == kitchenDoor.minX ? closeup.minX : closeup.maxX,
+                                 y: corner.y == kitchenDoor.minY ? closeup.minY : closeup.maxY)
+            #expect(abs(p.x - target.x) < 0.01 && abs(p.y - target.y) < 0.01)
+        }
+        #expect(push.scale(at: 0) == 1)
+        #expect(push.apply(CGPoint(x: 10, y: 20), progress: 0) == CGPoint(x: 10, y: 20), "0이면 그대로")
+        #expect(push.apply(push.anchor, progress: 0.5) == push.anchor, "고정점은 움직이지 않아요")
+    }
+
+    @Test("다른 화면 (폭 · 그림 위 끝 · 민 거리가 달라도) 실제 문 자리로 기준점을 잡아요")
+    func otherScreens() {
+        for (width, top, scrollX) in [(402.0, 0.0, 0.0), (393.0, -20.0, 0.0), (440.0, 40.0, 0.0), (402.0, 0.0, 300.0)] {
+            let push = KitchenMainView.pushIn(screenWidth: width, illustrationTop: top, scrollX: scrollX)
+            let door = KitchenDoorWobble.doorFrame.offsetBy(dx: -scrollX, dy: top)
+            let target = FirstVisitPushIn.closeupDoor(screenWidth: width)
+            let a = push.apply(CGPoint(x: door.minX, y: door.minY), progress: 1)
+            let b = push.apply(CGPoint(x: door.maxX, y: door.maxY), progress: 1)
+            #expect(abs(a.x - target.minX) < 0.01 && abs(a.y - target.minY) < 0.01)
+            #expect(abs(b.x - target.maxX) < 0.01 && abs(b.y - target.maxY) < 0.01)
         }
     }
 }

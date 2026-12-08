@@ -15,8 +15,16 @@ struct KitchenMainView: View {
     var tabBarMinY: CGFloat?
     /// 안내 카드를 눌렀어요 (돌려 쓰기 8초를 다시 세요).
     var onCardTap: (() -> Void)?
+    /// 첫 방문 다가가기 진행 (ease-in-out을 거친 0~1, `FirstVisitDoorTimeline`). 0이면 평소 크기.
+    /// 부엌 그림이 냉장고 쪽으로 커져, 1이면 부엌 오른쪽 문이 4번 클로즈업의 닫힌 문 자리에 와요 (`FirstVisitPushIn`).
+    var pushIn: Double = 0
+    /// 안내 카드 · 요정 버튼 불투명도 (다가가기 동안 사라져요 — Figma 4번엔 없음).
+    var chromeOpacity: Double = 1
     /// 갈 곳. `nil`이면 누르는 영역 밖을 눌렀어요 (첫 방문 1~4번에만 알려요).
     let onSelect: (KitchenDestination?) -> Void
+
+    /// 부엌 그림을 옆으로 민 거리 (다가가기 기준점을 실제 냉장고 자리로 잡으려고 재요).
+    @State private var scrollX: CGFloat = 0
 
     /// Figma 탭 바 자리: 알약(52) 아래 끝이 화면 아래 끝에서 24 위, 유리 배경은 알약보다 사방 4 커요 → 위 끝 80.
     static let tabBarClearance: CGFloat = DSSpacing.s6 + 52 + DSSpacing.s1
@@ -42,31 +50,46 @@ struct KitchenMainView: View {
             let cardBottom = Self.cardBottom(screenHeight: screenHeight, tabBarMinY: tabBarMinY)
             let illustrationTop = Self.illustrationTop(cardBottom: cardBottom)
 
+            let pushGeometry = Self.pushIn(screenWidth: geo.size.width, illustrationTop: illustrationTop, scrollX: scrollX)
+
             ZStack(alignment: .topLeading) {
-                Self.background(isNight: isNight)
+                ZStack(alignment: .topLeading) {
+                    Self.background(isNight: isNight)
 
-                ScrollView(.horizontal) {
-                    KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit, isNight: isNight,
-                                        onEmptyTap: locksKitchen ? { onSelect(nil) } : nil) { area in
-                        onSelect(area.destination)
+                    ScrollView(.horizontal) {
+                        KitchenIllustration(showHitAreas: showHitAreas, firstVisit: firstVisit, isNight: isNight,
+                                            onEmptyTap: locksKitchen ? { onSelect(nil) } : nil) { area in
+                            onSelect(area.destination)
+                        }
+                        // 민 거리 — 키우기 전 좌표(`kitchen`)로 재서 다가가기 중에도 흔들리지 않아요.
+                        .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .named(Self.kitchenSpace)).minX } action: {
+                            scrollX = $0
+                        }
                     }
-                }
-                .scrollIndicators(.hidden)
-                // 첫 방문 1~4번엔 가로로 밀리지 않아요 (명세 10-3).
-                .scrollDisabled(locksKitchen)
-                .defaultScrollAnchor(Self.initialScrollAnchor)
-                .frame(height: KitchenHitMap.illustrationSize.height)
-                .offset(y: illustrationTop)
-                .accessibilityHidden(true)
-
-                accessibilityButtons
-                    .frame(width: geo.size.width, height: KitchenHitMap.illustrationSize.height)
+                    .scrollIndicators(.hidden)
+                    // 첫 방문 1~4번엔 가로로 밀리지 않아요 (명세 10-3).
+                    .scrollDisabled(locksKitchen)
+                    .defaultScrollAnchor(Self.initialScrollAnchor)
+                    .frame(height: KitchenHitMap.illustrationSize.height)
                     .offset(y: illustrationTop)
+                    .accessibilityHidden(true)
+
+                    accessibilityButtons
+                        .frame(width: geo.size.width, height: KitchenHitMap.illustrationSize.height)
+                        .offset(y: illustrationTop)
+                }
+                .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
+                .coordinateSpace(.named(Self.kitchenSpace))
+                // 첫 방문 다가가기: 고정점 기준으로 키워요 (평소엔 1배).
+                .scaleEffect(pushGeometry.scale(at: pushIn),
+                             anchor: UnitPoint(x: pushGeometry.anchor.x / max(geo.size.width, 1),
+                                               y: pushGeometry.anchor.y / max(screenHeight, 1)))
 
                 // 카드 아래 끝을 탭 바 위 20에 붙여요. 세 줄 이상(큰 글자)이면 위로 커져요.
                 FairyGuideCard(speech: speech, mode: isNight ? .night : .day, onTap: onCardTap)
                     .padding(.horizontal, DSSpacing.s5)
                     .frame(width: geo.size.width, height: cardBottom, alignment: .bottom)
+                    .opacity(chromeOpacity)
             }
             .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
         }
@@ -77,8 +100,17 @@ struct KitchenMainView: View {
             DebugReplayFirstVisitButton()
                 .padding(.top, DebugReplayFirstVisitButton.topInBar - DebugReplayFirstVisitButton.hitInset)
                 .padding(.trailing, DebugReplayFirstVisitButton.trailingInset - DebugReplayFirstVisitButton.hitInset)
+                .opacity(chromeOpacity)
         }
         #endif
+    }
+
+    private static let kitchenSpace = "kitchen"
+
+    /// 첫 방문 다가가기 기하: 화면 위 부엌 오른쪽 문(그림 자리 − 민 거리, 그림 위 끝만큼 아래) → 클로즈업 닫힌 문.
+    static func pushIn(screenWidth: CGFloat, illustrationTop: CGFloat, scrollX: CGFloat) -> FirstVisitPushIn {
+        let door = KitchenDoorWobble.doorFrame.offsetBy(dx: -scrollX, dy: illustrationTop)
+        return FirstVisitPushIn(kitchenDoor: door, closeupDoor: FirstVisitPushIn.closeupDoor(screenWidth: screenWidth))
     }
 
     /// 처음 그림 위치 — 왼쪽 끝. Debug `-kitchenScrollEnd`면 오른쪽 끝 (전등 · 불빛 화면 캡처용).
