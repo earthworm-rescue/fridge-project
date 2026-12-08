@@ -71,8 +71,6 @@ enum FirstVisitArrowLoop {
 /// 누르기는 받지 않고, VoiceOver도 읽지 않아요.
 struct FirstVisitOverlay: View {
     let state: FirstVisitOverlayState
-    /// 밤 장면이면 화살표 · 반짝임을 밤 색으로 (요정 다시 보기를 밤에 누름, 2026-12-08 사용자).
-    var isNight = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var arrowStart = Date()
@@ -84,11 +82,8 @@ struct FirstVisitOverlay: View {
     static let sparkleCenter = CGPoint(x: 191.78, y: 215.8)
     static let lineWidth: CGFloat = 2
 
-    /// 화살표 · 반짝임 선 색. 낮은 brown/600 (Figma), 밤은 primitive/white — 밤 그림(검은 바탕)에서 보이게
-    /// (Figma에 밤 첫 방문 화면이 없어 개발이 정함 — 밤 카드 글자색과 같아요).
-    static func strokeColor(isNight: Bool) -> Color {
-        isNight ? DSColor.Primitive.white : DSColor.Primitive.brown600
-    }
+    /// 화살표 · 반짝임 선 색 brown/600 (Figma). 밤에도 같아요 (2026-12-08 사용자 "화살표 낮이랑 같은 색상으로").
+    static let strokeColor = DSColor.Primitive.brown600
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -108,7 +103,7 @@ struct FirstVisitOverlay: View {
                 let box = FirstVisitSparkleShape.boxSize
                 FirstVisitSparkleShape.path
                     .offsetBy(dx: box / 2, dy: box / 2)
-                    .stroke(Self.strokeColor(isNight: isNight), style: Self.strokeStyle(lineWidth: Self.lineWidth))
+                    .stroke(Self.strokeColor, style: Self.strokeStyle(lineWidth: Self.lineWidth))
                     .frame(width: box, height: box)
                     .offset(x: Self.sparkleCenter.x - box / 2, y: Self.sparkleCenter.y - box / 2)
                     .transition(.opacity)
@@ -125,7 +120,7 @@ struct FirstVisitOverlay: View {
         return ZStack {
             ForEach(Array(zip(paths, frame.trims).enumerated()), id: \.offset) { _, pair in
                 pair.0.trimmedPath(from: 0, to: pair.1)
-                    .stroke(Self.strokeColor(isNight: isNight), style: Self.strokeStyle(lineWidth: Self.lineWidth))
+                    .stroke(Self.strokeColor, style: Self.strokeStyle(lineWidth: Self.lineWidth))
                     .opacity(FirstVisitArrowLoop.isStrokeVisible(trim: pair.1) ? 1 : 0)
             }
         }

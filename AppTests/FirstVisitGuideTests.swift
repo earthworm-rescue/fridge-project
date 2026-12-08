@@ -437,6 +437,37 @@ struct FirstVisitGuideTests {
         #expect(!guide.sheet.isDoneCardTimerRunning)
     }
 
+    @Test("8번 중 재료 추가 · 칸 상세로 가면 3초가 멈추고, 돌아오면 카드 그대로 3초를 처음부터 다시 세요")
+    func doneCardTimerRestartsAfterLeavingList() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.doneRestart", sleeper: sleeper)
+        guide.enter(.appLaunch, animated: false)
+        guide.spaceSheetOpened(hasItems: false)
+        guide.sheet.listHidden()
+        guide.sheet.itemsAppeared(byUser: true)
+        guide.sheet.listShown()
+        #expect(guide.sheet.isDoneCardTimerRunning, "동작 줄이기라 글자가 바로 다 나와 3초 시작")
+        await waitFor(sleeper, [SheetGuide.doneCardHold])
+
+        // 재료 추가 · 칸 상세로 감 → 3초 멈춤, 카드는 그대로 (사라지지 않음).
+        guide.sheet.listHidden()
+        #expect(!guide.sheet.isDoneCardTimerRunning)
+        await waitFor(sleeper, [])
+        #expect(await sleeper.pending.isEmpty)
+        #expect(guide.sheet.doneCardVisible)
+
+        // 돌아옴 → 3초를 처음부터 다시, 8번 멘트는 다시 말하지 않아요.
+        let hops = guide.sheet.speech.hopCount
+        guide.sheet.listShown()
+        #expect(guide.sheet.isDoneCardTimerRunning)
+        #expect(guide.sheet.speech.hopCount == hops)
+        await waitFor(sleeper, [SheetGuide.doneCardHold])
+        #expect(await sleeper.pending == [SheetGuide.doneCardHold])
+        await sleeper.fire(SheetGuide.doneCardHold)
+        await settle { !guide.sheet.doneCardVisible }
+        #expect(!guide.sheet.showsCard(spaceEmpty: false))
+    }
+
     @Test("8번 카드를 누르면 바로 사라지고 3초 시계도 멈춰요. 시트를 닫아도 바로")
     func doneCardTapHides() async throws {
         let sleeper = ManualSleeper()
@@ -599,7 +630,7 @@ struct FirstVisitGuideTests {
         #expect(guide.debugReplayFilter.visible(try all()).count == 3)
     }
 
-    @Test("(Debug) 밤에 다시 보기를 누르면 밤 그대로 1번부터 (화살표 · 반짝임 · 카드는 밤 색)")
+    @Test("(Debug) 밤에 다시 보기를 누르면 밤 그대로 1번부터 (카드는 밤 카드, 화살표 · 반짝임은 낮과 같은 brown/600)")
     func debugReplayKeepsNight() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.replayNight", sleeper: sleeper, progress: .done)
@@ -611,8 +642,7 @@ struct FirstVisitGuideTests {
         #expect(guide.isFirstVisit)
         #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false))
         #expect(guide.speech.message == FairyLines.firstVisit)
-        #expect(FirstVisitOverlay.strokeColor(isNight: true) == DSColor.Primitive.white)
-        #expect(FirstVisitOverlay.strokeColor(isNight: false) == DSColor.Primitive.brown600)
+        #expect(FirstVisitOverlay.strokeColor == DSColor.Primitive.brown600, "밤에도 낮과 같은 색")
         // 3번 → 4번도 밤 그대로 (4번 문 클로즈업은 낮 그림 — 장면이 낮 바탕으로 그려요).
         _ = guide.tap(.space(.fridge), instant: false)
         #expect(guide.isNight)
