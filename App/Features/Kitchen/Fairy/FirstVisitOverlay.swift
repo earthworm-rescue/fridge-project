@@ -38,6 +38,12 @@ enum FirstVisitArrowLoop {
         var trims: [CGFloat]
     }
 
+    /// 이만큼 이하로 그려진 줄은 숨겨요 — 길이가 거의 0이면 둥근 끝(round cap)만 2pt 점으로 남아 보여서
+    /// (Figma는 길이 0이면 안 보여요, 디자인 QA 2026-12-08).
+    static let hiddenTrim: CGFloat = 0.001
+
+    static func isStrokeVisible(trim: CGFloat) -> Bool { trim > hiddenTrim }
+
     /// 동작 줄이기: 다 그린 채 멈춰 있어요.
     static let still = Frame(trims: strokes.map { _ in 1 })
 
@@ -123,6 +129,7 @@ struct FirstVisitOverlay: View {
             ForEach(Array(zip(paths, frame.trims).enumerated()), id: \.offset) { _, pair in
                 pair.0.trimmedPath(from: 0, to: pair.1)
                     .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: Self.lineWidth))
+                    .opacity(FirstVisitArrowLoop.isStrokeVisible(trim: pair.1) ? 1 : 0)
             }
         }
     }

@@ -45,7 +45,7 @@ final class KitchenGuide {
     @ObservationIgnored private var openTask: Task<Void, Never>?
     /// 4번 클로즈업을 거두는 시계 (시트가 열린 뒤에도 페이드 아웃이 끝날 때까지 남아요).
     @ObservationIgnored private var doorSceneTask: Task<Void, Never>?
-    /// 냉장고를 누른 순간 — 4번 클로즈업(`FirstVisitDoorScene`)을 보여 주는 동안만 값이 있어요.
+    /// 4번 클로즈업(`FirstVisitDoorScene`)이 시작한 순간 (냉장고를 누르고 3번 0.8초 뒤) — 장면을 보여 주는 동안만 값이 있어요.
     private(set) var doorSceneStart: Date?
     /// 멘트를 한 글자씩 말할지 (동작 줄이기가 아니면 참). 새로 들어올 때 받아 둬요.
     @ObservationIgnored private var animated = true
@@ -223,7 +223,7 @@ final class KitchenGuide {
 
     /// 그림(또는 VoiceOver 버튼)을 눌렀어요. 1~4번 안내가 처리했으면 `true` — 바깥은 아무것도 안 해요.
     /// `destination`이 `nil`이면 누르는 영역 밖(싱크대 · 오븐 등 그 밖의 그림)을 누른 거예요.
-    /// `instant`: VoiceOver면 4번 장면 · 기다림 없이 바로 열어요 (동작 줄이기는 페이드만 하는 4번 장면을 거쳐요).
+    /// `instant`: VoiceOver면 3 · 4번 없이 바로 열어요 (동작 줄이기는 3번 0.8초 + 페이드만 하는 4번 장면을 거쳐요).
     func tap(_ destination: KitchenDestination?, instant: Bool) -> Bool {
         guard var flow = firstVisit, flow.locksKitchen else { return false }
         let effect = flow.tap(destination, instant: instant)
@@ -243,20 +243,16 @@ final class KitchenGuide {
         case .openAfterDelay:
             nudgeTask?.cancel()
             nudgeTask = nil
+            // 3번 (0.8초): 화살표 대신 반짝임 + "냉장고 문을 열게요!"(폴짝, 보통 빠르기로 한 글자씩).
+            // 동작 줄이기면 글자는 한 번에, 폴짝 없이 — 0.8초는 그대로 (2026-12-08 사용자 결정).
             speech.say(FairyLines.firstVisitOpening, animated: animated, hop: animated)
-            // 3 → 4 → 5 (1.15초): 0.9초에 시트를 열고, 페이드 아웃이 끝나는 1.15초에 4번 장면을 거둬요.
-            doorSceneStart = Date()
             openTask = Task { [weak self, sleep] in
-                do { try await sleep(FirstVisitDoorTimeline.sheetAt) } catch { return }
+                do { try await sleep(FirstVisitFlow.openingHold) } catch { return }
                 guard let self, !Task.isCancelled, self.firstVisit?.isOpening == true else { return }
                 self.openTask = nil
-                self.onOpenSpace?(.fridge)
-            }
-            doorSceneTask = Task { [weak self, sleep] in
-                do { try await sleep(FirstVisitDoorTimeline.total) } catch { return }
-                guard let self, !Task.isCancelled else { return }
-                self.doorSceneTask = nil
-                self.doorSceneStart = nil
+                // 0.8초에 글자가 덜 나왔으면 남은 글자를 한 번에.
+                self.speech.skip()
+                self.startDoorScene()
             }
         case .openNow:
             nudgeTask?.cancel()
@@ -270,6 +266,23 @@ final class KitchenGuide {
             onOpenSpace?(.fridge)
         }
         return true
+    }
+
+    /// 4번 장면 (1.15초): 0.9초에 시트를 열고, 페이드 아웃이 끝나는 1.15초에 장면을 거둬요.
+    private func startDoorScene() {
+        doorSceneStart = Date()
+        openTask = Task { [weak self, sleep] in
+            do { try await sleep(FirstVisitDoorTimeline.sheetAt) } catch { return }
+            guard let self, !Task.isCancelled, self.firstVisit?.isOpening == true else { return }
+            self.openTask = nil
+            self.onOpenSpace?(.fridge)
+        }
+        doorSceneTask = Task { [weak self, sleep] in
+            do { try await sleep(FirstVisitDoorTimeline.total) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.doorSceneTask = nil
+            self.doorSceneStart = nil
+        }
     }
 
     /// 조명을 눌렀어요 → 낮 ↔ 밤. 요정이 그 자리에서 대답해요 (사용자가 한 일에 대한 대답이라 돌려 쓰기 순서와 따로).
@@ -309,7 +322,7 @@ final class KitchenGuide {
     }
 
     #if DEBUG
-    /// QA 화면 캡처용 (`-firstVisitStep`): 1번 대신 2번(`nudge`), 3번(`opening`) 또는 4번 장면(`door`)에서 멈춰요.
+    /// QA 화면 캡처용 (`-firstVisitStep`): 1번 대신 2번(`nudge`), 3번(`opening`, 0.8초에서 멈춤) 또는 4번 장면(`door`)에서 멈춰요.
     /// 시트는 열지 않아요. 4번 장면의 시각은 `-firstVisitDoorAt <초>`로 골라요.
     func debugHoldFirstVisit(step: String) {
         guard var flow = firstVisit else { return }
@@ -320,14 +333,13 @@ final class KitchenGuide {
             firstVisit = flow
             speech.say(FairyLines.firstVisitNudge, animated: false, hop: false)
         case "opening", "door":
+            // 3번(0.8초)에서 멈추거나, 0.8초를 건너뛰고 4번 장면에서 멈춰요.
             _ = tap(.space(.fridge), instant: false)
             openTask?.cancel()
             openTask = nil
-            if step == "opening" {
-                endDoorScene()
-            } else {
-                doorSceneTask?.cancel()
-                doorSceneTask = nil
+            if step == "door" {
+                speech.skip()
+                doorSceneStart = Date()
             }
         default:
             break

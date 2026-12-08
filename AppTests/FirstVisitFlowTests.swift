@@ -125,6 +125,21 @@ struct FirstVisitArrowLoopTests {
         #expect(FirstVisitArrowLoop.strokes.count == FirstVisitArrowShape.paths.count)
     }
 
+    @Test("길이가 거의 0인 줄은 숨겨요 (둥근 끝 점이 남지 않게): 그리기 시작 · 거두기 끝 무렵")
+    func hidesZeroLengthStrokes() {
+        #expect(!FirstVisitArrowLoop.isStrokeVisible(trim: 0))
+        #expect(!FirstVisitArrowLoop.isStrokeVisible(trim: 0.001))
+        #expect(FirstVisitArrowLoop.isStrokeVisible(trim: 0.01))
+        // 몸통 그리기 시작 직후 · 화살촉 그리기 시작 직후 · 거두기 끝 직전은 길이가 아주 짧아요.
+        let starting = FirstVisitArrowLoop.frame(at: 0.005).trims[0]
+        #expect(starting <= FirstVisitArrowLoop.hiddenTrim, "\(starting)")
+        let headStart = FirstVisitArrowLoop.frame(at: 0.601).trims[1]
+        #expect(headStart <= FirstVisitArrowLoop.hiddenTrim, "\(headStart)")
+        let erasingEnd = FirstVisitArrowLoop.frame(at: 3.469).trims[0]
+        #expect(erasingEnd <= FirstVisitArrowLoop.hiddenTrim, "\(erasingEnd)")
+        #expect(FirstVisitArrowLoop.still.trims.allSatisfy(FirstVisitArrowLoop.isStrokeVisible(trim:)))
+    }
+
     @Test("곡선 cubic-bezier(0.5, 0, 0.5, 1): 0 · 1 · 가운데 0.5, 대칭")
     func easeCurve() {
         #expect(FirstVisitArrowLoop.ease(0) == 0)

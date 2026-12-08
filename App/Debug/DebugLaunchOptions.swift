@@ -20,7 +20,7 @@ import SwiftData
 /// - `-firstVisitFromSheet`: 첫 방문을 "5번부터" 상태로 저장하고 켜요 (부엌 메인은 평소, 시트를 열면 5 · 6번).
 /// - `-skipFirstVisit`: 첫 방문을 마친 것으로 저장하고 켜요 (돌려 쓰는 멘트부터 봐요).
 /// - `-firstVisitStep <nudge|opening|door>`: 첫 방문 1번 대신 2번(재촉) · 3번(냉장고를 누른 모습) · 4번 장면(문 열림)에서
-///   멈춰요. 시트는 안 열려요 (화면 캡처용). `door`는 `-firstVisitDoorAt <초>`(누른 뒤 시각, 예: 0.2 · 0.4 · 0.8)에 멈춰 그려요.
+///   멈춰요. 시트는 안 열려요 (화면 캡처용). `opening`은 3번(누른 뒤 0.8초 동안의 모습, 글자는 끝까지)에서 멈추고, `door`는 3번 0.8초를 건너뛰어 4번 장면을 `-firstVisitDoorAt <초>`(장면 시작 뒤 시각, 예: 0.2 · 0.4 · 0.8)에 멈춰 그려요.
 ///   `tooltip`은 시트 6번(툴팁만, 카드 없음)으로 바로 가요 — `-forceFirstVisit -openSpace fridge -firstVisitStep tooltip`.
 ///   (5번 카드만인 모습은 `-forceFirstVisit -openSpace fridge`, 3초 뒤 6번으로 넘어가요.)
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
