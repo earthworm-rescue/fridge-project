@@ -33,8 +33,9 @@ def scale_name(key: str) -> str:
 def rgb(hexstr: str) -> str:
     h = hexstr.lstrip("#")
     r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
-    a = int(h[6:8], 16) / 255 if len(h) == 8 else 1.0
-    return f"Color(hex: 0x{r:02X}{g:02X}{b:02X}" + (f", opacity: {a:.3f})" if a < 1 else ")")
+    # Figma 알파는 0.08 · 0.5처럼 두 자리로 정해요. 8자리 hex(0x14 = 0.0784)에서 두 자리로 되돌려요.
+    a = round(int(h[6:8], 16) / 255, 2) if len(h) == 8 else 1.0
+    return f"Color(hex: 0x{r:02X}{g:02X}{b:02X}" + (f", opacity: {a:g})" if a < 1 else ")")
 
 
 def gen_colors(rows):
@@ -96,7 +97,8 @@ POSTSCRIPT = {
 }
 
 # 크기가 가까운 iOS 텍스트 스타일. Dynamic Type을 따라 커질 때 기준이 돼요 (docs/decisions.md).
-RELATIVE_TO = {24: ".title2", 20: ".title3", 18: ".body", 16: ".callout", 14: ".subheadline", 12: ".caption"}
+RELATIVE_TO = {24: ".title2", 20: ".title3", 18: ".body", 16: ".callout", 14: ".subheadline", 12: ".caption",
+               10: ".caption2"}
 
 
 def fmt(n) -> str:
@@ -123,6 +125,33 @@ def gen_fonts(rows):
     return "".join(lines)
 
 
+def color_ref(name: str) -> str:
+    """'semantic/shadow/ambient' → 'DSColor.Shadow.ambient' (gen_colors와 같은 이름 규칙)."""
+    group_names = {"text": "Text", "bg": "Background", "border": "Border", "icon": "Icon", "shadow": "Shadow"}
+    _, g, key = name.split("/", 2)
+    return f"DSColor.{group_names.get(g, g.capitalize())}.{camel(key)}"
+
+
+def gen_shadows(rows):
+    """Figma 효과 스타일 (그림자) → `DSShadow`. 행: [이름, x, y, blur, spread, 색 hex, (색 변수)].
+    SwiftUI `shadow(radius:)`는 Figma blur의 절반이에요 (`radius = blur / 2`)."""
+    lines = [HEADER, "import SwiftUI\n\n",
+             "/// Figma 효과 스타일 (그림자). 뷰에는 `.dsShadow(DSShadow.float)`처럼 써요 (`ShadowStyle.swift`).\n",
+             "public enum DSShadow {\n"]
+    for row in rows:
+        name, x, y, blur, spread, value = row[:6]
+        var = row[6] if len(row) > 6 else None
+        if spread:
+            raise SystemExit(f"{name}: spread {spread}는 SwiftUI shadow로 못 옮겨요")
+        _, _, title = name.partition("/")
+        color = color_ref(var) if var else rgb(value)
+        lines.append(f"    /// `{name}` — x{fmt(x)} y{fmt(y)} blur{fmt(blur)}, {var or value}\n")
+        lines.append(f"    public static let {camel(title)} = DSShadowStyle(color: {color}, "
+                     f"radius: {fmt(blur / 2)}, x: {fmt(x)}, y: {fmt(y)})\n")
+    lines.append("}\n")
+    return "".join(lines)
+
+
 def main():
     data = json.loads(SRC.read_text())
     OUT.mkdir(parents=True, exist_ok=True)
@@ -132,6 +161,7 @@ def main():
     (OUT / "DSSize.swift").write_text(gen_scale("DSSize", "Figma `Size` 컬렉션. `Shelf.unit1`… 은 재료 그림 칸 크기.", data["Size"]))
     (OUT / "DSBorderWidth.swift").write_text(gen_scale("DSBorderWidth", "Figma `Border Width` 컬렉션.", data["Border Width"]))
     (OUT / "DSFont.swift").write_text(gen_fonts(data["Text Styles"]))
+    (OUT / "DSShadow.swift").write_text(gen_shadows(data.get("Effects", [])))
     print("tokens written to", OUT.relative_to(ROOT))
 
 

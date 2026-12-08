@@ -47,6 +47,8 @@
 - 2026-12-07 · 첫 방문에서 공간을 누른 뒤 나오는 말풍선 아이콘은 **네 공간 모두 사과요정**(`Icon/illust/fairy`, B안). 공간마다 다른 아이콘(브로콜리 · 눈꽃 · 빵 · 병)은 쓰지 않아요. 문구: 냉장 "냉장고를 열게요!" · 냉동 "냉동실을 열게요!" · 실온 "바구니를 볼게요!" · 양념 "양념 선반을 볼게요!" (Figma `1346:22758`). 첫 방문 D안 이름표 위치와 밤 장면 Lottie 3개 교체도 디자인 시안대로 확정.
 - 2026-12-07 · 재료 추가 화면의 고른 재료 칩 줄은 **한 줄 가로 스와이프**예요 (사용자 결정 "한 줄 가로 스와이프"). 칩이 많아져도 여러 줄로 쌓거나 줄바꿈하지 않고, 옆으로 밀어서 봐요 (`docs/features/kitchen-space.md`).
 - 2026-12-07 · **2pt 간격 토큰 `0_5`는 남겨요** (사용자 결정 "2pt 간격 토큰 남겨두고 이거 사용하는것임"). "간격은 4단위만" 규칙의 유일한 예외예요. 1_5 · 2_5 같은 다른 중간 값은 계속 만들지 않아요. Stationery 컴포넌트는 식단표 · 장보기 탭에서 써요 (사용자 답).
+- 2026-12-07 · **디자인 시스템 점검 묶음 A + 디자인 묶음 B 반영** (`ds-audit-fixes`, 근거 `docs/qa/2026-12-07-design-system-audit.md` · `-values.md`): `Button/Text` 모서리 12(Small 8) · Plain 글자 `text/primary` · 비활성 글자 `text/on-disabled` · Plain 눌림 바탕 `bg/subtle-pressed` · Tinted/Filled 비활성 테 `shadow/neutral`, `Kind.filled` + `Size` Large 44 / Medium 40 / Small 28. `Button/Icon` 원 28 · 눌림은 흐림 대신 바탕 `bg/subtle-pressed` (`IconButtonStyle`). `Dialog` 여백 사방 24 · 제목–버튼 16 · 그림자 `Shadow/Float` · 뒤 어둡게 `bg/dim` 50%(전 40%) · 보조 버튼 선택 사항 · 보조 글자 `text/tertiary`(Figma 인스턴스 값). `Button/Link`(`CompartmentBadge`) 눌림은 바탕만, 점 2×2, 비활성. 새 `SheetHeader`(화면에는 아직 안 붙임). 토큰: Figma 변수 다시 내보냄 → `shadow/ambient`(검정 8%) · `bg/dim`(검정 50%) · `Mono/Caption` · 효과 스타일 3개 → 생성 파일 `DSShadow` (`radius = blur ÷ 2`). 탭 바 그림자는 `DSShadow.bar`, 아래 여백 24(Figma도 25→24, 높이 92).
+- 2026-12-07 · **선택 꺾쇠는 쓰는 곳마다 달라요** (디자인 담당 결정): 선반 선택 `Selected Item` `1413:19347`은 한 변 8(`Size/2`) · 모서리 4 · 1pt `rose/400` · 셀 둘레 4pt 바깥 (`SelectionCorners()` 기본값, 그대로). 칸 상세 그림 칸 `Ingredient Item` `1059:1887`(69×69)은 한 변 12(`Size/3`) · 칸 안쪽 (`SelectionCorners(armLength: DSSize.s3, placement: .inside)`). 점검 보고서의 "8→12"는 그림 칸에만 해당해서, 선반 기본값은 바꾸지 않아요.
 - 2026-12-07 · 밤 장면 냉장고 · 위 찬장은 **사용자가 내보낸 밤 파일 색 그대로** 둬요 (사용자 결정 "지금 노랑 유지", "내가 json 으로 내보낸거 색상 그대로"). 냉장고는 `Motion_fridge_dark.json`의 색만 써요 — 문 흔들림 · 냉동 서랍 · 서랍 뒤 판 같은 SwiftUI 조각도 밤에는 이 JSON 색과 같아야 하고, 낮 그림 · 새 색은 쓰지 않아요. 디자인 QA 3bc4334 차이 #1은 끝.
 - 2026-12-07 · **공간 테마 색은 기본(primitive) 색 토큰을 바로 써요** (사용자 결정): 실온 · 양념 · 냉동의 배경 · 벽지 · 판 · 칸 카드 색을 원색 값으로 쓰지 않고 이미 있는 primitive 변수를 써요 — 양념 배경 `orange/100`, 실온 배경 `orange/100`(#FFF5D8 대신 — 처음엔 `yellow/200`으로 정했다가 사용자가 "orange/100로"로 바꿈, 양념 배경과 같은 색), 벽지 `amber/100`, 판 `brown/600`, 냉동 칸 카드 `cyan/100`. 공간마다 따로 semantic 변수(`semantic/space/*`)는 두지 않아요 (사용자 "공간마다 왜 색상 변수가 있어야돼?" → 지우기 "네"). 코드는 `DSColor.Primitive.*`를 바로 써요. 실온 시트의 벽지 무늬 · 칸 아래 갈색 판은 사용자가 복구한 지금 Figma가 기준이에요.
 - 2026-12-07 · **재료 추가: 다른 공간에 넣은 재료는 토스트로 알려요** (사용자 결정 "Yes, send both", 상위 세션 전달): 고른 재료 중 하나라도 지금 시트의 공간이 아닌 곳(제 공간, A안)에 들어가면 토스트를 띄워요. 한 개면 "우유는 냉장에 넣었어요", 여러 개면 "2개는 냉장에 넣었어요". 모두 지금 공간에 들어가면 안 띄워요. 모양은 기존 토스트(높이 52pt), 글자만 있는 토스트라 4초.
@@ -71,6 +73,19 @@
 - [ ] 앱 이름과 번들 ID (지금은 임시 `com.example.fridge.app`, 표시 이름 `냉장고`) — `project.yml`에서 바꿔요
 
 ## 미정 — 개발 중 정해도 됨
+
+### 디자인 시스템 점검 반영 중 나온 미정 (2026-12-07, 개발 담당)
+
+- `Button/Text` 폭 — Figma는 내용 폭(넓게 쓸 땐 Fill)인데 지금 화면들은 Large를 꽉 채워 써요. 임시: `fillsWidth` 기본값 Large = 채움, Medium · Small = 내용 폭.
+- `Button/Icon` · `Button/Link` 아이콘 — Figma는 20 · 16pt 아이콘 그림(`Icon/stroke/*`)인데 코드는 SF Symbol. 임시: 아이콘 자리는 Figma 크기(`Size/5` 20 · `Size/4` 16)로, 그 안 SF Symbol 글꼴은 `Size/4` 16 · `Size/3` 12(눈에 보이는 크기는 예전과 거의 같음). 아이콘 그림을 에셋으로 넣을지 디자인 담당과 정하기.
+- `Dialog` 폭 320 · 손잡이 폭 45 — Figma도 변수 없는 고정 값이라 토큰이 없어요. 임시: 컴포넌트 상수(`Dialog.width`, `SheetHandle.handleWidth`). Size 토큰으로 만들지 디자인 담당이 정하기.
+- (2026-12-09 PM, ds-audit-fixes QA) `Tinted` · `Filled` 버튼 눌림 — 앱은 2pt 내려가고, Figma 눌림 변형은 제자리에서 아래 테만 없어져요. 임시: 지금처럼 2pt 내려감. 사용자 확인 필요.
+- (2026-12-09 PM) 공간 시트 뒤 어둡게 — Figma 화면은 50%, 앱은 iOS 기본 시트 어둡게(약 20%)라 시트 위 띠가 Figma보다 밝아요. 추천: Figma를 iOS 기본에 맞추기(코드를 바꾸면 모든 공간 시트가 달라져요). 사용자 확인 필요.
+- (2026-12-09 PM) 확인 창(`dsDialog`)이 떴을 때 상태 막대 글자 — 앱은 흰색(대비 약 6:1), Figma는 검정(약 2:1). 추천: 앱 그대로 두고 Figma를 맞추기. 사용자 확인 필요.
+- (2026-12-09 PM) 확인 창 나타남 · 사라짐 — Figma엔 움직임 명세가 없어요. 임시: 0.2초 페이드(나타날 때 easeOut, 사라질 때 easeIn).
+- (2026-12-09 PM) 확인 창이 떴을 때 상태 막대 글자 줄(위 54pt)을 눌러도 창이 닫히지 않아요(iOS가 그 줄 터치를 가져감). 임시: 그대로 둠 — 그 아래 어두운 곳은 모두 닫혀요.
+- (2026-12-09 PM) Flow 페이지 "Used Up Dialog"의 어둡게 2개가 `bg/dim`에 안 묶여 있고, 효과 스타일 `Shadow/Bar` 색이 변수가 아니에요. Figma 수정은 사용자 OK 뒤에만.
+- `Button/Link` 비활성 점 · 셰브런 40%, `PressDimStyle` 60% — Figma에도 투명도 변수가 없어요. 임시: 날값 상수.
 
 
 - 칸 바텀시트 조작 범위(A/B/C), 높이·닫기

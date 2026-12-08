@@ -45,7 +45,7 @@ public enum TabBarStyle: Sendable {
 /// 움직임 (iOS 시스템 탭 바처럼): 흰 선택 알약 **하나**가 새 탭으로 미끄러져 가요(spring 0.35 / 0.8).
 /// 켜짐 아이콘은 알약을 따라가요 — 알약이 아이콘을 다 덮을 때 켜지고, 떠날 때 꺼져요(겹쳐 흐려지지 않음).
 /// 누르는 동안 항목이 살짝 커지고(1.08배), 바뀌면 선택 햅틱이 나요. 동작 줄이기가 켜지면 미끄러짐 · 커짐 없이 바로 바뀌어요.
-/// 바깥 여백(위 16 · 아래 25)은 쓰는 쪽에서 정해요.
+/// 바깥 여백(위 16 · 아래 24, Figma 전체 높이 92)은 쓰는 쪽에서 정해요. (Figma 아래 여백 25→24, 2026-12-07)
 public struct TabBar<ID: Hashable>: View {
     let items: [TabBarItem<ID>]
     @Binding var selection: ID
@@ -159,8 +159,8 @@ private struct TabBarBackground: View {
 
     var body: some View {
         glass
-            // Figma blur 40 → SwiftUI radius 20 (radius ≈ blur / 2)
-            .shadow(color: DSColor.Primitive.black.opacity(0.12), radius: DSSpacing.s5, y: DSSpacing.s2)
+            // Figma 효과 스타일 `Shadow/Bar` (0/8/40 검정 12% → SwiftUI radius 20)
+            .dsShadow(DSShadow.bar)
             .accessibilityHidden(true)
     }
 

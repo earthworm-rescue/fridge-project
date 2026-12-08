@@ -131,7 +131,8 @@ struct SpaceSheetView: View {
                 // 8번 카드가 3초 뒤 (또는 누르면 바로) 사라질 때도 페이드 아웃 0.25.
                 .animation(.easeInOut(duration: SheetGuide.cardFadeOut), value: guide?.doneCardVisible)
         }
-        .overlay { usedUpDialog }
+        // 화면 전체(시트 위 띠 · 상태 막대까지)를 어둡게 덮어요 (Figma, 디자인 QA 2026-12-09). 닫으면 아무 일도 없어요.
+        .dsDialog(item: $usedUpItemID, onDismiss: { usedUpItemID = nil }) { id in usedUpDialog(id) }
         .onChange(of: space) {
             selectedID = nil
             guide?.userActed()
@@ -416,30 +417,27 @@ struct SpaceSheetView: View {
 
     // MARK: 다 썼어요 확인 창 (Figma `743:55582`, 결정 2026-12-04)
 
-    @ViewBuilder
-    private var usedUpDialog: some View {
-        if let id = usedUpItemID, let item = items.first(where: { $0.id == id }) {
-            DialogOverlay(onDismiss: { usedUpItemID = nil }) { // 닫으면 아무 일도 없어요
-                Dialog(
-                    message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
-                    primaryTitle: "장보기 목록에 추가하고 삭제",
-                    primarySystemImage: "arrow.turn.down.right",
-                    secondaryTitle: "재료만 삭제할게요",
-                    onPrimary: {
-                        usedUpItemID = nil
-                        guard (try? inventory.moveToShoppingList(item)) != nil else { return }
-                        selectedID = nil
-                        // (임시) `보러가기`는 장보기 화면이 생기면, 실행취소는 없음
-                        toast = SheetToast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill")
-                    },
-                    onSecondary: {
-                        usedUpItemID = nil
-                        remove(item, message: "삭제했어요") // 휴지통과 같은 토스트 + 실행취소 (임시)
-                    }
-                )
+    /// 문구는 재료와 상관없어서, 사라지는 페이드 동안 재료가 이미 지워졌어도 창이 그대로 보여요.
+    private func usedUpDialog(_ id: UUID) -> some View {
+        Dialog(
+            message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
+            primaryTitle: "장보기 목록에 추가하고 삭제",
+            primarySystemImage: "arrow.turn.down.right",
+            secondaryTitle: "재료만 삭제할게요",
+            onPrimary: {
+                usedUpItemID = nil
+                guard let item = items.first(where: { $0.id == id }),
+                      (try? inventory.moveToShoppingList(item)) != nil else { return }
+                selectedID = nil
+                // (임시) `보러가기`는 장보기 화면이 생기면, 실행취소는 없음
+                toast = SheetToast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill")
+            },
+            onSecondary: {
+                usedUpItemID = nil
+                guard let item = items.first(where: { $0.id == id }) else { return }
+                remove(item, message: "삭제했어요") // 휴지통과 같은 토스트 + 실행취소 (임시)
             }
-            .transition(.opacity)
-        }
+        )
     }
 
     // MARK: 이름

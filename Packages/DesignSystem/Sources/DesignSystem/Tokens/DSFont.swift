@@ -20,6 +20,8 @@ public enum DSFont {
     public static let monoLabel = DSTextStyle(figmaName: "Mono/Label", fontName: "IBMPlexMono-Medium", size: 14, lineHeight: 24, tracking: 0, relativeTo: .subheadline)
     /// `Mono/Body` — IBM Plex Mono Regular 12/20, 자간 0%
     public static let monoBody = DSTextStyle(figmaName: "Mono/Body", fontName: "IBMPlexMono-Regular", size: 12, lineHeight: 20, tracking: 0, relativeTo: .caption)
+    /// `Mono/Caption` — IBM Plex Mono Medium 10/16, 자간 0%
+    public static let monoCaption = DSTextStyle(figmaName: "Mono/Caption", fontName: "IBMPlexMono-Medium", size: 10, lineHeight: 16, tracking: 0, relativeTo: .caption2)
 
-    public static let all: [DSTextStyle] = [title, headline, bodyLarge, body, label, caption, monoLabel, monoBody]
+    public static let all: [DSTextStyle] = [title, headline, bodyLarge, body, label, caption, monoLabel, monoBody, monoCaption]
 }

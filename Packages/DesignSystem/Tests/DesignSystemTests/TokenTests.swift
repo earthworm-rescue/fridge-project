@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 @testable import DesignSystem
 
@@ -18,5 +19,29 @@ struct TokenTests {
         #expect(DSSize.Shelf.unit1_5 == 36)
         #expect(DSSize.Shelf.unit2 == 48)
         #expect(DSSize.Shelf.unit3 == 72)
+    }
+}
+
+@Suite("Shadow tokens")
+struct ShadowTokenTests {
+    @Test("Figma 효과 스타일: SwiftUI radius = blur ÷ 2")
+    func shadowsFollowFigma() {
+        #expect(DSShadow.float.radius == 8 && DSShadow.float.x == 0 && DSShadow.float.y == 0)
+        #expect(DSShadow.toast.radius == 7 && DSShadow.toast.y == 8)
+        #expect(DSShadow.bar.radius == 20 && DSShadow.bar.y == 8)
+        #expect(DSShadow.float.color == DSColor.Shadow.ambient)
+        #expect(DSShadow.toast.color == DSColor.Shadow.ambient)
+    }
+
+    @Test("새 색 변수: shadow/ambient 검정 8%, bg/dim 검정 50%")
+    func newColorVariables() {
+        #expect(DSColor.Shadow.ambient == Color(hex: 0x000000, opacity: 0.08))
+        #expect(DSColor.Background.dim == Color(hex: 0x000000, opacity: 0.5))
+        #expect(DSShadow.bar.color == Color(hex: 0x000000, opacity: 0.12))
+    }
+
+    @Test("Notebook Column 간격 44 = DSSize.s11")
+    func size11Exists() {
+        #expect(DSSize.s11 == 44)
     }
 }
