@@ -33,6 +33,10 @@ final class KitchenGuide {
 
     @ObservationIgnored private var nudgeTask: Task<Void, Never>?
     @ObservationIgnored private var openTask: Task<Void, Never>?
+    /// 4번 클로즈업을 거두는 시계 (시트가 열린 뒤에도 페이드 아웃이 끝날 때까지 남아요).
+    @ObservationIgnored private var doorSceneTask: Task<Void, Never>?
+    /// 냉장고를 누른 순간 — 4번 클로즈업(`FirstVisitDoorScene`)을 보여 주는 동안만 값이 있어요.
+    private(set) var doorSceneStart: Date?
     /// 멘트를 한 글자씩 말할지 (동작 줄이기가 아니면 참). 새로 들어올 때 받아 둬요.
     @ObservationIgnored private var animated = true
     /// 시트를 닫고 돌아오면 바로 돌려 쓰기 다음 멘트를 말해야 하는지 — 부엌 카드에 첫 방문 멘트가 남아 있을 때
@@ -122,6 +126,7 @@ final class KitchenGuide {
         cancelLightReply()
         cancelRotationTimer()
         cancelFirstVisitTimers()
+        endDoorScene()
         if progress == .start {
             // 1~4번은 끊기면 1번부터 (화살표 · 멘트 · 재촉 3초 모두 새로). 누른 것이 없어서 폴짝하지 않아요.
             firstVisit = FirstVisitFlow()
@@ -138,6 +143,7 @@ final class KitchenGuide {
         isAway = true
         cancelRotationTimer()
         cancelFirstVisitTimers()
+        endDoorScene()
     }
 
     /// 안내 카드를 눌렀어요 (남은 글자는 `FairySpeech.skip`이 보여 줘요). 8초를 처음부터 다시 세요.
@@ -183,9 +189,16 @@ final class KitchenGuide {
         openTask = nil
     }
 
+    /// 4번 클로즈업을 바로 거둬요 (건너뛰기 · 끊김).
+    private func endDoorScene() {
+        doorSceneTask?.cancel()
+        doorSceneTask = nil
+        doorSceneStart = nil
+    }
+
     /// 그림(또는 VoiceOver 버튼)을 눌렀어요. 1~4번 안내가 처리했으면 `true` — 바깥은 아무것도 안 해요.
     /// `destination`이 `nil`이면 누르는 영역 밖(싱크대 · 오븐 등 그 밖의 그림)을 누른 거예요.
-    /// `instant`: 동작 줄이기 · VoiceOver면 반짝임 · 기다림 없이 바로 열어요.
+    /// `instant`: VoiceOver면 4번 장면 · 기다림 없이 바로 열어요 (동작 줄이기는 페이드만 하는 4번 장면을 거쳐요).
     func tap(_ destination: KitchenDestination?, instant: Bool) -> Bool {
         guard var flow = firstVisit, flow.locksKitchen else { return false }
         let effect = flow.tap(destination, instant: instant)
@@ -206,11 +219,19 @@ final class KitchenGuide {
             nudgeTask?.cancel()
             nudgeTask = nil
             speech.say(FairyLines.firstVisitOpening, animated: animated, hop: animated)
+            // 3 → 4 → 5 (1.15초): 0.9초에 시트를 열고, 페이드 아웃이 끝나는 1.15초에 4번 장면을 거둬요.
+            doorSceneStart = Date()
             openTask = Task { [weak self, sleep] in
-                do { try await sleep(FirstVisitFlow.openDelay) } catch { return }
+                do { try await sleep(FirstVisitDoorTimeline.sheetAt) } catch { return }
                 guard let self, !Task.isCancelled, self.firstVisit?.isOpening == true else { return }
                 self.openTask = nil
                 self.onOpenSpace?(.fridge)
+            }
+            doorSceneTask = Task { [weak self, sleep] in
+                do { try await sleep(FirstVisitDoorTimeline.total) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                self.doorSceneTask = nil
+                self.doorSceneStart = nil
             }
         case .openNow:
             nudgeTask?.cancel()
@@ -220,6 +241,7 @@ final class KitchenGuide {
         case .skipToSheet:
             openTask?.cancel()
             openTask = nil
+            endDoorScene()
             onOpenSpace?(.fridge)
         }
         return true
@@ -262,7 +284,8 @@ final class KitchenGuide {
     }
 
     #if DEBUG
-    /// QA 화면 캡처용 (`-firstVisitStep`): 1번 대신 2번(`nudge`) 또는 3번(`opening`, 시트는 열지 않음)에서 멈춰요.
+    /// QA 화면 캡처용 (`-firstVisitStep`): 1번 대신 2번(`nudge`), 3번(`opening`) 또는 4번 장면(`door`)에서 멈춰요.
+    /// 시트는 열지 않아요. 4번 장면의 시각은 `-firstVisitDoorAt <초>`로 골라요.
     func debugHoldFirstVisit(step: String) {
         guard var flow = firstVisit else { return }
         cancelFirstVisitTimers()
@@ -271,10 +294,16 @@ final class KitchenGuide {
             _ = flow.nudgeTimerFired()
             firstVisit = flow
             speech.say(FairyLines.firstVisitNudge, animated: false, hop: false)
-        case "opening":
+        case "opening", "door":
             _ = tap(.space(.fridge), instant: false)
             openTask?.cancel()
             openTask = nil
+            if step == "opening" {
+                endDoorScene()
+            } else {
+                doorSceneTask?.cancel()
+                doorSceneTask = nil
+            }
         default:
             break
         }

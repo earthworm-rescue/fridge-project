@@ -44,7 +44,7 @@ struct FirstVisitFlowTests {
         #expect(flow.typingFinished() == .none, "이미 2번이라 재촉 시계는 없어요")
     }
 
-    @Test("냉장고를 누르면 3번: 반짝임, 화살표 없음, 0.6~0.7초 뒤 열어요")
+    @Test("냉장고를 누르면 3번: 반짝임, 화살표 없음, 4번 장면 뒤 열어요")
     func fridgeOpensAfterDelay() {
         var flow = FirstVisitFlow()
         #expect(flow.tap(.space(.fridge), instant: false) == .openAfterDelay)
@@ -52,7 +52,6 @@ struct FirstVisitFlowTests {
         #expect(flow.showsSparkle)
         #expect(!flow.showsArrow)
         #expect(flow.locksKitchen)
-        #expect((0.6...0.7).contains(FirstVisitFlow.openDelay))
         #expect(flow.nudgeTimerFired() == .none, "늦게 온 재촉 시계는 무시해요")
     }
 
@@ -71,7 +70,7 @@ struct FirstVisitFlowTests {
         #expect(flow.tap(destination, instant: false) == .skipToSheet)
     }
 
-    @Test("동작 줄이기 · VoiceOver면 바로 열어요")
+    @Test("VoiceOver면 바로 열어요")
     func instantOpens() {
         var flow = FirstVisitFlow()
         #expect(flow.tap(.space(.fridge), instant: true) == .openNow)
@@ -149,5 +148,59 @@ struct FirstVisitProgressStoreTests {
         store.firstVisitProgress = .done
         store.reset()
         #expect(store.firstVisitProgress == .start)
+    }
+}
+
+/// 3 → 4 → 5 시간표 1.15초 (2026-12-08 사용자 결정).
+@Suite("First visit door scene timeline")
+struct FirstVisitDoorTimelineTests {
+    @Test("페이드 인 0.2 · 문 0.45 · 머무르기 0.25 · 페이드 아웃 0.25 = 1.15, 시트는 0.9초에")
+    func durations() {
+        #expect(FirstVisitDoorTimeline.fadeIn == 0.2)
+        #expect(FirstVisitDoorTimeline.open == 0.45)
+        #expect(FirstVisitDoorTimeline.hold == 0.25)
+        #expect(FirstVisitDoorTimeline.fadeOut == 0.25)
+        #expect(abs(FirstVisitDoorTimeline.total - 1.15) < 1e-9)
+        #expect(abs(FirstVisitDoorTimeline.sheetAt - 0.9) < 1e-9)
+    }
+
+    @Test("0초엔 문 닫힌 채 투명, 0.2초에 다 보이고 문은 아직 닫힘")
+    func start() {
+        let zero = FirstVisitDoorTimeline.frame(at: 0)
+        #expect(zero.sceneOpacity == 0)
+        #expect(zero.doorProgress == 0)
+        #expect(zero.closedDoorOpacity == 1)
+        let shown = FirstVisitDoorTimeline.frame(at: 0.2)
+        #expect(shown.sceneOpacity == 1)
+        #expect(shown.doorProgress == 0)
+    }
+
+    @Test("문은 ease-out으로 0.65초에 다 열리고 Figma 4번 모습(돌아가는 문 없음)으로 머물러요")
+    func opens() {
+        let mid = FirstVisitDoorTimeline.frame(at: 0.2 + 0.225)
+        #expect(mid.doorProgress > 0.5, "ease-out이라 절반 시간에 절반보다 많이 열려요")
+        #expect(mid.closedDoorOpacity == 1)
+        let end = FirstVisitDoorTimeline.frame(at: 0.65)
+        #expect(end.doorProgress == 1)
+        #expect(end.closedDoorOpacity == 0)
+        #expect(FirstVisitDoorTimeline.frame(at: 0.8) == end)
+    }
+
+    @Test("0.9초부터 흐려져 1.15초에 사라져요")
+    func fadesOut() {
+        #expect(FirstVisitDoorTimeline.frame(at: 0.9).sceneOpacity == 1)
+        let half = FirstVisitDoorTimeline.frame(at: 1.025).sceneOpacity
+        #expect(half > 0.4 && half < 0.6)
+        #expect(FirstVisitDoorTimeline.frame(at: 1.15).sceneOpacity == 0)
+    }
+
+    @Test("동작 줄이기: 문은 움직이지 않고 Figma 4번 모습으로 페이드만")
+    func reduceMotion() {
+        for t in [0.0, 0.1, 0.3, 0.5, 0.9, 1.1] {
+            let frame = FirstVisitDoorTimeline.frame(at: t, reduceMotion: true)
+            #expect(frame.doorProgress == 1)
+            #expect(frame.closedDoorOpacity == 0)
+            #expect(frame.sceneOpacity == FirstVisitDoorTimeline.frame(at: t).sceneOpacity)
+        }
     }
 }

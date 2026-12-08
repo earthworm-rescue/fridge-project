@@ -5,10 +5,11 @@ import Foundation
 /// ```
 /// prompt(1) ──글자 끝 + 3초──▶ nudged(2)
 ///   │  └──냉장고 아닌 곳 누름──▶ nudged(2) (폴짝)      nudged에서 냉장고 아닌 곳 → 폴짝만
-///   └────────── 냉장고 누름 ──────────────▶ opening(3 · 4) ──0.65초 또는 다시 누름──▶ 시트 열기
+///   └────────── 냉장고 누름 ──────────────▶ opening(3 · 4) ──0.9초 또는 다시 누름──▶ 시트 열기
 ///                                                       시트 열림 ──▶ handedOff (5번부터는 시트가 맡아요)
 /// ```
-/// 1~4번 동안은 냉장고만 열려요. 동작 줄이기 · VoiceOver면 냉장고를 누르자마자 열어요 (`instant`).
+/// 1~4번 동안은 냉장고만 열려요. VoiceOver면 냉장고를 누르자마자 열어요 (`instant`).
+/// 3 → 4 → 5 시간표(1.15초)는 `FirstVisitDoorTimeline`.
 struct FirstVisitFlow: Equatable, Sendable {
     enum Phase: Equatable, Sendable {
         /// 1번: "냉장고 문을 열어보세요!" + 화살표.
@@ -30,9 +31,9 @@ struct FirstVisitFlow: Equatable, Sendable {
         case sayNudge(hop: Bool)
         /// 멘트는 그대로 두고 요정만 한 번 폴짝 (2번에서 냉장고 아닌 곳을 누름).
         case hopOnly
-        /// "냉장고 문을 열게요!"(폴짝)를 말하고, 잠깐(0.65초) 뒤 냉장 시트를 열어요.
+        /// "냉장고 문을 열게요!"(폴짝)를 말하고, 4번 장면(문 열림) 뒤 냉장 시트를 열어요 (`FirstVisitDoorTimeline`).
         case openAfterDelay
-        /// "냉장고 문을 열게요!"를 말하고 바로 냉장 시트를 열어요 (동작 줄이기 · VoiceOver).
+        /// "냉장고 문을 열게요!"를 말하고 바로 냉장 시트를 열어요 (VoiceOver).
         case openNow
         /// 기다리는 중에 한 번 더 눌렀어요 — 남은 움직임을 건너뛰고 바로 열어요.
         case skipToSheet
@@ -42,8 +43,6 @@ struct FirstVisitFlow: Equatable, Sendable {
 
     /// 1번 글자가 끝나고 2번 재촉까지 (명세 "글자 끝 + 3초").
     static let nudgeDelay: Double = 3
-    /// 냉장고를 누른 뒤 시트가 열릴 때까지 (명세 3 → 4 → 5 합쳐 0.6~0.7초 → 임시 0.65초).
-    static let openDelay: Double = 0.65
 
     private(set) var phase: Phase = .prompt
     private var nudgeTimerStarted = false
@@ -71,7 +70,7 @@ struct FirstVisitFlow: Equatable, Sendable {
         return .sayNudge(hop: false)
     }
 
-    /// 그림(또는 VoiceOver 버튼)을 눌렀어요. `instant`이면 (동작 줄이기 · VoiceOver) 반짝임 없이 바로 열어요.
+    /// 그림(또는 VoiceOver 버튼)을 눌렀어요. `instant`이면 (VoiceOver) 4번 장면 없이 바로 열어요.
     mutating func tap(_ destination: KitchenDestination?, instant: Bool) -> Effect {
         switch phase {
         case .prompt, .nudged:

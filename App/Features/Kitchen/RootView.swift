@@ -44,6 +44,13 @@ struct RootView: View {
             .ignoresSafeArea(edges: .bottom)
             // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭 바가 반응하지 않아요 (명세 10-3).
             .allowsHitTesting(!guide.isOpeningFridge)
+
+            // 4번 클로즈업 — 탭 바 · 카드까지 덮어요. 누르면 남은 움직임을 건너뛰고 바로 시트.
+            if let start = guide.doorSceneStart {
+                FirstVisitDoorScene(start: start, frozenElapsed: launchDoorElapsed) {
+                    _ = guide.tap(nil, instant: false)
+                }
+            }
         }
         .background(KitchenMainView.background(isNight: isNight))
         // 밤엔 상태 바 글자를 희게 하려고 이 화면만 다크로 둬요 (색은 모두 고정 토큰이라 모습은 같아요).
@@ -95,8 +102,9 @@ struct RootView: View {
 
     /// 그림 · VoiceOver 버튼을 눌렀어요. `nil`이면 누르는 영역 밖 (첫 방문 1~4번만 받아요).
     private func open(_ destination: KitchenDestination?) {
-        // 첫 방문 1~4번이면 안내가 먼저 받아요. 동작 줄이기 · VoiceOver면 반짝임 없이 바로 열어요.
-        let instant = reduceMotion || UIAccessibility.isVoiceOverRunning
+        // 첫 방문 1~4번이면 안내가 먼저 받아요. VoiceOver면 4번 장면 없이 바로 열어요
+        // (동작 줄이기는 문 움직임 없이 페이드만 하는 4번 장면을 거쳐요, 명세 10-3 표).
+        let instant = UIAccessibility.isVoiceOverRunning
         if guide.tap(destination, instant: instant) { return }
         guard let destination else { return }
         switch destination {
@@ -126,6 +134,14 @@ struct RootView: View {
         DebugLaunchOptions.showsKitchenHitAreas
         #else
         false
+        #endif
+    }
+
+    private var launchDoorElapsed: Double? {
+        #if DEBUG
+        DebugLaunchOptions.value(after: "-firstVisitDoorAt").flatMap(Double.init)
+        #else
+        nil
         #endif
     }
 

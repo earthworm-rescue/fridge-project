@@ -55,8 +55,8 @@ struct FirstVisitOverlay: View {
 
     /// 화살표 자리 (Figma `Fridge Arrow` (134, 138) − 냉장고 차이 9). 디자인 QA 확인 필요 (decisions.md 미정).
     static let arrowOrigin = CGPoint(x: 125, y: 138)
-    /// 반짝임 가운데 (Figma 3번 화면 약 (201, 214) − 9).
-    static let sparkleCenter = CGPoint(x: 191.78, y: 214)
+    /// 반짝임 가운데 (Figma E안 3번, 그림 좌표 — 디자인 QA 2026-12-08).
+    static let sparkleCenter = CGPoint(x: 191.78, y: 215.8)
     static let lineWidth: CGFloat = 2
 
     var body: some View {
@@ -72,14 +72,15 @@ struct FirstVisitOverlay: View {
                 .offset(x: Self.arrowOrigin.x, y: Self.arrowOrigin.y)
                 .onAppear { arrowStart = Date() }
             }
-            if state.showsSparkle {
+            // 동작 줄이기면 반짝임 없이 카드 문구만 바뀌어요 (명세 10-3 표).
+            if state.showsSparkle, !reduceMotion {
                 let box = FirstVisitSparkleShape.boxSize
                 FirstVisitSparkleShape.path
                     .offsetBy(dx: box / 2, dy: box / 2)
-                    .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: 1.5))
+                    .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: Self.lineWidth))
                     .frame(width: box, height: box)
                     .offset(x: Self.sparkleCenter.x - box / 2, y: Self.sparkleCenter.y - box / 2)
-                    .transition(reduceMotion ? .identity : .opacity)
+                    .transition(.opacity)
             }
         }
         .frame(width: KitchenHitMap.illustrationSize.width, height: KitchenHitMap.illustrationSize.height,

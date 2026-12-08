@@ -77,8 +77,8 @@ struct FirstVisitGuideTests {
         #expect(guide.speech.hopCount == 0)
     }
 
-    @Test("냉장고를 누르면 3번(반짝임 · 폴짝 · \"열게요\"), 0.65초 뒤 냉장 시트를 열어요. 그동안 탭 바는 막혀요")
-    func fridgeOpensAfterDelay() async throws {
+    @Test("냉장고를 누르면 3번(반짝임 · 폴짝 · \"열게요\") + 4번 장면, 0.9초에 냉장 시트, 1.15초에 장면을 거둬요. 그동안 탭 바는 막혀요")
+    func fridgeOpensAfterDoorScene() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.open", sleeper: sleeper)
         var opened: [SpaceKey] = []
@@ -90,15 +90,21 @@ struct FirstVisitGuideTests {
         #expect(guide.speech.hopCount == 1)
         #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: true))
         #expect(guide.isOpeningFridge)
-        await waitFor(sleeper, [FirstVisitFlow.openDelay])
-        #expect(await sleeper.pending == [FirstVisitFlow.openDelay], "재촉 시계는 취소돼요")
+        #expect(guide.doorSceneStart != nil, "누르자마자 4번 장면이 시작해요")
+        await waitFor(sleeper, [0.9, 1.15])
+        #expect(await sleeper.pending.sorted() == [0.9, 1.15], "재촉 시계는 취소돼요")
         #expect(opened.isEmpty)
-        await sleeper.fire(FirstVisitFlow.openDelay)
+        await sleeper.fire(0.9)
         await settle { !opened.isEmpty }
         #expect(opened == [.fridge])
+        guide.spaceSheetOpened(hasItems: false)
+        #expect(guide.doorSceneStart != nil, "시트가 올라오는 동안 장면이 흐려져요")
+        await sleeper.fire(1.15)
+        await settle { guide.doorSceneStart == nil }
+        #expect(guide.doorSceneStart == nil)
     }
 
-    @Test("기다리는 동안 한 번 더 누르면 바로 열어요 (한 번만)")
+    @Test("기다리는 동안 한 번 더 누르면 바로 열고 장면을 거둬요 (한 번만)")
     func tapAgainOpensNow() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.skip", sleeper: sleeper)
@@ -106,13 +112,26 @@ struct FirstVisitGuideTests {
         guide.onOpenSpace = { opened.append($0) }
         guide.enter(.appLaunch, animated: true)
         _ = guide.tap(.space(.fridge), instant: false)
-        #expect(guide.tap(.space(.pantry), instant: false))
+        #expect(guide.tap(nil, instant: false), "장면 위 누르기는 그림 밖 누르기로 와요")
         #expect(opened == [.fridge])
+        #expect(guide.doorSceneStart == nil)
         await waitFor(sleeper, [])
         #expect(await sleeper.pending.isEmpty)
     }
 
-    @Test("동작 줄이기 · VoiceOver면 반짝임 기다림 없이 바로 열어요")
+    @Test("동작 줄이기여도 4번 장면(페이드만)을 거쳐 0.9초에 열어요")
+    func reduceMotionUsesFades() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.rmOpen", sleeper: sleeper)
+        guide.enter(.appLaunch, animated: false)
+        _ = guide.tap(.space(.fridge), instant: false)
+        #expect(guide.speech.hopCount == 0)
+        #expect(guide.doorSceneStart != nil)
+        await waitFor(sleeper, [0.9, 1.15])
+        #expect(await sleeper.pending.sorted() == [0.9, 1.15])
+    }
+
+    @Test("VoiceOver면 4번 장면 · 기다림 없이 바로 열어요")
     func instantOpen() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.instant", sleeper: sleeper)
@@ -121,6 +140,7 @@ struct FirstVisitGuideTests {
         guide.enter(.appLaunch, animated: false)
         _ = guide.tap(.space(.fridge), instant: true)
         #expect(opened == [.fridge])
+        #expect(guide.doorSceneStart == nil)
     }
 
     @Test("VoiceOver면 재촉 시계가 없어요")
@@ -141,6 +161,7 @@ struct FirstVisitGuideTests {
         guide.enter(.appLaunch, animated: true)
         _ = guide.tap(.space(.fridge), instant: false)
         guide.leave()
+        #expect(guide.doorSceneStart == nil)
         await waitFor(sleeper, [])
         guide.enter(.returnFromOtherTab, animated: true)
         #expect(guide.speech.message == FairyLines.firstVisit)
@@ -167,8 +188,8 @@ struct FirstVisitGuideTests {
         #expect(guide.sheet.speech.message == FairyLines.sheetFirstVisit)
         #expect(guide.sheet.speech.hopCount == 0)
         #expect(guide.sheet.showsCard(spaceEmpty: true))
-        await waitFor(sleeper, [])
-        #expect(await sleeper.pending.isEmpty, "툴팁은 시간으로 사라지지 않아요")
+        await waitFor(sleeper, [FirstVisitDoorTimeline.total])
+        #expect(await sleeper.pending == [FirstVisitDoorTimeline.total], "툴팁은 시간으로 사라지지 않아요 (4번 장면 끝 타이머만 남음)")
         guide.sheet.userActed()
         #expect(!guide.sheet.tooltipVisible)
         #expect(guide.sheet.mode == .firstVisit, "카드는 그대로")
