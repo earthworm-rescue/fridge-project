@@ -9,8 +9,8 @@ struct FirstVisitOverlayState: Equatable {
     var showsSparkle: Bool = false
 }
 
-/// 화살표 한 바퀴 (3.2초, 디자인 전달 메모). 몸통을 그리고 → 화살촉 → 잠깐 둔 뒤 → 앞에서부터 지우고 → 빈 채로 잠깐.
-/// Figma 타임라인은 2.64초라 조금 달라요 (decisions.md 미정).
+/// 화살표 한 바퀴 (3.2초, 사용자 결정 2026-12-08). 몸통을 그리고 → 화살촉 → 잠깐 둔 뒤 → 앞에서부터 지우고 → 빈 채로 잠깐.
+/// Figma 숨긴 화살표의 키프레임(`step-end` 등)은 따르지 않아요 (사용자 결정 (나)).
 enum FirstVisitArrowLoop {
     static let duration: Double = 3.2
 
@@ -53,8 +53,9 @@ struct FirstVisitOverlay: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var arrowStart = Date()
 
-    /// 화살표 자리 (Figma `Fridge Arrow` (134, 138) − 냉장고 차이 9). 디자인 QA 확인 필요 (decisions.md 미정).
-    static let arrowOrigin = CGPoint(x: 125, y: 138)
+    /// 화살표 내보내기 틀 자리: Figma 화면 (149, 131) − 냉장고 차이 9 (x만) → 그림 (140, 131).
+    /// 화살표 틀 자체는 그림 (141, 132) — Figma (150, 132).
+    static let arrowOrigin = CGPoint(x: 140, y: 131)
     /// 반짝임 가운데 (Figma E안 3번, 그림 좌표 — 디자인 QA 2026-12-08).
     static let sparkleCenter = CGPoint(x: 191.78, y: 215.8)
     static let lineWidth: CGFloat = 2

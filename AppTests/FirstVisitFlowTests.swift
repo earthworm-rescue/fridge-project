@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import CoreGraphics
+import SwiftUI
 @testable import Fridge
 
 /// 첫 방문 E안 1~4번 상태 기계 (기능 명세 10-3).
@@ -113,6 +114,25 @@ struct FirstVisitArrowLoopTests {
         #expect(empty.bodyFrom == 1)
         #expect(FirstVisitArrowLoop.duration == 3.2)
         #expect(FirstVisitArrowLoop.frame(at: 3.2 + 1.5) == FirstVisitArrowLoop.frame(at: 1.5))
+    }
+
+    @Test("고리 두 개 화살표 3줄이 Figma 보이는 화살표 틀 (150, 132) 60.22×88.47 → 그림 (141, 132)에 들어가요")
+    @MainActor
+    func visibleArrowFrame() {
+        let paths = FirstVisitArrowShape.paths
+        #expect(paths.count == 3)
+        let bounds = paths.dropFirst().reduce(paths[0].boundingRect) { $0.union($1.boundingRect) }
+        let origin = FirstVisitOverlay.arrowOrigin
+        #expect(abs(bounds.minX + origin.x - 141) < 0.5)
+        #expect(abs(bounds.minY + origin.y - 132) < 0.5)
+        #expect(abs(bounds.width - 60.22) < 0.5)
+        #expect(abs(bounds.height - 88.47) < 0.5)
+        // 화살촉 두 줄은 몸통 끝(화살 끝)에서 시작해요.
+        let tip = paths[0].currentPoint ?? .zero
+        for head in paths.dropFirst() {
+            let start = head.trimmedPath(from: 0, to: 0.001).boundingRect.origin
+            #expect(hypot(start.x - tip.x, start.y - tip.y) < 6)
+        }
     }
 }
 
