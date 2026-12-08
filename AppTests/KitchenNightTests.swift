@@ -109,16 +109,16 @@ struct KitchenNightTests {
         let frame = KitchenMotion.pendant.frame
         let shadeTop = CGPoint(x: frame.minX + KitchenMotion.pendantShadeTop.x,
                                y: frame.minY + KitchenMotion.pendantShadeTop.y)
-        // 갓 위 끝 (762.49, 176.37). 원뿔 꼭지는 Figma처럼 0.34pt 오른쪽.
-        #expect(abs(shadeTop.x - KitchenNightLight.pivot.x) < 0.5)
+        // 갓 위 끝 (762.49, 176.37). 원뿔 꼭지 (763.05)는 Figma처럼 0.56pt 오른쪽 (전등 0.22 + 꼭지 0.34).
+        #expect(abs(shadeTop.x - KitchenNightLight.pivot.x) < 1)
         #expect(abs(shadeTop.y - KitchenNightLight.pivot.y) < 0.01)
-        // 밤 Figma 전등 x 718.002가 낮 전등 그림 x 725에 와요.
-        #expect(abs(718.0017 + KitchenNightLight.lampGroupDX - (frame.minX + 23)) < 0.001)
+        // 밤 Figma 전등 x 727.222 (그림 − 2 = 725.22)가 낮 전등 그림 x 725와 1pt 안이에요.
+        #expect(abs(727.2217 - 2 - (frame.minX + 23)) < 1)
         // 원뿔 · 삼각형 꼭지가 축과 같은 자리.
         #expect(abs(KitchenNightLight.triangle[0].x - KitchenNightLight.pivot.x) < 0.25)
         #expect(abs(KitchenNightLight.triangle[0].y - KitchenNightLight.pivot.y) < 0.5)
-        // 바닥 불빛 틀 가운데가 원뿔 축 바로 아래 (Figma 바닥 불빛 안 그림을 원뿔과 같이 옮김).
-        #expect(abs(KitchenNightLight.floorLight.frame.midX - KitchenNightLight.pivot.x) < 15)
+        // 바닥 불빛 틀 가운데가 원뿔 축 바로 아래.
+        #expect(abs(KitchenNightLight.floorLight.frame.midX - KitchenNightLight.pivot.x) < 3)
     }
 
     @Test("`pendantShadeTop`은 Lottie 파일의 갓 회전 축과 같아요")

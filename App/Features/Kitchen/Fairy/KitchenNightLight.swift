@@ -15,34 +15,26 @@ struct KitchenNightLight: View {
     /// 값이 있으면 이 경과 시간(초)에 멈춰 그려요 (Debug `-freezeSway`, 화면 캡처용).
     var frozenElapsed: Double?
 
-    /// 밤 그림의 전등 · 불빛 묶음(전등 `1346:29374` · 원뿔 · 바닥 불빛)을 그림 좌표로 옮기는 x 값.
-    /// 전등은 낮과 같은 자리예요 (2026-12-08 사용자 결정): 낮 `Motion_pendant` 안 `Pendant lamp`의 그림 x
-    /// (`KitchenMotion.pendant.frame.minX` + 23 = 725)에 밤 Figma `Pendant lamp` x 718.002를 맞춰요.
-    /// 밤 가구(바탕 · 불빛 받은 가구 · 흔들림 틀)는 그대로 밤 Figma x − 2예요. 둘이 다른 까닭: 밤 Figma 전등을
-    /// x 718로 옮겼는데, 낮 `Illust_v2` 기준으로는 전등이 밤 Figma x 727 자리라 −2 규칙으로는 9pt 왼쪽이 돼요.
-    /// 전등에 묶어 옮기면 Figma 안 전등 · 원뿔 · 바닥 불빛 사이 거리는 그대로이고 낮 ↔ 밤에 전등이 움직이지 않아요.
-    static let lampGroupDX: CGFloat = KitchenMotion.pendant.frame.minX + 23 - 718.0017
-    /// 흔들림 축 = 원뿔 꼭지 (밤 Figma (755.828, 176.373), 갓 위 끝 가운데에서 0.34pt 오른쪽 — Figma 그대로).
-    static let pivot = CGPoint(x: 755.828 + lampGroupDX, y: 176.373)
-    /// 흔들림 틀 (`Swaying light` 프레임, 밤 Figma x − 2). 가구와 함께 멈춰 있어요.
+    /// 흔들림 축 = 원뿔 꼭지 (밤 Figma (765.048, 176.373) − 2, 갓 위 끝 가운데에서 0.34pt 오른쪽 — Figma 그대로).
+    /// 밤 전등 `1346:29374`는 낮과 같은 자리예요 (2026-12-08 사용자 결정, 밤 Figma x 727.222 → 그림 725.22, 낮 725).
+    static let pivot = CGPoint(x: 763.048, y: 176.373)
+    /// 흔들림 틀 (`Swaying light` 프레임, 밤 그림 좌표 − 2).
     static let clip = CGRect(x: 387, y: 0, width: 767, height: 639.454)
-    /// 마스크 · 바닥색 자리. Figma `Swaying light` (389, 0) 안 마스크 `1346:28818` (114.393, 176.388) ·
-    /// 바닥색 `1346:28819` (113.530, 176.377). 원뿔 아래 끝은 바닥 선(`clip` 아래 끝) 밑으로 늘려 놓아
+    /// 마스크 · 바닥색 자리 (밤 그림 좌표 − 2). Figma `Swaying light` (389, 0) 안 마스크 `1346:28818` (123.613, 176.388) ·
+    /// 바닥색 `1346:28819` (122.750, 176.377). 원뿔 아래 끝은 바닥 선(`clip` 아래 끝) 밑으로 늘려 놓아
     /// 흔들려도 바닥까지 빛이 닿고, 바닥 선에서 잘려요.
-    static let maskOrigin = CGPoint(x: 389 + 114.3927 + lampGroupDX, y: 176.38794)
-    static let beamOrigin = CGPoint(x: 389 + 113.52985 + lampGroupDX, y: 176.37708)
-    /// 노란 삼각형 (`Polygon 3` `1346:29094`, 곱하기, 543.80×551.40 at (94.737, 176.8)). 꼭짓점 · 밑변.
-    static let triangle = [CGPoint(x: 389 + 94.73711 + lampGroupDX + 543.79962 / 2, y: 176.8),
-                           CGPoint(x: 389 + 94.73711 + lampGroupDX + 543.79962, y: 176.8 + 551.40002),
-                           CGPoint(x: 389 + 94.73711 + lampGroupDX, y: 176.8 + 551.40002)]
+    static let maskOrigin = CGPoint(x: 389 + 123.6127 - 2, y: 176.38794)
+    static let beamOrigin = CGPoint(x: 389 + 122.74986 - 2, y: 176.37708)
+    /// 노란 삼각형 (`Polygon 3` `1346:29094`, 곱하기, 543.80×551.40 at (103.957, 176.8)). 꼭짓점 · 밑변 (밤 그림 좌표 − 2).
+    static let triangle = [CGPoint(x: 389 + 103.95712 - 2 + 543.79962 / 2, y: 176.8),
+                           CGPoint(x: 389 + 103.95712 - 2 + 543.79962, y: 176.8 + 551.40002),
+                           CGPoint(x: 389 + 103.95712 - 2, y: 176.8 + 551.40002)]
     static let litFurniture = KitchenPiece(asset: "kitchen_night_lit_furniture",
                                            frame: CGRect(x: 387.00, y: 269.85, width: 763.44, height: 369.60),
                                            pressArea: nil)
-    /// 바닥 불빛 (`Floor light · fixed` `1346:29095`, 밤 Figma (537.334, 639.454)). 안 그림이 원뿔과 같이 옮겨져
-    /// 있어서 틀도 전등 묶음과 같이 옮겨요 (`lampGroupDX`).
+    /// 바닥 불빛 (`Floor light · fixed` `1346:29095`, 밤 Figma (537.334, 639.454) − 2). 안 그림은 원뿔이 바닥 선을 지나는 자리예요.
     static let floorLight = KitchenPiece(asset: "kitchen_night_floor_light",
-                                         frame: CGRect(x: 537.334 + lampGroupDX, y: 639.454,
-                                                       width: 455.38, height: 10.55),
+                                         frame: CGRect(x: 535.33, y: 639.45, width: 455.38, height: 10.55),
                                          pressArea: nil)
 
     /// 전등 흔들림 (`Motion_pendant` `Union` 회전 키프레임, 초 · 도, 2.0초 반복, 곡선 (0.42, 0, 0.58, 1)).
