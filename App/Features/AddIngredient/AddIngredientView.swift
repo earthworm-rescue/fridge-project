@@ -43,7 +43,8 @@ struct AddIngredientView: View {
     var body: some View {
         VStack(spacing: 0) {
             SheetHandle()
-            HStack(spacing: DSSpacing.s1) {
+            // Figma Sheet Header: 왼쪽 20 · 버튼과 제목 사이 8 (`IconButton` 원 28pt가 44pt 틀 안쪽 8이라 spacing 0 + 12)
+            HStack(spacing: 0) {
                 IconButton(systemName: "arrow.left", label: "뒤로") { dismiss() } // (임시) 고른 것은 묻지 않고 버려요
                 Text("재료 추가")
                     .dsFont(DSFont.title)

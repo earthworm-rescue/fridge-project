@@ -13,38 +13,143 @@ struct RootView: View {
     @State private var appliedLaunchOptions = false
     /// 재료 추가 뒤 "다른 공간에 넣었어요" 토스트 (공간 시트 위)
     @State private var addedElsewhereToast = AddedElsewhereToastCenter()
+    /// 요정 멘트 · 첫 방문 안내 (기능 명세 10-2 · 10-3).
+    @State private var guide = KitchenGuide.makeForLaunch()
+    /// 백그라운드에 갔었는지. 잠깐 비활성(제어 센터 등)은 새로 들어온 게 아니에요.
+    @State private var wasInBackground = false
+    /// 탭 바 유리 배경 위 끝의 화면 y (안내 카드를 탭 바 위 20pt에 띄우려고 부엌 화면에 넘겨요).
+    @State private var tabBarMinY: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            switch tab {
-            case .kitchen:
-                KitchenMainView(showHitAreas: showsHitAreas, onSelect: open)
-            case .mealPlan:
-                ComingSoonView(icon: "tab_mealplan_off")
-            case .shopping:
-                ComingSoonView(icon: "tab_shopping_off")
-            }
+        // 첫 방문 4번 장면(다가가기 → 클로즈업 · 문 열림)의 시계. 장면이 없으면 멈춰 있고 평소 모습(`Frame.rest`)이에요.
+        TimelineView(.animation(paused: guide.doorSceneStart == nil || launchDoorElapsed != nil)) { timeline in
+            let scene = FirstVisitDoorTimeline.frame(at: doorSceneElapsed(at: timeline.date), reduceMotion: reduceMotion)
+            ZStack(alignment: .bottom) {
+                switch tab {
+                case .kitchen:
+                    KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech,
+                                    firstVisit: firstVisitOverlay(sparkleOpacity: scene.chromeOpacity),
+                                    isNight: isNight, tabBarMinY: tabBarMinY,
+                                    onCardTap: { guide.cardTapped() },
+                                    pushIn: scene.pushIn, chromeOpacity: scene.chromeOpacity,
+                                    nightBlend: scene.nightBlend(isNight: isNight), onSelect: open)
+                    #if DEBUG
+                    .environment(\.debugReplayFirstVisit, {
+                        openSpace = nil
+                        let ids = ((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).map(\.id)
+                        guide.debugReplayFirstVisit(hiding: ids, animated: !reduceMotion)
+                    })
+                    #endif
+                case .mealPlan:
+                    ComingSoonView(icon: "tab_mealplan_off")
+                case .shopping:
+                    ComingSoonView(icon: "tab_shopping_off")
+                }
 
-            TabBar(items: AppTab.allCases.map {
-                TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
-            }, selection: $tab)
-            .padding(.top, DSSpacing.s4)
-            // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
-            .padding(.bottom, DSSpacing.s6)
-            .ignoresSafeArea(edges: .bottom)
+                TabBar(items: AppTab.allCases.map {
+                    TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
+                }, selection: $tab, style: isNight ? .night : .standard)
+                // 유리 배경은 알약보다 사방 4pt 커요 (`TabBar`).
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY - DSSpacing.s1 } action: { tabBarMinY = $0 }
+                .padding(.top, DSSpacing.s4)
+                // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
+                .padding(.bottom, DSSpacing.s6)
+                .ignoresSafeArea(edges: .bottom)
+                // 4번 다가가기 동안 사라져요 (Figma 4번엔 없음).
+                .opacity(scene.chromeOpacity)
+                // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
+                // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
+                .allowsHitTesting(!guide.isOpeningFridge)
+                .overlay {
+                    if guide.isOpeningFridge {
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { _ = guide.tabBarTapped() }
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                // 4번 클로즈업 — 다가가기가 끝난 순간에만 뷰 트리에 들어와요 (냉장고를 누르기 전엔 한 순간도 없음).
+                // 페이드 · 암시적 움직임 없이 한 프레임에 바꿔 끼워요. 탭 바 · 카드까지 덮고, 누르면 남은 움직임을 건너뛰고 바로 시트.
+                if scene.showsCloseup {
+                    FirstVisitDoorScene(frame: scene) {
+                        _ = guide.tap(nil, instant: false)
+                    }
+                    .transition(.identity)
+                    .transaction { $0.animation = nil }
+                }
+            }
+            // 밤엔 상태 바 글자를 희게 하려고 이 화면만 다크로 둬요 (색은 모두 고정 토큰이라 모습은 같아요).
+            // 시트가 열려 있으면 라이트 (결정 2026-12-07, 앱 설정 `UIUserInterfaceStyle: Light`는 그대로).
+            // 첫 방문 밤 다가가기에선 밝아지는 가운데(0.3초)에 낮 글자색으로 (2026-12-09 사용자 결정).
+            .preferredColorScheme(scene.darkStatusBar(isNight: isNight) && openSpace == nil ? .dark : nil)
         }
-        .background(DSColor.Primitive.orange100)
+        .background(KitchenMainView.background(isNight: isNight))
         .sheet(item: $openSpace) { space in
-            SpaceSheetView(initialSpace: space, initialSelectionKey: launchSelectionKey,
+            SpaceSheetView(initialSpace: space, guide: guide.sheet, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
-                           openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace)
+                           openAddIngredient: launchOpensAdd, browseSpace: launchBrowseSpace,
+                           openCompartment: launchCompartment)
                 .addedElsewhereToast(addedElsewhereToast)
+            #if DEBUG
+                .environment(\.debugReplayItemFilter, guide.debugReplayFilter)
+            #endif
                 .appTextSizeLimit()
+                // 시트가 올라오기 시작했어요 → 다 덮은 뒤 4번 장면을 거둬요 (시트를 그리느라 늦게 올라와도 그 전엔 안 거둬요).
+                .onAppear { guide.spaceSheetAppeared() }
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
                 .presentationDragIndicator(.hidden)
         }
-        .onAppear(perform: applyLaunchOptions)
+        .onAppear {
+            guide.onOpenSpace = { openSpace = $0 }
+            // 재료가 이미 있으면 (iCloud로 받은 새 기기 · 다시 설치) 첫 방문을 끝난 것으로 (명세 10-3).
+            if hasAnyItem { guide.itemsExistAtLaunch() }
+            applyLaunchOptions()
+        }
+        .onChange(of: tab) { old, new in
+            if new == .kitchen, old != .kitchen { enterKitchen(.returnFromOtherTab) }
+            if old == .kitchen, new != .kitchen { guide.leave() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .background:
+                wasInBackground = true
+                // 1~4번은 돌아오면 1번부터 — 비활성 때 덮어 둔 1번 모습 그대로 진짜로 되돌려요 (움직임 없이).
+                if tab == .kitchen {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { guide.prepareForSnapshot() }
+                }
+                guide.leave()
+                // 다음에 앱을 새로 켤 때 iOS가 지난번 화면 사진(이 순간 · 앱 전환기에서 찍힌 것)을 시작 화면 대신 띄우고
+                // 첫 화면으로 겹쳐 바꾸지 않게 해요 — 첫 방문 4번 클로즈업 · "냉장고 문을 열게요!"가 1번 위에 반투명으로
+                // 비쳐 보인 실기기 제보(2026-12-08)의 유력한 원인이에요. 앱 전환기 사진은 그대로 찍혀요.
+                UIApplication.shared.ignoreSnapshotOnNextApplicationLaunch()
+            case .inactive:
+                // iOS가 앱 전환기 사진을 찍기 전에, 돌아왔을 때 보일 첫 방문 1번 모습으로 움직임 없이 바로 덮어요 (3번 멘트 ·
+                // 반짝임 · 4번 장면이 사진에 남아 돌아올 때 1번 위에 비치던 문제). 백그라운드에서 찍는 사진엔 늦어요 (시뮬레이터로
+                // 확인 2026-12-09). 진행은 그대로라 제어 센터 · 알림 센터만 내렸다 올리면 하던 대로 이어져요.
+                guard tab == .kitchen else { return }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { guide.coverForSnapshot() }
+            case .active:
+                if wasInBackground {
+                    wasInBackground = false
+                    if tab == .kitchen { enterKitchen(.returnFromBackground) }
+                }
+                guide.becameActive()
+            default: break
+            }
+        }
+        .onChange(of: openSpace) { old, new in
+            // 늦게 온 iCloud 동기화도 여기서 확인해요 (재료가 있으면 5~8번을 건너뛰어요).
+            if new != nil { guide.spaceSheetOpened(hasItems: hasAnyItem) }
+            if old != nil, new == nil { enterKitchen(.sheetClosed) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
             .receive(on: RunLoop.main)) { _ in
             // 동기화로 같은 재료 · 칸이 두 벌 생기면 하나만 남겨요.
@@ -52,11 +157,39 @@ struct RootView: View {
         }
     }
 
-    private func open(_ destination: KitchenDestination) {
+    /// 그림 · VoiceOver 버튼을 눌렀어요. `nil`이면 누르는 영역 밖 (첫 방문 1~4번만 받아요).
+    private func open(_ destination: KitchenDestination?) {
+        // 첫 방문 1~4번이면 안내가 먼저 받아요. VoiceOver면 4번 장면 없이 바로 열어요
+        // (동작 줄이기는 3번 0.8초 뒤 장면 없이 시트가 바로 올라와요, 명세 10-3 표).
+        let instant = UIAccessibility.isVoiceOverRunning
+        if guide.tap(destination, instant: instant) { return }
+        guard let destination else { return }
         switch destination {
         case .space(let space): openSpace = space
         case .shopping: tab = .shopping
+        case .light: toggleLight()
         }
+    }
+
+    /// 밤은 부엌 탭에서만이에요. 다른 탭으로 가면 그 사이 낮으로 보여요 (돌아오면 새로 들어온 것이라 낮).
+    private var isNight: Bool { guide.isNight && tab == .kitchen }
+
+    /// 재료가 하나라도 있는지 (어느 공간이든).
+    private var hasAnyItem: Bool {
+        #if DEBUG
+        // 첫 방문 다시 보기 중이면 숨긴 재료는 없는 것으로 (명세 10-3 "재료가 있으면 5~8번 건너뜀"도 같은 눈으로).
+        if guide.debugReplayFilter.isActive {
+            return !guide.debugReplayFilter.visible((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).isEmpty
+        }
+        #endif
+        return ((try? context.fetchCount(FetchDescriptor<OwnedItem>())) ?? 0) > 0
+    }
+
+    private func toggleLight() {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: KitchenMotionUIView.nightFade)) {
+            guide.toggleLight(animated: !reduceMotion)
+        }
+        AccessibilityNotification.Announcement(guide.isNight ? "불을 껐어요" : "불을 켰어요").post()
     }
 
     private var showsHitAreas: Bool {
@@ -64,6 +197,28 @@ struct RootView: View {
         DebugLaunchOptions.showsKitchenHitAreas
         #else
         false
+        #endif
+    }
+
+    /// 그림 위 첫 방문 안내. 반짝임은 4번 다가가기 동안 카드 · 탭 바와 같이 사라져요.
+    private func firstVisitOverlay(sparkleOpacity: Double) -> FirstVisitOverlayState? {
+        guard var overlay = guide.overlay else { return nil }
+        overlay.sparkleOpacity = sparkleOpacity
+        return overlay
+    }
+
+    /// 4번 장면이 시작한 뒤 흐른 시간. 장면이 없으면 `nil`. Debug `-firstVisitDoorAt`이면 그 시각에 멈춰요.
+    private func doorSceneElapsed(at date: Date) -> Double? {
+        // 비활성 동안 1번 모습으로 덮는 중이면 평소 부엌 (`KitchenGuide.coverForSnapshot`).
+        guard let start = guide.doorSceneStart, !guide.isCoveredForSnapshot else { return nil }
+        return launchDoorElapsed ?? date.timeIntervalSince(start)
+    }
+
+    private var launchDoorElapsed: Double? {
+        #if DEBUG
+        DebugLaunchOptions.value(after: "-firstVisitDoorAt").flatMap(Double.init)
+        #else
+        nil
         #endif
     }
 
@@ -99,6 +254,14 @@ struct RootView: View {
         #endif
     }
 
+    private var launchCompartment: String? {
+        #if DEBUG
+        DebugLaunchOptions.openCompartment
+        #else
+        nil
+        #endif
+    }
+
     private func applyLaunchOptions() {
         guard !appliedLaunchOptions else { return }
         appliedLaunchOptions = true
@@ -106,6 +269,16 @@ struct RootView: View {
         if let space = DebugLaunchOptions.openSpace { openSpace = space }
         if let launchTab = DebugLaunchOptions.openTab { tab = launchTab }
         #endif
+        if tab == .kitchen { enterKitchen(.appLaunch) }
+        #if DEBUG
+        if let step = DebugLaunchOptions.firstVisitStep { guide.debugHoldFirstVisit(step: step) }
+        if DebugLaunchOptions.arguments.contains("-startNight") { guide.toggleLight(animated: !reduceMotion) }
+        if let line = DebugLaunchOptions.fairyLine { guide.speech.say(line, animated: false, hop: false) }
+        #endif
+    }
+
+    private func enterKitchen(_ entry: KitchenEntry) {
+        guide.enter(entry, animated: !reduceMotion)
     }
 }
 
