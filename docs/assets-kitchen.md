@@ -135,7 +135,7 @@ Figma 그림이 바뀌면 아래 순서로 다시 만들어요. Figma 파일은 
 | `first_visit_label_fridge` · `freezer` · `seasoning` · `pantry` | `1384:26755` · `27860` · `27864` · `27868` | (83, 112) · (19, 530) · (263, 262) · (281, 432) | 74.90 × 58.03 |
 | `Fairy/fairy_icon` | `Icon/illust/fairy` `1346:40923` | — | 24 × 24 |
 
-- 흔들리는 불빛 원뿔(마스크 `1346:28818` · 밝은 바닥 `28819` · 노란 삼각형 `29094`)은 PDF가 아니라 코드의 벡터 경로예요 (`KitchenNightLightPaths`, `KitchenNightLight`). 마스크 PDF는 크기가 `-inf`로 깨지고, 나머지 둘은 프레임에 잘려 돌리면 틈이 생겨요. 경로는 `download_assets`의 SVG에서 그대로 옮겼어요. 흔들림 축은 그림 (763.048, 156.373), 각도는 `Motion_pendant` 갓 회전 키프레임과 같아요.
+- 흔들리는 불빛 원뿔(마스크 `1346:28818` · 밝은 바닥 `28819` · 노란 삼각형 `29094`)은 PDF가 아니라 코드의 벡터 경로예요 (`KitchenNightLightPaths`, `KitchenNightLight`). 마스크 PDF는 크기가 `-inf`로 깨지고, 나머지 둘은 프레임에 잘려 돌리면 틈이 생겨요. 경로는 `download_assets`의 SVG에서 그대로 옮겼어요. 흔들림 축은 그림 (763.048, 156.373), 각도는 `Motion_pendant` 갓 회전 키프레임과 같아요. 2026-12-08 Figma에서 세 모양의 아래 끝을 55pt 늘렸어요 (흔들려도 바닥까지 빛이 닿게, 바닥 선 y 639.454에서 잘림) — 새 SVG로 다시 옮김. 마스크·밝은 바닥은 바닥 선에서 곡선을 나눠 바닥 아래 점만 늘렸어요 (바닥 위는 원래 경로 그대로라 쉴 때 모습이 같아요).
 - 첫 방문 화살표(`Fridge Arrow`)와 반짝임 6줄도 trim path로 그리려고 벡터 경로로 넣었어요 (`KitchenVectorPaths.swift`).
 - 밤 Lottie `Motion_fridge_dark` · `Motion_toaster_dark` · `Motion_pepper_dark`: 낮 파일과 크기(272 × 484 · 110 × 127 · 60 × 102) · 60fps · 159프레임 · 냉장고 문/서랍 묶음 이름이 같은지 확인했어요.
 - 확인: 모든 PDF가 `%PDF`로 시작하고 `nan`이 없어요. `sips`로 PNG로 바꿔 낮 그림과 겹쳐 봤어요.

@@ -19,11 +19,15 @@ struct KitchenNightLight: View {
     static let pivot = CGPoint(x: 763.048, y: 156.373)
     /// 흔들림 틀 (`Swaying light` 프레임).
     static let clip = CGRect(x: 387, y: 0, width: 767, height: 639.454)
-    /// 마스크 · 바닥색 자리 (밤 그림 좌표 − 2).
-    static let maskOrigin = CGPoint(x: 535.668, y: 156.388)
-    static let beamOrigin = CGPoint(x: 534.977, y: 156.377)
-    /// 노란 삼각형 (`Polygon 3`, 곱하기). 꼭짓점 · 밑변 (밤 그림 좌표 − 2).
-    static let triangle = [CGPoint(x: 762.876, y: 156.8), CGPoint(x: 1007.676, y: 653.2), CGPoint(x: 518.076, y: 653.2)]
+    /// 마스크 · 바닥색 자리 (밤 그림 좌표 − 2). 2026-12-08 Figma에서 원뿔 아래 끝을 55pt 늘려(사용자 결정 "빛을 바닥까지 늘림")
+    /// 흔들려도 바닥 선(`clip` 아래 끝 639.454)까지 빛이 닿아요. 늘린 부분은 바닥 선에서 잘려 멈춘 모습은 그대로예요.
+    /// Figma 자리: `Swaying light` (389, 0) 안 마스크 (123.613, 156.388) · 바닥색 (122.750, 156.377).
+    static let maskOrigin = CGPoint(x: 389 + 123.6127 - 2, y: 156.38794)
+    static let beamOrigin = CGPoint(x: 389 + 122.74986 - 2, y: 156.37708)
+    /// 노란 삼각형 (`Polygon 3` `1346:29094`, 곱하기, 543.80×551.40 at (103.957, 156.8)). 꼭짓점 · 밑변 (밤 그림 좌표 − 2).
+    static let triangle = [CGPoint(x: 389 + 103.95712 - 2 + 543.79962 / 2, y: 156.8),
+                           CGPoint(x: 389 + 103.95712 - 2 + 543.79962, y: 156.8 + 551.40002),
+                           CGPoint(x: 389 + 103.95712 - 2, y: 156.8 + 551.40002)]
     static let litFurniture = KitchenPiece(asset: "kitchen_night_lit_furniture",
                                            frame: CGRect(x: 387.00, y: 269.85, width: 763.44, height: 369.60),
                                            pressArea: nil)
