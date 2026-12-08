@@ -25,6 +25,13 @@ final class KitchenGuide {
     @ObservationIgnored private var arrowTask: Task<Void, Never>?
     @ObservationIgnored private var openTask: Task<Void, Never>?
 
+    /// 조명 대답("쉿, 불 껐어요" / "다시 밝아졌어요!")을 두는 시간 (초). 글자가 다 나온 뒤부터 세요 (명세 10-4, 2026-12-08 사용자 결정).
+    static let lightReplyHold: Double = 3
+    /// 조명 대답 전에 보이던 멘트. 대답이 보이는 동안만 값이 있어요 — 시간이 지나면 이 멘트로 돌아가요.
+    private(set) var lineBeforeLightReply: String?
+    @ObservationIgnored private var lightReplyAnimated = true
+    @ObservationIgnored private var lightReplyTask: Task<Void, Never>?
+
     var isFirstVisit: Bool { firstVisit.map { !$0.isFinished } ?? false }
 
     init(speech: FairySpeech = FairySpeech(), store: FairyGuideStore = FairyGuideStore(),
@@ -60,6 +67,7 @@ final class KitchenGuide {
     func enter(_ entry: KitchenEntry, animated: Bool) {
         guard entry.isNewVisit else { return }
         isNight = false
+        cancelLightReply()
         if isFirstVisit {
             // 첫 방문 중에는 멘트가 바뀌지 않아요. 이미 그 말을 하고 있으면 다시 폴짝하지 않아요.
             guard speech.message != FairyLines.firstVisit else { return }
@@ -100,11 +108,37 @@ final class KitchenGuide {
     }
 
     /// 조명을 눌렀어요 → 낮 ↔ 밤. 요정이 그 자리에서 대답해요 (사용자가 한 일에 대한 대답이라 돌려 쓰기 순서와 따로).
+    /// 대답은 잠깐만: 글자가 다 나온 뒤 `lightReplyHold`초 지나면 누르기 전 멘트로 폴짝 없이 한 글자씩 돌아가요.
+    /// 그 안에 다시 누르면 새 대답으로 바뀌고 시간을 다시 세요. 돌려 쓰기 순서는 넘어가지 않아요.
     /// 첫 방문 중에는 멘트를 바꾸지 않아요 (명세 "첫 방문 중에는 멘트 고정", 임시).
     func toggleLight(animated: Bool) {
         isNight.toggle()
         guard !isFirstVisit else { return }
+        lightReplyTask?.cancel()
+        lightReplyTask = nil
+        // 대답이 보이는 중에 다시 누르면 돌아갈 멘트는 처음 것 그대로예요.
+        if lineBeforeLightReply == nil { lineBeforeLightReply = speech.message }
+        lightReplyAnimated = animated
+        // 동작 줄이기면 `say`가 바로 끝 알림(`typingFinished`)을 불러 시간을 세기 시작해요.
         speech.say(isNight ? FairyLines.lightsOff : FairyLines.lightsOn, animated: animated)
+    }
+
+    private func cancelLightReply() {
+        lightReplyTask?.cancel()
+        lightReplyTask = nil
+        lineBeforeLightReply = nil
+    }
+
+    /// 조명 대답 글자가 다 나왔어요 → `lightReplyHold`초 뒤 원래 멘트로.
+    private func startLightReplyTimer() {
+        guard let previous = lineBeforeLightReply, lightReplyTask == nil else { return }
+        lightReplyTask = Task { [weak self, sleep] in
+            do { try await sleep(Self.lightReplyHold) } catch { return }
+            guard let self, !Task.isCancelled, self.lineBeforeLightReply == previous else { return }
+            self.lightReplyTask = nil
+            self.lineBeforeLightReply = nil
+            self.speech.say(previous, animated: self.lightReplyAnimated, hop: false)
+        }
     }
 
     #if DEBUG
@@ -126,8 +160,12 @@ final class KitchenGuide {
         store.isFirstVisitComplete = true
     }
 
-    /// 멘트 글자가 다 나왔어요 → 첫 방문이면 3초 뒤 화살표.
+    /// 멘트 글자가 다 나왔어요 → 조명 대답이면 잠시 뒤 원래 멘트로, 첫 방문이면 3초 뒤 화살표.
     private func typingFinished() {
+        if lineBeforeLightReply != nil,
+           speech.message == FairyLines.lightsOff || speech.message == FairyLines.lightsOn {
+            startLightReplyTimer()
+        }
         guard var flow = firstVisit else { return }
         let effect = flow.typingFinished()
         firstVisit = flow
