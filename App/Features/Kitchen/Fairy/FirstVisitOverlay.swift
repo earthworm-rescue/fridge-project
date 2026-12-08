@@ -61,20 +61,9 @@ enum FirstVisitArrowLoop {
         min(1, max(0, (t - start) / (end - start)))
     }
 
-    /// cubic-bezier(0.5, 0, 0.5, 1) — x로 t를 찾고 (이분법) y를 돌려줘요.
+    /// cubic-bezier(0.5, 0, 0.5, 1).
     static func ease(_ x: Double) -> Double {
-        guard x > 0 else { return 0 }
-        guard x < 1 else { return 1 }
-        func bezier(_ t: Double, _ p1: Double, _ p2: Double) -> Double {
-            let u = 1 - t
-            return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t
-        }
-        var lo = 0.0, hi = 1.0
-        for _ in 0..<40 {
-            let mid = (lo + hi) / 2
-            if bezier(mid, 0.5, 0.5) < x { lo = mid } else { hi = mid }
-        }
-        return bezier((lo + hi) / 2, 0, 1)
+        CubicBezierEasing.value(at: x, x1: 0.5, y1: 0, x2: 0.5, y2: 1)
     }
 }
 
@@ -92,6 +81,9 @@ struct FirstVisitOverlay: View {
     /// 반짝임 가운데 (Figma E안 3번, 그림 좌표 — 디자인 QA 2026-12-08).
     static let sparkleCenter = CGPoint(x: 191.78, y: 215.8)
     static let lineWidth: CGFloat = 2
+
+    /// 화살표 · 반짝임 선 색 brown/600 (Figma). 밤에도 같아요 (2026-12-08 사용자 "화살표 낮이랑 같은 색상으로").
+    static let strokeColor = DSColor.Primitive.brown600
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -111,7 +103,7 @@ struct FirstVisitOverlay: View {
                 let box = FirstVisitSparkleShape.boxSize
                 FirstVisitSparkleShape.path
                     .offsetBy(dx: box / 2, dy: box / 2)
-                    .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: Self.lineWidth))
+                    .stroke(Self.strokeColor, style: Self.strokeStyle(lineWidth: Self.lineWidth))
                     .frame(width: box, height: box)
                     .offset(x: Self.sparkleCenter.x - box / 2, y: Self.sparkleCenter.y - box / 2)
                     .transition(.opacity)
@@ -128,7 +120,7 @@ struct FirstVisitOverlay: View {
         return ZStack {
             ForEach(Array(zip(paths, frame.trims).enumerated()), id: \.offset) { _, pair in
                 pair.0.trimmedPath(from: 0, to: pair.1)
-                    .stroke(DSColor.Primitive.brown600, style: Self.strokeStyle(lineWidth: Self.lineWidth))
+                    .stroke(Self.strokeColor, style: Self.strokeStyle(lineWidth: Self.lineWidth))
                     .opacity(FirstVisitArrowLoop.isStrokeVisible(trim: pair.1) ? 1 : 0)
             }
         }

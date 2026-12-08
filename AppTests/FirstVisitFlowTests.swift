@@ -204,52 +204,57 @@ struct FirstVisitProgressStoreTests {
     }
 }
 
-/// 3 → 4 → 5 시간표 1.15초 (2026-12-08 사용자 결정).
+/// 4 → 5 시간표 1.9초, 모두 ease-in-out (2026-12-08 사용자 "더 천천히 · 부드럽게").
 @Suite("First visit door scene timeline")
 struct FirstVisitDoorTimelineTests {
-    @Test("페이드 인 0.2 · 문 0.45 · 머무르기 0.25 · 페이드 아웃 0.25 = 1.15, 시트는 0.9초에")
+    @Test("페이드 인 0.4 · 문 0.6 · 머무르기 0.4 · 페이드 아웃 0.5 = 1.9, 시트는 1.4초에")
     func durations() {
-        #expect(FirstVisitDoorTimeline.fadeIn == 0.2)
-        #expect(FirstVisitDoorTimeline.open == 0.45)
-        #expect(FirstVisitDoorTimeline.hold == 0.25)
-        #expect(FirstVisitDoorTimeline.fadeOut == 0.25)
-        #expect(abs(FirstVisitDoorTimeline.total - 1.15) < 1e-9)
-        #expect(abs(FirstVisitDoorTimeline.sheetAt - 0.9) < 1e-9)
+        #expect(FirstVisitDoorTimeline.fadeIn == 0.4)
+        #expect(FirstVisitDoorTimeline.open == 0.6)
+        #expect(FirstVisitDoorTimeline.hold == 0.4)
+        #expect(FirstVisitDoorTimeline.fadeOut == 0.5)
+        #expect(abs(FirstVisitDoorTimeline.total - 1.9) < 1e-9)
+        #expect(abs(FirstVisitDoorTimeline.sheetAt - 1.4) < 1e-9)
     }
 
-    @Test("0초엔 문 닫힌 채 투명, 0.2초에 다 보이고 문은 아직 닫힘")
+    @Test("0초엔 문 닫힌 채 투명, 페이드 인은 ease-in-out (가운데 절반), 0.4초에 다 보이고 문은 아직 닫힘")
     func start() {
         let zero = FirstVisitDoorTimeline.frame(at: 0)
         #expect(zero.sceneOpacity == 0)
         #expect(zero.doorProgress == 0)
         #expect(zero.closedDoorOpacity == 1)
-        let shown = FirstVisitDoorTimeline.frame(at: 0.2)
+        #expect(FirstVisitDoorTimeline.frame(at: 0.04).sceneOpacity < 0.1, "천천히 시작")
+        #expect(abs(FirstVisitDoorTimeline.frame(at: 0.2).sceneOpacity - 0.5) < 0.01)
+        let shown = FirstVisitDoorTimeline.frame(at: 0.4)
         #expect(shown.sceneOpacity == 1)
         #expect(shown.doorProgress == 0)
     }
 
-    @Test("문은 ease-out으로 0.65초에 다 열리고 Figma 4번 모습(돌아가는 문 없음)으로 머물러요")
+    @Test("문은 ease-in-out으로 1.0초에 다 열리고 Figma 4번 모습(돌아가는 문 없음)으로 머물러요")
     func opens() {
-        let mid = FirstVisitDoorTimeline.frame(at: 0.2 + 0.225)
-        #expect(mid.doorProgress > 0.5, "ease-out이라 절반 시간에 절반보다 많이 열려요")
+        let early = FirstVisitDoorTimeline.frame(at: 0.4 + 0.06)
+        #expect(early.doorProgress < 0.1, "천천히 시작")
+        let mid = FirstVisitDoorTimeline.frame(at: 0.4 + 0.3)
+        #expect(abs(mid.doorProgress - 0.5) < 0.01, "가운데 시간에 절반")
         #expect(mid.closedDoorOpacity == 1)
-        let end = FirstVisitDoorTimeline.frame(at: 0.65)
+        let end = FirstVisitDoorTimeline.frame(at: 1.0)
         #expect(end.doorProgress == 1)
         #expect(end.closedDoorOpacity == 0)
-        #expect(FirstVisitDoorTimeline.frame(at: 0.8) == end)
+        #expect(FirstVisitDoorTimeline.frame(at: 1.2) == end)
     }
 
-    @Test("0.9초부터 흐려져 1.15초에 사라져요")
+    @Test("1.4초부터 ease-in-out으로 흐려져 1.9초에 사라져요")
     func fadesOut() {
-        #expect(FirstVisitDoorTimeline.frame(at: 0.9).sceneOpacity == 1)
-        let half = FirstVisitDoorTimeline.frame(at: 1.025).sceneOpacity
-        #expect(half > 0.4 && half < 0.6)
-        #expect(FirstVisitDoorTimeline.frame(at: 1.15).sceneOpacity == 0)
+        #expect(FirstVisitDoorTimeline.frame(at: 1.4).sceneOpacity == 1)
+        #expect(FirstVisitDoorTimeline.frame(at: 1.45).sceneOpacity > 0.9, "천천히 시작")
+        let half = FirstVisitDoorTimeline.frame(at: 1.65).sceneOpacity
+        #expect(abs(half - 0.5) < 0.01)
+        #expect(FirstVisitDoorTimeline.frame(at: 1.9).sceneOpacity == 0)
     }
 
     @Test("동작 줄이기: 문은 움직이지 않고 Figma 4번 모습으로 페이드만")
     func reduceMotion() {
-        for t in [0.0, 0.1, 0.3, 0.5, 0.9, 1.1] {
+        for t in [0.0, 0.1, 0.3, 0.5, 0.9, 1.1, 1.5, 1.8] {
             let frame = FirstVisitDoorTimeline.frame(at: t, reduceMotion: true)
             #expect(frame.doorProgress == 1)
             #expect(frame.closedDoorOpacity == 0)

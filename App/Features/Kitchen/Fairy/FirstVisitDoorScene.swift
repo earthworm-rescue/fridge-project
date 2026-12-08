@@ -1,22 +1,46 @@
 import SwiftUI
 import DesignSystem
 
-/// 첫 방문 E안 3 → 4 → 5 시간표 (기능 명세 10-3 "3 → 4 → 5 움직임", 2026-12-08 사용자 결정 — 시간은 디자인이 정함).
-/// 3번 0.8초(`FirstVisitFlow.openingHold`)가 끝난 순간이 0초: 3 → 4 페이드 인 0.2 → 오른쪽 문 열림 0.45 (ease-out) → 머무르기 0.25 → 4 → 5 페이드 아웃 0.25.
+/// CSS `cubic-bezier(x1, y1, x2, y2)` 곡선 — x(시간 진행 0~1)로 곡선 위 t를 찾고 (이분법) y를 돌려줘요.
+enum CubicBezierEasing {
+    static func value(at x: Double, x1: Double, y1: Double, x2: Double, y2: Double) -> Double {
+        guard x > 0 else { return 0 }
+        guard x < 1 else { return 1 }
+        func bezier(_ t: Double, _ p1: Double, _ p2: Double) -> Double {
+            let u = 1 - t
+            return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t
+        }
+        var lo = 0.0, hi = 1.0
+        for _ in 0..<40 {
+            let mid = (lo + hi) / 2
+            if bezier(mid, x1, x2) < x { lo = mid } else { hi = mid }
+        }
+        return bezier((lo + hi) / 2, y1, y2)
+    }
+
+    /// ease-in-out — cubic-bezier(0.42, 0, 0.58, 1).
+    static func easeInOut(_ x: Double) -> Double {
+        value(at: x, x1: 0.42, y1: 0, x2: 0.58, y2: 1)
+    }
+}
+
+/// 첫 방문 E안 4 → 5 시간표 (기능 명세 10-3 "4 → 5 움직임", 2026-12-08 사용자 "더 천천히 · 부드럽게" → 디자인이 다시 정함).
+/// 3번 0.8초(`FirstVisitFlow.openingHold`)가 끝난 순간이 0초: 3 → 4 페이드 인 0.4 → 오른쪽 문 열림 0.6 → 머무르기 0.4
+/// → 4 → 5 페이드 아웃 0.5. 모든 단계 ease-in-out.
 enum FirstVisitDoorTimeline {
-    static let fadeIn: Double = 0.2
-    static let open: Double = 0.45
-    static let hold: Double = 0.25
-    static let fadeOut: Double = 0.25
-    /// 4번 장면 모두 1.15초 (누른 뒤로는 0.8 + 1.15 = 약 1.95초).
+    static let fadeIn: Double = 0.4
+    static let open: Double = 0.6
+    static let hold: Double = 0.4
+    static let fadeOut: Double = 0.5
+    /// 4번 장면 모두 1.9초 (누른 뒤로는 0.8 + 1.9 = 약 2.7초).
     static var total: Double { fadeIn + open + hold + fadeOut }
-    /// 냉장 시트를 여는 때 = 페이드 아웃 시작 (장면 0.9초). 시트가 올라오는 동안 4번 장면이 흐려져요.
+    /// 냉장 시트를 여는 때 = 페이드 아웃 시작 (장면 1.4초). 시트가 올라오는 동안 4번 장면이 흐려져요.
     static var sheetAt: Double { fadeIn + open + hold }
 
     struct Frame: Equatable {
         /// 4번 장면 전체 불투명도.
         var sceneOpacity: Double
-        /// 문 열림 진행 (ease-out을 거친 0~1). 1이면 Figma 4번 모습.
+        /// 문 열림 진행 (ease-in-out을 거친 0~1). 1이면 Figma 4번 모습.
         var doorProgress: Double
         /// 닫힌 문(돌아가는 문) 불투명도. 문 열림 끝 무렵 Figma 4번의 열린 문으로 겹쳐 바뀌어요.
         var closedDoorOpacity: Double
@@ -26,15 +50,16 @@ enum FirstVisitDoorTimeline {
     /// 손잡이 · 메모지가 두 벌로 보이지 않게 해요 (디자인 QA 2026-12-08).
     static let crossfadeStart: Double = 0.85
 
-    /// 장면 시작 뒤 `time`초의 모습. 동작 줄이기면 문은 움직이지 않고 Figma 4번 모습으로 페이드만 해요.
+    /// 장면 시작 뒤 `time`초의 모습. 동작 줄이기면 문은 움직이지 않고 Figma 4번 모습으로 페이드만 해요 (같은 시간).
     static func frame(at time: Double, reduceMotion: Bool = false) -> Frame {
+        let ease = CubicBezierEasing.easeInOut
         let sceneOpacity: Double
         if time < fadeIn {
-            sceneOpacity = max(0, time / fadeIn)
+            sceneOpacity = ease(max(0, time / fadeIn))
         } else if time < sheetAt {
             sceneOpacity = 1
         } else if time < total {
-            sceneOpacity = max(0, 1 - (time - sheetAt) / fadeOut)
+            sceneOpacity = 1 - ease((time - sheetAt) / fadeOut)
         } else {
             sceneOpacity = 0
         }
@@ -42,9 +67,8 @@ enum FirstVisitDoorTimeline {
             return Frame(sceneOpacity: sceneOpacity, doorProgress: 1, closedDoorOpacity: 0)
         }
         let raw = min(1, max(0, (time - fadeIn) / open))
-        let eased = 1 - (1 - raw) * (1 - raw)
         let crossfade = min(1, max(0, (raw - crossfadeStart) / (1 - crossfadeStart)))
-        return Frame(sceneOpacity: sceneOpacity, doorProgress: eased, closedDoorOpacity: 1 - crossfade)
+        return Frame(sceneOpacity: sceneOpacity, doorProgress: ease(raw), closedDoorOpacity: 1 - crossfade)
     }
 }
 

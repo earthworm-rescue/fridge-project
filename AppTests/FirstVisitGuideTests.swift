@@ -1,6 +1,7 @@
 import SwiftData
 import Testing
 import Foundation
+import DesignSystem
 @testable import Fridge
 
 /// 첫 방문 E안 전체 흐름 — 부엌 메인 1~4번 시계 · 시트 5~8번 (기능 명세 10-3, `kitchen-space.md` 4-13 · 4-14).
@@ -78,7 +79,7 @@ struct FirstVisitGuideTests {
         #expect(guide.speech.hopCount == 0)
     }
 
-    @Test("냉장고를 누르면 3번(반짝임 · 폴짝 · \"열게요\") 0.8초 → 4번 장면, 장면 0.9초에 냉장 시트, 1.15초에 장면을 거둬요. 그동안 탭 바는 막혀요")
+    @Test("냉장고를 누르면 3번(반짝임 · 폴짝 · \"열게요\") 0.8초 → 4번 장면, 장면 1.4초에 냉장 시트, 1.9초에 장면을 거둬요. 그동안 탭 바는 막혀요")
     func fridgeOpensAfterDoorScene() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.open", sleeper: sleeper)
@@ -104,19 +105,19 @@ struct FirstVisitGuideTests {
         #expect(guide.doorSceneStart != nil, "0.8초에 4번 장면")
         #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: true))
         #expect(guide.isOpeningFridge, "탭 바는 4번에도 막혀요")
-        await waitFor(sleeper, [0.9, 1.15])
-        #expect(await sleeper.pending.sorted() == [0.9, 1.15])
+        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
+        #expect(await sleeper.pending.sorted() == [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
         #expect(opened.isEmpty)
-        await sleeper.fire(0.9)
+        await sleeper.fire(FirstVisitDoorTimeline.sheetAt)
         await settle { !opened.isEmpty }
         #expect(opened == [.fridge])
         guide.spaceSheetOpened(hasItems: false)
         #expect(guide.doorSceneStart != nil, "시트가 올라오는 동안 장면이 흐려져요")
-        await sleeper.fire(1.15)
+        await sleeper.fire(FirstVisitDoorTimeline.total)
         await settle { guide.doorSceneStart == nil }
         #expect(guide.doorSceneStart == nil)
-        #expect(abs(FirstVisitFlow.sheetAfterTap - 1.7) < 0.0001)
-        #expect(abs(FirstVisitFlow.doneAfterTap - 1.95) < 0.0001, "누른 뒤 모두 약 1.95초")
+        #expect(abs(FirstVisitFlow.sheetAfterTap - 2.2) < 0.0001)
+        #expect(abs(FirstVisitFlow.doneAfterTap - 2.7) < 0.0001, "누른 뒤 모두 약 2.7초")
     }
 
     @Test("3번 0.8초에 글자가 덜 나왔으면 남은 글자를 한 번에 보이고 4번 장면으로")
@@ -196,7 +197,7 @@ struct FirstVisitGuideTests {
         #expect(await sleeper.pending.isEmpty)
     }
 
-    @Test("동작 줄이기: 3번 글자는 한 번에 (폴짝 없음), 0.8초는 그대로, 4번 장면(페이드만)을 거쳐 장면 0.9초에 열어요")
+    @Test("동작 줄이기: 3번 글자는 한 번에 (폴짝 없음), 0.8초는 그대로, 4번 장면(페이드만, 같은 시간)을 거쳐 장면 1.4초에 열어요")
     func reduceMotionUsesFades() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.rmOpen", sleeper: sleeper)
@@ -211,8 +212,8 @@ struct FirstVisitGuideTests {
         await sleeper.fire(FirstVisitFlow.openingHold)
         await settle { guide.doorSceneStart != nil }
         #expect(guide.doorSceneStart != nil)
-        await waitFor(sleeper, [0.9, 1.15])
-        #expect(await sleeper.pending.sorted() == [0.9, 1.15])
+        await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
+        #expect(await sleeper.pending.sorted() == [FirstVisitDoorTimeline.sheetAt, FirstVisitDoorTimeline.total])
         let frame = FirstVisitDoorTimeline.frame(at: 0.4, reduceMotion: true)
         #expect(frame.doorProgress == 1 && frame.closedDoorOpacity == 0, "문은 움직이지 않고 페이드만")
     }
@@ -258,7 +259,7 @@ struct FirstVisitGuideTests {
         #expect(opened.isEmpty, "끊긴 열기는 취소돼요")
     }
 
-    @Test("시트가 열리면 5번: 카드만, 진행은 \"5번부터\", 부엌은 풀려요. 글자가 끝나고 3초 뒤 6번: 툴팁만")
+    @Test("시트가 열리면 5번: 카드만, 진행은 \"5번부터\", 부엌은 풀려요. 글자가 끝나고 1.5초 뒤 6번: 툴팁만")
     func sheetCardThenTooltip() async throws {
         let sleeper = ManualSleeper()
         let (guide, store) = try makeGuide("FirstVisitGuideTests.sheet", sleeper: sleeper)
@@ -291,7 +292,7 @@ struct FirstVisitGuideTests {
         #expect(!guide.sheet.showsCard(spaceEmpty: true), "툴팁이 사라져도 카드는 다시 안 나와요")
     }
 
-    @Test("5번 카드를 3초 전에 누르면 바로 6번 툴팁 (글자가 나오는 중이어도, 시계는 멈춰요)")
+    @Test("5번 카드를 1.5초 전에 누르면 바로 6번 툴팁 (글자가 나오는 중이어도, 시계는 멈춰요)")
     func cardTapSkipsToTooltip() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.cardTap", sleeper: sleeper, progress: .fromSheet)
@@ -320,7 +321,7 @@ struct FirstVisitGuideTests {
         #expect(await sleeper.pending.isEmpty)
     }
 
-    @Test("5번 중 +를 누르면 재료 추가로 가고 3초는 멈춰요. 넣으면 8번, 안 넣고 돌아오면 카드 그대로 3초 다시")
+    @Test("5번 중 +를 누르면 재료 추가로 가고 1.5초는 멈춰요. 넣으면 8번, 안 넣고 돌아오면 카드 그대로 1.5초 다시")
     func plusDuringCard() async throws {
         let sleeper = ManualSleeper()
         let (guide, store) = try makeGuide("FirstVisitGuideTests.plus", sleeper: sleeper, progress: .fromSheet)
@@ -350,7 +351,7 @@ struct FirstVisitGuideTests {
         #expect(!guide.sheet.isTooltipTimerRunning)
     }
 
-    @Test("동작 줄이기도 5번 → 3초 → 6번 (글자는 한 번에 나와 바로 3초 시작)")
+    @Test("동작 줄이기도 5번 → 1.5초 → 6번 (글자는 한 번에 나와 바로 1.5초 시작)")
     func reduceMotionSheetTimer() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.sheetRM", sleeper: sleeper, progress: .fromSheet)
@@ -364,7 +365,7 @@ struct FirstVisitGuideTests {
         #expect(!guide.sheet.showsCard(spaceEmpty: true))
     }
 
-    @Test("시트를 닫으면 3초 시계가 멈추고, 다시 열면 5번부터")
+    @Test("시트를 닫으면 1.5초 시계가 멈추고, 다시 열면 5번부터")
     func sheetCloseStopsTimer() async throws {
         let sleeper = ManualSleeper()
         let (guide, _) = try makeGuide("FirstVisitGuideTests.sheetClose", sleeper: sleeper, progress: .fromSheet)
@@ -403,6 +404,95 @@ struct FirstVisitGuideTests {
         #expect(guide.speech.message == FairyLines.rotation[0])
         await waitFor(sleeper, [8])
         #expect(await sleeper.pending == [8])
+    }
+
+    @Test("5 → 6번은 글자 끝 + 1.5초 (예전 3초)")
+    func tooltipDelayIsOnePointFive() {
+        #expect(SheetGuide.tooltipDelay == 1.5)
+        #expect(SheetGuide.cardFadeOut == 0.25)
+    }
+
+    @Test("8번 카드: 글자가 다 나오고 3초 뒤 사라지고 (페이드 아웃 0.25는 화면), 다시 안 나와요")
+    func doneCardHidesAfterThreeSeconds() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.doneHide", sleeper: sleeper)
+        guide.enter(.appLaunch, animated: true)
+        guide.spaceSheetOpened(hasItems: false)
+        guide.sheet.listHidden()
+        guide.sheet.itemsAppeared(byUser: true)
+        #expect(!guide.sheet.isDoneCardTimerRunning, "재료 추가 화면에 있는 동안은 세지 않아요")
+        guide.sheet.listShown()
+        #expect(guide.sheet.showsCard(spaceEmpty: false))
+        await settle { guide.sheet.isDoneCardTimerRunning }
+        #expect(!guide.sheet.speech.isTyping)
+        for _ in 0..<5000 where await !sleeper.pending.contains(SheetGuide.doneCardHold) { await Task.yield() }
+        #expect(await sleeper.pending.contains(SheetGuide.doneCardHold), "글자가 다 나온 뒤 3초")
+        #expect(SheetGuide.doneCardHold == 3)
+        await sleeper.fire(SheetGuide.doneCardHold)
+        await settle { !guide.sheet.doneCardVisible }
+        #expect(!guide.sheet.showsCard(spaceEmpty: false))
+        #expect(!guide.sheet.showsCard(spaceEmpty: true), "빈 공간이어도 다시 안 나와요")
+        guide.sheet.listShown()
+        #expect(!guide.sheet.showsCard(spaceEmpty: false), "목록에 다시 와도 안 나와요")
+        #expect(!guide.sheet.isDoneCardTimerRunning)
+    }
+
+    @Test("8번 중 재료 추가 · 칸 상세로 가면 3초가 멈추고, 돌아오면 카드 그대로 3초를 처음부터 다시 세요")
+    func doneCardTimerRestartsAfterLeavingList() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.doneRestart", sleeper: sleeper)
+        guide.enter(.appLaunch, animated: false)
+        guide.spaceSheetOpened(hasItems: false)
+        guide.sheet.listHidden()
+        guide.sheet.itemsAppeared(byUser: true)
+        guide.sheet.listShown()
+        #expect(guide.sheet.isDoneCardTimerRunning, "동작 줄이기라 글자가 바로 다 나와 3초 시작")
+        await waitFor(sleeper, [SheetGuide.doneCardHold])
+
+        // 재료 추가 · 칸 상세로 감 → 3초 멈춤, 카드는 그대로 (사라지지 않음).
+        guide.sheet.listHidden()
+        #expect(!guide.sheet.isDoneCardTimerRunning)
+        await waitFor(sleeper, [])
+        #expect(await sleeper.pending.isEmpty)
+        #expect(guide.sheet.doneCardVisible)
+
+        // 돌아옴 → 3초를 처음부터 다시, 8번 멘트는 다시 말하지 않아요.
+        let hops = guide.sheet.speech.hopCount
+        guide.sheet.listShown()
+        #expect(guide.sheet.isDoneCardTimerRunning)
+        #expect(guide.sheet.speech.hopCount == hops)
+        await waitFor(sleeper, [SheetGuide.doneCardHold])
+        #expect(await sleeper.pending == [SheetGuide.doneCardHold])
+        await sleeper.fire(SheetGuide.doneCardHold)
+        await settle { !guide.sheet.doneCardVisible }
+        #expect(!guide.sheet.showsCard(spaceEmpty: false))
+    }
+
+    @Test("8번 카드를 누르면 바로 사라지고 3초 시계도 멈춰요. 시트를 닫아도 바로")
+    func doneCardTapHides() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.doneTap", sleeper: sleeper)
+        guide.enter(.appLaunch, animated: false)
+        guide.spaceSheetOpened(hasItems: false)
+        guide.sheet.listHidden()
+        guide.sheet.itemsAppeared(byUser: true)
+        guide.sheet.listShown()
+        #expect(guide.sheet.isDoneCardTimerRunning, "동작 줄이기라 글자가 바로 다 나와 3초 시작")
+        guide.sheet.cardTapped()
+        #expect(!guide.sheet.doneCardVisible)
+        #expect(!guide.sheet.isDoneCardTimerRunning)
+
+        // 시트를 닫으면 (3초 전이어도) 바로 사라져요.
+        let (other, _) = try makeGuide("FirstVisitGuideTests.doneClose", sleeper: ManualSleeper())
+        other.enter(.appLaunch, animated: false)
+        other.spaceSheetOpened(hasItems: false)
+        other.sheet.listHidden()
+        other.sheet.itemsAppeared(byUser: true)
+        other.sheet.listShown()
+        #expect(other.sheet.showsCard(spaceEmpty: false))
+        other.enter(.sheetClosed, animated: false)
+        #expect(!other.sheet.showsCard(spaceEmpty: false))
+        #expect(!other.sheet.isDoneCardTimerRunning)
     }
 
     @Test("5 · 6번 중 iCloud로 재료가 오면 카드 · 툴팁을 치우고 끝 (8번 없음)")
@@ -538,6 +628,30 @@ struct FirstVisitGuideTests {
         guide.enter(.sheetClosed, animated: false)
         #expect(!guide.debugReplayFilter.isActive)
         #expect(guide.debugReplayFilter.visible(try all()).count == 3)
+    }
+
+    @Test("(Debug) 밤에 다시 보기를 누르면 밤 그대로 1번부터 (카드는 밤 카드, 화살표 · 반짝임은 낮과 같은 brown/600)")
+    func debugReplayKeepsNight() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.replayNight", sleeper: sleeper, progress: .done)
+        guide.enter(.appLaunch, animated: false)
+        guide.toggleLight(animated: false)
+        #expect(guide.isNight)
+        guide.debugReplayFirstVisit(hiding: [UUID](), animated: false)
+        #expect(guide.isNight, "밤 그대로")
+        #expect(guide.isFirstVisit)
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false))
+        #expect(guide.speech.message == FairyLines.firstVisit)
+        #expect(FirstVisitOverlay.strokeColor == DSColor.Primitive.brown600, "밤에도 낮과 같은 색")
+        // 3번 → 4번도 밤 그대로 (4번 문 클로즈업은 낮 그림 — 장면이 낮 바탕으로 그려요).
+        _ = guide.tap(.space(.fridge), instant: false)
+        #expect(guide.isNight)
+        // 낮에 누르면 낮 그대로, 새로 들어오면 (다른 탭 다녀옴) 평소처럼 낮.
+        guide.leave()
+        guide.enter(.returnFromOtherTab, animated: false)
+        #expect(!guide.isNight)
+        guide.debugReplayFirstVisit(hiding: [UUID](), animated: false)
+        #expect(!guide.isNight)
     }
 
     @Test("(Debug) 시트가 닫혀 있을 때 첫 방문이 끝나면 (예: 켤 때 재료 확인) 바로 걷어요")

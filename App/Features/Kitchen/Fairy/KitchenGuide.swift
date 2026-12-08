@@ -155,10 +155,14 @@ final class KitchenGuide {
     /// (Debug 전용, 임시 — 2026-12-08 사용자 요청) 첫 방문 다시 보기: 저장된 진행(`kitchen.firstVisitProgress`)을
     /// 처음으로 되돌리고 부엌 1번부터 다시 시작해요. 재료는 지우지 않고, 그 순간 있던 재료(`existingItemIDs`)를
     /// 첫 방문이 끝날 때까지 숨겨 시트가 비어 보이게 해요 → 5~8번도 다 나와요 (2026-12-08 사용자 결정 "빈 시트처럼").
+    /// 밤에 누르면 밤 그대로 시작해요 (2026-12-08 사용자) — 카드는 밤 카드, 화살표 · 반짝임은 낮과 같은 brown/600,
+    /// 4번 문 클로즈업만 낮 그림.
     func debugReplayFirstVisit(hiding existingItemIDs: some Sequence<UUID>, animated: Bool) {
+        let wasNight = isNight
         debugReplayFilter.begin(hiding: existingItemIDs)
         progress = .start
         enter(.appLaunch, animated: animated)
+        isNight = wasNight
     }
     #endif
 
@@ -268,7 +272,7 @@ final class KitchenGuide {
         return true
     }
 
-    /// 4번 장면 (1.15초): 0.9초에 시트를 열고, 페이드 아웃이 끝나는 1.15초에 장면을 거둬요.
+    /// 4번 장면 (1.9초): 장면 1.4초(페이드 아웃 시작)에 시트를 열고, 페이드 아웃이 끝나는 1.9초에 장면을 거둬요.
     private func startDoorScene() {
         doorSceneStart = Date()
         openTask = Task { [weak self, sleep] in
