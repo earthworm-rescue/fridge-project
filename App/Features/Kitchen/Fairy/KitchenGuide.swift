@@ -155,10 +155,13 @@ final class KitchenGuide {
     /// (Debug 전용, 임시 — 2026-12-08 사용자 요청) 첫 방문 다시 보기: 저장된 진행(`kitchen.firstVisitProgress`)을
     /// 처음으로 되돌리고 부엌 1번부터 다시 시작해요. 재료는 지우지 않고, 그 순간 있던 재료(`existingItemIDs`)를
     /// 첫 방문이 끝날 때까지 숨겨 시트가 비어 보이게 해요 → 5~8번도 다 나와요 (2026-12-08 사용자 결정 "빈 시트처럼").
+    /// 밤에 누르면 밤 그대로 시작해요 (2026-12-08 사용자) — 화살표 · 반짝임 · 카드는 밤 색, 4번 문 클로즈업만 낮 그림.
     func debugReplayFirstVisit(hiding existingItemIDs: some Sequence<UUID>, animated: Bool) {
+        let wasNight = isNight
         debugReplayFilter.begin(hiding: existingItemIDs)
         progress = .start
         enter(.appLaunch, animated: animated)
+        isNight = wasNight
     }
     #endif
 
