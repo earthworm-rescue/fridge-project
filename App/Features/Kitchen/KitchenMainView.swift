@@ -67,16 +67,18 @@ struct KitchenMainView: View {
                 FairyGuideCard(speech: speech, mode: isNight ? .night : .day, onTap: onCardTap)
                     .padding(.horizontal, DSSpacing.s5)
                     .frame(width: geo.size.width, height: cardBottom, alignment: .bottom)
-
-                #if DEBUG
-                DebugReplayFirstVisitButton()
-                    .offset(x: DebugReplayFirstVisitButton.minX(screenWidth: geo.size.width) - DebugReplayFirstVisitButton.hitInset,
-                            y: geo.safeAreaInsets.top + DebugReplayFirstVisitButton.topInBar - DebugReplayFirstVisitButton.hitInset)
-                #endif
             }
             .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
         }
         .ignoresSafeArea()
+        #if DEBUG
+        // 위 바는 안전 영역 바로 아래 — 이 겹침은 안전 영역을 지켜요.
+        .overlay(alignment: .topTrailing) {
+            DebugReplayFirstVisitButton()
+                .padding(.top, DebugReplayFirstVisitButton.topInBar - DebugReplayFirstVisitButton.hitInset)
+                .padding(.trailing, DebugReplayFirstVisitButton.trailingInset - DebugReplayFirstVisitButton.hitInset)
+        }
+        #endif
     }
 
     /// 처음 그림 위치 — 왼쪽 끝. Debug `-kitchenScrollEnd`면 오른쪽 끝 (전등 · 불빛 화면 캡처용).
