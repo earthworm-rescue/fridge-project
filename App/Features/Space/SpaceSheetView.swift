@@ -168,16 +168,22 @@ struct SpaceSheetView: View {
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
                             addButtonFrame = $0
                         }
+                        .offset(x: -Self.headerIconNudge)
                 } trailing: {
                     Button { dismiss() } label: { IconPairLabel(systemName: "xmark") }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("닫기")
+                        .offset(x: Self.headerIconNudge)
                 }
             }
             .padding(.horizontal, DSSpacing.s5)
             .frame(minHeight: DSSize.s12)
         }
     }
+
+    /// 머리 + · × 아이콘을 알약 바깥쪽으로 옮기는 거리. Figma 시트 머리는 아이콘 가운데가 알약 끝에서 14
+    /// (+ x 323 · × x 368, 알약 309~382)인데, `IconPair` 칸(36)은 가운데가 18이라 4씩 바깥으로 (2026-12-08 사용자 결정).
+    static let headerIconNudge: CGFloat = DSSpacing.s1
 
     // MARK: 요정 카드 · 툴팁
 
