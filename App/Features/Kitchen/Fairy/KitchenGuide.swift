@@ -20,8 +20,18 @@ final class KitchenGuide {
 
     /// 첫 방문 진행 (처음 / 5번부터 / 끝). 바뀌면 바로 저장해요.
     private(set) var progress: FirstVisitProgress {
-        didSet { if progress != oldValue { store.firstVisitProgress = progress } }
+        didSet {
+            if progress != oldValue { store.firstVisitProgress = progress }
+            #if DEBUG
+            // 다시 보기가 끝났어요. 시트가 열려 있으면 (8번) 닫을 때 걷어요 — `enter(.sheetClosed)`.
+            if progress == .done, !isSheetOpen { debugReplayFilter.end() }
+            #endif
+        }
     }
+    #if DEBUG
+    /// (Debug 전용) 첫 방문 다시 보기 동안 그 전 재료를 숨겨 시트가 비어 보이게 해요.
+    let debugReplayFilter = DebugReplayItemFilter()
+    #endif
     /// 부엌 메인 1~4번 안내. 그 단계가 아니면 `nil`.
     private(set) var firstVisit: FirstVisitFlow?
 
@@ -112,6 +122,9 @@ final class KitchenGuide {
         guard entry.isNewVisit else {
             isSheetOpen = false
             sheet.end()
+            #if DEBUG
+            if progress == .done { debugReplayFilter.end() }
+            #endif
             if rotationDueOnSheetClose {
                 rotationDueOnSheetClose = false
                 sayNextRotationLine(animated: animated)
@@ -137,6 +150,17 @@ final class KitchenGuide {
             sayNextRotationLine(animated: animated)
         }
     }
+
+    #if DEBUG
+    /// (Debug 전용, 임시 — 2026-12-08 사용자 요청) 첫 방문 다시 보기: 저장된 진행(`kitchen.firstVisitProgress`)을
+    /// 처음으로 되돌리고 부엌 1번부터 다시 시작해요. 재료는 지우지 않고, 그 순간 있던 재료(`existingItemIDs`)를
+    /// 첫 방문이 끝날 때까지 숨겨 시트가 비어 보이게 해요 → 5~8번도 다 나와요 (2026-12-08 사용자 결정 "빈 시트처럼").
+    func debugReplayFirstVisit(hiding existingItemIDs: some Sequence<UUID>, animated: Bool) {
+        debugReplayFilter.begin(hiding: existingItemIDs)
+        progress = .start
+        enter(.appLaunch, animated: animated)
+    }
+    #endif
 
     /// 다른 탭으로 갔거나 앱이 백그라운드로 갔어요. 8초를 멈춰요 (돌아오면 새로 들어온 것이라 새 멘트).
     /// 1~4번이었으면 끊긴 것이라 돌아오면 1번부터예요.

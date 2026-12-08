@@ -9,8 +9,19 @@ struct SpaceSheetView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var items: [OwnedItem]
+    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var allItems: [OwnedItem]
     @Query(sort: \KitchenCompartment.sortIndex) private var compartments: [KitchenCompartment]
+    #if DEBUG
+    @Environment(\.debugReplayItemFilter) private var replayFilter
+    #endif
+    /// 보이는 재료. Debug 첫 방문 다시 보기 중이면 그 전 재료는 빼요 (`DebugReplayItemFilter`).
+    private var items: [OwnedItem] {
+        #if DEBUG
+        replayFilter?.visible(allItems) ?? allItems
+        #else
+        allItems
+        #endif
+    }
     @Query(sort: \KitchenSpace.sortIndex) private var spaces: [KitchenSpace]
 
     @State private var space: SpaceKey

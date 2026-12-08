@@ -32,7 +32,18 @@ struct CompartmentDetailView: View {
     let onBack: () -> Void
     let onAdd: () -> Void
 
-    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var allItems: [OwnedItem]
+    @Query(sort: \OwnedItem.addedAt, order: .reverse) private var queriedItems: [OwnedItem]
+    #if DEBUG
+    @Environment(\.debugReplayItemFilter) private var replayFilter
+    #endif
+    /// 보이는 재료. Debug 첫 방문 다시 보기 중이면 그 전 재료는 빼요 (`DebugReplayItemFilter`).
+    private var allItems: [OwnedItem] {
+        #if DEBUG
+        replayFilter?.visible(queriedItems) ?? queriedItems
+        #else
+        queriedItems
+        #endif
+    }
 
     /// Figma `Ingredient Grid`: 5열, 가로 · 세로 간격 4, 좌우 여백 20 · 위아래 2.
     static let columnCount = 5

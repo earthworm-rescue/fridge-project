@@ -1,3 +1,4 @@
+import SwiftData
 import Testing
 import Foundation
 @testable import Fridge
@@ -393,4 +394,76 @@ struct FirstVisitGuideTests {
         guide.sheet.itemsAppeared(byUser: true)
         #expect(guide.sheet.mode == .normal, "평소엔 재료가 생겨도 칭찬 카드가 없어요")
     }
+
+    #if DEBUG
+    @Test("(Debug) 첫 방문 다시 보기: 저장된 진행을 처음으로, 부엌 1번부터, 재료는 지우지 않고 숨겨요")
+    func debugReplay() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, store) = try makeGuide("FirstVisitGuideTests.replay", sleeper: sleeper, progress: .done)
+        let context = ModelContext(Persistence.memoryContainer())
+        try KitchenSeeder.seed(into: context)
+        _ = try KitchenInventory(context: context).add(ingredientKey: "beef", to: .fridge)
+        let before = try context.fetch(FetchDescriptor<OwnedItem>())
+        guide.enter(.appLaunch, animated: false)
+        #expect(!guide.isFirstVisit)
+        #expect(guide.overlay == nil)
+
+        guide.debugReplayFirstVisit(hiding: before.map(\.id), animated: false)
+        #expect(store.firstVisitProgress == .start)
+        #expect(guide.isFirstVisit)
+        #expect(guide.locksKitchen)
+        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false))
+        #expect(guide.speech.message == FairyLines.firstVisit)
+        #expect(try context.fetchCount(FetchDescriptor<OwnedItem>()) == 1, "재료는 그대로")
+        #expect(guide.debugReplayFilter.visible(before).isEmpty, "다시 보기 중엔 그 전 재료가 안 보여요")
+    }
+
+    @Test("(Debug) 다시 보기 중 시트는 비어 보여 5~8번이 나오고, 7번에 넣은 재료는 저장 · 보임, 끝나고 시트를 닫으면 모두 보여요")
+    func debugReplayRunsSheetSteps() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, store) = try makeGuide("FirstVisitGuideTests.replaySheet", sleeper: sleeper, progress: .done)
+        let context = ModelContext(Persistence.memoryContainer())
+        try KitchenSeeder.seed(into: context)
+        let inventory = KitchenInventory(context: context)
+        _ = try inventory.add(ingredientKey: "beef", to: .fridge)
+        _ = try inventory.add(ingredientKey: "milk", to: .fridge)
+        func all() throws -> [OwnedItem] { try context.fetch(FetchDescriptor<OwnedItem>()) }
+        guide.enter(.appLaunch, animated: false)
+        guide.debugReplayFirstVisit(hiding: try all().map(\.id), animated: false)
+
+        // 3번 → 시트. "재료가 있나"도 숨긴 재료를 빼고 봐요 → 5번.
+        _ = guide.tap(.space(.fridge), instant: true)
+        let hasItems = !guide.debugReplayFilter.visible(try all()).isEmpty
+        #expect(!hasItems)
+        guide.spaceSheetOpened(hasItems: hasItems)
+        #expect(guide.sheet.mode == .firstVisit, "5번이 나와요")
+        #expect(store.firstVisitProgress == .fromSheet)
+
+        // 7번: 재료 추가 화면에서 넣음 → 저장되고 보여요.
+        guide.sheet.listHidden()
+        let added = try #require(try inventory.add(ingredientKey: "egg", to: .fridge))
+        #expect(guide.debugReplayFilter.visible(try all()).map(\.id) == [added.id])
+        guide.sheet.itemsAppeared(byUser: true)
+        #expect(store.firstVisitProgress == .done)
+        #expect(guide.debugReplayFilter.isActive, "8번이 보이는 동안 (시트가 열려 있는 동안) 그대로")
+        guide.sheet.listShown()
+        #expect(guide.sheet.speech.message == FairyLines.sheetFirstVisitDone, "8번")
+
+        // 시트를 닫으면 걷혀서 원래 재료 + 새 재료가 모두 보여요.
+        guide.enter(.sheetClosed, animated: false)
+        #expect(!guide.debugReplayFilter.isActive)
+        #expect(guide.debugReplayFilter.visible(try all()).count == 3)
+    }
+
+    @Test("(Debug) 시트가 닫혀 있을 때 첫 방문이 끝나면 (예: 켤 때 재료 확인) 바로 걷어요")
+    func debugReplayEndsWhenDoneOutsideSheet() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, _) = try makeGuide("FirstVisitGuideTests.replayEnd", sleeper: sleeper, progress: .done)
+        guide.enter(.appLaunch, animated: false)
+        guide.debugReplayFirstVisit(hiding: [UUID()], animated: false)
+        #expect(guide.debugReplayFilter.isActive)
+        guide.itemsExistAtLaunch()
+        #expect(!guide.debugReplayFilter.isActive)
+    }
+    #endif
 }
