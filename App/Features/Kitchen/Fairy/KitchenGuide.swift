@@ -55,10 +55,10 @@ final class KitchenGuide {
     /// 비활성 동안 화살표를 숨겨 둬요 — 화살표는 시계로 그렸다 지웠다 해서, 사진 속 모습과 돌아온 순간의 모습이 달라
     /// 비쳐 보여요. 돌아오면 (`enter` · `becameActive`) 처음부터(빈 화살표에서) 다시 그려요.
     private(set) var hidesArrowForSnapshot = false
-    /// 비활성 동안 1번 모습으로 덮어 보이는 중 (`coverForSnapshot`) — 진행은 그대로, 보이는 것만 1번이에요.
-    /// 바깥(`RootView`)은 이 동안 4번 장면을 평소 부엌(`Frame.rest`)으로 그려요.
-    private(set) var isCoveredForSnapshot = false
-    /// 덮어 둔 동안 3 · 4번이 끝나 냉장 시트를 열 때가 됐어요 — 돌아오면 (`becameActive`) 열어요.
+    /// 앱이 비활성이에요 (제어 센터 · 알림 센터 · 앱 전환기 · 홈으로 나가는 중). 화면은 하던 그대로 보여요 —
+    /// 시트 열기만 돌아올 때까지 미뤄요 (그 사이 백그라운드로 가면 1번부터라).
+    private(set) var isInactive = false
+    /// 비활성 동안 3 · 4번이 끝나 냉장 시트를 열 때가 됐어요 — 돌아오면 (`becameActive`) 열어요.
     @ObservationIgnored private var opensFridgeWhenActive = false
     /// 멘트를 한 글자씩 말할지 (동작 줄이기가 아니면 참). 새로 들어올 때 받아 둬요.
     @ObservationIgnored private var animated = true
@@ -117,7 +117,7 @@ final class KitchenGuide {
     var overlay: FirstVisitOverlayState? {
         guard let firstVisit, firstVisit.locksKitchen else { return nil }
         return FirstVisitOverlayState(showsArrow: firstVisit.showsArrow && !hidesArrowForSnapshot,
-                                      showsSparkle: firstVisit.showsSparkle && !isCoveredForSnapshot)
+                                      showsSparkle: firstVisit.showsSparkle)
     }
 
     /// 앱을 켤 때 재료가 이미 있어요 (iCloud로 받은 새 기기 · 다시 설치) → 첫 방문을 끝난 것으로 쳐요 (명세 10-3).
@@ -185,21 +185,17 @@ final class KitchenGuide {
     }
     #endif
 
-    /// 앱이 비활성으로 가요 (홈 · 앱 전환기 · 제어 센터 · 알림 센터 — `.inactive`는 iOS가 앱 전환기 사진을 찍기 전에 와요).
-    /// 1~4번이면 돌아왔을 때 보일 1번 모습(1번 멘트 다 쓴 채 · 화살표 · 반짝임 없음 · 4번 장면 없음 · 부엌 원래 크기)으로
-    /// 지금 바로 **덮어** 보여요. 그래야 앱 전환기 사진이 돌아온 화면과 같아, 돌아오는 순간 3번 멘트 · 반짝임 · 클로즈업이
-    /// 1번 위에 반투명으로 비치지 않아요 (2026-12-08 사용자 제보 · QA 재현). 진행 · 시계는 그대로라, 제어 센터처럼
-    /// 백그라운드로 가지 않고 돌아오면 (`becameActive`) 덮개만 걷혀 하던 대로 이어져요. 백그라운드로 가면
-    /// `prepareForSnapshot`이 진짜로 1번으로 되돌려요. 바깥(`RootView`)이 움직임을 끄고 불러요.
-    func coverForSnapshot() {
-        guard firstVisit != nil, progress == .start else { return }
-        isCoveredForSnapshot = true
-        hidesArrowForSnapshot = true
-        speech.cover(FairyLines.firstVisit)
+    /// 앱이 비활성으로 가요 (제어 센터 · 알림 센터 · 앱 전환기 · 홈으로 나가는 중). 보이는 것은 **바꾸지 않아요** —
+    /// 제어 센터를 내렸다 올리는 동안 하던 장면이 그대로 보여야 해요 (2026-12-09 사용자 결정). 진행 · 시계도 그대로고,
+    /// 3 · 4번이 끝나 시트를 열 때가 되면 돌아올 때까지 미뤄요. 진짜로 떠나면 (`.background`) `prepareForSnapshot`.
+    func becameInactive() {
+        isInactive = true
     }
 
-    /// 앱이 백그라운드로 가요. 1~4번이면 돌아왔을 때 1번부터라 지금 진짜로 1번으로 되돌려요 (덮어 둔 모습과 같아요).
-    /// 1번 멘트는 다 쓴 채로 둬서 돌아왔을 때 다시 치지 않아요.
+    /// 앱이 백그라운드로 가요 (홈 · 다른 앱 — 진짜로 떠남). 1~4번이면 돌아왔을 때 1번부터라 지금 진짜로 1번으로
+    /// 되돌려요 — iOS가 이 뒤에 찍는 앱 전환기 사진도 1번 모습이라, 다시 열 때 3번 멘트 · 반짝임 · 클로즈업이 1번 위에
+    /// 비치지 않아요 (2026-12-08 겹침 문제). 1번 멘트는 다 쓴 채로 둬서 돌아왔을 때 다시 치지 않아요.
+    /// 바깥(`RootView`)이 사진보다 먼저 그려지도록 움직임 없이 · 바로 불러요.
     func prepareForSnapshot() {
         guard firstVisit != nil, progress == .start else { return }
         opensFridgeWhenActive = false
@@ -211,12 +207,11 @@ final class KitchenGuide {
         hidesArrowForSnapshot = true
     }
 
-    /// 앱이 다시 활성이 됐어요 (돌아오기 처리가 끝난 뒤). 비활성 때 덮어 둔 것 · 되돌려 둔 표시를 지워요.
+    /// 앱이 다시 활성이 됐어요 (돌아오기 처리가 끝난 뒤). 되돌려 둔 표시를 지우고, 미뤄 둔 시트를 열어요.
     func becameActive() {
         resumesShownLine = false
         hidesArrowForSnapshot = false
-        isCoveredForSnapshot = false
-        speech.cover(nil)
+        isInactive = false
         if opensFridgeWhenActive {
             opensFridgeWhenActive = false
             if firstVisit?.isOpening == true { onOpenSpace?(.fridge) }
@@ -346,10 +341,10 @@ final class KitchenGuide {
         }
     }
 
-    /// 3 · 4번 끝에 냉장 시트를 열어요. 비활성으로 덮어 둔 동안이면 (제어 센터 · 알림 센터, 또는 홈으로 나가는 중) 돌아올 때까지
-    /// 미뤄요 — 그 사이 백그라운드로 가면 1번부터라 열지 않아요 (`prepareForSnapshot`).
+    /// 3 · 4번 끝에 냉장 시트를 열어요. 비활성 동안이면 (제어 센터 · 알림 센터, 또는 홈으로 나가는 중) 돌아올 때까지
+    /// 미뤄요 — 그동안 클로즈업(문 열림)이 그대로 보여요. 그 사이 백그라운드로 가면 1번부터라 열지 않아요 (`prepareForSnapshot`).
     private func openFridgeAfterScene() {
-        if isCoveredForSnapshot {
+        if isInactive {
             opensFridgeWhenActive = true
         } else {
             onOpenSpace?(.fridge)
