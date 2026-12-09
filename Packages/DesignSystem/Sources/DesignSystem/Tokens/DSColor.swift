@@ -107,6 +107,8 @@ public enum DSColor {
         public static let brown700 = Color(hex: 0x673022)  // primitive/brown/700
         public static let brown800 = Color(hex: 0x472218)  // primitive/brown/800
         public static let brown900 = Color(hex: 0x2A130D)  // primitive/brown/900
+        public static let black12 = Color(hex: 0x000000, opacity: 0.12)  // primitive/black-12
+        public static let black20 = Color(hex: 0x000000, opacity: 0.2)  // primitive/black-20
     }
 
     public enum Text {
@@ -158,6 +160,7 @@ public enum DSColor {
         public static let chip = Primitive.brown600  // semantic/bg
         public static let indicator = Primitive.orange500  // semantic/bg
         public static let dim = Color(hex: 0x000000, opacity: 0.5)  // semantic/bg
+        public static let dimSheet = Primitive.black20  // semantic/bg
     }
 
     public enum Border {
@@ -182,5 +185,6 @@ public enum DSColor {
         public static let neutral = Primitive.gray300  // semantic/shadow
         public static let filled = Primitive.lime600  // semantic/shadow
         public static let ambient = Color(hex: 0x000000, opacity: 0.08)  // semantic/shadow
+        public static let bar = Primitive.black12  // semantic/shadow
     }
 }
