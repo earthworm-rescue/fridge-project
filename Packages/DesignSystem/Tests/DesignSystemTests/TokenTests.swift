@@ -40,6 +40,15 @@ struct ShadowTokenTests {
         #expect(DSShadow.bar.color == Color(hex: 0x000000, opacity: 0.12))
     }
 
+    @Test("투명 검정 primitive: black-12 → shadow/bar, black-20 → bg/dim-sheet")
+    func blackAlphaPrimitives() {
+        #expect(DSColor.Primitive.black12 == Color(hex: 0x000000, opacity: 0.12))
+        #expect(DSColor.Primitive.black20 == Color(hex: 0x000000, opacity: 0.2))
+        #expect(DSColor.Shadow.bar == DSColor.Primitive.black12)
+        #expect(DSColor.Background.dimSheet == DSColor.Primitive.black20)
+        #expect(DSShadow.bar.color == DSColor.Shadow.bar)
+    }
+
     @Test("Notebook Column 간격 44 = DSSize.s11")
     func size11Exists() {
         #expect(DSSize.s11 == 44)
