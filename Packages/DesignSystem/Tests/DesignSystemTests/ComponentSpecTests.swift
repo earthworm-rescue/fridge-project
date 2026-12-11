@@ -91,6 +91,21 @@ struct ComponentSpecTests {
         #expect(CompartmentBadge.background(pressed: true) == DSColor.Background.subtlePressed)
     }
 
+    @Test("빈 칸 뱃지는 점 · 개수 없이 이름만 (Figma Show count 끔 `1456:32166`), 재료가 있으면 개수")
+    func emptyCompartmentHidesCount() {
+        #expect(CompartmentCard<EmptyView>.showsCount(0) == false)
+        #expect(CompartmentCard<EmptyView>.showsCount(1))
+        #expect(CompartmentBadge(title: "음료", count: 0, showsCount: false).showsCount == false)
+        #expect(CompartmentBadge(title: "음료", count: 3).showsCount)
+    }
+
+    // MARK: Category Card — 실온 · 양념 판 (`648:7817` · `648:12471`)
+
+    @Test("실온 · 양념 칸 아래 판은 8pt")
+    func plankThickness() {
+        #expect(CompartmentCard<EmptyView>.plankThickness == 8)
+    }
+
     // MARK: Selected Item · Sheet
 
     @Test("선택 꺾쇠: 선반은 한 변 8 · 4pt 바깥(기본), 칸 상세 그림 칸은 12 · 안쪽")

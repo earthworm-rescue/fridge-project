@@ -118,8 +118,8 @@ struct KitchenInventoryTests {
         try inventory.setAmount(percent: 90, for: fridgeBeef)
         #expect(fridgeBeef.amountPercent == 90)
         #expect(fridgeBeef.amountLevel == .plenty)
-        #expect(freezerBeef.amountPercent == 50)
-        #expect(freezerBeef.amountLevel == .normal)
+        #expect(freezerBeef.amountPercent == 100)
+        #expect(freezerBeef.amountLevel == .plenty)
     }
 
     @Test("같은 공간에 같은 재료는 한 번만 들어가요")
@@ -129,7 +129,7 @@ struct KitchenInventoryTests {
         #expect(inventory.items(in: .fridge).count == 1)
     }
 
-    @Test("새 재료는 기본 양 보통, 양념 공간 재료는 양이 항상 비어 있어요")
+    @Test("새 재료는 기본 양 넉넉 100, 양념 공간 재료는 양이 항상 비어 있어요")
     func seasoningHasNoAmount() throws {
         let catalog = IngredientCatalog.bundled
         let seasoningKey = try #require(catalog.ingredients.first { $0.space == "seasoning" }?.key)
@@ -142,10 +142,10 @@ struct KitchenInventoryTests {
         #expect(item.accessibilityText == item.displayName)
 
         let milk = try #require(try inventory.add(ingredientKey: "milk", to: .fridge))
-        #expect(milk.amountPercent == 50)
-        #expect(milk.amount == "normal")
-        #expect(milk.amountLevel == .normal)
-        #expect(milk.accessibilityText == "우유, 보통")
+        #expect(milk.amountPercent == 100)
+        #expect(milk.amount == "plenty")
+        #expect(milk.amountLevel == .plenty)
+        #expect(milk.accessibilityText == "우유, 넉넉")
     }
 
     @Test("칸 자동 배정: 같은 키의 칸이 있으면 그 칸, 없으면 nil (첫 칸으로 넣지 않아요)")
@@ -166,6 +166,10 @@ struct KitchenInventoryTests {
         #expect(inventory.items(in: .pantry).isEmpty)
         let strawberry = try #require(try inventory.addToHome(ingredientKey: "frozen_strawberry"))
         #expect(strawberry.spaceKey == "freezer") // 냉장 채소·과일이 아니라 자기 공간
+        // 재료 추가 화면 · 첫 방문 7번 경로도 새 재료는 넉넉 100 (2026-12-11 사용자 결정)
+        #expect(milk.amountPercent == 100)
+        #expect(strawberry.amountPercent == 100)
+        #expect(strawberry.amountLevel == .plenty)
         #expect(throws: KitchenInventory.InventoryError.self) {
             try inventory.addToHome(ingredientKey: "no_such_ingredient")
         }

@@ -8,7 +8,7 @@ struct DialogTests {
     @Test("두 줄 문구 + 버튼 두 개 창 높이 224 (Figma 다 썼어요 창 — 문구 줄 높이 32를 위아래 반씩 포함)")
     func twoLineHeight() {
         let dialog = Dialog(message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
-                            primaryTitle: "장보기 목록에 추가하고 삭제", primarySystemImage: "arrow.turn.down.right",
+                            primaryTitle: "장보기 목록에 추가하고 삭제", primaryIcon: .arrowCurl,
                             secondaryTitle: "재료만 삭제할게요", onPrimary: {})
         let size = UIHostingController(rootView: dialog).sizeThatFits(in: CGSize(width: 402, height: 874))
         #expect(abs(size.width - Dialog.width) < 0.5)

@@ -4,19 +4,22 @@ import SwiftUI
 /// Label · Dot(2×2) · Count · 셰브런 원(24, 안 아이콘 자리 16)이 4pt 간격으로 놓여요.
 /// 눌림은 알약 바탕만 `Background.subtlePressed`, 비활성은 글자 `Text.disabled` + 점·셰브런 원 40%.
 /// 1차에는 칸 바텀시트가 없어서 `action`을 안 주면 눌러도 반응이 없어요 (모양은 Default).
+/// `showsCount` = Figma 속성 `Show count`. 끄면 점 · 개수가 빠지고 `이름 ›`만 (빈 칸, Figma `1456:32166`).
 public struct CompartmentBadge: View {
     let title: String
     let count: Int
+    let showsCount: Bool
     let action: (() -> Void)?
 
-    public init(title: String, count: Int, action: (() -> Void)? = nil) {
+    public init(title: String, count: Int, showsCount: Bool = true, action: (() -> Void)? = nil) {
         self.title = title
         self.count = count
+        self.showsCount = showsCount
         self.action = action
     }
 
     public var body: some View {
-        Button { action?() } label: { BadgeLabel(title: title, count: count) }
+        Button { action?() } label: { BadgeLabel(title: title, count: count, showsCount: showsCount) }
             .buttonStyle(BadgeStyle())
             .accessibilityLabel("\(title), \(count)개")
     }
@@ -27,6 +30,7 @@ public struct CompartmentBadge: View {
     private struct BadgeLabel: View {
         let title: String
         let count: Int
+        let showsCount: Bool
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
@@ -34,18 +38,18 @@ public struct CompartmentBadge: View {
                 Text(title)
                     .dsFont(DSFont.label)
                     .lineLimit(1)
-                Circle() // Figma `Dot` 2×2, `primitive/brown/500`
-                    .fill(DSColor.Primitive.brown500)
-                    .frame(width: DSSize.s0_5, height: DSSize.s0_5)
-                    .opacity(isEnabled ? 1 : CompartmentBadge.disabledIconOpacity)
-                Text("\(count)")
-                    .dsFont(DSFont.label)
-                    .lineLimit(1)
-                // Figma `Icon` 자리 16×16(`Size/4`), SF Symbol은 12pt(`Size/3`) 글꼴로 그 안에 그려요.
-                Image(systemName: "chevron.right")
-                    .font(.system(size: DSSize.s3, weight: .semibold))
+                if showsCount {
+                    Circle() // Figma `Dot` 2×2, `primitive/brown/500`
+                        .fill(DSColor.Primitive.brown500)
+                        .frame(width: DSSize.s0_5, height: DSSize.s0_5)
+                        .opacity(isEnabled ? 1 : CompartmentBadge.disabledIconOpacity)
+                    Text("\(count)")
+                        .dsFont(DSFont.label)
+                        .lineLimit(1)
+                }
+                // Figma `Icon/stroke/caret_right` 16×16(`Size/4`).
+                DSIcon.caretRight.view(side: DSSize.s4)
                     .foregroundStyle(DSColor.Text.category) // 비활성에도 색은 그대로, 원 전체를 40%로
-                    .frame(width: DSSize.s4, height: DSSize.s4)
                     .frame(width: DSSize.s6, height: DSSize.s6)
                     .background(Circle().fill(DSColor.Background.cardChip))
                     .opacity(isEnabled ? 1 : CompartmentBadge.disabledIconOpacity) // 원 바탕까지 40%
@@ -76,6 +80,7 @@ public struct CompartmentBadge: View {
     VStack(alignment: .leading) {
         CompartmentBadge(title: "유제품·계란", count: 11)
         CompartmentBadge(title: "기타", count: 0)
+        CompartmentBadge(title: "음료", count: 0, showsCount: false)
         CompartmentBadge(title: "비활성", count: 3).disabled(true)
     }
     .padding()

@@ -55,23 +55,33 @@ struct SpaceSheetView: View {
     struct SheetToast: Equatable {
         let id = UUID()
         let message: String
-        var systemImage: String? = nil
-        /// 앱 그림 이름 (`Icon/illust/*`). 있으면 `systemImage`보다 먼저 써요.
-        var iconAsset: String? = nil
+        /// 아이콘 그림 (없으면 글자만).
+        var glyph: Glyph? = nil
         /// 있으면 `실행취소` 버튼을 보여요.
         var removed: KitchenInventory.RemovedItem? = nil
 
         /// 보여 주는 시간: 실행취소가 있으면 6초, 글만 있으면 4초, VoiceOver를 켜면 실행취소 토스트는 10초.
         /// 삭제 토스트 (Figma "삭제 토스트" `745:61798`, 결정 2026-12-11): 휴지통 그림 + 문구 + `실행취소`.
         static let deleteMessage = "재료를 삭제했어요."
-        static let deleteIconAsset = "icon_trash"
         static func deleted(_ removed: KitchenInventory.RemovedItem) -> SheetToast {
-            SheetToast(message: deleteMessage, iconAsset: deleteIconAsset, removed: removed)
+            SheetToast(message: deleteMessage, glyph: .ds(.trash), removed: removed)
         }
 
+        /// 토스트 아이콘: 디자인 시스템 그림(`Icon/illust/*`) 또는 앱 에셋 (예: 장보기 탭 그림).
+        enum Glyph: Equatable {
+            case ds(DSIcon)
+            case asset(String)
+        }
+
+        /// 장보기 토스트 그림 — Figma `Icon/tab/cart_on` = 앱 `tab_shopping_on` (Toast `1116:50514`).
+        static let shoppingIconAsset = "tab_shopping_on"
+
         var icon: ItemIcon? {
-            if let iconAsset { return .image(Image(iconAsset)) }
-            return systemImage.map(ItemIcon.system)
+            switch glyph {
+            case .ds(let icon): .icon(icon)
+            case .asset(let name): .image(Image(name))
+            case nil: nil
+            }
         }
 
         static func duration(hasAction: Bool, voiceOver: Bool) -> Duration {
@@ -152,7 +162,10 @@ struct SpaceSheetView: View {
         }
         // 툴팁은 시간으로 사라지지 않고, 사용자가 무언가 하면 (그 동작은 그대로 하면서) 사라져요 (4-14).
         .simultaneousGesture(TapGesture().onEnded { guide?.userActed() })
-        .simultaneousGesture(DragGesture(minimumDistance: DSSpacing.s2).onChanged { _ in guide?.userActed() })
+        // 끌기 감지는 툴팁이 떠 있을 때만 켜요: 늘 켜 두면 머리 · 탭 · 손잡이 자리에서 아래로 당겨도
+        // 시트가 안 내려가요 (2026-12-11 당겨 닫기 조사). 툴팁이 떠 있으면 첫 끌기는 툴팁만 지워요.
+        .simultaneousGesture(DragGesture(minimumDistance: DSSpacing.s2).onChanged { _ in guide?.userActed() },
+                             including: guide?.tooltipVisible == true ? .all : .subviews)
         // 요정 카드는 위 제스처 밖에 둬요: 5번 카드를 누르면 바로 6번 툴팁이 뜨는데, 같은 누름이 툴팁을 지우면 안 돼요.
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) { fairyCard }
@@ -206,7 +219,7 @@ struct SpaceSheetView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 IconPair {
-                    Button { selectedID = nil; path.append(.add(browsing: nil)) } label: { IconPairLabel(systemName: "plus") }
+                    Button { selectedID = nil; path.append(.add(browsing: nil)) } label: { IconPairLabel(.plus) }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("재료 추가")
                         // 툴팁이 떠 있는 동안 VoiceOver 힌트로 같은 말을 읽어요 (4-14).
@@ -216,7 +229,7 @@ struct SpaceSheetView: View {
                         }
                         .offset(x: -Self.headerIconNudge)
                 } trailing: {
-                    Button { dismiss() } label: { IconPairLabel(systemName: "xmark") }
+                    Button { dismiss() } label: { IconPairLabel(.close) }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("닫기")
                         .offset(x: Self.headerIconNudge)
@@ -241,6 +254,8 @@ struct SpaceSheetView: View {
                         compartmentGrid(for: pageSpace, size: size)
                             .padding(DSSpacing.s5)
                             .frame(minHeight: size.height, alignment: .top)
+                            // 실온 · 양념: 칸 영역 전체(바깥 여백 포함)에 벽지, 스크롤과 같이 움직여요 (명세 4-4-1, Figma `Wallpaper`).
+                            .background { if pageSpace.usesPlankShelves { SpaceWallpaper() } }
                             .contentShape(Rectangle())
                             .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요
                             // 맨 위에서 아래로 당기면 시트가 닫혀요 (지금 공간 페이지만).
@@ -380,6 +395,7 @@ struct SpaceSheetView: View {
         let limit = CompartmentArrangement.visibleLimit(space: space, compartment: compartmentKey)
         let visible = Array(inCompartment.prefix(limit))
         return CompartmentCard(title: compartmentName(compartmentKey, in: space), count: inCompartment.count,
+                               style: space.usesPlankShelves ? .plank : .card,
                                onBadgeTap: { selectedID = nil; path.append(.compartment(compartmentKey)) }) {
             // 최근 순으로 들어가는 만큼만 (최대 6/10/6). 넘치는 그림은 자르거나 줄이지 않고 빼요 (QA B2-2).
             GeometryReader { geo in
@@ -484,14 +500,15 @@ struct SpaceSheetView: View {
                         try? inventory.move(item, to: compartment.key)
                     } label: {
                         if compartment.key == item.compartmentKey {
-                            Label(compartment.displayName, systemImage: "checkmark")
+                            // Figma `Icon/stroke/check` (시스템 메뉴가 메뉴 글자색으로 칠해요)
+                            Label { Text(compartment.displayName) } icon: { DSIcon.check.image }
                         } else {
                             Text(compartment.displayName)
                         }
                     }
                 }
             } label: {
-                IconPairLabel(systemName: "arrow.left.arrow.right")
+                IconPairLabel(.move)
             }
             .accessibilityLabel("칸 옮기기")
         }
@@ -523,7 +540,7 @@ struct SpaceSheetView: View {
         Dialog(
             message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
             primaryTitle: "장보기 목록에 추가하고 삭제",
-            primarySystemImage: "arrow.turn.down.right",
+            primaryIcon: .arrowCurl,
             secondaryTitle: "재료만 삭제할게요",
             onPrimary: {
                 usedUpItemID = nil
@@ -531,7 +548,7 @@ struct SpaceSheetView: View {
                       (try? inventory.moveToShoppingList(item)) != nil else { return }
                 selectedID = nil
                 // (임시) `보러가기`는 장보기 화면이 생기면, 실행취소는 없음
-                toast = SheetToast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill")
+                toast = SheetToast(message: "장보기 목록에 추가했어요.", glyph: .asset(SheetToast.shoppingIconAsset))
             },
             onSecondary: {
                 usedUpItemID = nil

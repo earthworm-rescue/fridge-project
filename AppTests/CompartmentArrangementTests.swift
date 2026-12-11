@@ -28,4 +28,12 @@ struct CompartmentArrangementTests {
         #expect(CompartmentArrangement.visibleLimit(space: .freezer, compartment: "snacksIce") == 6)
         #expect(CompartmentArrangement.visibleLimit(space: .freezer, compartment: "readyMeals") == 10)
     }
+
+    @Test("실온 · 양념만 카드 없이 벽지 + 선반 판 (Figma 648:7817 · 648:12471), 냉장 · 냉동은 카드")
+    func plankShelvesOnlyForPantryAndSeasoning() {
+        #expect(SpaceKey.pantry.usesPlankShelves)
+        #expect(SpaceKey.seasoning.usesPlankShelves)
+        #expect(!SpaceKey.fridge.usesPlankShelves)
+        #expect(!SpaceKey.freezer.usesPlankShelves)
+    }
 }

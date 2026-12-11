@@ -14,6 +14,9 @@ enum SpaceKey: String, CaseIterable, Identifiable, Sendable {
     /// 양념 공간 재료는 양을 저장하지 않아요.
     var tracksAmount: Bool { self != .seasoning }
 
+    /// 실온 · 양념은 카드 없이 벽지 + 칸마다 아래 선반 판 (명세 4-4-1, Figma `648:7817` · `648:12471`).
+    var usesPlankShelves: Bool { self == .pantry || self == .seasoning }
+
     /// 공간 탭·내비 아이콘 그림 (`Assets.xcassets/Icons`, Figma `Icon/illust/*`). 컬러, 원래 색 그대로.
     /// 대응표: `docs/assets-icons.md`
     var iconAsset: String { "icon_space_\(rawValue)" }
@@ -43,8 +46,10 @@ enum Amount: String, CaseIterable, Sendable {
 
     static func clamp(_ percent: Int) -> Int { min(max(percent, 0), 100) }
 
-    /// (임시) 새로 넣은 재료 · 양념에서 꺼낸 재료의 기본 양 50(보통) — `docs/decisions.md`
-    static let defaultPercent = 50
+    /// 새로 넣은 재료의 기본 양 100(넉넉) — 모든 추가 경로 (2026-12-11 사용자 결정, `docs/decisions.md`).
+    static let defaultPercent = 100
+    /// 양념에서 다른 공간으로 꺼낸 재료의 양 100(넉넉) — 명세 4-12 규칙 ③ (2026-12-11 사용자 결정, 전 50).
+    static let fromSeasoningPercent = 100
 
     /// 옛 3단계 기록 → 값 (임시, 옛 막대 그림 위치 25 / 53 / 82%와 가깝게). 기능 명세 3-6 "옛 기록 옮기기".
     var migratedPercent: Int {

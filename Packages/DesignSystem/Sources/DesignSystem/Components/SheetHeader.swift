@@ -29,7 +29,7 @@ public struct SheetHeader<Actions: View>: View {
             if showsTitleRow {
                 HStack(spacing: DSSpacing.s2) {
                     if let onBack {
-                        IconButton(systemName: "arrow.left", label: backLabel, action: onBack)
+                        IconButton(.back, label: backLabel, action: onBack)
                             .padding(.horizontal, -Self.touchOutset) // 그리는 28pt 기준으로 줄 맞추기
                     }
                     Text(title)
@@ -64,10 +64,10 @@ extension SheetHeader where Actions == EmptyView {
         // 공간 시트 (`SpaceSheetView`) — 제목 + Icon Pair
         SheetHeader("내 재료 보기") {
             IconPair {
-                Button {} label: { IconPairLabel(systemName: "plus") }
+                Button {} label: { IconPairLabel(.plus) }
                     .buttonStyle(PressDimStyle()).accessibilityLabel("재료 추가")
             } trailing: {
-                Button {} label: { IconPairLabel(systemName: "xmark") }
+                Button {} label: { IconPairLabel(.close) }
                     .buttonStyle(PressDimStyle()).accessibilityLabel("닫기")
             }
         }
@@ -75,12 +75,12 @@ extension SheetHeader where Actions == EmptyView {
         SheetHeader("재료 추가", onBack: {})
         // 재료 정보 바 (`InfoBar`) — 제목 + Extra Action(휴지통) + Icon Pair
         SheetHeader("우유") {
-            IconButton(systemName: "trash", label: "삭제") {}
+            IconButton(.trash, label: "삭제") {}
             IconPair {
-                Button {} label: { IconPairLabel(systemName: "arrow.left.arrow.right") }
+                Button {} label: { IconPairLabel(.move) }
                     .buttonStyle(PressDimStyle()).accessibilityLabel("칸 옮기기")
             } trailing: {
-                Button {} label: { IconPairLabel(systemName: "xmark") }
+                Button {} label: { IconPairLabel(.close) }
                     .buttonStyle(PressDimStyle()).accessibilityLabel("닫기")
             }
         }

@@ -114,7 +114,7 @@ struct CompartmentDetailView: View {
                 .dsFont(DSFont.body)
                 .foregroundStyle(DSColor.Text.tertiary)
             Button(action: onAdd) {
-                Label("재료 추가", systemImage: "plus")
+                Label { Text("재료 추가") } icon: { DSIcon.plus.view(side: DSSize.s5) }
             }
             .buttonStyle(TextButtonStyle(.tinted))
             .fixedSize()
@@ -130,14 +130,14 @@ struct CompartmentDetailView: View {
             // 바깥 12 + 틀 안쪽 8 = 20, 간격 0 + 틀 안쪽 8 = 8.
             // (`IconButton` 원 28pt → 44pt 틀 안쪽 8. `ds-audit-fixes`를 합쳐 Figma대로 20 · 8이에요.)
             HStack(spacing: 0) {
-                IconButton(systemName: "arrow.left", label: "뒤로", action: onBack)
+                IconButton(.back, label: "뒤로", action: onBack)
                 Text(title)
                     .dsFont(DSFont.title)
                     .foregroundStyle(DSColor.Text.primary)
                     .lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                IconButton(systemName: "plus", label: "재료 추가", action: onAdd)
+                IconButton(.plus, label: "재료 추가", action: onAdd)
             }
             .padding(.horizontal, DSSpacing.s3)
             .frame(minHeight: DSSize.s12)

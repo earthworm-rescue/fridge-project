@@ -21,52 +21,26 @@ public struct Toast: View {
     let icon: ItemIcon?
     let actions: [Action]
 
-    /// 아이콘 자리: 앱 그림(`Icon/illust/*`, 예: `.image(Image("icon_trash"))`)은 원래 색 그대로, SF Symbol은 `.system`.
-    public init(message: String, icon: ItemIcon?, actions: [Action]) {
+    /// 아이콘 자리 20×20: 그림(`Icon/illust/*`, 예: `.icon(.trash)`, `.image(Image("tab_shopping_on"))`)은 원래 색 그대로.
+    public init(message: String, icon: ItemIcon? = nil, actions: [Action]) {
         self.message = message
         self.icon = icon
         self.actions = actions
     }
 
     /// 동작 0~1개 (예: `실행취소` 또는 `보러가기`).
-    public init(message: String, icon: ItemIcon?, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+    public init(message: String, icon: ItemIcon? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         var actions: [Action] = []
         if let actionTitle, let action { actions.append(Action(actionTitle, handler: action)) }
         self.init(message: message, icon: icon, actions: actions)
     }
 
-    public init(message: String, systemImage: String? = nil, actions: [Action]) {
-        self.init(message: message, icon: systemImage.map(ItemIcon.system), actions: actions)
-    }
-
-    /// 동작 0~1개 (예: `실행취소` 또는 `보러가기`).
-    public init(message: String, systemImage: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
-        self.init(message: message, icon: systemImage.map(ItemIcon.system), actionTitle: actionTitle, action: action)
-    }
-
-    /// 흰 + 분홍 두 겹으로 그리는 심볼 (Figma `Icon/illust/check_circle`).
-    static func isTwoLayer(_ systemImage: String) -> Bool { systemImage == "checkmark.circle.fill" }
-
     public var body: some View {
         HuggingWidth(min: 160, max: 362) {
         HStack(spacing: DSSpacing.s2) {
             HStack(spacing: DSSpacing.s1) {
-                switch icon {
-                case .system(let systemImage):
-                    // (임시) 앱 그림이 없는 아이콘은 SF Symbol.
-                    // `check_circle`은 흰 체크 + 분홍 원, 한 겹 심볼(basket)은 Figma 회색 그림처럼 `gray/300`.
-                    Image(systemName: systemImage)
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(Self.isTwoLayer(systemImage) ? DSColor.Icon.inverse : DSColor.Primitive.gray300,
-                                         DSColor.Background.accent)
-                        .font(.system(size: 17, weight: .medium))
-                        .frame(width: DSSize.s5, height: DSSize.s5)
-                        .accessibilityHidden(true)
-                case .image:
-                    icon?.view(symbolSize: 17)
-                case nil:
-                    EmptyView()
-                }
+                icon?.view(symbolSize: 17)
+                    .foregroundStyle(DSColor.Icon.inverse) // SF Symbol(미리보기용)만 칠해져요
                 HuggingWidth(max: 257) { // Figma 문구 최대 폭
                     Text(message)
                         .dsFont(DSFont.bodyLarge)
@@ -144,11 +118,12 @@ private struct ToastActionStyle: ButtonStyle {
 
 #Preview("Toast") {
     VStack(spacing: DSSpacing.s4) {
-        Toast(message: "재료를 삭제했어요.", systemImage: "trash.fill", actionTitle: "실행취소") {} // 앱은 `icon_trash` 그림 (Figma 745:61798)
-        Toast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill", actionTitle: "보러가기") {}
-        Toast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill",
+        Toast(message: "재료를 삭제했어요.", icon: .icon(.trash), actionTitle: "실행취소") {} // Figma 745:61798
+        // 앱은 장보기 탭 그림 `tab_shopping_on`(앱 에셋)을 넣어요 — 패키지 미리보기에는 없어 SF Symbol로.
+        Toast(message: "장보기 목록에 추가했어요.", icon: .system("basket.fill"), actionTitle: "보러가기") {}
+        Toast(message: "장보기 목록에 추가했어요.", icon: .system("basket.fill"),
               actions: [.init("보러가기") {}, .init("실행취소") {}])
-        Toast(message: "이미 추가한 재료예요.", systemImage: "checkmark.circle.fill") // Figma 1116:27737
+        Toast(message: "이미 추가한 재료예요.", icon: .icon(.checkCircle)) // Figma 1116:27737
         Toast(message: "토스트 메시지가 아주 길면 최대 폭 362에서 줄바꿈돼요. 이렇게요.", actionTitle: "실행취소") {}
     }
     .padding()
