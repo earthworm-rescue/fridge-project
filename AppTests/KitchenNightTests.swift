@@ -40,7 +40,59 @@ struct KitchenNightTests {
         #expect(!guide.isNight)
         guide.toggleLight(animated: false)
         guide.enter(.returnFromBackground, animated: false)
+        #expect(guide.isNight)
+    }
+
+    @Test("같은 실행 중 홈에서 다시 열면 밤 그대로, 새로 켜거나 다른 탭에서 오면 낮 (2026-12-11)")
+    func returnFromBackgroundKeepsNight() throws {
+        let guide = try makeGuide("KitchenNightTests.resume")
+        guide.enter(.appLaunch, animated: false)
+        guide.toggleLight(animated: false)
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: false)
+        #expect(guide.isNight)
+        guide.enter(.appLaunch, animated: false)
         #expect(!guide.isNight)
+        guide.toggleLight(animated: false)
+        guide.leave()
+        guide.enter(.returnFromOtherTab, animated: false)
+        #expect(!guide.isNight)
+    }
+
+    @Test("낮에 홈에서 다시 열면 낮 그대로예요")
+    func returnFromBackgroundKeepsDay() throws {
+        let guide = try makeGuide("KitchenNightTests.resumeDay")
+        guide.enter(.appLaunch, animated: false)
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: false)
+        #expect(!guide.isNight)
+    }
+
+    @Test("밤 첫 방문 중 백그라운드 → 다시 열기: 밤 1번, 1번 멘트를 다시 치지 않아요")
+    func nightFirstVisitResume() throws {
+        let guide = try makeGuide("KitchenNightTests.resumeFirst", firstVisitDone: false)
+        guide.enter(.appLaunch, animated: false)
+        guide.toggleLight(animated: false)
+        guide.prepareForSnapshot()
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: false)
+        #expect(guide.isNight)
+        #expect(guide.firstVisit != nil)
+        #expect(guide.speech.message == FairyLines.firstVisit)
+        #expect(!guide.speech.isTyping)
+    }
+
+    @Test("밤 첫 방문 뒤 다시 열면 돌려 쓰기 새 멘트, 밤은 그대로예요")
+    func nightDoneResumeRotates() throws {
+        let guide = try makeGuide("KitchenNightTests.resumeDone")
+        guide.enter(.appLaunch, animated: false)
+        guide.toggleLight(animated: false)
+        let reply = guide.speech.message
+        guide.leave()
+        guide.enter(.returnFromBackground, animated: false)
+        #expect(guide.isNight)
+        #expect(guide.firstVisit == nil)
+        #expect(guide.speech.message != reply)
     }
 
     @Test("앱을 다시 켜면 낮이에요")

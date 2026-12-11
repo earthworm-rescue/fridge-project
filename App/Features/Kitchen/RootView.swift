@@ -133,7 +133,12 @@ struct RootView: View {
             case .active:
                 if wasInBackground {
                     wasInBackground = false
-                    if tab == .kitchen { enterKitchen(.returnFromBackground) }
+                    // 돌아오기는 움직임 없이 — 이미 그려진 앱 전환기 사진과 같은 모습에서 시작해요 (밤 유지, 2026-12-11).
+                    if tab == .kitchen {
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) { enterKitchen(.returnFromBackground) }
+                    }
                 }
                 guide.becameActive()
             default: break
