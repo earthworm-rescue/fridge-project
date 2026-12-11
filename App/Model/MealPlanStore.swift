@@ -109,6 +109,13 @@ struct MealPlanStore {
         return entry
     }
 
+    /// 요리 카드 고르기에서 카드 하나를 넣어요 (명세 10-15, 3단계): 맨 아래에 요일 없이, 카탈로그 키와 함께.
+    /// 같은 요리를 또 넣어도 돼요 (10-9). 50줄이면 `pageFull`.
+    @discardableResult
+    func addDish(_ dish: DishCatalog.Dish, at date: Date = .now) throws -> MealPlanEntry {
+        try add(name: dish.name, weekday: nil, dishKey: dish.key, at: date)
+    }
+
     /// 줄 다시 쓰기 (이름 · 요일). 이름을 바꾸면 직접 쓴 요리가 돼요(카탈로그 키를 지워요). 이름을 다 지우면 빈 줄로 남아요.
     func update(_ entry: MealPlanEntry, name: String, weekday: Int?, at date: Date = .now) throws {
         let name = Self.normalizedName(name)

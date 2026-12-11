@@ -32,6 +32,8 @@ import SwiftData
 /// - `-mealSeed <list|lastWeek|full|long>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
 ///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 50줄, `long` = 30자 이름 한 줄.
 /// - `-resetMealTips`: 식단표 첫 툴팁 · 가져오기 카드 닫음 기록을 지워요.
+/// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
+/// - `-dishPickerSeed <수>`: 요리 카드 고르기의 섞는 순서를 그 씨앗으로 고정해요 (화면 캡처용).
 /// - `-fairyLine <문구>`: 켜자마자 안내 카드 문구를 그 글자로 바꿔요 (`\n`은 줄바꿈). 8초 뒤엔 돌려 쓰는 멘트로 넘어가요 (화면 캡처용).
 enum DebugLaunchOptions {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -54,6 +56,8 @@ enum DebugLaunchOptions {
     static var firstVisitStep: String? { value(after: "-firstVisitStep") }
     static var fairyLine: String? { value(after: "-fairyLine")?.replacingOccurrences(of: "\\n", with: "\n") }
     static var openTab: AppTab? { value(after: "-openTab").flatMap(AppTab.init(rawValue:)) }
+    static var opensDishPicker: Bool { arguments.contains("-openDishPicker") }
+    static var dishPickerSeed: UInt64? { value(after: "-dishPickerSeed").flatMap(UInt64.init) }
 
     /// 앱 실행마다 한 번만 적용해요 (`RootView`가 다시 만들어져도 지우지 않게).
     @MainActor private static var appliedKitchenGuide = false

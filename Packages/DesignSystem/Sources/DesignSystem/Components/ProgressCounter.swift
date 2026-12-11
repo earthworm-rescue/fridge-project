@@ -7,9 +7,11 @@ import SwiftUI
 /// 링 값은 Figma `Ring` · `Count Only` 변형의 `Progress Ring`(`814:1156` · `1573:22725`)과 같아요 — 지름 40(트랙 왼쪽 끝에 붙음),
 /// 두께 2(손잡이 36 바깥 ~ 트랙 끝 2pt 자리), 끝 둥글게, 색 `primitive/cyan/500`. Figma `Filled`(`814:1150`)엔 아직 링이 없어요(디자인에 알림).
 /// 값이 바뀔 때 움직임은 바꾸는 쪽 애니메이션을 따라요 (Figma 모션 없음).
-/// 3단계에 `Style=Count Only`(`1573:22726`, 원 하나 40)를 `Style`에 더해요. `Ring`(장보기)은 장보기 탭에서.
+/// `Style=Count Only` (`1573:22726`, 식단표 요리 고르기): 트랙 없이 원 하나 40 — 손잡이(36, 안쪽 2) `bg/info`, 가운데에 수 하나.
+/// 전체 수는 숨겨요. 링은 `total`이 있을 때만(완료 ÷ 전체) 그려요 — 요리 고르기처럼 전체가 없는 곳은 `ProgressCounter(count:)`로 링 없이.
+/// (Figma `Count Only`의 링 모양은 디자인이 고치는 중이라 3단계에선 따라가지 않아요.) `Ring`(장보기)은 장보기 탭에서.
 public struct ProgressCounter: View {
-    public enum Style: CaseIterable, Sendable { case filled }
+    public enum Style: CaseIterable, Sendable { case filled, countOnly }
 
     /// Figma 트랙 74×40.
     public static let size = CGSize(width: 74, height: DSSize.s10)
@@ -24,7 +26,41 @@ public struct ProgressCounter: View {
         self.style = style
     }
 
+    /// `Count Only` — 수 하나만 (전체 없음, 링 없음). 요리 고르기의 "이 화면에서 넣은 수".
+    public init(count: Int) {
+        self.init(done: count, total: 0, style: .countOnly)
+    }
+
+    /// 스타일마다 차지하는 크기 — Filled 74×40, Count Only 40×40.
+    public static func size(_ style: Style) -> CGSize {
+        switch style {
+        case .filled: size
+        case .countOnly: CGSize(width: DSSize.s10, height: DSSize.s10)
+        }
+    }
+
     public var body: some View {
+        switch style {
+        case .filled: filledBody
+        case .countOnly: countOnlyBody
+        }
+    }
+
+    private var countOnlyBody: some View {
+        ZStack {
+            Circle()
+                .fill(DSColor.Background.info)
+                .frame(width: DSSize.s9, height: DSSize.s9)
+            ProgressRing(fraction: Self.fraction(done: done, total: total))
+                .frame(width: Self.ringDiameter, height: Self.ringDiameter)
+            number(done)
+        }
+        .frame(width: DSSize.s10, height: DSSize.s10)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(done)개")
+    }
+
+    private var filledBody: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(DSColor.Background.infoStrong)
             Circle()
@@ -82,6 +118,16 @@ private struct ProgressRing: View {
         ProgressCounter(done: 1, total: 13)
         ProgressCounter(done: 3, total: 7)
         ProgressCounter(done: 50, total: 50)
+    }
+    .padding()
+}
+
+#Preview("Progress Counter / Count Only") {
+    HStack(spacing: DSSpacing.s4) {
+        ProgressCounter(count: 0)
+        ProgressCounter(count: 3)
+        ProgressCounter(count: 12)
+        ProgressCounter(count: 100)
     }
     .padding()
 }

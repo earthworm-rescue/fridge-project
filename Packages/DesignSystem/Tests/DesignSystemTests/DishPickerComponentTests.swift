@@ -1,0 +1,45 @@
+import CoreGraphics
+import SwiftUI
+import Testing
+@testable import DesignSystem
+
+/// 식단표 3단계 컴포넌트 값이 Figma와 같은지 — Dish Card `1573:22673`, Progress Counter Count Only `1573:22726`,
+/// Top Bar Dish Picker `1573:22727`.
+@MainActor
+@Suite("Dish picker components")
+struct DishPickerComponentTests {
+    @Test("Dish Card: 200×234 · 그림 자리 121×142 (y 19) · 이름 y 176 · 폭 168 · 줄 높이 42")
+    func dishCardGeometry() {
+        #expect(DishCard<EmptyView>.size == CGSize(width: 200, height: 234))
+        #expect(DishCard<EmptyView>.illustrationSize == CGSize(width: 121, height: 142))
+        #expect(DishCard<EmptyView>.illustrationTop == 19)
+        #expect(DishCard<EmptyView>.patternTop == 20)
+        #expect(DishCard<EmptyView>.nameTop == 176)
+        #expect(DishCard<EmptyView>.nameWidth == 168)
+        #expect(DishCard<EmptyView>.nameLineHeight == 42)
+        #expect(DishCard<EmptyView>.Color.allCases.count == 3)
+    }
+
+    @Test("Dish Card 바탕: Pink bg/accent · Yellow yellow/200 · Sky cyan/100")
+    func dishCardColors() {
+        #expect(DishCard<EmptyView>.background(.pink) == DSColor.Background.accent)
+        #expect(DishCard<EmptyView>.background(.yellow) == DSColor.Primitive.yellow200)
+        #expect(DishCard<EmptyView>.background(.sky) == DSColor.Primitive.cyan100)
+        #expect(DSColor.Background.accent == Color(hex: 0xFFB2E3))
+        #expect(DSColor.Primitive.yellow200 == Color(hex: 0xFFF8D6))
+        #expect(DSColor.Primitive.cyan100 == Color(hex: 0xE1FBFF))
+    }
+
+    @Test("Progress Counter Count Only: 원 하나 40×40, 전체 없음 → 링 0")
+    func countOnly() {
+        #expect(ProgressCounter.size(.countOnly) == CGSize(width: 40, height: 40))
+        #expect(ProgressCounter.size(.filled) == CGSize(width: 74, height: 40))
+        #expect(ProgressCounter.fraction(done: 5, total: 0) == 0)
+        #expect(ProgressCounter.Style.allCases == [.filled, .countOnly])
+    }
+
+    @Test("Top Bar Dish Picker: 높이 56 (위아래 8 + 40)")
+    func topBarHeight() {
+        #expect(TopBar<EmptyView, EmptyView>.height == 56)
+    }
+}

@@ -284,6 +284,21 @@ Figma에 컴포넌트로 **없는** 것 (화면에 그냥 그린 프레임): 요
 - 기기 확인 화면: `docs/qa/screenshots/2026-12-11-meal2-*.png` (`sbs-*` = 앱 | Figma 나란히).
 - 판정 숫자 등 임시 값은 `docs/decisions.md` 미정 "식단표 2단계 — 개발이 정한 것".
 
+**3단계 화면 (2026-12-11 개발 — 요리 카드 고르기, 브랜치 `meal-plan-stage3`)**
+
+- 코드: `App/Features/MealPlan/DishPickerView.swift`(화면) · `DishPickerDeck.swift`(섞기 · 넘기기, 순수 계산) · `MealPlanStore.addDish` · `MealPlanView`(열기 · 닫기 · 토스트). DS 새 컴포넌트 `DishCard`(Figma `1573:22673`, Pink · Yellow · Sky + 그림 Slot), `ProgressCounter` `.countOnly`(`1573:22726`, `ProgressCounter(count:)`), `TopBar(trailing:)`(Dish Picker `1573:22727`, 왼쪽 비움). 테스트 `DishPickerTests` · DS `DishPickerComponentTests`.
+- `+` → 공책 위를 전체로 덮는 카드 고르기 (Figma `241:11788`). 탭 바는 그대로 보여요(앱 틀이 위에 그림). 쓰던 줄은 열 때 저장하고 키보드를 내려요.
+- 카드: `DishCatalog` 30개를 **열 때마다 새로 섞어요**(`SeededGenerator` SplitMix64 — 씨앗이 같으면 같은 순서, 디버그 `-dishPickerSeed <수>` · `-openDishPicker`). 좌우로 밀거나 양옆 카드를 누르면 이전 · 다음, 끝 다음은 처음 · 처음 이전은 끝.
+- 넣기: **가운데 카드를 누르거나 아래로 80pt 넘게 끌어 내리면** 이번 주 장 맨 아래에 요일 없이(카탈로그 키 저장) 들어가요. 같은 요리를 또 넣어도 돼요. 위 숫자 = 이 화면을 연 뒤 넣은 수(열 때 0).
+- 50줄이 꽉 차면 넣지 않고 토스트 **"한 주에 50개까지 적을 수 있어요"**(아이콘 없음, 3초, 탭 바 위 103). 숫자는 안 올라가요. `직접 추가할래요 →`도 꽉 찼으면 닫고 같은 토스트.
+- 체크 버튼(분홍 `IconButton` Accent — Figma `Done Button` bg/accent + 흰 체크) = 닫고 공책으로. `직접 추가할래요 →`(`Button/Text` Filled Medium) = 닫고 공책 새 줄에 커서 + 키보드.
+- 카드 색 = 요리 키 FNV-1a 해시 mod 3 (분홍 · 노랑 · 하늘, 그대로). 그림(사용자 결정 B): 이름 · 색만, 121×142 자리는 비워 둬요. 카탈로그 `illustrationAsset` 또는 **요리 키와 같은 이름의 에셋**이 앱에 있으면 그 자리에 보여요.
+- 안내 글은 10-3대로 "이번주 요리로"(Figma는 "다음주").
+- VoiceOver: 가운데 카드 = 버튼 "<이름> 추가"(두 번 탭 = 넣기), 위 · 아래 쓸기 = 다음 · 이전 카드(조정 가능). 넣으면 "<이름> 추가했어요. 이번에 넣은 요리 N개" 알림. 카운터 라벨 "이번에 넣은 요리 N개". 카드 고르기가 열리면 공책은 VoiceOver에서 숨겨요. 손 움직임 줄이기면 카드가 바로 바뀌어요.
+- 아래 장식: 종이(`NotebookPaper` Binder, −15°) · 연필 · 지우개(`StationeryTool`)만 — 누를 수 없어요.
+- 기기 확인 화면: `docs/qa/screenshots/2026-12-11-meal3-*.png` (`figma-241-11788` = Figma 시안). 색 실측: 분홍 카드 #FFB2E3 · 줄 #FF4639 · 노랑 #FFF8D6 · 하늘 #E1FBFF · 카운터 원 #7BECFF · 체크 #FFB2E3 · 직접 추가 #CBF302.
+- Figma와 다른 점(디자인에 알림): 카운터 링 없음(Count Only 링은 디자인이 고치는 중) · 노랑 카드 손글씨 낙서 · 화살표 낙서 · 오른쪽 분홍 모눈 종이 · 연필 낙서 줄 없음(그림을 그리거나 내보내지 않음) · `→` 아이콘은 SF Symbol `arrow.right`(DS에 화살표 아이콘 없음) · 카운터 숫자 굵기 Medium(Figma SemiBold, 앱에 IBM Plex Mono SemiBold 글꼴 없음) · 연필 · 지우개 각도 · 자리는 눈대중 · 오른쪽 카드는 메타데이터 bbox(x 372)가 아니라 Figma 그림(왼쪽 끝 x 318)을 따름.
+
 ## 6. 접근성
 
 - 터치 영역 44pt 이상: `+`(40) · 카운터(40) · 날짜 칸(40) · 요일 알약(48×40)은 보이는 크기보다 넓게 눌리게 해요.
