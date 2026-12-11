@@ -46,9 +46,8 @@ struct MealPlanView: View {
     @State private var rowFrames = RowFrameBox()
     /// 공책이 보이는 자리 (`.global`) — 위 바 뒤로 스크롤된 줄은 판정에서 빼요.
     @State private var notebookViewport: CGRect = .zero
-    @State private var rubTracker = MealStrokeJudge.RubTracker()
-    /// 지우개 왼쪽 → 오른쪽 한 번 긋기 (사용자 결정 2026-12-11).
-    @State private var passTracker = MealStrokeJudge.PassTracker()
+    /// 지우개 문지르기 · 왼쪽 → 오른쪽 한 번 긋기 — 한 번 끌기에 한 줄만 (사용자 결정 2026-12-11).
+    @State private var eraserTracker = MealStrokeJudge.EraserTracker()
     /// 이번 지우개 끌기에서 바꾼 것 (손을 떼면 실행취소 토스트 하나로).
     @State private var eraseBatch: [MealUndo] = []
     @State private var toast: MealToast?
@@ -336,7 +335,7 @@ struct MealPlanView: View {
                           reset: editorReset,
                           placeholder: prompt ?? "요리 이름",
                           placeholderStyle: prompt == nil ? DSFont.bodyLarge : DSFont.headline,
-                          onReturn: submit,
+                          onReturn: { submit(selection: $0) },
                           onBackspaceAtStart: backspaceAtStart,
                           onFocusChange: focusChanged)
             if let weekday = draftWeekday { weekdayTag(weekday) }
@@ -533,22 +532,41 @@ struct MealPlanView: View {
 
     /// return: 요일을 골랐든 안 골랐든 **항상 줄바꿈** — 지금 줄을 저장하고(빈 줄도) 바로 아래 새 줄로. 키보드는 그대로예요
     /// (2026-12-11 사용자 결정). 50줄이 차면 줄은 더 생기지 않고 지금 줄에 남아요.
+    /// 글자 가운데 · 맨 앞에서 누르면 메모장처럼 두 줄로 나눠요 (사용자 결정 2026-12-11 "두 줄로 나누기", `MealLineEditing.returnPressed`):
+    /// 커서 앞 글자는 이 줄(요일 태그도 이 줄), 커서 뒤 글자는 바로 아래 새 줄, 커서는 아랫줄 맨 앞. 나누면 50줄을 넘으면 안 나눠요(임시).
     /// 입력 칸에 넣을 새 글자를 돌려줘요 (그대로면 nil).
-    private func submit() -> MealEditorReset? {
+    private func submit(selection: Range<Int>) -> MealEditorReset? {
         showsTooltip = false
-        switch editing {
-        case .new:
+        guard editing != nil else { return nil }
+        let rowCount = entries.count + (editing == .new ? 1 : 0)
+        let action = MealLineEditing.returnPressed(current: .init(name: draft, weekday: draftWeekday),
+                                                   selection: selection, rowCount: rowCount)
+        switch (editing, action) {
+        case (.new, .newLineBelow):
             guard let saved = try? store.add(name: draft, weekday: draftWeekday) else { return nil }
             if store.entries(weekKey: weekKey).count >= MealPlanStore.maxRowsPerWeek {
                 return edit(.entry(saved.id), name: saved.name, weekday: saved.weekday)
             }
             return edit(.new, name: "", weekday: nil)
-        case .entry:
+        case (.entry, .newLineBelow):
             guard let entry = editingEntry else { return nil }
             try? store.update(entry, name: draft, weekday: draftWeekday)
             guard let inserted = try? store.add(name: "", after: entry) else { return nil }
             return edit(.entry(inserted.id), name: "", weekday: nil)
-        case nil:
+        case (.new, .split(let upper, let lower)):
+            guard let saved = try? store.add(name: upper, weekday: draftWeekday),
+                  let inserted = try? store.add(name: lower, after: saved) else { return nil }
+            return edit(.entry(inserted.id), name: inserted.name, weekday: nil, cursor: 0)
+        case (.entry, .split(let upper, let lower)):
+            guard let entry = editingEntry else { return nil }
+            try? store.update(entry, name: upper, weekday: draftWeekday)
+            guard let inserted = try? store.add(name: lower, after: entry) else { return nil }
+            return edit(.entry(inserted.id), name: inserted.name, weekday: nil, cursor: 0)
+        case (_, .keep):
+            // 50줄이 차서 안 나눠요(임시): 지금 줄을 그 자리에서 저장만 하고 커서도 그 자리.
+            saveDraftInPlace()
+            return nil
+        case (nil, _):
             return nil
         }
     }
@@ -664,31 +682,24 @@ struct MealPlanView: View {
     /// 지우개가 움직였어요: 문지른 줄은 바로 지워요 — 그은 줄도 줄째 (사용자 실기기 결정 2026-12-11 "요리 자체를 지우기", 10-11 · 12).
     /// 실행취소하면 그은 줄은 그은 그대로(같은 선 모양) 돌아와요.
     /// 왼쪽 → 오른쪽으로 한 번 그어 글자 폭 절반 이상 지나간 줄도 지워요 (사용자 결정 2026-12-11, `PassTracker`).
+    /// 한 번 끌기에 한 줄만 지워요 — 지운 뒤엔 손을 뗄 때까지 아무것도 더 안 지워요 (`EraserTracker`).
     private func eraserMoved(_ point: CGPoint) {
-        let rows = judgeRows
-        var rubbed = rubTracker.move(to: point, rows: rows)
-        for id in passTracker.move(to: point, rows: rows) where !rubbed.contains(id) { rubbed.append(id) }
-        guard !rubbed.isEmpty else { return }
+        guard let id = eraserTracker.move(to: point, rows: judgeRows),
+              let entry = entries.first(where: { $0.id == id }) else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-            for id in rubbed {
-                guard let entry = entries.first(where: { $0.id == id }) else { continue }
-                if let removed = try? store.delete(entry) {
-                    rowFrames.frames[id] = nil
-                    eraseBatch.append(.deleted(removed))
-                    rubTracker.rowsChanged()
-                    passTracker.rowsChanged()
-                }
+            if let removed = try? store.delete(entry) {
+                rowFrames.frames[id] = nil
+                eraseBatch = [.deleted(removed)]
             }
         }
-        // 지우는 그 순간 실행취소 토스트 (Figma `663:25902`: 지우개가 아직 줄 위에 있을 때 토스트가 떠 있어요).
-        // 같은 끌기에서 더 지우면 토스트 하나가 이번 끌기 전체를 되돌려요. 6초는 마지막으로 지운 때부터.
+        guard !eraseBatch.isEmpty else { return }
+        // 지우는 그 순간 실행취소 토스트 (Figma `663:25902`: 지우개가 아직 줄 위에 있을 때 토스트가 떠 있어요). 끌기마다 한 번.
         show(MealToast(undoing: eraseBatch))
     }
 
     /// 지우개를 뗐어요: 다음 끌기는 새로 세요.
     private func eraserEnded() {
-        rubTracker = MealStrokeJudge.RubTracker()
-        passTracker = MealStrokeJudge.PassTracker()
+        eraserTracker = MealStrokeJudge.EraserTracker()
         eraseBatch = []
     }
 

@@ -264,30 +264,13 @@ enum MealStrokeJudge {
         }
 
         private var states: [UUID: State] = [:]
-        private var lastPoint: CGPoint?
-        private var holdY: CGFloat?
         private(set) var rubbed: [UUID] = []
 
         init() {}
 
-        /// 줄을 지운 뒤 지우개가 위아래로 이만큼 움직이기 전엔 아무 줄도 세지 않아요 (공책 줄 간격 44의 절반, 임시).
-        static let holdDistance: CGFloat = 22
-
-        /// 줄이 지워져 목록이 바뀌었어요. 셈을 모두 처음부터 하고, 지우개가 그 높이를 벗어날 때까지 쉬어요 —
-        /// 지운 줄 아래 줄이 지우개 밑으로 올라와도 계속 문지르는 손길로 같이 지워지지 않게
-        /// (기기 확인: 한 줄을 문질렀는데 아래 줄까지 두 줄이 지워졌어요).
-        mutating func rowsChanged() {
-            states.removeAll()
-            holdY = lastPoint?.y
-        }
-
         /// 지우개가 닿는 점이 `point`로 옮겨졌어요. 이번에 새로 문지름이 끝난 줄을 돌려줘요.
+        /// 한 번 끌기에 한 줄만 지우는 규칙은 `EraserTracker`가 맡아요.
         mutating func move(to point: CGPoint, rows: [RowFrame]) -> [UUID] {
-            lastPoint = point
-            if let hold = holdY {
-                guard abs(point.y - hold) >= Self.holdDistance else { return [] }
-                holdY = nil
-            }
             var finished: [UUID] = []
             for row in rows where Self.isRubbable(row) && !rubbed.contains(row.id) {
                 let zone = Self.zone(of: row)
@@ -333,28 +316,14 @@ enum MealStrokeJudge {
 
     /// 지우개 한 번 긋기 (사용자 결정 2026-12-11 "왼쪽에서 오른쪽으로 지우고/쓰는 동작"): 연필과 같은 규칙(오른쪽 구간 20pt로 시작,
     /// 글자 폭 절반 이상)을 넘은 줄을 지워요. 문지르기(`RubTracker`)와 함께 써요. 글자 없는 빈 줄은 안 지워요.
-    /// 줄이 지워지면 길을 비우고, 지우개가 위아래로 `RubTracker.holdDistance` 움직이기 전까지 쉬어요 —
-    /// 지운 줄 아래 줄이 지우개 밑으로 올라와 같은 손길로 함께 지워지지 않게.
     struct PassTracker {
         private var path: [CGPoint] = []
-        private var lastPoint: CGPoint?
-        private var holdY: CGFloat?
         private(set) var erased: [UUID] = []
 
         init() {}
 
-        mutating func rowsChanged() {
-            path.removeAll()
-            holdY = lastPoint?.y
-        }
-
         /// 지우개가 닿는 점이 `point`로 옮겨졌어요. 이번에 새로 다 그은(지울) 줄을 돌려줘요.
         mutating func move(to point: CGPoint, rows: [RowFrame]) -> [UUID] {
-            lastPoint = point
-            if let hold = holdY {
-                guard abs(point.y - hold) >= RubTracker.holdDistance else { return [] }
-                holdY = nil
-            }
             path.append(point)
             var finished: [UUID] = []
             for row in rows where RubTracker.isRubbable(row) && !erased.contains(row.id) {
@@ -365,6 +334,29 @@ enum MealStrokeJudge {
                 finished.append(row.id)
             }
             return finished
+        }
+    }
+
+    /// 지우개 한 번 끌기 (사용자 결정 2026-12-11 "한 번 끌기에 한 줄만"): 좌우 문지르기(`RubTracker`)나
+    /// 왼쪽 → 오른쪽 한 번 긋기(`PassTracker`)로 **한 줄**을 지우면, 손을 뗄 때까지 아무것도 더 안 지워요 —
+    /// 문지르기 · → 긋기 · 지운 줄 자리로 올라온 아랫줄 모두. 손을 떼면 새 `EraserTracker`로 다시 세요.
+    /// (옛 규칙 "지운 뒤 위아래 22pt 움직이면 다시 셈"은 손이 아래로 24pt 흘렀다 돌아오면 두 줄을 지웠어요 — QA 2026-12-11.)
+    struct EraserTracker {
+        private var rub = RubTracker()
+        private var pass = PassTracker()
+        /// 이번 끌기에 지운 줄 (있으면 끌기가 끝날 때까지 쉬어요).
+        private(set) var erased: UUID?
+
+        init() {}
+
+        /// 지우개가 닿는 점이 `point`로 옮겨졌어요. 이번에 지울 줄이 있으면 돌려줘요 (끌기마다 많아야 한 번).
+        mutating func move(to point: CGPoint, rows: [RowFrame]) -> UUID? {
+            guard erased == nil else { return nil }
+            let rubbed = rub.move(to: point, rows: rows)
+            let passed = pass.move(to: point, rows: rows)
+            guard let id = rubbed.first ?? passed.first else { return nil }
+            erased = id
+            return id
         }
     }
 

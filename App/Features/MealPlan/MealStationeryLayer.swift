@@ -10,6 +10,9 @@ import DesignSystem
 ///   손을 떼면 `onPencilEnd`가 그은 줄이 있는지 알려 줘요 — 있으면 낙서는 바로 사라지고(줄에 긋기 선이 생겨요),
 ///   없으면 낙서가 스르르 사라져요 (`736:37985`). 연필은 제자리로 돌아가요 (사용자 결정 10-10).
 /// - 지우개를 끌면 닿는 점을 `onEraserMove`로 계속 알려요 (문지르기 판정은 화면이). 손을 떼면 제자리로.
+/// - 제자리로 돌아가는 동안(약 0.4초)에도 보이는 자리에서 다시 잡을 수 있어요 — 돌아가는 움직임을 SwiftUI 애니메이션 대신
+///   프레임마다 `offset`을 바꿔 그려서, 누르는 자리가 보이는 자리와 같아요. 그래서 그 터치가 뒤 공책 누르기(새 줄 · 키보드)로
+///   빠지지 않아요 (QA 2026-12-11: 돌아가는 연필을 다시 잡으면 빈 공책 누르기가 됐어요 — 애니메이션은 끝 자리에서 눌림을 받아요).
 /// - 연필 · 지우개만 끌 수 있어요. 줄 위 손가락 밀기는 아무 일도 안 해요 (사용자 결정 10-10).
 /// - 누르는 곳은 그려진 몸통뿐이라, 쉬고 있을 때 옆 빈 곳 · 가져오기 카드 터치를 가로채지 않아요.
 /// - 꾸밈이라 VoiceOver에서 숨겨요 — 줄마다 사용자 지정 동작으로 대신해요 (명세 6장).
@@ -48,6 +51,8 @@ struct MealStationeryLayer<Card: View>: View {
     @State private var pencilDrawing = false
     /// 이번 끌기에서 연필 끝이 지나간 길 전부 (선 시작 · 판정용).
     @State private var pencilPath: [CGPoint] = []
+    /// 제자리로 돌아가는 움직임 (다시 잡으면 멈추고 그 자리부터 끌어요).
+    @State private var returning: [StationeryTool.Kind: Task<Void, Never>] = [:]
 
     /// 낙서가 사라지는 시간 (임시).
     static var doodleFade: Duration { .milliseconds(350) }
@@ -82,6 +87,9 @@ struct MealStationeryLayer<Card: View>: View {
                 DragGesture(minimumDistance: DSSpacing.s0_5, coordinateSpace: .global)
                     .onChanged { value in
                         if dragging == nil {
+                            // 돌아가는 중이면 멈춰요 — 지금 보이는 자리(offset)부터 끌어요.
+                            returning[kind]?.cancel()
+                            returning[kind] = nil
                             dragging = kind
                             dragStart = (rest.wrappedValue, offset.wrappedValue)
                             onToolStart()
@@ -89,7 +97,9 @@ struct MealStationeryLayer<Card: View>: View {
                         guard dragging == kind, let start = dragStart else { return }
                         offset.wrappedValue = CGSize(width: start.offset.width + value.translation.width,
                                                      height: start.offset.height + value.translation.height)
-                        let point = contactPoint(kind, rest: start.frame, translation: value.translation)
+                        let point = contactPoint(kind, rest: start.frame,
+                                                 translation: CGSize(width: start.offset.width + value.translation.width,
+                                                                     height: start.offset.height + value.translation.height))
                         switch kind {
                         case .pencil: movePencil(to: point)
                         case .eraser: onEraserMove(point)
@@ -103,12 +113,50 @@ struct MealStationeryLayer<Card: View>: View {
                         }
                         dragging = nil
                         dragStart = nil
-                        // 제자리로 (손 움직임 줄이기면 튕기지 않고 바로).
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85)) {
-                            offset.wrappedValue = .zero
-                        }
+                        returnHome(kind, offset: offset)
                     }
             )
+    }
+
+    /// 제자리로 돌아가는 움직임 (옛 `.spring(response: 0.4, dampingFraction: 0.85)`와 같은 곡선).
+    static var returnResponse: Double { 0.4 }
+    static var returnDamping: Double { 0.85 }
+    /// 이 시간이 지나면 제자리에 딱 놓아요 (곡선은 이때 거의 0).
+    static var returnDuration: Double { 0.6 }
+
+    /// 처음 옮김 중 `t`초 뒤에 남은 비율 (1 → 0, 감쇠 스프링 · 처음 속도 0).
+    static func returnRemaining(at t: Double) -> Double {
+        let omega = 2 * Double.pi / returnResponse
+        let zeta = returnDamping
+        let damped = omega * (1 - zeta * zeta).squareRoot()
+        return exp(-zeta * omega * t) * (cos(damped * t) + zeta * omega / damped * sin(damped * t))
+    }
+
+    /// 손을 뗀 도구를 제자리로 (손 움직임 줄이기면 튕기지 않고 바로). 프레임마다 `offset`을 바꿔서 누르는 자리가 보이는 자리를 따라가요.
+    private func returnHome(_ kind: StationeryTool.Kind, offset: Binding<CGSize>) {
+        returning[kind]?.cancel()
+        returning[kind] = nil
+        let from = offset.wrappedValue
+        guard !reduceMotion, from != .zero else {
+            offset.wrappedValue = .zero
+            return
+        }
+        returning[kind] = Task { @MainActor in
+            let clock = ContinuousClock()
+            let start = clock.now
+            while !Task.isCancelled {
+                let elapsed = clock.now - start
+                let t = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+                guard t < Self.returnDuration else {
+                    offset.wrappedValue = .zero
+                    returning[kind] = nil
+                    return
+                }
+                let k = Self.returnRemaining(at: t)
+                offset.wrappedValue = CGSize(width: from.width * k, height: from.height * k)
+                try? await Task.sleep(for: .milliseconds(8))
+            }
+        }
     }
 
     /// 연필 끝 / 지우개 닿는 점 (`.global`).

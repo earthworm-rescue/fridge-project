@@ -1,5 +1,6 @@
 import Testing
 import CoreGraphics
+import SwiftUI
 import Foundation
 @testable import Fridge
 
@@ -165,29 +166,50 @@ struct MealStrokeJudgeTests {
         #expect(rub(&tracker, xs: [40, 60, 80], y: 152, rows: [a]).isEmpty)
     }
 
-    @Test("한 끌기로 두 줄을 차례로 문지르면 둘 다")
-    func rubTwoRows() {
-        var tracker = MealStrokeJudge.RubTracker()
+    @Test("한 끌기에 두 줄을 차례로 문질러도 첫 줄만 지워요 (사용자 결정: 한 번 끌기에 한 줄만)")
+    func rubTwoRowsErasesOne() {
+        var tracker = MealStrokeJudge.EraserTracker()
         let xs: [CGFloat] = [40, 60, 80, 60, 40, 60, 80]
-        let first = rub(&tracker, xs: xs, y: 152, rows: [a, b])
-        let second = rub(&tracker, xs: xs, y: 196, rows: [a, b])
+        let first = xs.compactMap { tracker.move(to: CGPoint(x: $0, y: 152), rows: [a, b]) }
+        let second = xs.compactMap { tracker.move(to: CGPoint(x: $0, y: 196), rows: [a, b]) }
         #expect(first == [a.id])
-        #expect(second == [b.id])
+        #expect(second.isEmpty)
+        #expect(tracker.erased == a.id)
     }
 
-    @Test("문질러 지운 줄 아래 줄이 지우개 밑으로 올라와도 남은 문지르기로 같이 지워지지 않아요 (기기 확인)")
-    func noCascadeAfterDelete() {
-        var tracker = MealStrokeJudge.RubTracker()
+    @Test("QA 재현: 문지르며 손이 아래로 24pt 흘렀다 돌아와도 두 번째 줄은 안 지워요")
+    func driftDownAfterRubErasesOnlyOne() {
+        var tracker = MealStrokeJudge.EraserTracker()
+        var hits: [UUID] = []
         // a를 → ← → 로 지워요.
-        #expect(rub(&tracker, xs: [40, 60, 80, 60, 40, 60, 80], y: 152, rows: [a, b]) == [a.id])
-        tracker.rowsChanged()
-        // b가 a 자리로 올라왔어요 (같은 id, 위 끝 138).
+        for x: CGFloat in [40, 60, 80, 60, 40, 60, 80] {
+            if let id = tracker.move(to: CGPoint(x: x, y: 152), rows: [a, b, c]) { hits.append(id) }
+        }
+        #expect(hits == [a.id])
+        // b · c가 한 칸씩 올라왔어요.
         let bUp = Row(id: b.id, name: a.name)
-        // 같은 높이에서 계속 문질러도(꺾기 여러 번) 안 지워요.
-        #expect(rub(&tracker, xs: [100, 120, 60, 120, 60, 120, 60], y: 152, rows: [bUp]).isEmpty)
-        // 지우개가 줄 높이를 벗어났다(22pt 이상) 돌아와 다시 문지르면 그때 지워요.
-        _ = tracker.move(to: CGPoint(x: 60, y: 200), rows: [bUp])
-        #expect(rub(&tracker, xs: [60, 90, 120, 90, 60, 90], y: 152, rows: [bUp]) == [b.id])
+        let cUp = Row(id: c.id, name: b.name)
+        // 계속 문지르며 손이 152 → 176 → 152로 흘렀다 돌아와요 (옛 22pt 규칙은 여기서 b를 지웠어요).
+        let ys: [CGFloat] = [152, 158, 164, 170, 176, 176, 170, 164, 158, 152, 152, 152, 152, 152]
+        let xs: [CGFloat] = [100, 60, 120, 60, 120, 60, 120, 60, 120, 60, 120, 60, 120, 60]
+        for (x, y) in zip(xs, ys) {
+            if let id = tracker.move(to: CGPoint(x: x, y: y), rows: [bUp, cUp]) { hits.append(id) }
+        }
+        // 더 내려가 c 높이에서 문질러도 안 지워요.
+        for x: CGFloat in [40, 60, 80, 60, 40, 60, 80] {
+            if let id = tracker.move(to: CGPoint(x: x, y: 196), rows: [bUp, cUp]) { hits.append(id) }
+        }
+        #expect(hits == [a.id])
+    }
+
+    @Test("손을 떼고 새로 끌면 다시 지워요")
+    func newDragErasesAgain() {
+        var first = MealStrokeJudge.EraserTracker()
+        let xs: [CGFloat] = [40, 60, 80, 60, 40, 60, 80]
+        #expect(xs.compactMap { first.move(to: CGPoint(x: $0, y: 152), rows: [a, b]) } == [a.id])
+        var second = MealStrokeJudge.EraserTracker()
+        let bUp = Row(id: b.id, name: a.name)
+        #expect(xs.compactMap { second.move(to: CGPoint(x: $0, y: 152), rows: [bUp]) } == [b.id])
     }
 
     @Test("줄이 움직이면(셈 도중 위 줄이 사라짐) 그 줄 셈은 처음부터")
@@ -430,17 +452,22 @@ extension MealStrokeJudgeTests {
         #expect(pass(&travel, straight(CGPoint(x: 330, y: 400), CGPoint(x: 20, y: 150)), rows: [a, b, c]).isEmpty)
     }
 
-    @Test("지우개 → 로 지운 뒤 아래 줄이 올라와도, 위아래로 22pt 움직이기 전엔 같은 손길로 안 지워요")
-    func eraserPassHoldAfterDelete() {
-        var tracker = MealStrokeJudge.PassTracker()
-        #expect(pass(&tracker, line(20, 90, y: 152, steps: 35), rows: [a, b]) == [a.id])
-        tracker.rowsChanged()
+    @Test("지우개 → 로 한 줄 지운 뒤엔 같은 끌기의 → · 문지르기 · 올라온 아랫줄 모두 안 지워요")
+    func eraserPassThenRubErasesOnlyOne() {
+        var tracker = MealStrokeJudge.EraserTracker()
+        var hits = line(20, 90, y: 152, steps: 35).compactMap { tracker.move(to: $0, rows: [a, b, c]) }
+        #expect(hits == [a.id])
         // b가 a 자리로, c가 b 자리로 올라왔어요.
         let movedB = Row(id: b.id, name: a.name)
-        let movedC = Row(id: c.id, name: CGRect(x: 32, y: 182, width: 60, height: 28))
-        #expect(pass(&tracker, line(90, 200, y: 152, steps: 55), rows: [movedB, movedC]).isEmpty)
-        // 아래 줄로 내려가 다시 → 하면 지워요.
-        #expect(pass(&tracker, [CGPoint(x: 20, y: 196)] + line(20, 100, y: 196, steps: 40), rows: [movedB, movedC]) == [c.id])
+        let movedC = Row(id: c.id, name: b.name)
+        // 같은 줄에서 계속 → (올라온 b 위).
+        hits += line(90, 200, y: 152, steps: 55).compactMap { tracker.move(to: $0, rows: [movedB, movedC]) }
+        // 좌우로 문지르기.
+        hits += [60, 100, 60, 100, 60, 100].compactMap { tracker.move(to: CGPoint(x: $0, y: 152), rows: [movedB, movedC]) }
+        // 아래 줄로 내려가 다시 → 와 문지르기.
+        hits += ([CGPoint(x: 20, y: 196)] + line(20, 100, y: 196, steps: 40)).compactMap { tracker.move(to: $0, rows: [movedB, movedC]) }
+        hits += [40, 80, 40, 80, 40, 80].compactMap { tracker.move(to: CGPoint(x: $0, y: 196), rows: [movedB, movedC]) }
+        #expect(hits == [a.id])
     }
 
     @Test("지우개 아래위로 문지르기(쓱싹)는 그대로 지워요")
@@ -454,5 +481,17 @@ extension MealStrokeJudgeTests {
         // 같은 움직임은 한 번 긋기로는 안 세요 (가로가 아니에요).
         var passTracker = MealStrokeJudge.PassTracker()
         #expect(pass(&passTracker, points, rows: [a, b]).isEmpty)
+    }
+}
+
+// MARK: 연필 · 지우개 제자리로 돌아가기 (QA 2026-12-11: 돌아가는 중에도 잡을 수 있게 프레임마다 그려요)
+
+extension MealStrokeJudgeTests {
+    @Test("돌아가는 곡선: 처음엔 그대로, 0.4초쯤 거의 제자리, 끝에선 0")
+    func returnCurve() {
+        typealias Layer = MealStationeryLayer<EmptyView>
+        #expect(abs(Layer.returnRemaining(at: 0) - 1) < 0.0001)
+        #expect(abs(Layer.returnRemaining(at: 0.4)) < 0.05)
+        #expect(abs(Layer.returnRemaining(at: Layer.returnDuration)) < 0.005)
     }
 }
