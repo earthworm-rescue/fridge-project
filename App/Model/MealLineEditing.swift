@@ -41,4 +41,29 @@ enum MealLineEditing {
         return .mergeIntoPrevious(name: merged, weekday: previous.weekday ?? current.weekday,
                                   cursor: previous.name.count)
     }
+
+    /// 입력 칸 글자 바뀜을 받아들일지 — 31번째 글자부터 막아요 (명세 10-20, QA 버그 2).
+    enum LengthDecision: Equatable {
+        /// 결과가 상한 이하이거나 글자 수가 줄거나 같아요 (지우기 · 조합 바꾸기).
+        case allow
+        /// 한글 자모 하나라 앞 글자와 합쳐질 수도 있어요 (예: `ㄱ` + `ㅏ` → `가`). 받되, 합쳐지지 않아 상한을 넘으면
+        /// 입력 칸이 치기 전 글자로 되돌려요. (화면 한글 키보드는 자모를 먼저 넣고 그다음 글자로 바꿔요.)
+        case allowIfComposes
+        /// 늘어서 넘어요 — 막아요.
+        case reject
+    }
+
+    /// 이미 쓴 글자는 절대 자르거나 바꾸지 않아요 — 받거나, 막거나, 치기 전으로 되돌릴 뿐이에요.
+    static func lengthDecision(current: String, replacement: String, result: String,
+                               maxLength: Int = 30) -> LengthDecision {
+        if result.count <= maxLength || result.count <= current.count { return .allow }
+        if result.count == maxLength + 1, isHangulJamo(replacement) { return .allowIfComposes }
+        return .reject
+    }
+
+    /// 한글 호환 자모 한 글자(ㄱ–ㅣ)인지.
+    static func isHangulJamo(_ text: String) -> Bool {
+        guard text.unicodeScalars.count == 1, let scalar = text.unicodeScalars.first else { return false }
+        return (0x3131...0x318E).contains(scalar.value)
+    }
 }

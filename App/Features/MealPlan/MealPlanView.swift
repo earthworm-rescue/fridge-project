@@ -73,6 +73,8 @@ struct MealPlanView: View {
         static let rowSpacing: CGFloat = DSSpacing.s4
         /// 탭 바 · 연필에 가리지 않게 목록 아래에 더 두는 자리.
         static let listBottom: CGFloat = 200
+        /// 쓰는 동안 목록 아래에 더 두는 자리: 요일 고르기 띠 48 + 띠 아래 8 (Figma `657:24954`).
+        @MainActor static var dayPickerInset: CGFloat { DayPicker.height + DSSpacing.s2 }
         /// 화면 아래 끝에서 연필 · 지우개 · 가져오기 카드 아래 끝까지 (Figma 93 · 193 · 100).
         static let pencilBottom: CGFloat = 93
         static let eraserBottom: CGFloat = 193
@@ -134,6 +136,7 @@ struct MealPlanView: View {
 
     private var notebook: some View {
         GeometryReader { proxy in
+          ScrollViewReader { scroller in
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.rowSpacing) {
                     ForEach(lines) { line in
@@ -165,12 +168,38 @@ struct MealPlanView: View {
                 .background(alignment: .top) { NotebookPaper(.notebook) }
             }
             .scrollDismissesKeyboard(.interactively)
+            // 쓰는 동안 목록 아래에 요일 고르기 띠(48) + 띠 아래 8만큼 자리를 더해요 — 마지막 줄도 띠 위로 올라와요 (QA 버그 1).
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if editing != nil {
+                    Color.clear.frame(height: Layout.dayPickerInset).allowsHitTesting(false)
+                }
+            }
+            // 쓰는 줄이 늘 띠 위에 보이게 스크롤해요: 줄을 고를 때 · return · ⌫로 줄이 바뀔 때 · 글자를 칠 때 · 키보드가 올라와
+            // 보이는 높이가 바뀔 때 (QA 버그 1).
+            .onChange(of: editing) { _, _ in revealEditor(scroller) }
+            .onChange(of: editorReset.token) { _, _ in revealEditor(scroller) }
+            .onChange(of: draft) { _, _ in revealEditor(scroller, animated: false) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in revealEditor(scroller) }
+          }
         }
         .ignoresSafeArea(.container, edges: .bottom)
         // 연필 · 지우개 · 가져오기 카드는 화면 아래 끝 기준 (공책이 화면 아래 끝까지 닿은 다음에 얹어요).
         // 키보드가 올라와 있으면 숨겨요 (Figma에선 키보드가 덮어 안 보여요).
         .overlay(alignment: .bottomTrailing) {
             if editing == nil { bottomDecor }
+        }
+    }
+
+    /// 쓰는 줄(입력 칸)이 보이게 가장 적게 스크롤해요. 줄이 새로 그려진 다음에 재도록 한 박자 뒤에 해요.
+    private func revealEditor(_ scroller: ScrollViewProxy, animated: Bool = true) {
+        guard editing != nil else { return }
+        DispatchQueue.main.async {
+            guard editing != nil else { return }
+            if animated {
+                withAnimation(.easeOut(duration: 0.2)) { scroller.scrollTo(Line.editor.id) }
+            } else {
+                scroller.scrollTo(Line.editor.id)
+            }
         }
     }
 
@@ -278,7 +307,7 @@ struct MealPlanView: View {
     }
 
     private var showsImportCard: Bool {
-        entries.isEmpty && !importDismissed && store.canImportLastWeek(now: now)
+        MealPlanStore.isBlankPage(entries) && !importDismissed && store.canImportLastWeek(now: now)
     }
 
     private var bottomDecor: some View {

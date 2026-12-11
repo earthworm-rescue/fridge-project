@@ -178,6 +178,23 @@ struct MealPlanStoreTests {
         #expect(store.canImportLastWeek(now: now))
     }
 
+    @Test("빈 줄(태그만 있는 줄 포함)만 있는 장도 빈 장 — 가져오기 카드가 떠요 (임시 결정 2026-12-11)")
+    func importCardOnBlankRowsOnlyPage() throws {
+        _ = try store.add(name: "카레", at: lastWeek)
+        _ = try store.add(name: "", at: now)
+        _ = try store.add(name: "", weekday: 3, at: now)
+        #expect(MealPlanStore.isBlankPage(store.entries(inWeekOf: now)))
+        #expect(store.canImportLastWeek(now: now))
+        let named = try store.add(name: "김치", at: now)
+        #expect(!MealPlanStore.isBlankPage(store.entries(inWeekOf: now)))
+        #expect(!store.canImportLastWeek(now: now))
+        try store.delete(named)
+        // 가져오면 빈 줄 아래에 붙고, 그다음엔 카드가 없어요.
+        #expect(try store.importLastWeek(now: now).map(\.name) == ["카레"])
+        #expect(store.entries(inWeekOf: now).map(\.name) == ["", "", "카레"])
+        #expect(!store.canImportLastWeek(now: now))
+    }
+
     @Test("가져오기 카드를 닫으면 그 주엔 다시 안 나와요")
     func importCardDismissal() {
         let defaults = UserDefaults(suiteName: "MealImportCardDismissalTests")!

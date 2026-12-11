@@ -52,4 +52,23 @@ struct MealLineEditingTests {
         #expect(MealLineEditing.backspaceAtStart(current: Line(name: "b"), previous: nil) == .none)
         #expect(MealLineEditing.backspaceAtStart(current: Line(name: ""), previous: nil) == .none)
     }
+
+    @Test("30자 상한: 늘어서 넘는 입력은 막고, 합쳐질 수 있는 자모는 받고, 조합 · 지우기는 허용 (QA 버그 2)")
+    func lengthCap() {
+        let full = String(repeating: "가", count: 29) + "정"
+        let n29 = String(repeating: "가", count: 29)
+        func decide(_ current: String, _ replacement: String, _ result: String) -> MealLineEditing.LengthDecision {
+            MealLineEditing.lengthDecision(current: current, replacement: replacement, result: result)
+        }
+        #expect(decide(full, "ㄱ", full + "ㄱ") == .allowIfComposes)
+        #expect(decide(full, "ab", full + "ab") == .reject)
+        #expect(decide(full, "a", full + "a") == .reject)
+        #expect(decide(full, "", String(full.dropLast())) == .allow)
+        #expect(decide("김치ㄱ", "기", "김치기") == .allow)
+        #expect(decide(n29, "ㄱ", n29 + "ㄱ") == .allow)
+        #expect(decide(n29 + "ㄱ", "ㅏ", n29 + "ㄱㅏ") == .allowIfComposes)
+        #expect(decide(n29, "ㄱㄴ", n29 + "ㄱㄴ") == .reject)
+        #expect(MealLineEditing.isHangulJamo("ㅏ"))
+        #expect(!MealLineEditing.isHangulJamo("가"))
+    }
 }

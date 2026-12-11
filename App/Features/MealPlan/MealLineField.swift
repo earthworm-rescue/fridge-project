@@ -110,6 +110,8 @@ struct MealLineField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: MealLineField
         var appliedToken = -1
+        /// 합쳐질 줄 알고 받은 자모 바로 전 글자 · 커서(UTF-16) — 넘치면 여기로 되돌려요.
+        var pendingSnapshot: (text: String, cursor: Int)?
 
         init(_ parent: MealLineField) { self.parent = parent }
 
@@ -124,12 +126,41 @@ struct MealLineField: UIViewRepresentable {
         }
 
         @objc func editingChanged(_ field: UITextField) {
-            // 31번째 글자부터 막아요 (명세 10-20). 한글 조합이 끝난 뒤에만 잘라요.
-            if field.markedTextRange == nil, let text = field.text, text.count > parent.maxLength {
-                field.text = String(text.prefix(parent.maxLength))
+            // 30자 상한은 `shouldChangeCharactersIn`에서 막아요 (QA 버그 2). 여기서는 앞 30자로 자르지 않아요 —
+            // 합쳐질 줄 알고 받은 자모가 안 합쳐져 넘쳤을 때만, 치기 전 글자 · 커서로 통째 되돌려요 (조합 중엔 안 건드려요).
+            if field.markedTextRange == nil, let snapshot = pendingSnapshot {
+                pendingSnapshot = nil
+                if (field.text ?? "").count > parent.maxLength, let field = field as? Field {
+                    field.text = snapshot.text
+                    field.restoreSelection(utf16Offset: snapshot.cursor)
+                    field.resetKeyboardComposition()
+                }
             }
             let text = field.text ?? ""
             if parent.text != text { parent.text = text }
+        }
+
+        /// 31번째 글자부터 막아요 (명세 10-20, QA 버그 2).
+        /// 이미 쓴 글자는 건드리지 않고, 결과가 30자를 넘는 바뀜만 거절해요. 한글 조합(자모 → 글자)은 결과가 30자 이하면
+        /// 그대로 두고, 지우기 · 줄이기는 늘 허용해요 (⌫ 자모 지우기 그대로).
+        func textField(_ textField: UITextField, shouldChangeCharactersIn range: NSRange,
+                       replacementString string: String) -> Bool {
+            let current = textField.text ?? ""
+            guard let swiftRange = Range(range, in: current) else { return true }
+            let result = current.replacingCharacters(in: swiftRange, with: string)
+            switch MealLineEditing.lengthDecision(current: current, replacement: string, result: result,
+                                                  maxLength: parent.maxLength) {
+            case .allow:
+                pendingSnapshot = nil
+                return true
+            case .allowIfComposes:
+                pendingSnapshot = (current, range.location)
+                return true
+            case .reject:
+                pendingSnapshot = nil
+                (textField as? Field)?.resetKeyboardComposition()
+                return false
+            }
         }
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
@@ -169,6 +200,22 @@ struct MealLineField: UIViewRepresentable {
                 return
             }
             super.deleteBackward()
+        }
+
+        func restoreSelection(utf16Offset: Int) {
+            if let position = position(from: beginningOfDocument, offset: utf16Offset) {
+                selectedTextRange = textRange(from: position, to: position)
+            }
+        }
+
+        /// 거절한 자모를 키보드가 "조합 중"으로 기억하지 않게 해요 — 그렇지 않으면 다음 모음이 앞 글자를 덮어써요 (QA 버그 2).
+        func resetKeyboardComposition() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if markedTextRange != nil { unmarkText() }
+                inputDelegate?.textWillChange(self)
+                inputDelegate?.textDidChange(self)
+            }
         }
 
         override func didMoveToWindow() {

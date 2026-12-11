@@ -172,7 +172,13 @@ struct MealPlanStore {
     /// 가져오기 카드를 보일지 (사용자 결정 2026-12-11): **이번 주 장이 비어 있고** 지난주에 안 그은 줄이 있을 때만.
     /// 카드를 닫았는지는 화면이 따로 봐요 (`MealImportCardDismissal`).
     func canImportLastWeek(now: Date = .now) -> Bool {
-        entries(inWeekOf: now).isEmpty && !pendingLastWeekEntries(now: now).isEmpty
+        Self.isBlankPage(entries(inWeekOf: now)) && !pendingLastWeekEntries(now: now).isEmpty
+    }
+
+    /// "빈 장": 이름 있는 줄이 하나도 없음 — 이름 없는 빈 줄(태그만 있는 줄 포함)만 있어도 빈 장으로 봐요
+    /// (임시 결정 2026-12-11, `docs/decisions.md` 미정). 카운터와 같은 기준(`counts`).
+    static func isBlankPage(_ list: [MealPlanEntry]) -> Bool {
+        !list.contains(where: counts)
     }
 
     /// 지난주의 안 그은 줄을 이번 주 장 맨 아래로 복사해요 (순서 · 이름 · 요일 · 카탈로그 키 유지, 안 그은 상태).
