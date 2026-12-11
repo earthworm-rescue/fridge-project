@@ -110,29 +110,26 @@ struct RootView: View {
             if new == .kitchen, old != .kitchen { enterKitchen(.returnFromOtherTab) }
             if old == .kitchen, new != .kitchen { guide.leave() }
         }
+        // 진짜로 떠남(홈 · 다른 앱). 이 UIKit 알림은 `sceneDidEnterBackground` 안에서 바로 오고, iOS는 그 뒤에 앱 전환기
+        // 사진을 찍어요. `scenePhase`의 `.background`는 이보다 0.03~0.1초 늦어요 (시뮬레이터 로그) — 지난번(59f56c8)
+        // `.background`에서만 되돌렸을 땐 사진에 3번이 남았다고 해서, 가장 이른 이 순간에 1번으로 되돌리고 바로 그려요.
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.didEnterBackgroundNotification)) { note in
+            resetForBackground(scene: note.object as? UIWindowScene)
+        }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .background:
                 wasInBackground = true
-                // 1~4번은 돌아오면 1번부터 — 비활성 때 덮어 둔 1번 모습 그대로 진짜로 되돌려요 (움직임 없이).
-                if tab == .kitchen {
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) { guide.prepareForSnapshot() }
-                }
+                resetForBackground(scene: nil)
                 guide.leave()
                 // 다음에 앱을 새로 켤 때 iOS가 지난번 화면 사진(이 순간 · 앱 전환기에서 찍힌 것)을 시작 화면 대신 띄우고
                 // 첫 화면으로 겹쳐 바꾸지 않게 해요 — 첫 방문 4번 클로즈업 · "냉장고 문을 열게요!"가 1번 위에 반투명으로
                 // 비쳐 보인 실기기 제보(2026-12-08)의 유력한 원인이에요. 앱 전환기 사진은 그대로 찍혀요.
                 UIApplication.shared.ignoreSnapshotOnNextApplicationLaunch()
             case .inactive:
-                // iOS가 앱 전환기 사진을 찍기 전에, 돌아왔을 때 보일 첫 방문 1번 모습으로 움직임 없이 바로 덮어요 (3번 멘트 ·
-                // 반짝임 · 4번 장면이 사진에 남아 돌아올 때 1번 위에 비치던 문제). 백그라운드에서 찍는 사진엔 늦어요 (시뮬레이터로
-                // 확인 2026-12-09). 진행은 그대로라 제어 센터 · 알림 센터만 내렸다 올리면 하던 대로 이어져요.
-                guard tab == .kitchen else { return }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { guide.coverForSnapshot() }
+                // 제어 센터 · 알림 센터 · 앱 전환기 · 홈으로 나가는 중. 화면은 하던 그대로 둬요 (2026-12-09 사용자 결정) —
+                // 1번으로 되돌리는 건 진짜로 떠났을 때(위 `didEnterBackgroundNotification`)만.
+                guide.becameInactive()
             case .active:
                 if wasInBackground {
                     wasInBackground = false
@@ -204,10 +201,21 @@ struct RootView: View {
         return overlay
     }
 
+    /// 앱이 백그라운드로 갔어요. 부엌 1~4번이면 움직임 없이 1번으로 되돌리고, iOS가 앱 전환기 사진을 찍기 전에
+    /// 바로 그려 둬요 (`scene`의 창을 지금 배치). 두 번 불려도 같아요 (알림 · `scenePhase`).
+    private func resetForBackground(scene: UIWindowScene?) {
+        guard tab == .kitchen else { return }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { guide.prepareForSnapshot() }
+        guard let scene else { return }
+        for window in scene.windows { window.layoutIfNeeded() }
+        CATransaction.flush()
+    }
+
     /// 4번 장면이 시작한 뒤 흐른 시간. 장면이 없으면 `nil`. Debug `-firstVisitDoorAt`이면 그 시각에 멈춰요.
     private func doorSceneElapsed(at date: Date) -> Double? {
-        // 비활성 동안 1번 모습으로 덮는 중이면 평소 부엌 (`KitchenGuide.coverForSnapshot`).
-        guard let start = guide.doorSceneStart, !guide.isCoveredForSnapshot else { return nil }
+        guard let start = guide.doorSceneStart else { return nil }
         return launchDoorElapsed ?? date.timeIntervalSince(start)
     }
 

@@ -255,7 +255,7 @@ struct FirstVisitGuideTests {
         #expect(guide.isOpeningFridge == false)
     }
 
-    @Test("홈으로 나가면 (3번 · 다가가기 · 문 열림 중) 비활성에 바로 1번 모습, 백그라운드에 진짜로 1번 — 1번 멘트 다 쓴 채, 반짝임 · 4번 장면 없음",
+    @Test("홈으로 나가면 (3번 · 다가가기 · 문 열림 중) 비활성 동안은 하던 장면 그대로, 백그라운드에 진짜로 1번 — 1번 멘트 다 쓴 채, 반짝임 · 4번 장면 없음",
           arguments: ["step3", "pushIn", "door"])
     func inactiveReturnsToStepOne(moment: String) async throws {
         let sleeper = ManualSleeper()
@@ -272,15 +272,14 @@ struct FirstVisitGuideTests {
             #expect(guide.doorSceneStart != nil)
         }
         #expect(guide.overlay?.showsSparkle == true)
-        // 비활성 (앱 전환기 사진 전): 보이는 것만 1번.
-        guide.coverForSnapshot()
-        #expect(guide.isCoveredForSnapshot, "덮는 동안 바깥은 4번 장면 대신 평소 부엌을 그려요")
-        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: false))
-        #expect(guide.speech.shownText == FairyLines.firstVisit)
-        #expect(guide.speech.shownRevealed == FairyLines.firstVisit.count)
-        #expect(guide.speech.shownMouth == .closed)
-        #expect(!guide.speech.isHopping)
-        // 백그라운드: 진짜로 1번.
+        let sceneStart = guide.doorSceneStart
+        // 비활성 (홈으로 나가는 중 — 제어 센터와 구별할 수 없어요): 보이는 것은 그대로.
+        guide.becameInactive()
+        #expect(guide.isInactive)
+        #expect(guide.overlay?.showsSparkle == true, "3번 반짝임 그대로")
+        #expect(guide.speech.message == FairyLines.firstVisitOpening, "3번 멘트 그대로")
+        #expect(guide.doorSceneStart == sceneStart, "4번 장면 그대로")
+        // 백그라운드 (진짜로 떠남, 앱 전환기 사진 전): 진짜로 1번.
         guide.prepareForSnapshot()
         #expect(guide.doorSceneStart == nil, "4번 장면 없음 → 부엌 원래 크기 · 카드 · 탭 바 그대로")
         #expect(FirstVisitDoorTimeline.frame(at: nil) == .rest)
@@ -296,9 +295,8 @@ struct FirstVisitGuideTests {
         guide.enter(.returnFromBackground, animated: true)
         #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false), "돌아오면 화살표 새로")
         guide.becameActive()
-        #expect(!guide.isCoveredForSnapshot)
+        #expect(!guide.isInactive)
         #expect(guide.speech.message == FairyLines.firstVisit)
-        #expect(guide.speech.shownText == FairyLines.firstVisit)
         #expect(!guide.speech.isTyping)
         #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false))
         await waitFor(sleeper, [3])
@@ -328,15 +326,18 @@ struct FirstVisitGuideTests {
         let line = guide.speech.message
         #expect(line == FairyLines.firstVisitOpening)
 
-        guide.coverForSnapshot()
-        #expect(guide.overlay == FirstVisitOverlayState(showsArrow: false, showsSparkle: false))
-        #expect(guide.speech.shownText == FairyLines.firstVisit, "사진엔 1번 멘트")
-        #expect(guide.speech.message == line, "말하던 멘트는 그대로")
-        #expect(guide.doorSceneStart == sceneStart, "4번 장면 시계도 그대로 (보이는 건 평소 부엌)")
+        let overlay = guide.overlay
+        guide.becameInactive()
+        // 제어 센터를 내린 동안에도 하던 장면이 그대로 보여요 (1번 모습으로 덮지 않아요, 2026-12-09 사용자 결정).
+        #expect(guide.overlay == overlay, "반짝임 · 화살표 그대로")
+        #expect(guide.overlay?.showsSparkle == true)
+        #expect(guide.speech.message == line, "3번 멘트 그대로")
+        #expect(guide.doorSceneStart == sceneStart, "4번 장면 시계 · 모습 그대로")
         #expect(guide.isOpeningFridge)
+        #expect(guide.isFirstVisit)
 
         if moment == "pushIn" {
-            // 덮어 둔 동안 장면이 끝나도 시트는 돌아올 때까지 미뤄요 (그 사이 백그라운드로 가면 1번부터라).
+            // 비활성 동안 장면이 끝나도 시트는 돌아올 때까지 미뤄요 (클로즈업이 그대로 보이고, 그 사이 백그라운드로 가면 1번부터라).
             await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt])
             await sleeper.fire(FirstVisitDoorTimeline.sheetAt)
             await settle { false }
@@ -344,9 +345,9 @@ struct FirstVisitGuideTests {
         }
 
         guide.becameActive()
-        #expect(!guide.isCoveredForSnapshot)
+        #expect(!guide.isInactive)
         #expect(guide.overlay?.showsSparkle == true, "3번 반짝임 그대로")
-        #expect(guide.speech.shownText == line)
+        #expect(guide.speech.message == line)
         #expect(guide.doorSceneStart == sceneStart)
         // 남은 시계대로 이어져요.
         if moment == "step3" {
@@ -369,7 +370,7 @@ struct FirstVisitGuideTests {
         await waitFor(sleeper, [FirstVisitFlow.openingHold])
         await sleeper.fire(FirstVisitFlow.openingHold)
         await settle { guide.doorSceneStart != nil }
-        guide.coverForSnapshot()
+        guide.becameInactive()
         await waitFor(sleeper, [FirstVisitDoorTimeline.sheetAt])
         await sleeper.fire(FirstVisitDoorTimeline.sheetAt)
         await settle { false }
@@ -387,9 +388,8 @@ struct FirstVisitGuideTests {
         let (doneGuide, _) = try makeGuide("FirstVisitGuideTests.inactiveDone", sleeper: sleeper, progress: .done)
         doneGuide.enter(.appLaunch, animated: true)
         let line = doneGuide.speech.message
-        doneGuide.coverForSnapshot()
-        #expect(!doneGuide.isCoveredForSnapshot)
-        #expect(doneGuide.speech.shownText == line)
+        doneGuide.becameInactive()
+        #expect(doneGuide.speech.message == line)
         doneGuide.prepareForSnapshot()
         #expect(doneGuide.speech.message == line)
         #expect(doneGuide.overlay == nil)

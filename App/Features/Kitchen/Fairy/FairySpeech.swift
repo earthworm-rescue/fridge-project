@@ -80,21 +80,8 @@ final class FairySpeech {
     var isTyping: Bool { task != nil }
     /// 지금 멘트가 폴짝으로 시작하는지 (`say(_:animated:hop:)`의 `hop`).
     @ObservationIgnored private var hopsThisLine = false
-    /// 폴짝 중 (글자가 아직 하나도 안 나왔고 이 멘트가 폴짝으로 시작해요). 가림 글자를 보이는 동안엔 아니에요.
-    var isHopping: Bool { isTyping && revealed == 0 && hopsThisLine && coverText == nil }
-
-    /// 앱 전환기 사진용으로 잠깐 덮어 보이는 글자 (`cover`). 있으면 카드는 말하던 것 대신 이 글자를 다 쓴 채 · 입 다물고
-    /// 보여요. 말하던 멘트 · 한 글자씩 시계는 그대로 둬요 — 덮개를 걷으면 (`cover(nil)`) 하던 대로 이어져요.
-    private(set) var coverText: String?
-    /// 카드에 보일 멘트 · 글자 수 · 입.
-    var shownText: String { coverText ?? message }
-    var shownRevealed: Int { coverText?.count ?? revealed }
-    var shownMouth: FairyMouth { coverText == nil ? mouth : .closed }
-
-    /// 카드에 `text`를 덮어 보여요 (`nil`이면 걷어요).
-    func cover(_ text: String?) {
-        coverText = text
-    }
+    /// 폴짝 중 (글자가 아직 하나도 안 나왔고 이 멘트가 폴짝으로 시작해요).
+    var isHopping: Bool { isTyping && revealed == 0 && hopsThisLine }
 
     init(message: String = "",
          sleep: @escaping @Sendable (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
