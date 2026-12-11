@@ -1,0 +1,148 @@
+import Testing
+import CoreGraphics
+import Foundation
+@testable import Fridge
+
+@Suite("식단표 연필 · 지우개 판정 (명세 10-10 · 11 · 12)")
+struct MealStrokeJudgeTests {
+    typealias Row = MealStrokeJudge.RowFrame
+
+    // 줄 이름 글자: x 32부터 폭 100, 높이 28, 줄 간격 44 (Figma 공책).
+    let a = Row(id: UUID(), name: CGRect(x: 32, y: 138, width: 100, height: 28))
+    let b = Row(id: UUID(), name: CGRect(x: 32, y: 182, width: 100, height: 28))
+    let c = Row(id: UUID(), name: CGRect(x: 32, y: 226, width: 60, height: 28))
+
+    private func line(_ x0: CGFloat, _ x1: CGFloat, y: CGFloat, steps: Int = 10) -> [CGPoint] {
+        (0...steps).map { CGPoint(x: x0 + (x1 - x0) * CGFloat($0) / CGFloat(steps), y: y) }
+    }
+
+    // MARK: 연필 — 절반 규칙
+
+    @Test("글자 폭 절반 이상 가로로 지나가면 그어요")
+    func halfOrMore() {
+        #expect(MealStrokeJudge.struckRows(stroke: line(32, 82, y: 152), rows: [a]) == [a.id]) // 정확히 50%
+        #expect(MealStrokeJudge.struckRows(stroke: line(20, 200, y: 150), rows: [a]) == [a.id]) // 글자 밖까지
+    }
+
+    @Test("절반이 안 되면 안 그어요")
+    func lessThanHalf() {
+        #expect(MealStrokeJudge.struckRows(stroke: line(32, 80, y: 152), rows: [a]).isEmpty) // 48%
+        #expect(MealStrokeJudge.coverage(of: line(32, 80, y: 152), over: a) < 0.5)
+    }
+
+    @Test("글자 밖 가로 부분은 세지 않아요")
+    func outsideTextNotCounted() {
+        // 글자 오른쪽 끝 132 너머로 길게 그어도 글자 위는 100–132 = 32%.
+        #expect(MealStrokeJudge.coverage(of: line(100, 300, y: 152), over: a) == 0.32)
+    }
+
+    @Test("같은 자리를 왔다 갔다 해도 한 번만 세요")
+    func overlapCountedOnce() {
+        let zigzag = line(32, 62, y: 150) + line(62, 32, y: 154) + line(32, 62, y: 150)
+        #expect(MealStrokeJudge.coverage(of: zigzag, over: a) == 0.3)
+        #expect(MealStrokeJudge.struckRows(stroke: zigzag, rows: [a]).isEmpty)
+    }
+
+    @Test("줄 판정 띠는 글자 위아래 6pt까지 — 그 밖은 줄 위가 아니에요")
+    func band() {
+        #expect(MealStrokeJudge.struckRows(stroke: line(32, 132, y: 133), rows: [a]) == [a.id]) // 위로 5
+        #expect(MealStrokeJudge.struckRows(stroke: line(32, 132, y: 171), rows: [a]) == [a.id]) // 아래로 5
+        #expect(MealStrokeJudge.struckRows(stroke: line(32, 132, y: 175), rows: [a, b]).isEmpty) // 두 줄 사이
+    }
+
+    @Test("세로로 그으면 여러 줄을 지나도 아무 줄도 안 그어요")
+    func vertical() {
+        let stroke = [CGPoint(x: 60, y: 120), CGPoint(x: 62, y: 280)]
+        #expect(MealStrokeJudge.struckRows(stroke: stroke, rows: [a, b, c]).isEmpty)
+    }
+
+    @Test("한 번에 여러 줄을 그으면 지나간 줄 모두 (사용자 결정 10-10)")
+    func multiRow() {
+        // a를 가로로 → 아래로 내려와 b를 가로로 (지그재그 한 획).
+        let stroke = line(32, 132, y: 152) + line(132, 32, y: 196)
+        #expect(MealStrokeJudge.struckRows(stroke: stroke, rows: [a, b, c]) == [a.id, b.id])
+    }
+
+    @Test("완만한 대각선: 띠 안에서 덮은 가로 길이로 판정")
+    func diagonal() {
+        // y 132 → 172 (띠 높이 40)을 지나며 x 32 → 132: 띠 안 가로 100 = 100%.
+        #expect(MealStrokeJudge.struckRows(stroke: [CGPoint(x: 32, y: 132), CGPoint(x: 132, y: 172)], rows: [a]) == [a.id])
+        // 가파른 대각선: 같은 띠를 x 20만큼만 → 20%.
+        #expect(MealStrokeJudge.struckRows(stroke: [CGPoint(x: 40, y: 100), CGPoint(x: 80, y: 260)], rows: [a]).isEmpty)
+    }
+
+    @Test("빈 선 · 점 하나 · 줄 밖 낙서는 아무 줄도 안 그어요")
+    func emptyAndOutside() {
+        #expect(MealStrokeJudge.struckRows(stroke: [], rows: [a]).isEmpty)
+        #expect(MealStrokeJudge.struckRows(stroke: [CGPoint(x: 60, y: 150)], rows: [a]).isEmpty)
+        #expect(MealStrokeJudge.struckRows(stroke: line(32, 300, y: 500), rows: [a, b, c]).isEmpty)
+        #expect(MealStrokeJudge.struckRows(stroke: line(32, 300, y: 500), rows: []).isEmpty)
+    }
+
+    @Test("겹치는 구간 합치기")
+    func covered() {
+        #expect(MealStrokeJudge.covered([0...10, 5...20, 30...40]) == 30)
+        #expect(MealStrokeJudge.covered([]) == 0)
+    }
+
+    // MARK: 지우개 — 문지르기
+
+    private func rub(_ tracker: inout MealStrokeJudge.RubTracker, xs: [CGFloat], y: CGFloat, rows: [Row]) -> [UUID] {
+        xs.flatMap { tracker.move(to: CGPoint(x: $0, y: y), rows: rows) }
+    }
+
+    @Test("좌우로 문지르면(→ ← →) 그 줄 한 번")
+    func rubDetected() {
+        var tracker = MealStrokeJudge.RubTracker()
+        let result = rub(&tracker, xs: [40, 60, 80, 60, 40, 60, 80, 60, 40], y: 152, rows: [a, b])
+        #expect(result == [a.id])
+        #expect(tracker.rubbed == [a.id])
+    }
+
+    @Test("짧은 이름도 글자 너머(오른쪽 48pt까지)로 문지르면 돼요")
+    func rubBeyondShortName() {
+        var tracker = MealStrokeJudge.RubTracker()
+        // c: 이름 x 32–92. 70 ↔ 130으로 문질러요 (글자 끝 너머 38pt).
+        #expect(rub(&tracker, xs: [70, 100, 130, 100, 70, 100, 130], y: 240, rows: [c]) == [c.id])
+    }
+
+    @Test("놓기만 · 한 방향으로 지나가기는 문지르기가 아니에요")
+    func noRubWithoutBackAndForth() {
+        var still = MealStrokeJudge.RubTracker()
+        #expect(rub(&still, xs: [60, 60, 60, 60], y: 152, rows: [a]).isEmpty)
+        var pass = MealStrokeJudge.RubTracker()
+        #expect(rub(&pass, xs: [0, 40, 80, 120, 160], y: 152, rows: [a]).isEmpty)
+    }
+
+    @Test("손 떨림(8pt보다 짧은 왕복)은 세지 않아요")
+    func jitterIgnored() {
+        var tracker = MealStrokeJudge.RubTracker()
+        #expect(rub(&tracker, xs: [60, 63, 60, 63, 60, 63, 60, 63], y: 152, rows: [a]).isEmpty)
+    }
+
+    @Test("한 번 끌기에서 같은 줄은 한 번만 (선을 지운 줄이 바로 지워지지 않게)")
+    func oncePerDrag() {
+        var tracker = MealStrokeJudge.RubTracker()
+        let xs: [CGFloat] = [40, 60, 80, 60, 40, 60, 80]
+        #expect(rub(&tracker, xs: xs, y: 152, rows: [a]) == [a.id])
+        #expect(rub(&tracker, xs: xs + xs, y: 152, rows: [a]).isEmpty)
+    }
+
+    @Test("줄 띠를 벗어나면 그 줄 셈은 처음부터")
+    func leavingResets() {
+        var tracker = MealStrokeJudge.RubTracker()
+        _ = rub(&tracker, xs: [40, 60, 80, 60, 40], y: 152, rows: [a]) // → ← 까지
+        _ = tracker.move(to: CGPoint(x: 40, y: 400), rows: [a])     // 벗어남
+        #expect(rub(&tracker, xs: [40, 60, 80], y: 152, rows: [a]).isEmpty)
+    }
+
+    @Test("한 끌기로 두 줄을 차례로 문지르면 둘 다")
+    func rubTwoRows() {
+        var tracker = MealStrokeJudge.RubTracker()
+        let xs: [CGFloat] = [40, 60, 80, 60, 40, 60, 80]
+        let first = rub(&tracker, xs: xs, y: 152, rows: [a, b])
+        let second = rub(&tracker, xs: xs, y: 196, rows: [a, b])
+        #expect(first == [a.id])
+        #expect(second == [b.id])
+    }
+}

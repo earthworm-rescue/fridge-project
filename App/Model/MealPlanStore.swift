@@ -114,6 +114,15 @@ struct MealPlanStore {
         try context.save()
     }
 
+    /// 실행취소: 지우개로 지운 선을 그 전 모습(같은 그은 시각 · 같은 선 모양)으로 되돌려요.
+    func restoreDone(_ entry: MealPlanEntry, doneAt: Date?, strokeSeed: Int?, at date: Date = .now) throws {
+        entry.isDone = true
+        entry.doneAt = doneAt ?? date
+        entry.strokeSeed = strokeSeed ?? Int.random(in: 0..<Int(Int32.max))
+        entry.updatedAt = date
+        try context.save()
+    }
+
     /// 줄 지우기. 되돌리기 값을 돌려줘요.
     @discardableResult
     func delete(_ entry: MealPlanEntry) throws -> RemovedEntry {

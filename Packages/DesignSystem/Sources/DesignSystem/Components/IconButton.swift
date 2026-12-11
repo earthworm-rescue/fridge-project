@@ -52,14 +52,25 @@ public struct IconButtonStyle: ButtonStyle {
 
     @Environment(\.isEnabled) private var isEnabled
 
+    @ViewBuilder
     public func makeBody(configuration: Configuration) -> some View {
         let side = IconButton.diameter(style)
-        configuration.label
+        let drawn = configuration.label
             .frame(width: side, height: side)
             .background(Circle().fill(Self.background(style, pressed: configuration.isPressed, isEnabled: isEnabled)))
-            .frame(width: DSSize.s11, height: DSSize.s11)
-            .contentShape(Rectangle())
+        if style == .accent {
+            // Accent(40)는 자리를 그리는 원 크기 40으로만 차지하고, 누르는 영역만 사방 2씩 넓혀 44로 둬요.
+            // (자리까지 44면 위 바에서 `+`가 Figma보다 2pt 안쪽 · 카운터와 사이 10이 돼요 — 식단표 QA D1.)
+            drawn.contentShape(Rectangle().inset(by: -Self.accentHitOutset))
+        } else {
+            drawn
+                .frame(width: DSSize.s11, height: DSSize.s11)
+                .contentShape(Rectangle())
+        }
     }
+
+    /// Accent 버튼의 누르는 영역이 그리는 원(40) 밖으로 나가는 양 — 사방 2 → 44.
+    public static let accentHitOutset: CGFloat = (DSSize.s11 - DSSize.s10) / 2
 
     static func background(_ style: IconButton.Style, pressed: Bool, isEnabled: Bool = true) -> Color {
         if style == .accent {

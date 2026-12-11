@@ -75,6 +75,19 @@ struct MealPlanStoreTests {
         #expect(store.counter(inWeekOf: now) == .init(done: 1, total: 2))
     }
 
+    @Test("지우개로 지운 선 실행취소: 같은 그은 시각 · 같은 선 모양으로")
+    func restoreDone() throws {
+        let entry = try store.add(name: "카레", at: now)
+        try store.setDone(entry, true, at: now)
+        let doneAt = entry.doneAt, seed = entry.strokeSeed
+        #expect(seed != nil)
+        try store.setDone(entry, false, at: now)
+        #expect(entry.strokeSeed == nil)
+        try store.restoreDone(entry, doneAt: doneAt, strokeSeed: seed, at: now)
+        #expect(entry.isDone && entry.doneAt == doneAt && entry.strokeSeed == seed)
+        #expect(store.counter(inWeekOf: now) == .init(done: 1, total: 1))
+    }
+
     @Test("50줄 안전 상한")
     func cap() throws {
         for i in 0..<MealPlanStore.maxRowsPerWeek { try store.add(name: "요리\(i)", at: now) }
