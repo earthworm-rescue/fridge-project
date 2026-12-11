@@ -5,6 +5,7 @@ import DesignSystem
 /// 요리 카드 고르기 (Figma `식단표/재료추가` `241:11788`, 명세 4장 · 10-14 · 10-15, 3단계).
 /// 공책 화면 위를 전체로 덮어요. 탭 바는 앱 틀(`RootView`)이 그 위에 그려서 그대로 보여요.
 /// - 가운데 카드를 누르거나 아래로 끌어 내리면 그 요리가 이번 주 장 맨 아래에 요일 없이 들어가고, 위 카운터가 +1.
+/// - 카운터 링 = 메인 카운터와 같은 이번 주 진행률(다 만든 ÷ 적은, 빈 줄 뺌). 넣으면 적은 수가 늘어 링이 줄어요.
 /// - 좌우로 밀거나 양옆 카드를 누르면 이전 · 다음 카드. 끝에서 처음으로 돌아가요.
 /// - 체크 버튼 = 닫고 공책으로. `직접 추가할래요 →` = 닫고 공책 새 줄에 쓰기.
 /// 넣기 · 닫기 · 토스트는 공책 화면(`MealPlanView`)이 맡아요 (`onAdd`가 넣었으면 true).
@@ -12,6 +13,8 @@ struct DishPickerView: View {
     @State var deck: DishPickerDeck
     /// 이 화면을 연 뒤 넣은 요리 수 (10-15 "위 숫자 = 이 화면에서 넣은 수").
     let addedCount: Int
+    /// 이번 주 카운터 (메인 `Filled` 카운터와 같은 값) — 링 진행률에 써요. 넣을 때마다 바깥에서 새 값이 와요.
+    let weekCounter: MealPlanStore.Counter
     let onAdd: (DishCatalog.Dish) -> Bool
     let onDone: () -> Void
     let onTypeInstead: () -> Void
@@ -41,10 +44,15 @@ struct DishPickerView: View {
         static let guideText = "마음에 드는 음식을 밑으로 당겨서\n이번주 요리로 추가해보세요!"
     }
 
+    /// 카운터 링 진행률 — 메인 카운터와 같은 계산(다 만든 ÷ 적은, 적은 게 0이면 0 = 숨김).
+    static func ringFraction(_ counter: MealPlanStore.Counter) -> Double {
+        ProgressCounter.fraction(done: counter.done, total: counter.total)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             TopBar {
-                ProgressCounter(count: addedCount)
+                ProgressCounter(count: addedCount, fraction: Self.ringFraction(weekCounter))
                     .accessibilityLabel("이번에 넣은 요리 \(addedCount)개")
                 // Figma `Done Button` `1575:25033` = `Button/Icon` Style=Accent 인스턴스(안쪽 `1035:1466` = Accent 변형) + 흰 체크.
                 IconButton(.check, label: "다 골랐어요", style: .accent, action: onDone)
@@ -265,5 +273,5 @@ extension DishCatalog.CardColor {
 }
 
 #Preview("Dish Picker") {
-    DishPickerView(deck: DishPickerDeck(seed: 1), addedCount: 2, onAdd: { _ in true }, onDone: {}, onTypeInstead: {})
+    DishPickerView(deck: DishPickerDeck(seed: 1), addedCount: 2, weekCounter: .init(done: 2, total: 5), onAdd: { _ in true }, onDone: {}, onTypeInstead: {})
 }

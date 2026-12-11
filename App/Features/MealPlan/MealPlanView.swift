@@ -138,7 +138,7 @@ struct MealPlanView: View {
         // 요리 카드 고르기: 공책 위를 전체로 덮어요 (탭 바는 앱 틀이 그 위에 그려요).
         .overlay {
             if let deck = picker {
-                DishPickerView(deck: deck, addedCount: pickerAdded, onAdd: addFromPicker,
+                DishPickerView(deck: deck, addedCount: pickerAdded, weekCounter: counter, onAdd: addFromPicker,
                                onDone: closePicker, onTypeInstead: typeInsteadOfPicker)
                     .transition(.opacity)
             }

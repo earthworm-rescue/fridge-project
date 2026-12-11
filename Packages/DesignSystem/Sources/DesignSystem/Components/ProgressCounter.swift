@@ -8,9 +8,9 @@ import SwiftUI
 /// 두께 2(손잡이 36 바깥 ~ 트랙 끝 2pt 자리), 끝 둥글게, 색 `primitive/cyan/500`. Figma `Filled`(`814:1150`)엔 아직 링이 없어요(디자인에 알림).
 /// 값이 바뀔 때 움직임은 바꾸는 쪽 애니메이션을 따라요 (Figma 모션 없음).
 /// `Style=Count Only` (`1573:22726`, 식단표 요리 고르기): 트랙 없이 원 하나 40 — 손잡이(36, 안쪽 2) `bg/info`, 가운데에 수 하나.
-/// 전체 수는 숨겨요. 링은 Figma `Count Only`의 `Progress Ring`(`1573:22725`) 그림 그대로예요: 12시에서 **반시계 방향**으로
-/// 원의 11/16(약 247.5°)만큼 그린 호(두께 2 · 끝 둥글게 · `primitive/cyan/500`). 전체 수가 없어서 진행률 뜻이 없는 **장식 링**이라
-/// 숫자가 바뀌어도 그대로예요(그림을 따름 — 디자인에 알림). `Ring`(장보기)은 장보기 탭에서.
+/// 전체 수는 숨겨요. 링은 Filled와 같은 **진행률 링**이에요 (사용자 결정 2026-12-11 "메인과 같은 진행 링"):
+/// 바깥에서 받은 `fraction`(식단표에선 이번 주 다 만든 ÷ 적은)만큼 12시에서 시계 방향, 0이면 숨김.
+/// 가운데 숫자는 링과 따로 "이 화면에서 넣은 수"예요. `Ring`(장보기)은 장보기 탭에서.
 public struct ProgressCounter: View {
     public enum Style: CaseIterable, Sendable { case filled, countOnly }
 
@@ -20,16 +20,23 @@ public struct ProgressCounter: View {
     let done: Int
     let total: Int
     let style: Style
+    /// 링이 채워지는 비율 0–1.
+    let ringFraction: Double
 
     public init(done: Int, total: Int, style: Style = .filled) {
         self.done = done
         self.total = total
         self.style = style
+        self.ringFraction = Self.fraction(done: done, total: total)
     }
 
-    /// `Count Only` — 수 하나만 (전체 없음, 장식 링). 요리 고르기의 "이 화면에서 넣은 수".
-    public init(count: Int) {
-        self.init(done: count, total: 0, style: .countOnly)
+    /// `Count Only` — 가운데엔 수 하나(`count`), 링은 `fraction`(0–1, 밖은 잘라요)만큼.
+    /// 요리 고르기: `count` = 이 화면에서 넣은 수, `fraction` = 이번 주 다 만든 ÷ 적은 (메인 Filled 링과 같은 값).
+    public init(count: Int, fraction: Double) {
+        self.done = count
+        self.total = 0
+        self.style = .countOnly
+        self.ringFraction = fraction.isFinite ? min(max(fraction, 0), 1) : 0
     }
 
     /// 스타일마다 차지하는 크기 — Filled 74×40, Count Only 40×40.
@@ -52,9 +59,7 @@ public struct ProgressCounter: View {
             Circle()
                 .fill(DSColor.Background.info)
                 .frame(width: DSSize.s9, height: DSSize.s9)
-            // Figma 링은 반시계 방향이라 시계 방향 링을 좌우로 뒤집어요.
-            ProgressRing(fraction: Self.countOnlyRingFraction)
-                .scaleEffect(x: -1, y: 1)
+            ProgressRing(fraction: ringFraction)
                 .frame(width: Self.ringDiameter, height: Self.ringDiameter)
             number(done)
         }
@@ -70,7 +75,7 @@ public struct ProgressCounter: View {
                 .fill(DSColor.Background.info)
                 .frame(width: DSSize.s9, height: DSSize.s9)
                 .padding(DSSpacing.s0_5)
-            ProgressRing(fraction: Self.fraction(done: done, total: total))
+            ProgressRing(fraction: ringFraction)
                 .frame(width: Self.ringDiameter, height: Self.ringDiameter)
             number(done).position(x: DSSize.s5, y: Self.size.height / 2)
             number(total).position(x: 54, y: Self.size.height / 2)
@@ -79,9 +84,6 @@ public struct ProgressCounter: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(total)개 중 \(done)개 완료")
     }
-
-    /// `Count Only` 장식 링이 차지하는 비율 — Figma `1573:22725` 호(12시 → 반시계 약 247.5°) = 11/16.
-    public static let countOnlyRingFraction: Double = 11.0 / 16.0
 
     /// 링 지름 40 · 두께 2 (Figma `Progress Ring`).
     public static let ringDiameter: CGFloat = DSSize.s10
@@ -130,10 +132,10 @@ private struct ProgressRing: View {
 
 #Preview("Progress Counter / Count Only") {
     HStack(spacing: DSSpacing.s4) {
-        ProgressCounter(count: 0)
-        ProgressCounter(count: 3)
-        ProgressCounter(count: 12)
-        ProgressCounter(count: 100)
+        ProgressCounter(count: 0, fraction: 0)
+        ProgressCounter(count: 3, fraction: 1.0 / 3.0)
+        ProgressCounter(count: 12, fraction: 0.75)
+        ProgressCounter(count: 100, fraction: 1)
     }
     .padding()
 }

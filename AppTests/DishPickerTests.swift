@@ -77,6 +77,20 @@ struct DishPickerTests {
         #expect(store.counter(inWeekOf: now) == .init(done: 0, total: 3))
     }
 
+    @Test("카운터 링: 메인과 같은 이번 주 다 만든 ÷ 적은(빈 줄 뺌) · 넣으면 줄어요 · 0이면 숨김")
+    func counterRing() throws {
+        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 0)
+        let first = try store.add(name: "김치찌개", at: now)
+        _ = try store.add(name: "", at: now.addingTimeInterval(1))
+        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 0)
+        try store.setDone(first, true, at: now)
+        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 1)
+        _ = try store.addDish(DishCatalog.bundled.dishes[0], at: now.addingTimeInterval(2))
+        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 0.5)
+        _ = try store.addDish(DishCatalog.bundled.dishes[1], at: now.addingTimeInterval(3))
+        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 1.0 / 3.0)
+    }
+
     @Test("50줄 상한: 꽉 차면 pageFull, 줄은 더 안 생겨요")
     func capAt50() throws {
         for index in 0..<MealPlanStore.maxRowsPerWeek - 1 {
