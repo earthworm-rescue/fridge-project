@@ -81,3 +81,15 @@ Figma 요일 Badge 7개(`806:127297` 묶음)의 12×12 아이콘. MCP `download_
 | 금 | `.weekdayFri` | icon_weekday_fri | 806:127331 | 금 |
 | 토 | `.weekdaySat` | icon_weekday_sat | 806:127337 | 흙 |
 | 일 | `.weekdaySun` | icon_weekday_sun | 806:127348 | 해 |
+
+### 식단표 3단계 카드 고르기 (2026-12-11)
+
+MCP `download_assets` (`defaultFormat: "pdf"`)로 노드째 받은 벡터 PDF, `preserves-vector`. PDF는 고치지 않아요. Figma는 바꾸지 않아요.
+
+| 에셋 | 자리 | Figma 노드 | 렌더링 | 크기 · 쓰는 곳 |
+|---|---|---|---|---|
+| `dish_card_pattern_yellow` | DS `Icons.xcassets` | Dish Card Yellow `Pattern` 1573:22509 | original | 200×142, `DishCard` Yellow 무늬 (y 20) — "you got this!" · 웃는 얼굴 |
+| `meal_picker_arrow_doodle` | 앱 `Assets.xcassets/MealPicker` | Arrow Doodle 254:14352 | original | 30.4×107.1, 카드 고르기 화면 |
+| `meal_picker_paper_grid` | 앱 `MealPicker` | Paper Deco 241:12242 (오른쪽 분홍 모눈, 시계 9°) | original | 286.25×299.55 — 종이 전체(화면 틀에 안 잘림), 회전이 그림에 들어 있어요. 화면 틀이 잘라 `download_assets`로는 보이는 부분만 나와서, 읽기 전용 `use_figma` `exportAsync({format: "PDF", useAbsoluteBounds: true})`로 받았어요. 화면 오른쪽 끝 기준(`DishPickerDecor.gridPaperFrame`), 오른쪽 26pt · 아래는 화면 밖 |
+| `meal_picker_pencil_doodle` | 앱 `MealPicker` | Pencil 241:12091 (연필 + 낙서 줄 한 그림, 시계 150°) | original | 117.86×157.00 — 낙서 줄이 따로 된 노드가 없어 노드째 받았어요 |
+| `meal_picker_arrow_right` | 앱 `MealPicker` | `직접 추가할래요` 안 Icon 657:22981 | template | 20×20, 버튼 글자색. 파일에 `Icon/stroke` 화살표 컴포넌트가 없어(라이브러리 검색) `DSIcon`에 넣지 않았어요 |

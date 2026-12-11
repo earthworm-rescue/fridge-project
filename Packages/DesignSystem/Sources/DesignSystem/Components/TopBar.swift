@@ -3,8 +3,8 @@ import SwiftUI
 /// `Top Bar` (Figma `814:1326`) — 화면 위 바. 흰 바탕 `bg/default`, 안쪽 좌우 24 · 위아래 8, 높이 56 (내용 40).
 /// 왼쪽 · 오른쪽 자리는 Slot이에요. 오른쪽 묶음 안 간격은 8 (`Progress`).
 /// - `Screen=Meal Plan` `814:1284`: 왼쪽 `DateField`, 오른쪽 `ProgressCounter`(적은 요리가 있을 때) + `IconButton(.plus, style: .accent)`.
-/// - `Screen=Dish Picker` `1573:22727` (3단계 카드 고르기): 왼쪽 비움(`EmptyView`), 오른쪽 `ProgressCounter` Count Only + 체크 버튼.
-///   같은 `TopBar`에 Slot만 바꿔 넣어요 — 아래 `#Preview("Top Bar / Dish Picker 자리")` 참고.
+/// - `Screen=Dish Picker` `1573:22727` (요리 카드 고르기): 왼쪽 비움, 오른쪽 `ProgressCounter(count:)` + 체크 버튼
+///   (`IconButton(.check, style: .accent)` — Figma `Done Button` `bg/accent` 40 + 흰 체크 24). 오른쪽만 넣는 `init(trailing:)`을 써요.
 public struct TopBar<Leading: View, Trailing: View>: View {
     /// Figma 높이 56 (위아래 8 + 내용 40).
     public static var height: CGFloat { DSSize.s10 + DSSpacing.s2 * 2 }
@@ -27,6 +27,13 @@ public struct TopBar<Leading: View, Trailing: View>: View {
         .padding(.vertical, DSSpacing.s2)
         .frame(height: Self.height)
         .background(DSColor.Background.default)
+    }
+}
+
+public extension TopBar where Leading == EmptyView {
+    /// 왼쪽이 빈 위 바 (`Screen=Dish Picker`, 오른쪽 맞춤).
+    init(@ViewBuilder trailing: () -> Trailing) {
+        self.init(leading: { EmptyView() }, trailing: trailing)
     }
 }
 
@@ -83,11 +90,10 @@ public struct DateField: View {
     .background(DSColor.Background.subtle)
 }
 
-#Preview("Top Bar / Dish Picker 자리") {
-    // 3단계: 왼쪽 비움 + Count Only 카운터 + 체크 버튼 (Figma 1573:22727). 지금은 Slot 자리만 보여 줘요.
+#Preview("Top Bar / Dish Picker") {
+    // 왼쪽 비움 + Count Only 카운터 + 체크 버튼 (Figma 1573:22727).
     TopBar {
-        EmptyView()
-    } trailing: {
+        ProgressCounter(count: 2)
         IconButton(.check, label: "다 골랐어요", style: .accent) {}
     }
     .frame(width: 402)

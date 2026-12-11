@@ -22,7 +22,8 @@ struct MealPlanTab: View {
 ///
 /// 1단계: 줄 쓰기 · 고쳐 쓰기 · 요일 고르기 · 카운터 · 스크롤 · 50줄 상한 · 첫 툴팁 · 지난주 가져오기 카드.
 /// 2단계: 연필 긋기 · 지우개 문지르기 · 실행취소 토스트 · VoiceOver 동작 (Figma `657:25540` · `736:37985` · `657:22242` · `657:22603` · `663:25902`).
-/// 하지 않는 것: 요리 카드 고르기(3단계 — `+`는 지금 아무 일도 안 해요), 모두 완료 축하(안내 카드가 오면).
+/// 3단계: `+` → 요리 카드 고르기(`DishPickerView`, Figma `241:11788`) — 카드로 넣기 · 체크로 닫기 · `직접 추가할래요` → 새 줄.
+/// 하지 않는 것: 모두 완료 축하(안내 카드가 오면).
 struct MealPlanView: View {
     let now: Date
 
@@ -49,6 +50,10 @@ struct MealPlanView: View {
     /// 이번 지우개 끌기에서 바꾼 것 (손을 떼면 실행취소 토스트 하나로).
     @State private var eraseBatch: [MealUndo] = []
     @State private var toast: MealToast?
+    /// 요리 카드 고르기 — 열려 있으면 그 카드 묶음 (열 때마다 새로 섞어요). nil이면 닫힘.
+    @State private var picker: DishPickerDeck?
+    /// 카드 고르기를 연 뒤 넣은 요리 수 (위 카운터).
+    @State private var pickerAdded = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.scenePhase) private var scenePhase
@@ -128,7 +133,22 @@ struct MealPlanView: View {
         .background(DSColor.Background.default)
         .overlay(alignment: .topTrailing) { tooltip }
         .overlay(alignment: .bottom) { dayPicker }
-        .onAppear { importDismissed = MealImportCardDismissal().isDismissed(weekKey: weekKey) }
+        // 카드 고르기가 열리면 공책은 VoiceOver에서도 숨겨요.
+        .accessibilityHidden(picker != nil)
+        // 요리 카드 고르기: 공책 위를 전체로 덮어요 (탭 바는 앱 틀이 그 위에 그려요).
+        .overlay {
+            if let deck = picker {
+                DishPickerView(deck: deck, addedCount: pickerAdded, onAdd: addFromPicker,
+                               onDone: closePicker, onTypeInstead: typeInsteadOfPicker)
+                    .transition(.opacity)
+            }
+        }
+        .onAppear {
+            importDismissed = MealImportCardDismissal().isDismissed(weekKey: weekKey)
+            #if DEBUG
+            if DebugLaunchOptions.opensDishPicker { openPicker() }
+            #endif
+        }
         // 토스트 시간 (DS `Toast.displayDuration`: 실행취소 6초 · 글자만 3초 · VoiceOver 실행취소 10초).
         .task(id: toast?.id) {
             guard let current = toast else { return }
@@ -154,11 +174,8 @@ struct MealPlanView: View {
             if counter.total > 0 {
                 ProgressCounter(done: counter.done, total: counter.total)
             }
-            // TODO(3단계): 요리 카드 고르기 화면을 열어요. 지금은 툴팁만 닫아요.
-            IconButton(.plus, label: "요리 카드 고르기", style: .accent) {
-                showsTooltip = false
-            }
-            .accessibilityHint("곧 만들어요")
+            IconButton(.plus, label: "요리 카드 고르기", style: .accent) { openPicker() }
+                .accessibilityHint("요리 카드를 넘겨 보며 골라요")
         }
         .zIndex(1)
     }
@@ -378,7 +395,7 @@ struct MealPlanView: View {
             pencilBottom: Layout.pencilBottom,
             eraserBottom: eraserBottom,
             onToolStart: { showsTooltip = false },
-            pencilEntry: { MealStrokeJudge.pencilEntry(from: $0, to: $1, rows: judgeRows) },
+            pencilStart: { MealStrokeJudge.pencilStart(path: $0, rows: judgeRows) },
             onPencilEnd: pencilEnded,
             onEraserMove: eraserMoved,
             onEraserEnd: eraserEnded
@@ -398,7 +415,7 @@ struct MealPlanView: View {
     /// 앱 틀에 올릴 토스트 (아래 끝 자리는 Figma `736:37985` 103, 가져오기 카드가 있으면 카드 위 8).
     private var hostedToast: HostedToast? {
         guard let toast else { return nil }
-        let bottom = showsImportCard && editing == nil
+        let bottom = showsImportCard && editing == nil && picker == nil
             ? Layout.importCardBottom + importCardHeight + DSSpacing.s2
             : Layout.toastBottom
         return HostedToast(id: toast.id, message: toast.message, icon: toast.icon.map { .icon($0) },
@@ -694,6 +711,49 @@ struct MealPlanView: View {
             }
             toast = nil
         }
+    }
+
+    // MARK: 요리 카드 고르기 (3단계, 명세 10-14 · 10-15)
+
+    /// 50줄이 꽉 찼을 때 (카드로 넣기 · 직접 추가할래요).
+    static let pageFullMessage = "한 주에 50개까지 적을 수 있어요"
+
+    /// `+`: 쓰던 줄을 저장하고 카드 고르기를 열어요. 열 때마다 새로 섞고, 위 숫자는 0부터.
+    private func openPicker() {
+        showsTooltip = false
+        if editing != nil { endEditing() }
+        var deck = DishPickerDeck.random()
+        #if DEBUG
+        if let seed = DebugLaunchOptions.dishPickerSeed { deck = DishPickerDeck(seed: seed) }
+        #endif
+        pickerAdded = 0
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { picker = deck }
+    }
+
+    /// 카드 하나를 이번 주 장 맨 아래에 요일 없이 넣어요. 같은 요리도 또 넣어요. 50줄이면 토스트만.
+    private func addFromPicker(_ dish: DishCatalog.Dish) -> Bool {
+        do {
+            try store.addDish(dish)
+            pickerAdded += 1
+            return true
+        } catch {
+            show(MealToast(message: Self.pageFullMessage, icon: nil))
+            return false
+        }
+    }
+
+    private func closePicker() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { picker = nil }
+    }
+
+    /// `직접 추가할래요 →`: 닫고 공책 새 줄에 커서 + 키보드. 꽉 찼으면 닫고 토스트.
+    private func typeInsteadOfPicker() {
+        closePicker()
+        guard !isFull else {
+            show(MealToast(message: Self.pageFullMessage, icon: nil))
+            return
+        }
+        startNew()
     }
 
     private func importLastWeek() {
