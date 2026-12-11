@@ -267,16 +267,12 @@ struct SpaceSheetView: View {
     /// 탭 바가 없는 화면의 안내 카드 아래 끝 ~ 화면 아래 끝.
     static let cardBottomInset: CGFloat = DSSpacing.s5
 
-    /// 지금 공간에 재료가 없는지.
-    private var spaceIsEmpty: Bool {
-        !items.contains { $0.spaceKey == space.rawValue }
-    }
-
     /// 요정 카드 — 탭 바가 없는 화면이라 아래 끝을 화면 아래에서 20에 둬요 (`kitchen-main.md` 3-4, 2026-12-08 사용자 결정).
     /// 시트 목록에서만, 정보 바 · 토스트가 떠 있지 않을 때만 보여요 (같은 자리라 겹쳐요).
+    /// 첫 방문 5 · 8번에서만 나와요 — 첫 방문이 끝난 뒤 빈 공간엔 빈 칸 뱃지만 (2026-12-11, 4-13).
     @ViewBuilder
     private var fairyCard: some View {
-        if let guide, path.isEmpty, selectedItem == nil, toast == nil, guide.showsCard(spaceEmpty: spaceIsEmpty) {
+        if let guide, path.isEmpty, selectedItem == nil, toast == nil, guide.showsCard {
             FairyGuideCard(speech: guide.speech, onTap: { guide.cardTapped() })
                 .accessibilityFocused($cardFocused)
                 .padding(.horizontal, DSSpacing.s5)
@@ -421,11 +417,21 @@ struct SpaceSheetView: View {
             }
         }
         .padding(.horizontal, DSSpacing.s5)
-        // Figma: 정보 바 · 토스트는 화면 아래 끝에서 20pt. 아래 안전 영역(34pt) 대신 20pt를 써요.
-        .padding(.bottom, DSSpacing.s5)
+        // 아래 안전 영역(34pt) 대신 직접 띄워요: 토스트만 있으면 Figma "삭제 토스트"처럼 아래에서 40
+        // (2026-12-09 사용자 결정 — 삭제 · 실행취소 · 다른 공간 · 이미 추가 · 장보기 토스트 모두 이 한 자리).
+        // 정보 바가 있으면 정보 바가 아래에서 20, 토스트는 그 위 8.
+        .padding(.bottom, Self.bottomInset(hasToast: toast != nil, hasInfoBar: selectedItem != nil))
         .ignoresSafeArea(.container, edges: .bottom)
         .animation(.snappy(duration: 0.25), value: selectedID)
         .animation(.snappy(duration: 0.25), value: toast)
+    }
+
+    /// 아래 띄움 (토스트 · 정보 바 묶음 아래 끝 ~ 화면 아래 끝). 토스트만 40 (Figma "삭제 토스트"),
+    /// 정보 바가 있으면 20 (Figma `Floating Sheet`).
+    static let toastBottomInset: CGFloat = DSSpacing.s10
+    static let infoBarBottomInset: CGFloat = DSSpacing.s5
+    static func bottomInset(hasToast: Bool, hasInfoBar: Bool) -> CGFloat {
+        hasToast && !hasInfoBar ? toastBottomInset : infoBarBottomInset
     }
 
     private func infoBar(for item: OwnedItem) -> some View {

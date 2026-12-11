@@ -35,8 +35,9 @@ public struct IngredientItem<Illustration: View>: View {
                         .aspectRatio(1, contentMode: .fit)
                         .frame(maxWidth: .infinity)
                         .overlay {
+                            // 52pt Slot 안 가로 · 세로 가운데 (Selectable Card와 같게)
                             illustration
-                                .frame(width: Self.illustrationSide, height: Self.illustrationSide)
+                                .frame(width: Self.illustrationSide, height: Self.illustrationSide, alignment: .center)
                         }
                         .overlay {
                             if isSelected {
