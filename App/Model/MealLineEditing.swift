@@ -45,6 +45,33 @@ enum MealLineEditing {
                                   cursor: previous.name.count)
     }
 
+    // MARK: return (사용자 결정 2026-12-11 "두 줄로 나누기")
+
+    enum ReturnAction: Equatable {
+        /// 커서가 글자 끝: 지금 줄을 저장하고 아래에 빈 줄 (전과 같아요 — 50줄이면 화면이 지금 줄에 남겨요).
+        case newLineBelow
+        /// 글자 가운데 · 맨 앞: 윗줄 = `upper`(요일 태그는 윗줄에 남음), 바로 아래 새 줄 = `lower`, 커서는 아랫줄 맨 앞.
+        case split(upper: String, lower: String)
+        /// 나누면 50줄을 넘어요: 나누지 않고 지금 줄을 저장만 해요 (임시).
+        case keep
+    }
+
+    /// return을 눌렀어요. `selection`은 글자(Character) 단위 커서 · 고른 범위 (한글 조합은 먼저 끝낸 뒤).
+    /// 고른 글자가 있으면 메모장처럼 그 글자는 빠져요. 나눈 자리 앞뒤 빈칸은 정리해요(윗줄 끝 · 아랫줄 앞).
+    /// `rowCount`는 지금 줄을 포함한 이번 주 줄 수 (아직 저장 안 한 새 줄도 셈).
+    static func returnPressed(current: Line, selection: Range<Int>, rowCount: Int,
+                              maxRows: Int = 50) -> ReturnAction {
+        let name = current.name
+        let start = min(max(selection.lowerBound, 0), name.count)
+        let end = min(max(selection.upperBound, start), name.count)
+        let lowerRaw = String(name.dropFirst(end))
+        guard !lowerRaw.trimmingCharacters(in: .whitespaces).isEmpty else { return .newLineBelow }
+        guard rowCount + 1 <= maxRows else { return .keep }
+        let upper = String(name.prefix(start))
+        return .split(upper: String(upper.reversed().drop(while: \.isWhitespace).reversed()),
+                      lower: String(lowerRaw.drop(while: \.isWhitespace)))
+    }
+
     /// 입력 칸 글자 바뀜을 받아들일지 — 31번째 글자부터 막아요 (명세 10-20, QA 버그 2).
     enum LengthDecision: Equatable {
         /// 결과가 상한 이하이거나 글자 수가 줄거나 같아요 (지우기 · 조합 바꾸기).

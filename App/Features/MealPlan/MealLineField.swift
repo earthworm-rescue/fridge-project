@@ -36,8 +36,9 @@ struct MealLineField: UIViewRepresentable {
     /// 안내 글자 스타일 (빈 장 첫 줄은 `Round/Headline`, 다른 줄은 `Round/Body Large`).
     var placeholderStyle: DSTextStyle = DSFont.bodyLarge
     var maxLength: Int = MealPlanStore.maxNameLength
-    /// return. 칸 글자가 바뀌면(다음 줄) 새 값을 돌려줘요 — 바로 칸에 넣어요.
-    var onReturn: () -> MealEditorReset?
+    /// return. 커서 · 고른 범위(글자 단위, 한글 조합은 끝낸 뒤)를 받아요. 칸 글자가 바뀌면(다음 줄 · 두 줄로 나누기)
+    /// 새 값을 돌려줘요 — 바로 칸에 넣어요.
+    var onReturn: (_ selection: Range<Int>) -> MealEditorReset?
     /// 빈 칸 · 맨 앞 ⌫ (한글 조합 중 아님). 칸 글자가 바뀌면 새 값을 돌려줘요.
     var onBackspaceAtStart: () -> MealEditorReset?
     var onFocusChange: (Bool) -> Void
@@ -165,12 +166,45 @@ struct MealLineField: UIViewRepresentable {
 
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
             // 한글 조합 중에 return이면 조합을 먼저 끝내고 글자를 넘겨요 (끝낸 글자가 다음 줄로 따라가지 않게).
-            if textField.markedTextRange != nil {
+            // 조합을 끝내면 커서가 글자 끝으로 가서, 조합 글자 바로 뒤 자리를 먼저 적어 두고 그 자리에서 나눠요 (사용자 결정 2026-12-11 "두 줄로 나누기").
+            let field = textField as? Field
+            var selection = field?.characterSelection ?? 0..<0
+            if let marked = textField.markedTextRange {
+                let caret = textField.offset(from: textField.beginningOfDocument, to: marked.end)
                 textField.unmarkText()
+                field?.restoreSelection(utf16Offset: caret)
                 editingChanged(textField)
+                selection = field?.characterSelection ?? selection
+            } else if let jumped = endJumpAt, Date().timeIntervalSince(jumped) < Self.returnJumpWindow, let caret = lastCaret {
+                selection = caret
             }
-            if let reset = parent.onReturn(), let field = textField as? Field { apply(reset, to: field) }
+            endJumpAt = nil
+            if let reset = parent.onReturn(selection), let field = textField as? Field { apply(reset, to: field) }
             return false  // 포커스를 놓지 않아요 — 키보드가 그대로예요.
+        }
+
+        /// 마지막으로 본 커서(글자 단위)와 그때 글자.
+        var lastCaret: Range<Int>?
+        var lastText: String?
+        /// 글자는 그대로인데 커서만 글자 끝으로 튄 때. 화면 한글 키보드는 return을 알리기 바로 전에 조합을 끝내며
+        /// 커서를 글자 끝으로 보내요(기기 확인 2026-12-11: "김치짐|치즈밥"에서 return → 커서 6). 이 튐 바로 뒤의 return은
+        /// 튀기 전 커서 자리에서 나눠요. 사용자가 직접 끝을 누르고 return하면 시간이 더 걸려서(`returnJumpWindow`) 그대로 끝이에요.
+        var endJumpAt: Date?
+        static let returnJumpWindow: TimeInterval = 0.25
+
+        func textFieldDidChangeSelection(_ textField: UITextField) {
+            guard let field = textField as? Field else { return }
+            let selection = field.characterSelection
+            let text = textField.text ?? ""
+            let count = text.count
+            if textField.markedTextRange == nil, text == lastText, selection == count..<count,
+               let last = lastCaret, last != selection {
+                endJumpAt = Date()
+            } else {
+                lastCaret = selection
+                endJumpAt = nil
+            }
+            lastText = text
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) {
@@ -200,6 +234,19 @@ struct MealLineField: UIViewRepresentable {
                 return
             }
             super.deleteBackward()
+        }
+
+        /// 지금 커서 · 고른 범위 (글자 단위). 없으면 글자 끝.
+        var characterSelection: Range<Int> {
+            let current = text ?? ""
+            guard let range = selectedTextRange else { return current.count..<current.count }
+            func characters(_ position: UITextPosition) -> Int {
+                let utf16 = offset(from: beginningOfDocument, to: position)
+                let index = current.utf16.index(current.startIndex, offsetBy: min(max(utf16, 0), current.utf16.count))
+                return current.distance(from: current.startIndex, to: index)
+            }
+            let start = characters(range.start)
+            return start..<max(start, characters(range.end))
         }
 
         func restoreSelection(utf16Offset: Int) {

@@ -71,4 +71,47 @@ struct MealLineEditingTests {
         #expect(MealLineEditing.isHangulJamo("ㅏ"))
         #expect(!MealLineEditing.isHangulJamo("가"))
     }
+
+    // MARK: return — 두 줄로 나누기 (사용자 결정 2026-12-11)
+
+    @Test("글자 가운데 return → 커서 앞은 윗줄, 뒤는 아랫줄 (찜닭|닭가슴살 샐러드)")
+    func splitMiddle() {
+        let line = Line(name: "찜닭닭가슴살 샐러드")
+        #expect(MealLineEditing.returnPressed(current: line, selection: 2..<2, rowCount: 5)
+                == .split(upper: "찜닭", lower: "닭가슴살 샐러드"))
+        // 나눈 자리 빈칸은 정리해요.
+        #expect(MealLineEditing.returnPressed(current: Line(name: "찜닭 닭가슴살"), selection: 2..<2, rowCount: 5)
+                == .split(upper: "찜닭", lower: "닭가슴살"))
+        // 고른 글자는 빠져요.
+        #expect(MealLineEditing.returnPressed(current: Line(name: "찜닭XX샐러드"), selection: 2..<4, rowCount: 5)
+                == .split(upper: "찜닭", lower: "샐러드"))
+    }
+
+    @Test("맨 앞 return → 윗줄은 빈 줄, 글자는 모두 아랫줄")
+    func splitAtStart() {
+        #expect(MealLineEditing.returnPressed(current: Line(name: "카레"), selection: 0..<0, rowCount: 3)
+                == .split(upper: "", lower: "카레"))
+    }
+
+    @Test("글자 끝 return → 전처럼 아래에 빈 줄 (뒤에 빈칸만 있어도)")
+    func returnAtEnd() {
+        #expect(MealLineEditing.returnPressed(current: Line(name: "카레"), selection: 2..<2, rowCount: 3) == .newLineBelow)
+        #expect(MealLineEditing.returnPressed(current: Line(name: "카레 "), selection: 2..<2, rowCount: 3) == .newLineBelow)
+        #expect(MealLineEditing.returnPressed(current: Line(name: ""), selection: 0..<0, rowCount: 3) == .newLineBelow)
+        // 50줄이어도 끝 return은 전과 같아요 (화면이 지금 줄에 남겨요).
+        #expect(MealLineEditing.returnPressed(current: Line(name: "카레"), selection: 2..<2, rowCount: 50) == .newLineBelow)
+    }
+
+    @Test("요일 태그가 있어도 나눠요 (태그는 윗줄 — 화면이 윗줄에 그대로 둬요)")
+    func splitWithTag() {
+        #expect(MealLineEditing.returnPressed(current: Line(name: "찜닭샐러드", weekday: 3), selection: 2..<2, rowCount: 5)
+                == .split(upper: "찜닭", lower: "샐러드"))
+    }
+
+    @Test("50줄이 차 있으면 나누지 않아요 (임시)")
+    func noSplitAtCap() {
+        let line = Line(name: "찜닭샐러드")
+        #expect(MealLineEditing.returnPressed(current: line, selection: 2..<2, rowCount: 50) == .keep)
+        #expect(MealLineEditing.returnPressed(current: line, selection: 2..<2, rowCount: 49) == .split(upper: "찜닭", lower: "샐러드"))
+    }
 }
