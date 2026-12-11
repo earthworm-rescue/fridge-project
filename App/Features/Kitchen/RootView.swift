@@ -46,28 +46,34 @@ struct RootView: View {
                     ComingSoonView(icon: "tab_shopping_off")
                 }
 
-                TabBar(items: AppTab.allCases.map {
-                    TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
-                }, selection: $tab, style: isNight ? .night : .standard)
-                // 유리 배경은 알약보다 사방 4pt 커요 (`TabBar`).
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY - DSSpacing.s1 } action: { tabBarMinY = $0 }
-                .padding(.top, DSSpacing.s4)
-                // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
-                .padding(.bottom, DSSpacing.s6)
-                .ignoresSafeArea(edges: .bottom)
-                // 4번 다가가기 동안 사라져요 (Figma 4번엔 없음).
-                .opacity(scene.chromeOpacity)
-                // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
-                // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
-                .allowsHitTesting(!guide.isOpeningFridge)
-                .overlay {
-                    if guide.isOpeningFridge {
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture { _ = guide.tabBarTapped() }
-                            .accessibilityHidden(true)
+                // 키보드가 올라와도 탭 바는 화면 아래에 그대로 둬요 (키보드 뒤에 가려져요) — 식단표 입력 때 요일 고르기 띠를
+                // 가리지 않게 (2026-12-11 사용자 실기기 결정). 화면 내용은 키보드를 피하고, 탭 바 층만 키보드를 무시해요.
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    TabBar(items: AppTab.allCases.map {
+                        TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
+                    }, selection: $tab, style: isNight ? .night : .standard)
+                    // 유리 배경은 알약보다 사방 4pt 커요 (`TabBar`).
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY - DSSpacing.s1 } action: { tabBarMinY = $0 }
+                    .padding(.top, DSSpacing.s4)
+                    // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
+                    .padding(.bottom, DSSpacing.s6)
+                    .ignoresSafeArea(edges: .bottom)
+                    // 4번 다가가기 동안 사라져요 (Figma 4번엔 없음).
+                    .opacity(scene.chromeOpacity)
+                    // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
+                    // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
+                    .allowsHitTesting(!guide.isOpeningFridge)
+                    .overlay {
+                        if guide.isOpeningFridge {
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .onTapGesture { _ = guide.tabBarTapped() }
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
 
                 // 4번 클로즈업 — 다가가기가 끝난 순간에만 뷰 트리에 들어와요 (냉장고를 누르기 전엔 한 순간도 없음).
                 // 페이드 · 암시적 움직임 없이 한 프레임에 바꿔 끼워요. 탭 바 · 카드까지 덮고, 누르면 남은 움직임을 건너뛰고 바로 시트.
