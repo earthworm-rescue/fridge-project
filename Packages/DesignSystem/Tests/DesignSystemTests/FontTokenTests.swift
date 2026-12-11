@@ -14,6 +14,7 @@ struct FontTokenTests {
               (DSFont.caption, "Round/Caption", "mr_round-Medium", 12, 16),
               (DSFont.monoLabel, "Mono/Label", "IBMPlexMono-Medium", 14, 24),
               (DSFont.monoBody, "Mono/Body", "IBMPlexMono-Regular", 12, 20),
+              (DSFont.monoCaption, "Mono/Caption", "IBMPlexMono-Medium", 10, 16),
           ] as [(DSTextStyle, String, String, CGFloat, CGFloat)])
     func styleMatchesFigma(style: DSTextStyle, figmaName: String, fontName: String,
                            size: CGFloat, lineHeight: CGFloat) {
@@ -24,10 +25,10 @@ struct FontTokenTests {
         #expect(style.tracking == 0)
     }
 
-    @Test("스타일은 8개, 이름이 겹치지 않아요")
+    @Test("스타일은 9개 (Mono/Caption 2026-12-07 추가), 이름이 겹치지 않아요")
     func allStylesListed() {
-        #expect(DSFont.all.count == 8)
-        #expect(Set(DSFont.all.map(\.figmaName)).count == 8)
+        #expect(DSFont.all.count == 9)
+        #expect(Set(DSFont.all.map(\.figmaName)).count == 9)
     }
 
     @Test("패키지만 돌릴 때도 (DEBUG) 저장소의 글꼴 파일을 등록해 써요")

@@ -22,6 +22,12 @@ struct TabBarTests {
         // 알약 84pt가 아이콘 36pt를 다 덮는 끝 = 24pt 어긋남 = 1/3칸
         #expect(abs(TabBar<Int>.selectionOffset(position: 1.0 / 3.0) - 24) < 0.0001)
     }
+
+    @Test("밤 탭 바: 선택 알약 gray/700, 낮은 흰색")
+    func nightSelectionColor() {
+        #expect(TabBarStyle.night.selectionColor == DSColor.Primitive.gray700)
+        #expect(TabBarStyle.standard.selectionColor == DSColor.Background.default)
+    }
 }
 
 @Suite("Space tab bar underline")

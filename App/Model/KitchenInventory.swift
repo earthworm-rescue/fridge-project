@@ -19,6 +19,7 @@ struct KitchenInventory {
         let customName: String?
         let spaceKey: String
         let compartmentKey: String
+        let amountPercent: Int?
         let amount: String?
         let addedAt: Date
         let updatedAt: Date
@@ -50,11 +51,33 @@ struct KitchenInventory {
         items(in: space).contains { $0.ingredientKey == ingredientKey }
     }
 
-    /// 칸 자동 배정: 재료의 카탈로그 칸 키와 같은 키의 칸이 이 공간에 있으면 그 칸, 없으면 nil (물어봐야 함).
+    /// 칸 자동 배정: 재료의 카탈로그 칸 키와 같은 키의 칸이 이 공간에 있으면 그 칸, 없으면 nil.
+    /// 재료 추가 화면은 이걸 쓰지 않고 `addToHome`으로 재료의 집 공간 · 칸에 넣어요 (결정 2026-12-07 A).
     func autoCompartmentKey(for ingredientKey: String, in space: SpaceKey) -> String? {
         guard let ingredient = catalog.ingredient(forKey: ingredientKey) else { return nil }
         let keys = catalog.space(space.rawValue)?.compartments.map(\.key) ?? []
         return keys.contains(ingredient.compartment) ? ingredient.compartment : nil
+    }
+
+    /// 재료의 집: 카탈로그(`Data/ingredients.json`)의 `space` · `compartment`.
+    func home(of ingredientKey: String) -> (space: SpaceKey, compartment: String)? {
+        guard let ingredient = catalog.ingredient(forKey: ingredientKey),
+              let space = SpaceKey(rawValue: ingredient.space) else { return nil }
+        return (space, ingredient.compartment)
+    }
+
+    /// 집 공간에 이미 있으면 true — 재료 추가 화면의 `Added` 판정.
+    func isInHome(ingredientKey: String) -> Bool {
+        guard let home = home(of: ingredientKey) else { return false }
+        return contains(ingredientKey: ingredientKey, in: home.space)
+    }
+
+    /// 재료 추가 화면의 `추가하기`: 열어 둔 공간과 상관없이 재료의 집 공간 · 칸에 넣어요
+    /// (사용자 결정 2026-12-07 "A", 예: 실온에서 고른 우유 → 냉장 `dairyEgg`). 이미 있으면 nil.
+    @discardableResult
+    func addToHome(ingredientKey: String, at date: Date = .now) throws -> OwnedItem? {
+        guard let home = home(of: ingredientKey) else { throw InventoryError.unknownIngredient(ingredientKey) }
+        return try add(ingredientKey: ingredientKey, to: home.space, compartmentKey: home.compartment, at: date)
     }
 
     private func isValid(compartment: String, in space: SpaceKey) -> Bool {
@@ -77,17 +100,18 @@ struct KitchenInventory {
             throw InventoryError.unknownCompartment(space: space.rawValue, compartment: compartmentKey ?? "")
         }
         let item = OwnedItem(ingredientKey: ingredientKey, spaceKey: space.rawValue, compartmentKey: target,
-                             amount: space.tracksAmount ? Amount.defaultForNewItem : nil, addedAt: date)
+                             amountPercent: space.tracksAmount ? Amount.defaultPercent : nil, addedAt: date)
         context.insert(item)
         try context.save()
         return item
     }
 
-    /// 양 바꾸기. 양념 공간 재료는 항상 nil로 둬요.
-    func setAmount(_ amount: Amount, for item: OwnedItem) throws {
+    /// 양 바꾸기 (0–100으로 자르고, 단계 `amount`도 함께 저장). 양념 공간 재료는 항상 nil로 둬요.
+    func setAmount(percent: Int, for item: OwnedItem) throws {
         guard item.space?.tracksAmount ?? false else { return }
-        guard item.amountLevel != amount else { return }
-        item.amountLevel = amount
+        let clamped = Amount.clamp(percent)
+        guard item.amountPercent != clamped else { return }
+        item.setAmountPercent(clamped)
         item.updatedAt = .now
         try context.save()
     }
@@ -108,7 +132,8 @@ struct KitchenInventory {
     func remove(_ item: OwnedItem) throws -> RemovedItem {
         let snapshot = RemovedItem(ingredientKey: item.ingredientKey, customName: item.customName,
                                    spaceKey: item.spaceKey, compartmentKey: item.compartmentKey,
-                                   amount: item.amount, addedAt: item.addedAt, updatedAt: item.updatedAt)
+                                   amountPercent: item.amountPercent, amount: item.amount,
+                                   addedAt: item.addedAt, updatedAt: item.updatedAt)
         context.delete(item)
         try context.save()
         return snapshot
@@ -142,8 +167,9 @@ struct KitchenInventory {
             return nil
         }
         let item = OwnedItem(ingredientKey: removed.ingredientKey, spaceKey: removed.spaceKey,
-                             compartmentKey: removed.compartmentKey, amount: nil, addedAt: removed.addedAt)
+                             compartmentKey: removed.compartmentKey, amountPercent: nil, addedAt: removed.addedAt)
         item.customName = removed.customName
+        item.amountPercent = removed.amountPercent
         item.amount = removed.amount
         item.updatedAt = removed.updatedAt
         context.insert(item)

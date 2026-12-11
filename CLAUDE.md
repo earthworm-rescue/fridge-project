@@ -23,7 +23,7 @@ iOS 전용 식단·재료 관리 앱. App Store 정식 출시가 목표예요.
 
 - 라이트 모드만.
 - 레이어·컴포넌트 이름은 영어, Apple식으로 쉬운 말 (예: Group Header, Stationery).
-- 간격은 4단위만. 토큰에 1_5, 2_5 같은 중간 값을 만들지 않아요.
+- 간격은 4단위만. 예외는 2pt 토큰 `0_5` 하나예요 (사용자 결정, 2026-12-07). 토큰에 1_5, 2_5 같은 중간 값을 만들지 않아요.
 - 컴포넌트 안 텍스트 내용 = 레이어 이름 (Toast, Tooltip 예외).
 - 재료 일러스트: `Illust/Ingredient/<Fridge|Frozen|Pantry>/<Category>/<English Name>`
   - 24pt 칸 단위, 한 변 1 · 1.5 · 2 · 3칸 (24 · 36 · 48 · 72pt)
