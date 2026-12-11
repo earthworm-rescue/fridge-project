@@ -152,7 +152,10 @@ struct SpaceSheetView: View {
         }
         // 툴팁은 시간으로 사라지지 않고, 사용자가 무언가 하면 (그 동작은 그대로 하면서) 사라져요 (4-14).
         .simultaneousGesture(TapGesture().onEnded { guide?.userActed() })
-        .simultaneousGesture(DragGesture(minimumDistance: DSSpacing.s2).onChanged { _ in guide?.userActed() })
+        // 끌기 감지는 툴팁이 떠 있을 때만 켜요: 늘 켜 두면 머리 · 탭 · 손잡이 자리에서 아래로 당겨도
+        // 시트가 안 내려가요 (2026-12-11 당겨 닫기 조사). 툴팁이 떠 있으면 첫 끌기는 툴팁만 지워요.
+        .simultaneousGesture(DragGesture(minimumDistance: DSSpacing.s2).onChanged { _ in guide?.userActed() },
+                             including: guide?.tooltipVisible == true ? .all : .subviews)
         // 요정 카드는 위 제스처 밖에 둬요: 5번 카드를 누르면 바로 6번 툴팁이 뜨는데, 같은 누름이 툴팁을 지우면 안 돼요.
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) { fairyCard }
@@ -241,6 +244,8 @@ struct SpaceSheetView: View {
                         compartmentGrid(for: pageSpace, size: size)
                             .padding(DSSpacing.s5)
                             .frame(minHeight: size.height, alignment: .top)
+                            // 실온 · 양념: 칸 영역 전체(바깥 여백 포함)에 벽지, 스크롤과 같이 움직여요 (명세 4-4-1, Figma `Wallpaper`).
+                            .background { if pageSpace.usesPlankShelves { SpaceWallpaper() } }
                             .contentShape(Rectangle())
                             .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요
                             // 맨 위에서 아래로 당기면 시트가 닫혀요 (지금 공간 페이지만).
@@ -380,6 +385,7 @@ struct SpaceSheetView: View {
         let limit = CompartmentArrangement.visibleLimit(space: space, compartment: compartmentKey)
         let visible = Array(inCompartment.prefix(limit))
         return CompartmentCard(title: compartmentName(compartmentKey, in: space), count: inCompartment.count,
+                               style: space.usesPlankShelves ? .plank : .card,
                                onBadgeTap: { selectedID = nil; path.append(.compartment(compartmentKey)) }) {
             // 최근 순으로 들어가는 만큼만 (최대 6/10/6). 넘치는 그림은 자르거나 줄이지 않고 빼요 (QA B2-2).
             GeometryReader { geo in
