@@ -76,6 +76,29 @@ struct ComponentSpecTests {
         #expect(IconButtonStyle.background(.plain, pressed: true) == DSColor.Background.subtlePressed)
     }
 
+    @Test("Button/Icon Tinted: 원 44 · 아이콘 20 · 테 4, 색은 Button/Text Tinted와 같은 토큰 (모든 상태)")
+    func iconButtonTinted() {
+        #expect(IconButton.diameter(.tinted) == 44)
+        #expect(IconButton.iconSize(.tinted) == 20)
+        #expect(IconButton.tintedRimHeight == 4)
+        typealias T = TextButtonStyle
+        for pressed in [false, true] {
+            for enabled in [false, true] {
+                #expect(IconButtonStyle.background(.tinted, pressed: pressed, isEnabled: enabled)
+                        == T.background(.tinted, pressed: pressed, isEnabled: enabled))
+            }
+        }
+        for enabled in [false, true] {
+            #expect(IconButtonStyle.foreground(.tinted, isEnabled: enabled) == T.foreground(.tinted, isEnabled: enabled))
+            #expect(IconButtonStyle.rim(isEnabled: enabled) == T.rim(.tinted, isEnabled: enabled))
+        }
+        // Subtle · Accent는 그대로
+        #expect(IconButton.diameter(.subtle) == 28)
+        #expect(IconButton.diameter(.accent) == 40)
+        #expect(IconButtonStyle.foreground(.subtle) == DSColor.Icon.secondary)
+        #expect(IconButtonStyle.foreground(.accent) == DSColor.Icon.inverse)
+    }
+
     // MARK: Dialog `1065:1928`
 
     @Test("Dialog 폭 320 (Figma 고정 폭)")
