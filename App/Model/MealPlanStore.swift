@@ -3,8 +3,9 @@ import SwiftData
 
 /// 식단표 줄을 넣고 · 바꾸고 · 지우는 규칙 (명세 5장 · 10장).
 /// - 한 장 = 한 주(월요일 시작). 지난 장은 지우지 않고 데이터로 남겨요.
-/// - 이름: 앞뒤 공백을 자르고, 비면 저장 안 함, 30자까지(넘으면 잘라요 — 화면 입력 칸은 31번째 글자부터 막아요).
-/// - 한 장에 50줄까지 (안전 상한).
+/// - 이름: 앞뒤 공백을 자르고 30자까지(넘으면 잘라요 — 화면 입력 칸은 31번째 글자부터 막아요).
+///   이름 없는 빈 줄도 남겨요 — 메모장처럼 (2026-12-11 사용자 실기기 결정). 빈 줄은 카운터에서 빼요.
+/// - 한 장에 50줄까지 (안전 상한). 빈 줄도 한 줄로 세요.
 @MainActor
 struct MealPlanStore {
     let context: ModelContext
@@ -14,11 +15,10 @@ struct MealPlanStore {
     static let maxRowsPerWeek = 50
 
     enum MealPlanError: Error, Equatable {
-        case emptyName
         case pageFull
     }
 
-    /// 카운터 "다 만든 요리 / 적은 요리" (명세 10-4).
+    /// 카운터 "다 만든 요리 / 적은 요리" (명세 10-4). 이름 없는 빈 줄은 세지 않아요.
     struct Counter: Equatable, Sendable {
         let done: Int
         let total: Int
@@ -43,11 +43,18 @@ struct MealPlanStore {
 
     // MARK: 규칙
 
-    /// 저장할 이름. 비면 nil.
-    static func normalizedName(_ raw: String) -> String? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        return String(trimmed.prefix(maxNameLength))
+    /// 저장할 이름: 앞뒤 공백 · 줄바꿈을 자르고 30자까지. 비면 "" (빈 줄).
+    static func normalizedName(_ raw: String) -> String {
+        String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxNameLength))
+    }
+
+    /// 카운터에 세는 줄인지 — 이름이 있는 줄만.
+    static func counts(_ entry: MealPlanEntry) -> Bool { !entry.name.isEmpty }
+
+    /// 줄 목록의 카운터 (빈 줄 빼고).
+    static func counter(for list: [MealPlanEntry]) -> Counter {
+        let named = list.filter(counts)
+        return Counter(done: named.filter(\.isDone).count, total: named.count)
     }
 
     /// 요일 1(월)–7(일)만 남겨요. 그 밖은 nil.
@@ -72,31 +79,39 @@ struct MealPlanStore {
     }
 
     func counter(inWeekOf date: Date = .now) -> Counter {
-        let list = entries(inWeekOf: date)
-        return Counter(done: list.filter(\.isDone).count, total: list.count)
+        Self.counter(for: entries(inWeekOf: date))
     }
 
     // MARK: 쓰기
 
-    /// 이번 주 장 맨 아래에 한 줄 넣어요. 빈 이름 · 50줄이면 에러.
+    /// 이번 주 장에 한 줄 넣어요. `after`가 있으면 그 줄 바로 아래, 없으면 맨 아래.
+    /// 이름이 비어도 넣어요(빈 줄). 50줄이면 에러.
     @discardableResult
-    func add(name: String, weekday: Int? = nil, dishKey: String? = nil, at date: Date = .now) throws -> MealPlanEntry {
-        guard let name = Self.normalizedName(name) else { throw MealPlanError.emptyName }
+    func add(name: String, weekday: Int? = nil, dishKey: String? = nil, after: MealPlanEntry? = nil,
+             at date: Date = .now) throws -> MealPlanEntry {
         let list = entries(inWeekOf: date)
         guard list.count < Self.maxRowsPerWeek else { throw MealPlanError.pageFull }
+        let order: Double
+        if let after, let index = list.firstIndex(where: { $0.id == after.id }) {
+            // 바로 아랫줄과의 가운데 (아랫줄이 없으면 +1).
+            let next = list.dropFirst(index + 1).first(where: { $0.order > after.order })
+            order = next.map { (after.order + $0.order) / 2 } ?? after.order + 1
+        } else {
+            order = (list.map(\.order).max() ?? -1) + 1
+        }
         let entry = MealPlanEntry(
             weekKey: MealWeek.key(for: date, calendar: calendar),
             weekStart: MealWeek.start(of: date, calendar: calendar),
-            name: name, dishKey: dishKey, weekday: Self.validWeekday(weekday),
-            order: (list.map(\.order).max() ?? -1) + 1, createdAt: date)
+            name: Self.normalizedName(name), dishKey: dishKey, weekday: Self.validWeekday(weekday),
+            order: order, createdAt: date)
         context.insert(entry)
         try context.save()
         return entry
     }
 
-    /// 줄 다시 쓰기 (이름 · 요일). 이름을 바꾸면 직접 쓴 요리가 돼요(카탈로그 키를 지워요).
+    /// 줄 다시 쓰기 (이름 · 요일). 이름을 바꾸면 직접 쓴 요리가 돼요(카탈로그 키를 지워요). 이름을 다 지우면 빈 줄로 남아요.
     func update(_ entry: MealPlanEntry, name: String, weekday: Int?, at date: Date = .now) throws {
-        guard let name = Self.normalizedName(name) else { throw MealPlanError.emptyName }
+        let name = Self.normalizedName(name)
         if name != entry.name { entry.dishKey = nil }
         entry.name = name
         entry.weekday = Self.validWeekday(weekday)
@@ -155,18 +170,24 @@ struct MealPlanStore {
 
     // MARK: 지난주 요리 가져오기 (명세 10-2)
 
-    /// 이번 주로 아직 안 가져온, 지난주의 안 그은 줄 (지난주 순서).
+    /// 이번 주로 아직 안 가져온, 지난주의 안 그은 줄 (지난주 순서). 이름 없는 빈 줄은 가져오지 않아요.
     /// "가져왔다" = 이번 주 장에 `importedFromID`가 그 줄 `id`인 줄이 지금 있음.
     func pendingLastWeekEntries(now: Date = .now) -> [MealPlanEntry] {
         let lastWeekKey = MealWeek.key(for: MealWeek.previousStart(of: now, calendar: calendar), calendar: calendar)
         let imported = Set(entries(inWeekOf: now).compactMap(\.importedFromID))
-        return entries(weekKey: lastWeekKey).filter { !$0.isDone && !imported.contains($0.id) }
+        return entries(weekKey: lastWeekKey).filter { !$0.isDone && !$0.name.isEmpty && !imported.contains($0.id) }
     }
 
     /// 가져오기 카드를 보일지 (사용자 결정 2026-12-11): **이번 주 장이 비어 있고** 지난주에 안 그은 줄이 있을 때만.
     /// 카드를 닫았는지는 화면이 따로 봐요 (`MealImportCardDismissal`).
     func canImportLastWeek(now: Date = .now) -> Bool {
-        entries(inWeekOf: now).isEmpty && !pendingLastWeekEntries(now: now).isEmpty
+        Self.isBlankPage(entries(inWeekOf: now)) && !pendingLastWeekEntries(now: now).isEmpty
+    }
+
+    /// "빈 장": 이름 있는 줄이 하나도 없음 — 이름 없는 빈 줄(태그만 있는 줄 포함)만 있어도 빈 장으로 봐요
+    /// (임시 결정 2026-12-11, `docs/decisions.md` 미정). 카운터와 같은 기준(`counts`).
+    static func isBlankPage(_ list: [MealPlanEntry]) -> Bool {
+        !list.contains(where: counts)
     }
 
     /// 지난주의 안 그은 줄을 이번 주 장 맨 아래로 복사해요 (순서 · 이름 · 요일 · 카탈로그 키 유지, 안 그은 상태).
