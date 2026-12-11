@@ -31,7 +31,7 @@ Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림을 앱 `App/Assets.xca
 |---|---|---|---|---|
 | icon_plus | Icon/stroke/plus | 962:4252 | plus | 공간 시트 머리 "재료 추가" |
 | icon_close | Icon/stroke/close | 962:4248 | xmark | 공간 시트 머리 닫기, 정보 바 닫기 |
-| icon_trash | Icon/illust/trash | 962:4225 | trash | 정보 바 삭제 |
+| icon_trash | Icon/illust/trash | 962:4225 | trash | 정보 바 삭제, 삭제 토스트(앱에 씀, 2026-12-11) |
 | icon_move | Icon/illust/arrow | 962:4226 | arrow.left.arrow.right | 정보 바 "칸 옮기기" |
 | icon_energy | Icon/illust/energy | 962:4223 | bolt.fill | 정보 바 "다 썼어요!" |
 | icon_back | Icon/stroke/back | 1095:8809 | arrow.left | 재료 추가 뒤로 |
