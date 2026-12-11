@@ -48,8 +48,8 @@ enum Amount: String, CaseIterable, Sendable {
 
     /// 새로 넣은 재료의 기본 양 100(넉넉) — 모든 추가 경로 (2026-12-11 사용자 결정, `docs/decisions.md`).
     static let defaultPercent = 100
-    /// 양념에서 다른 공간으로 꺼낸 재료의 양 50(보통) — 명세 4-12 규칙 ③ (새 재료 기본값과 따로).
-    static let fromSeasoningPercent = 50
+    /// 양념에서 다른 공간으로 꺼낸 재료의 양 100(넉넉) — 명세 4-12 규칙 ③ (2026-12-11 사용자 결정, 전 50).
+    static let fromSeasoningPercent = 100
 
     /// 옛 3단계 기록 → 값 (임시, 옛 막대 그림 위치 25 / 53 / 82%와 가깝게). 기능 명세 3-6 "옛 기록 옮기기".
     var migratedPercent: Int {
