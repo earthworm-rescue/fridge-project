@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UIKit
 import DesignSystem
 @testable import Fridge
 
@@ -82,5 +83,17 @@ struct SheetToastDurationTests {
 
     @Test func undoToastStaysTenSecondsWithVoiceOver() {
         #expect(SpaceSheetView.SheetToast.duration(hasAction: true, voiceOver: true) == .seconds(10))
+    }
+
+    @Test("삭제 토스트는 Figma처럼 휴지통 그림 + \"재료를 삭제했어요.\" + 실행취소 (휴지통 · 재료만 삭제 같은 토스트)")
+    func deleteToastMatchesFigma() {
+        let removed = KitchenInventory.RemovedItem(
+            ingredientKey: "egg", customName: nil, spaceKey: "fridge", compartmentKey: "others",
+            amountPercent: 27, amount: nil, addedAt: .distantPast, updatedAt: .distantPast)
+        let toast = SpaceSheetView.SheetToast.deleted(removed)
+        #expect(toast.message == "재료를 삭제했어요.")
+        #expect(toast.iconAsset == "icon_trash")
+        #expect(UIImage(named: "icon_trash") != nil)
+        #expect(toast.removed == removed) // 실행취소 버튼 → 6초 (VoiceOver 10초)
     }
 }

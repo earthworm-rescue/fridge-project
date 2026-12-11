@@ -56,10 +56,24 @@ struct SpaceSheetView: View {
         let id = UUID()
         let message: String
         var systemImage: String? = nil
+        /// 앱 그림 이름 (`Icon/illust/*`). 있으면 `systemImage`보다 먼저 써요.
+        var iconAsset: String? = nil
         /// 있으면 `실행취소` 버튼을 보여요.
         var removed: KitchenInventory.RemovedItem? = nil
 
         /// 보여 주는 시간: 실행취소가 있으면 6초, 글만 있으면 4초, VoiceOver를 켜면 실행취소 토스트는 10초.
+        /// 삭제 토스트 (Figma "삭제 토스트" `745:61798`, 결정 2026-12-11): 휴지통 그림 + 문구 + `실행취소`.
+        static let deleteMessage = "재료를 삭제했어요."
+        static let deleteIconAsset = "icon_trash"
+        static func deleted(_ removed: KitchenInventory.RemovedItem) -> SheetToast {
+            SheetToast(message: deleteMessage, iconAsset: deleteIconAsset, removed: removed)
+        }
+
+        var icon: ItemIcon? {
+            if let iconAsset { return .image(Image(iconAsset)) }
+            return systemImage.map(ItemIcon.system)
+        }
+
         static func duration(hasAction: Bool, voiceOver: Bool) -> Duration {
             guard hasAction else { return .seconds(4) }
             return voiceOver ? .seconds(10) : .seconds(6)
@@ -403,10 +417,10 @@ struct SpaceSheetView: View {
             if let toast {
                 Group {
                     if toast.removed != nil {
-                        Toast(message: toast.message, systemImage: toast.systemImage,
+                        Toast(message: toast.message, icon: toast.icon,
                               actionTitle: "실행취소") { undo(toast) }
                     } else {
-                        Toast(message: toast.message, systemImage: toast.systemImage)
+                        Toast(message: toast.message, icon: toast.icon)
                     }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -445,7 +459,7 @@ struct SpaceSheetView: View {
             title: item.displayName,
             subtitle: compartmentName(item.compartmentKey, in: space), // (임시) 칸 이름 A
             quantity: quantity,
-            onDelete: { remove(item, message: "삭제했어요") },
+            onDelete: { remove(item) },
             onClose: { selectedID = nil },
             onUsedUp: { usedUpItemID = item.id }
         ) {
@@ -469,10 +483,10 @@ struct SpaceSheetView: View {
         }
     }
 
-    private func remove(_ item: OwnedItem, message: String) {
+    private func remove(_ item: OwnedItem) {
         guard let removed = try? inventory.remove(item) else { return }
         selectedID = nil
-        toast = SheetToast(message: message, removed: removed)
+        toast = .deleted(removed)
     }
 
     /// "다른 공간에 넣었어요" (4초, 글자만). 같은 토스트 자리라 앞 토스트를 바로 바꿔 끼우고, 앞이 삭제였으면 그 삭제는 확정이에요 (4-11).
@@ -508,7 +522,7 @@ struct SpaceSheetView: View {
             onSecondary: {
                 usedUpItemID = nil
                 guard let item = items.first(where: { $0.id == id }) else { return }
-                remove(item, message: "삭제했어요") // 휴지통과 같은 토스트 + 실행취소 (임시)
+                remove(item) // 휴지통과 같은 삭제 토스트 + 실행취소
             }
         )
     }

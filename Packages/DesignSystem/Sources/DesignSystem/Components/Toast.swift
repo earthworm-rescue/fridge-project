@@ -18,20 +18,30 @@ public struct Toast: View {
     }
 
     let message: String
-    let systemImage: String?
+    let icon: ItemIcon?
     let actions: [Action]
 
-    public init(message: String, systemImage: String? = nil, actions: [Action]) {
+    /// 아이콘 자리: 앱 그림(`Icon/illust/*`, 예: `.image(Image("icon_trash"))`)은 원래 색 그대로, SF Symbol은 `.system`.
+    public init(message: String, icon: ItemIcon?, actions: [Action]) {
         self.message = message
-        self.systemImage = systemImage
+        self.icon = icon
         self.actions = actions
     }
 
     /// 동작 0~1개 (예: `실행취소` 또는 `보러가기`).
-    public init(message: String, systemImage: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+    public init(message: String, icon: ItemIcon?, actionTitle: String? = nil, action: (() -> Void)? = nil) {
         var actions: [Action] = []
         if let actionTitle, let action { actions.append(Action(actionTitle, handler: action)) }
-        self.init(message: message, systemImage: systemImage, actions: actions)
+        self.init(message: message, icon: icon, actions: actions)
+    }
+
+    public init(message: String, systemImage: String? = nil, actions: [Action]) {
+        self.init(message: message, icon: systemImage.map(ItemIcon.system), actions: actions)
+    }
+
+    /// 동작 0~1개 (예: `실행취소` 또는 `보러가기`).
+    public init(message: String, systemImage: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.init(message: message, icon: systemImage.map(ItemIcon.system), actionTitle: actionTitle, action: action)
     }
 
     /// 흰 + 분홍 두 겹으로 그리는 심볼 (Figma `Icon/illust/check_circle`).
@@ -41,9 +51,10 @@ public struct Toast: View {
         HuggingWidth(min: 160, max: 362) {
         HStack(spacing: DSSpacing.s2) {
             HStack(spacing: DSSpacing.s1) {
-                if let systemImage {
-                    // (임시) Figma `Icon/illust/*`는 앱에 없어 SF Symbol (`design-assets` 브랜치 그림이 들어오면 바꿔요).
-                    // `check_circle`은 흰 체크 + 분홍 원, 한 겹 심볼(trash · basket)은 Figma 회색 그림처럼 `gray/300`.
+                switch icon {
+                case .system(let systemImage):
+                    // (임시) 앱 그림이 없는 아이콘은 SF Symbol.
+                    // `check_circle`은 흰 체크 + 분홍 원, 한 겹 심볼(basket)은 Figma 회색 그림처럼 `gray/300`.
                     Image(systemName: systemImage)
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(Self.isTwoLayer(systemImage) ? DSColor.Icon.inverse : DSColor.Primitive.gray300,
@@ -51,6 +62,10 @@ public struct Toast: View {
                         .font(.system(size: 17, weight: .medium))
                         .frame(width: DSSize.s5, height: DSSize.s5)
                         .accessibilityHidden(true)
+                case .image:
+                    icon?.view(symbolSize: 17)
+                case nil:
+                    EmptyView()
                 }
                 HuggingWidth(max: 257) { // Figma 문구 최대 폭
                     Text(message)
@@ -129,7 +144,7 @@ private struct ToastActionStyle: ButtonStyle {
 
 #Preview("Toast") {
     VStack(spacing: DSSpacing.s4) {
-        Toast(message: "삭제했어요", actionTitle: "실행취소") {}
+        Toast(message: "재료를 삭제했어요.", systemImage: "trash.fill", actionTitle: "실행취소") {} // 앱은 `icon_trash` 그림 (Figma 745:61798)
         Toast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill", actionTitle: "보러가기") {}
         Toast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill",
               actions: [.init("보러가기") {}, .init("실행취소") {}])
