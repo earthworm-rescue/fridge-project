@@ -167,6 +167,7 @@ struct MealLineField: UIViewRepresentable {
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
             // 한글 조합 중에 return이면 조합을 먼저 끝내고 글자를 넘겨요 (끝낸 글자가 다음 줄로 따라가지 않게).
             // 조합을 끝내면 커서가 글자 끝으로 가서, 조합 글자 바로 뒤 자리를 먼저 적어 두고 그 자리에서 나눠요 (사용자 결정 2026-12-11 "두 줄로 나누기").
+            // 조합 중이 아니면, 이 return 처리 안에서 키보드가 커서를 단어 끝으로 옮겼을 때 옮기기 전 자리에서 나눠요.
             let field = textField as? Field
             var selection = field?.characterSelection ?? 0..<0
             if let marked = textField.markedTextRange {
@@ -175,36 +176,22 @@ struct MealLineField: UIViewRepresentable {
                 field?.restoreSelection(utf16Offset: caret)
                 editingChanged(textField)
                 selection = field?.characterSelection ?? selection
-            } else if let jumped = endJumpAt, Date().timeIntervalSince(jumped) < Self.returnJumpWindow, let caret = lastCaret {
-                selection = caret
+            } else {
+                selection = caretTracker.selectionForReturn(current: selection)
             }
-            endJumpAt = nil
+            caretTracker.endTurn()
             if let reset = parent.onReturn(selection), let field = textField as? Field { apply(reset, to: field) }
             return false  // 포커스를 놓지 않아요 — 키보드가 그대로예요.
         }
 
-        /// 마지막으로 본 커서(글자 단위)와 그때 글자.
-        var lastCaret: Range<Int>?
-        var lastText: String?
-        /// 글자는 그대로인데 커서만 글자 끝으로 튄 때. 화면 한글 키보드는 return을 알리기 바로 전에 조합을 끝내며
-        /// 커서를 글자 끝으로 보내요(기기 확인 2026-12-11: "김치짐|치즈밥"에서 return → 커서 6). 이 튐 바로 뒤의 return은
-        /// 튀기 전 커서 자리에서 나눠요. 사용자가 직접 끝을 누르고 return하면 시간이 더 걸려서(`returnJumpWindow`) 그대로 끝이에요.
-        var endJumpAt: Date?
-        static let returnJumpWindow: TimeInterval = 0.25
+        /// return 직전 화면 키보드가 커서를 단어 끝으로 옮기는 것을 걸러 내요 (`MealReturnCaretTracker`).
+        var caretTracker = MealReturnCaretTracker()
 
         func textFieldDidChangeSelection(_ textField: UITextField) {
             guard let field = textField as? Field else { return }
-            let selection = field.characterSelection
-            let text = textField.text ?? ""
-            let count = text.count
-            if textField.markedTextRange == nil, text == lastText, selection == count..<count,
-               let last = lastCaret, last != selection {
-                endJumpAt = Date()
-            } else {
-                lastCaret = selection
-                endJumpAt = nil
+            if caretTracker.selectionChanged(text: textField.text ?? "", selection: field.characterSelection) {
+                DispatchQueue.main.async { [weak self] in self?.caretTracker.endTurn() }
             }
-            lastText = text
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) {

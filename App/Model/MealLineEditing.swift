@@ -97,3 +97,41 @@ enum MealLineEditing {
         return (0x3131...0x318E).contains(scalar.value)
     }
 }
+
+/// return을 누른 순간 화면 키보드가 몰래 옮긴 커서를 걸러 내고, 사용자가 둔 커서 자리를 돌려줘요.
+///
+/// 화면 한글 키보드는 return 키를 처리하면서 `textFieldShouldReturn`을 부르기 **바로 전, 같은 처리 안에서** 커서를
+/// 지금 단어의 끝으로 옮겨요(`moveSelectionToEndOfWord`, 기기 확인 2026-12-11: "특별|한" → "특별한|", 띄어쓰기가
+/// 없으면 단어 끝 = 글자 끝). 사용자가 누르기 · 트랙패드 · 화살표로 커서를 옮기는 건 늘 return과 다른 처리예요.
+/// 그래서 시간 창 대신 "메인 큐 한 바퀴"를 기준으로 봐요: 글자는 그대로이고 커서만 바뀌면 바뀌기 전 자리를 적어 두고
+/// (`selectionChanged`가 `true`면 다음 바퀴에 `endTurn`), 같은 바퀴 안에 return이 오면 그 자리에서 나눠요.
+struct MealReturnCaretTracker {
+    /// 마지막으로 본 커서 · 고른 범위(글자 단위)와 그때 글자.
+    private(set) var caret: Range<Int>?
+    private var text: String?
+    /// 이번 바퀴에 글자 그대로 커서만 바뀌기 전 자리.
+    private(set) var caretBeforeTurn: Range<Int>?
+
+    /// 커서가 바뀔 때마다 불러요. `true`면 다음 메인 큐 바퀴에 `endTurn()`을 불러 주세요.
+    mutating func selectionChanged(text: String, selection: Range<Int>) -> Bool {
+        var startedTurn = false
+        if text != self.text {
+            caretBeforeTurn = nil
+        } else if caretBeforeTurn == nil, let caret, caret != selection {
+            caretBeforeTurn = caret
+            startedTurn = true
+        }
+        caret = selection
+        self.text = text
+        return startedTurn
+    }
+
+    /// 바퀴가 끝났어요 — 이 뒤 return은 지금 커서에서 나눠요.
+    mutating func endTurn() { caretBeforeTurn = nil }
+
+    /// return 때 나눌 자리: 같은 바퀴에 커서만 옮겨졌으면 옮기기 전 자리, 아니면 지금 자리.
+    mutating func selectionForReturn(current: Range<Int>) -> Range<Int> {
+        defer { caretBeforeTurn = nil }
+        return caretBeforeTurn ?? current
+    }
+}
