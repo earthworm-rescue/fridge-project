@@ -107,14 +107,16 @@ enum MealStrokeJudge {
     struct RubTracker {
         static let minSweep: CGFloat = 8
         static let reversalsNeeded = 2
-        /// 문지르는 자리: 이름 글자 왼쪽 24 · 오른쪽 48까지 넓혀요 — 짧은 이름도 글자 너머로 쓱쓱 문지를 수 있게 (임시).
-        static let leadingOutset: CGFloat = 24
-        static let trailingOutset: CGFloat = 48
-
+        /// 문지르는 자리 (사용자 결정 2026-12-11 "글자가 있는 영역만"): 이름 글자 가로 범위 그대로 · 세로는 판정 띠(글자 위아래 6).
+        /// 글자 왼쪽 · 오른쪽 빈 공간에서 문지른 움직임은 세지 않아요 — 지우개가 띠 안에 있으면 가로 자리를 글자 범위로 눌러 담아서,
+        /// 글자 너머까지 넘어가며 문질러도 글자 위를 지난 만큼만 세요. 띠를 위아래로 벗어나면 그 줄 셈은 처음부터.
         static func zone(of row: RowFrame) -> CGRect {
-            let band = MealStrokeJudge.band(of: row)
-            return CGRect(x: band.minX - leadingOutset, y: band.minY,
-                          width: band.width + leadingOutset + trailingOutset, height: band.height)
+            MealStrokeJudge.band(of: row)
+        }
+
+        /// 문지르기로 세는 줄: 글자가 있는 줄만. 빈 줄(이름 없음)은 지우개로 안 지워져요 — ⌫로 지워요 (사용자 결정 2026-12-11).
+        static func isRubbable(_ row: RowFrame) -> Bool {
+            !row.isBlank && row.name.width > 0
         }
 
         private struct State {
@@ -152,17 +154,20 @@ enum MealStrokeJudge {
                 holdY = nil
             }
             var finished: [UUID] = []
-            for row in rows where !rubbed.contains(row.id) {
-                guard Self.zone(of: row).contains(point) else {
+            for row in rows where Self.isRubbable(row) && !rubbed.contains(row.id) {
+                let zone = Self.zone(of: row)
+                guard (zone.minY...zone.maxY).contains(point.y) else {
                     states[row.id] = nil
                     continue
                 }
+                // 글자 밖 가로 움직임은 0으로 (글자 범위로 눌러 담기).
+                let x = min(max(point.x, zone.minX), zone.maxX)
                 guard var state = states[row.id], abs(state.rowMinY - row.name.minY) < 1 else {
-                    states[row.id] = State(lastX: point.x, rowMinY: row.name.minY)
+                    states[row.id] = State(lastX: x, rowMinY: row.name.minY)
                     continue
                 }
-                let dx = point.x - state.lastX
-                state.lastX = point.x
+                let dx = x - state.lastX
+                state.lastX = x
                 if dx != 0 {
                     let direction: CGFloat = dx > 0 ? 1 : -1
                     if direction == state.direction || state.direction == 0 {

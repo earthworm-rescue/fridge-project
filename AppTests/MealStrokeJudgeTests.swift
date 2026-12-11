@@ -99,11 +99,40 @@ struct MealStrokeJudgeTests {
         #expect(tracker.rubbed == [a.id])
     }
 
-    @Test("짧은 이름도 글자 너머(오른쪽 48pt까지)로 문지르면 돼요")
-    func rubBeyondShortName() {
+    @Test("글자 너머까지 넘어가며 문질러도 글자 위를 지난 만큼으로 지워요")
+    func rubOvershootingText() {
         var tracker = MealStrokeJudge.RubTracker()
-        // c: 이름 x 32–92. 70 ↔ 130으로 문질러요 (글자 끝 너머 38pt).
+        // c: 이름 x 32–92. 70 ↔ 130으로 문질러요 — 글자 위 70–92(22pt)만 세요.
         #expect(rub(&tracker, xs: [70, 100, 130, 100, 70, 100, 130], y: 240, rows: [c]) == [c.id])
+    }
+
+    @Test("문지르다 글자 · 자리 끝을 넘어가 되돌아와도 셈이 끊기지 않아요 (QA 재현: 미역국 60 ↔ 120)")
+    func rubTurningPastEdgeKeepsCount() {
+        // 미역국: 이름 x 32–71.3. 옛 자리(오른쪽 +48 = 119.3)는 120에서 되돌 때마다 셈이 처음부터라 안 지워졌어요.
+        let short = Row(id: UUID(), name: CGRect(x: 32, y: 270, width: 39.33, height: 28))
+        var tracker = MealStrokeJudge.RubTracker()
+        var xs: [CGFloat] = []
+        for _ in 0..<3 { xs += [60, 68, 77, 86, 94, 103, 111, 120, 111, 103, 94, 86, 77, 68] }
+        #expect(rub(&tracker, xs: xs, y: 284, rows: [short]) == [short.id])
+    }
+
+    @Test("글자 오른쪽 · 왼쪽 빈 공간에서만 문지르면 안 지워요 (사용자 결정: 글자가 있는 영역만)")
+    func rubOutsideTextIgnored() {
+        var right = MealStrokeJudge.RubTracker()
+        // c 글자 끝 92 바로 너머 96 ↔ 140.
+        #expect(rub(&right, xs: [96, 140, 96, 140, 96, 140, 96, 140], y: 240, rows: [c]).isEmpty)
+        var left = MealStrokeJudge.RubTracker()
+        // 글자 시작 32 왼쪽 0 ↔ 30.
+        #expect(rub(&left, xs: [0, 30, 0, 30, 0, 30, 0, 30], y: 240, rows: [c]).isEmpty)
+    }
+
+    @Test("빈 줄(글자 없음)은 지우개로 안 지워져요 (⌫로 지워요)")
+    func blankRowNotRubbed() {
+        let blank = Row(id: UUID(), name: CGRect(x: 32, y: 182, width: 0, height: 28), isBlank: true)
+        let blankWide = Row(id: UUID(), name: CGRect(x: 32, y: 226, width: 60, height: 28), isBlank: true)
+        var tracker = MealStrokeJudge.RubTracker()
+        #expect(rub(&tracker, xs: [20, 75, 20, 75, 20, 75, 20, 75], y: 196, rows: [blank, blankWide]).isEmpty)
+        #expect(rub(&tracker, xs: [40, 80, 40, 80, 40, 80, 40, 80], y: 240, rows: [blank, blankWide]).isEmpty)
     }
 
     @Test("놓기만 · 한 방향으로 지나가기는 문지르기가 아니에요")
