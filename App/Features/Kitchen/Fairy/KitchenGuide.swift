@@ -149,7 +149,9 @@ final class KitchenGuide {
         }
         isAway = false
         isSheetOpen = false
-        isNight = false
+        // 같은 실행 중 홈에서 다시 열면 밤 그대로예요 — 앱 전환기 사진(밤)과 같은 모습으로 시작해 낮으로 번쩍이지 않아요
+        // (2026-12-11 사용자 결정). 앱을 새로 켜거나 다른 탭에서 오면 낮.
+        if entry != .returnFromBackground { isNight = false }
         rotationDueOnSheetClose = false
         cancelLightReply()
         cancelRotationTimer()
