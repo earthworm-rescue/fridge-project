@@ -8,6 +8,7 @@ import DesignSystem
 struct SpaceSheetView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query(sort: \OwnedItem.addedAt, order: .reverse) private var allItems: [OwnedItem]
     @Query(sort: \KitchenCompartment.sortIndex) private var compartments: [KitchenCompartment]
@@ -24,7 +25,9 @@ struct SpaceSheetView: View {
     }
     @Query(sort: \KitchenSpace.sortIndex) private var spaces: [KitchenSpace]
 
-    @State private var space: SpaceKey
+    /// 탭(밑줄)과 옆으로 넘기는 페이지 (2026-12-07 스와이프 요청).
+    @State private var paging: SpacePageSync
+    @State private var pageProgress: SpacePageProgress
     @State private var selectedID: UUID?
     @State private var path: [Route]
     @State private var toast: SheetToast?
@@ -70,7 +73,8 @@ struct SpaceSheetView: View {
         if let openCompartment { initialPath.append(.compartment(openCompartment)) }
         if openAddIngredient { initialPath.append(.add(browsing: browseSpace)) }
         _path = State(initialValue: initialPath)
-        _space = State(initialValue: initialSpace)
+        _paging = State(initialValue: SpacePageSync(space: initialSpace))
+        _pageProgress = State(initialValue: SpacePageProgress(space: initialSpace))
         self.initialSelectionKey = initialSelectionKey
         self.showUsedUpDialogOnAppear = showUsedUpDialog
         self.guide = guide
@@ -78,22 +82,30 @@ struct SpaceSheetView: View {
 
     private var inventory: KitchenInventory { KitchenInventory(context: context) }
 
+    /// 탭 바에 선택된 공간. 정보 바 · 재료 추가 · 칸 옮기기가 이 공간을 따라요.
+    private var space: SpaceKey { paging.space }
+
+    /// 탭을 누르면 밑줄 · 아이콘 · 레이블은 바로 바뀌고(애니메이션 없음), 페이지만 넘어가요.
+    /// 손 움직임 줄이기에서는 넘어가는 애니메이션 없이 바로 그 페이지로 가요.
+    private var tabSelection: Binding<SpaceKey> {
+        Binding(
+            get: { paging.space },
+            set: { newSpace in
+                paging.selectTab(newSpace)
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { paging.page = newSpace }
+            }
+        )
+    }
+
     var body: some View {
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
                 header
-                SpaceTabBar(items: SpaceKey.allCases.map {
+                SpacePagerTabBar(items: SpaceKey.allCases.map {
                     SegmentTabItem(id: $0, title: spaceName($0), icon: .image(Image($0.iconAsset)))
-                }, selection: $space)
+                }, selection: tabSelection, progress: pageProgress)
                 GeometryReader { geo in
-                    ScrollView {
-                        compartmentGrid(size: geo.size)
-                            .padding(DSSpacing.s5)
-                            .frame(minHeight: geo.size.height, alignment: .top)
-                            .contentShape(Rectangle())
-                            .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요
-                    }
-                    .id(space) // 탭을 바꾸면 스크롤은 맨 위 (임시)
+                    spacePager(size: geo.size)
                 }
                 // Figma `Shelves`(691pt)는 화면 아래 끝까지 써요. 아래 안전 영역까지 칸을 늘려 (QA B2)
                 // iPhone 17에서 줄 높이 ≈ 157pt가 되게 해요.
@@ -201,6 +213,47 @@ struct SpaceSheetView: View {
         }
     }
 
+    // MARK: 공간 페이지
+
+    /// 공간마다 한 페이지씩 옆으로 넘겨요 (냉장 → 냉동 → 실온 → 양념, 양 끝은 고무줄처럼 튕겨요).
+    /// 세로 스크롤은 페이지 안의 `ScrollView`가 맡아, 세로에 가까운 끌기로는 탭이 넘어가지 않아요.
+    /// 페이지는 `LazyHStack`이 아니라 `HStack`이라 4개가 모두 살아 있어 각자 세로 스크롤 위치를 지켜요.
+    private func spacePager(size: CGSize) -> some View {
+        ScrollViewReader { proxy in
+        ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                ForEach(SpaceKey.allCases) { pageSpace in
+                    ScrollView {
+                        compartmentGrid(for: pageSpace, size: size)
+                            .padding(DSSpacing.s5)
+                            .frame(minHeight: size.height, alignment: .top)
+                            .contentShape(Rectangle())
+                            .onTapGesture { selectedID = nil } // 빈 곳을 누르면 정보 바를 닫아요
+                            // 맨 위에서 아래로 당기면 시트가 닫혀요 (지금 공간 페이지만).
+                            .background(SheetContentScrollTracker(isActive: pageSpace == space))
+                    }
+                    .frame(width: size.width, height: size.height)
+                    // VoiceOver는 지금 탭의 페이지만 읽어요. 공간을 바꾸는 길은 탭이에요.
+                    .accessibilityHidden(pageSpace != space)
+                    .id(pageSpace)
+                }
+            }
+            .scrollTargetLayout()
+            // 밑줄이 손가락(과 탭을 눌렀을 때 넘어가는 애니메이션)을 따라가도록 스크롤 위치를 알려요.
+            .onGeometryChange(for: CGFloat.self) { -$0.frame(in: .scrollView(axis: .horizontal)).minX } action: {
+                pageProgress.update(contentOffset: $0, pageWidth: size.width)
+            }
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollIndicators(.hidden)
+        .scrollPosition(id: $paging.page)
+        .modifier(SpacePageSettleOnIdle(paging: $paging))
+        // 시트를 앱 안에서 열면(부엌을 눌러서) `scrollPosition` 처음 값만으로는 첫 페이지에 머물러요.
+        // 처음 공간 페이지로 직접 옮겨요 (애니메이션 없음).
+        .onAppear { proxy.scrollTo(paging.space) }
+        }
+    }
+
     /// 머리 + · × 아이콘을 알약 바깥쪽으로 옮기는 거리. Figma 시트 머리는 아이콘 가운데가 알약 끝에서 14
     /// (+ x 323 · × x 368, 알약 309~382)인데, `IconPair` 칸(36)은 가운데가 18이라 4씩 바깥으로 (2026-12-08 사용자 결정).
     static let headerIconNudge: CGFloat = DSSpacing.s1
@@ -279,7 +332,7 @@ struct SpaceSheetView: View {
     // MARK: 칸 영역
 
     @ViewBuilder
-    private func compartmentGrid(size: CGSize) -> some View {
+    private func compartmentGrid(for space: SpaceKey, size: CGSize) -> some View {
         let gap = DSSpacing.s2
         let rowCount: CGFloat = 4
         let rowHeight = max(120, (size.height - DSSpacing.s5 * 2 - gap * (rowCount - 1)) / rowCount)
@@ -292,19 +345,19 @@ struct SpaceSheetView: View {
             VStack(spacing: gap) {
                 HStack(spacing: gap) {
                     VStack(spacing: gap) {
-                        card(rows[0][0]).frame(height: rowHeight)
-                        card(rows[1][0]).frame(height: rowHeight)
+                        card(rows[0][0], in: space).frame(height: rowHeight)
+                        card(rows[1][0], in: space).frame(height: rowHeight)
                     }
-                    card(CompartmentArrangement.fridgeDoor).frame(width: doorWidth, height: rowHeight * 2 + gap)
+                    card(CompartmentArrangement.fridgeDoor, in: space).frame(width: doorWidth, height: rowHeight * 2 + gap)
                 }
-                card(rows[2][0]).frame(height: rowHeight)
-                card(rows[3][0]).frame(height: rowHeight)
+                card(rows[2][0], in: space).frame(height: rowHeight)
+                card(rows[3][0], in: space).frame(height: rowHeight)
             }
         } else {
             VStack(spacing: gap) {
                 ForEach(rows, id: \.self) { row in
                     HStack(spacing: gap) {
-                        ForEach(row, id: \.self) { key in card(key) }
+                        ForEach(row, id: \.self) { key in card(key, in: space) }
                     }
                     .frame(height: rowHeight)
                 }
@@ -312,7 +365,7 @@ struct SpaceSheetView: View {
         }
     }
 
-    private func card(_ compartmentKey: String) -> some View {
+    private func card(_ compartmentKey: String, in space: SpaceKey) -> some View {
         let inCompartment = items.filter { $0.spaceKey == space.rawValue && $0.compartmentKey == compartmentKey }
         let limit = CompartmentArrangement.visibleLimit(space: space, compartment: compartmentKey)
         let visible = Array(inCompartment.prefix(limit))
