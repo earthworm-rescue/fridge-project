@@ -252,3 +252,37 @@ extension MealStrokeJudgeTests {
         #expect(MealStrokeJudge.judgePencil(stroke: line(32, 50, y: 196), rows: [a, blank]) == .missedEmpty)
     }
 }
+
+// MARK: 연필 — 선은 요리 줄에 닿은 뒤부터 (사용자 실기기 결정 2026-12-11)
+
+extension MealStrokeJudgeTests {
+    @Test("쉼 자리에서 줄 오른쪽 빈 곳을 지나 올라가는 길은 선이 아니에요")
+    func pencilTravelNotDrawn() {
+        // 연필 끝이 화면 오른쪽(x 330)에서 위로 — 글자 띠(x 32–132)에 안 닿아요.
+        #expect(MealStrokeJudge.pencilEntry(from: CGPoint(x: 330, y: 700), to: CGPoint(x: 330, y: 150), rows: [a, b, c]) == nil)
+        // 빈 줄 띠는 시작 자리가 아니에요.
+        let blank = Row(id: UUID(), name: CGRect(x: 32, y: 270, width: 100, height: 28), isBlank: true)
+        #expect(MealStrokeJudge.pencilEntry(from: CGPoint(x: 80, y: 290), to: CGPoint(x: 90, y: 284), rows: [blank]) == nil)
+    }
+
+    @Test("글자 띠에 처음 닿는 점에서 선이 시작돼요")
+    func pencilEntryPoint() {
+        // 오른쪽에서 왼쪽으로 a 줄(띠 y 132–172, x 32–132)에 들어와요 → 글자 오른쪽 끝 132에서 시작.
+        let entry = MealStrokeJudge.pencilEntry(from: CGPoint(x: 200, y: 152), to: CGPoint(x: 100, y: 152), rows: [a])
+        #expect(near(entry, CGPoint(x: 132, y: 152)))
+        // 첫 점이 이미 띠 안이면 그 점.
+        #expect(MealStrokeJudge.pencilEntry(from: nil, to: CGPoint(x: 60, y: 150), rows: [a]) == CGPoint(x: 60, y: 150))
+    }
+
+    @Test("빠르게 끌어 띠를 한 번에 건너뛰어도 닿은 걸로 쳐요 — 먼저 닿는 줄")
+    func pencilEntryFastJump() {
+        // 아래(y 260)에서 위(y 120)로 한 번에: c(띠 y 220–260) → b → a 중 c에 먼저 닿아요.
+        let entry = MealStrokeJudge.pencilEntry(from: CGPoint(x: 50, y: 270), to: CGPoint(x: 50, y: 120), rows: [a, b, c])
+        #expect(near(entry, CGPoint(x: 50, y: 260)))
+    }
+
+    private func near(_ p: CGPoint?, _ q: CGPoint) -> Bool {
+        guard let p else { return false }
+        return abs(p.x - q.x) < 0.001 && abs(p.y - q.y) < 0.001
+    }
+}

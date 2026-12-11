@@ -76,7 +76,7 @@ struct AddIngredientView: View {
             #if DEBUG
             if DebugLaunchOptions.showsAddedToast { return } // QA 스크린샷용: 안 사라져요
             #endif
-            try? await Task.sleep(for: .seconds(4)) // 공간 시트 토스트와 같은 4초 (임시)
+            try? await Task.sleep(for: Toast.displayDuration(hasAction: false, voiceOver: false)) // 앱 공통 글자만 토스트 시간 (DS)
             if addedToastID == current { addedToastID = nil }
         }
         .toolbar(.hidden, for: .navigationBar)

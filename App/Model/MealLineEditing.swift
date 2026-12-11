@@ -8,7 +8,7 @@ import Foundation
 /// ② 글자는 없고 태그만 있는 줄 → 태그 먼저 빼요 (한 번 더 누르면 ①).
 /// ③ 글자가 있는 줄 맨 앞 → 윗줄 끝에 이어 붙여 한 줄로.
 /// 임시 규칙: 합칠 때 태그는 윗줄 것, 윗줄에 없으면 아랫줄 것 · 30자를 넘으면 합치지 않음 ·
-/// 그은(완료) 윗줄과는 합치지 않음 · 맨 첫 줄 맨 앞 ⌫는 아무 일 없음.
+/// 그은(완료) 윗줄과는 합치지 않고, 그은 윗줄로 옮겨 가지도 않음(빈 줄이면 그 줄만 지우고 키보드 내림) · 맨 첫 줄 맨 앞 ⌫는 아무 일 없음.
 enum MealLineEditing {
     /// 한 줄 (지금 쓰는 줄은 입력 칸의 글자 · 고른 요일).
     struct Line: Equatable {
@@ -24,6 +24,8 @@ enum MealLineEditing {
         case removeTag
         /// ① 이 줄을 지우고 윗줄을 글자 끝에서 고쳐 써요.
         case deleteLine
+        /// ① 인데 윗줄이 그은(다 만든) 줄 — 그은 줄은 고쳐 쓸 수 없어서(2026-12-11 사용자 결정) 이 줄만 지우고 키보드를 내려요 (임시).
+        case deleteLineAndClose
         /// ③ 윗줄을 `name` · `weekday`로 바꾸고 이 줄을 지워요. 커서는 윗줄 원래 글자 끝(`cursor` 글자째).
         case mergeIntoPrevious(name: String, weekday: Int?, cursor: Int)
     }
@@ -33,7 +35,8 @@ enum MealLineEditing {
                                  maxLength: Int = 30) -> BackspaceAction {
         if current.name.isEmpty {
             if current.weekday != nil { return .removeTag }
-            return previous == nil ? .none : .deleteLine
+            guard let previous else { return .none }
+            return previous.isDone ? .deleteLineAndClose : .deleteLine
         }
         guard let previous, !previous.isDone else { return .none }
         let merged = previous.name + current.name

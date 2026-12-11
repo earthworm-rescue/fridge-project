@@ -1,0 +1,52 @@
+import SwiftUI
+import DesignSystem
+
+/// 앱 틀(`RootView`)이 탭 바 **위** 층에 그려 주는 토스트 (사용자 실기기 2026-12-11 "토스트가 탭 바 레이어 아래에 뜸").
+/// 탭 화면(지금은 식단표)은 토스트를 직접 그리지 않고 `.hostedToast(_:)`로 올려요. 시간 · 실행취소는 그 화면이 맡아요.
+/// 시트(공간 시트 · 재료 추가)는 탭 바를 덮으니 그 안 토스트는 원래대로 시트 안에서 그려요.
+struct HostedToast: Equatable {
+    let id: UUID
+    let message: String
+    var icon: ItemIcon?
+    var actionTitle: String?
+    var action: (() -> Void)?
+    /// 토스트 아래 끝 ~ 화면 아래 끝.
+    var bottom: CGFloat
+
+    static func == (lhs: HostedToast, rhs: HostedToast) -> Bool {
+        lhs.id == rhs.id && lhs.bottom == rhs.bottom
+    }
+}
+
+private struct HostedToastKey: PreferenceKey {
+    static var defaultValue: HostedToast? { nil }
+    static func reduce(value: inout HostedToast?, nextValue: () -> HostedToast?) {
+        value = value ?? nextValue()
+    }
+}
+
+extension View {
+    /// 이 화면의 토스트를 앱 틀의 토스트 층에 올려요 (nil이면 없음).
+    func hostedToast(_ toast: HostedToast?) -> some View {
+        preference(key: HostedToastKey.self, value: toast)
+    }
+
+    /// 안쪽 화면이 올린 토스트를 이 뷰 맨 위(탭 바 위)에 그려요. 앱 틀에서 한 번만 써요.
+    func hostedToastLayer() -> some View {
+        overlayPreferenceValue(HostedToastKey.self) { toast in
+            ZStack(alignment: .bottom) {
+                if let toast {
+                    Toast(message: toast.message, icon: toast.icon,
+                          actionTitle: toast.actionTitle, action: toast.action)
+                        .padding(.horizontal, DSSpacing.s5)
+                        .padding(.bottom, toast.bottom)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .id(toast.id)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(.container, edges: .bottom)
+            .animation(.snappy(duration: 0.25), value: toast)
+        }
+    }
+}
