@@ -1,8 +1,14 @@
 {
   "images": [
     {
-      "filename": "cup_noodle.pdf",
-      "idiom": "universal"
+      "filename": "cup_noodle@2x.png",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "cup_noodle@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {
@@ -10,7 +16,6 @@
     "version": 1
   },
   "properties": {
-    "preserves-vector-representation": true,
     "template-rendering-intent": "original"
   }
 }

@@ -1,8 +1,14 @@
 {
   "images": [
     {
-      "filename": "cooking_essence.pdf",
-      "idiom": "universal"
+      "filename": "cooking_essence@2x.png",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "cooking_essence@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {
@@ -10,7 +16,6 @@
     "version": 1
   },
   "properties": {
-    "preserves-vector-representation": true,
     "template-rendering-intent": "original"
   }
 }
