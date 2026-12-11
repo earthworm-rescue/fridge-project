@@ -395,7 +395,7 @@ struct MealPlanView: View {
             pencilBottom: Layout.pencilBottom,
             eraserBottom: eraserBottom,
             onToolStart: { showsTooltip = false },
-            pencilEntry: { MealStrokeJudge.pencilEntry(from: $0, to: $1, rows: judgeRows) },
+            pencilStart: { MealStrokeJudge.pencilStart(path: $0, rows: judgeRows) },
             onPencilEnd: pencilEnded,
             onEraserMove: eraserMoved,
             onEraserEnd: eraserEnded

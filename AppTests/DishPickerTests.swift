@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import SwiftData
 import Testing
@@ -88,6 +89,26 @@ struct DishPickerTests {
             try store.addDish(dish, at: now.addingTimeInterval(101))
         }
         #expect(store.entries(inWeekOf: now).count == 50)
+    }
+
+    @Test("빠른 연속 누르기: 손 뗄 때마다 딱 한 번 넣기 — 판정은 상태 없이 같은 결과")
+    func rapidTapsEachAddOnce() throws {
+        // 누르기(작은 떨림 포함) · 끌어 내리기 = 넣기, 좌우 밀기 = 넘기기, 애매한 짧은 끌기 = 아무 일 없음.
+        #expect(DishPickerGesture.outcome(translation: .zero) == .add)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 6, height: -8)) == .add)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 0, height: 81)) == .add)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: -61, height: 5)) == .next)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 61, height: 5)) == .previous)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 20, height: 30)) == .none)
+        // 아주 빠른 누르기 6번(사이 기다림 없음) → 6줄, 겹치거나 빠지지 않아요.
+        let dish = DishCatalog.bundled.dishes[0]
+        var added = 0
+        for _ in 0..<6 where DishPickerGesture.outcome(translation: .zero) == .add {
+            _ = try store.addDish(dish, at: now)
+            added += 1
+        }
+        #expect(added == 6)
+        #expect(store.entries(inWeekOf: now).count == 6)
     }
 
     @Test("카드 색: 카탈로그 고정 색 → DS 색 (분홍 · 노랑 · 하늘)")

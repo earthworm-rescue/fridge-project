@@ -28,13 +28,16 @@ struct DishPickerView: View {
         static let guideSpacing: CGFloat = DSSpacing.s5
         /// 위 바 아래 ~ 가운데 카드 위 186 (카드 y 304).
         static let cardTop: CGFloat = 186
-        /// 양옆 카드: 가운데 카드 중심에서 옮긴 거리 · 기울기 (Figma 왼쪽 bbox 중심 (−39, 510) · 15°, 오른쪽 · −14°: 화면 그림에서 왼쪽 끝 x 318 → 중심에서 +242 (메타데이터 bbox 372와 54 달라요 — 그림을 따름).
-        /// Figma 회전은 반시계가 +라서 SwiftUI(시계가 +)에선 부호를 바꿔요.
-        static let leftCard = (offset: CGSize(width: -240, height: 89), degrees: -15.0)
-        static let rightCard = (offset: CGSize(width: 242, height: 38), degrees: 14.0)
-        /// 이만큼 밀면 넘기기 · 끌어 내리면 넣기.
-        static let swipeDistance: CGFloat = 60
-        static let pullDistance: CGFloat = 80
+        /// 양옆 카드: 가운데 카드 중심(201, 421)에서 옮긴 거리 · 기울기.
+        /// Figma `get_design_context`의 돌린 카드 감싸개(bbox): 왼쪽 `254:13893` (−165.87, 319.10) 253.75×277.79 → 중심 (−39.0, 458.0),
+        /// 오른쪽 `254:13853` (315.42, 320.31) 251.15×277.37 → 중심 (441.0, 459.0). 메타데이터 x · y(372.5, 320.3 / −165.9, 370.9)는
+        /// 돌린 카드의 왼쪽 위 꼭짓점이라 달라 보였어요 — 회전 때문(그림이 맞음).
+        /// 기울기: 왼쪽 반시계 15° · 오른쪽 시계 14° (SwiftUI는 시계가 +).
+        static let leftCard = (offset: CGSize(width: -240, height: 37), degrees: -15.0)
+        static let rightCard = (offset: CGSize(width: 240, height: 38), degrees: 14.0)
+        /// 화살표 낙서 `254:14352`: 그림 왼쪽 위 (186, 556) 30.4×107.1 → 위 바 아래(118)에서 438.
+        static let arrowDoodleTop: CGFloat = 438
+        static let arrowDoodleSize = CGSize(width: 30.395, height: 107.116)
         static let guideText = "마음에 드는 음식을 밑으로 당겨서\n이번주 요리로 추가해보세요!"
     }
 
@@ -43,11 +46,18 @@ struct DishPickerView: View {
             TopBar {
                 ProgressCounter(count: addedCount)
                     .accessibilityLabel("이번에 넣은 요리 \(addedCount)개")
+                // Figma `Done Button` `1575:25033` = `Button/Icon` Style=Accent 인스턴스(안쪽 `1035:1466` = Accent 변형) + 흰 체크.
                 IconButton(.check, label: "다 골랐어요", style: .accent, action: onDone)
                     .accessibilityHint("공책으로 돌아가요")
             }
             ZStack(alignment: .top) {
                 bottomDecor
+                Image("meal_picker_arrow_doodle")
+                    .resizable()
+                    .frame(width: Layout.arrowDoodleSize.width, height: Layout.arrowDoodleSize.height)
+                    .padding(.top, Layout.arrowDoodleTop)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 guide
                     .padding(.top, Layout.guideTop)
                 cards
@@ -73,10 +83,12 @@ struct DishPickerView: View {
             Button(action: onTypeInstead) {
                 HStack(spacing: DSSpacing.s1) {
                     Text("직접 추가할래요")
-                    // Figma 화살표(20 칸 안 12×8.4)는 DS 아이콘에 없어 SF Symbol로 대신해요 (디자인에 알림).
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 12, weight: .bold))
+                    // Figma `Icon` `657:22981` (20 칸, 손그림 →). Icon/stroke 컴포넌트가 아니라 화면 그림이라 벡터 PDF로 받았어요(틴트: 글자색).
+                    Image("meal_picker_arrow_right")
+                        .resizable()
+                        .renderingMode(.template)
                         .frame(width: DSSize.s5, height: DSSize.s5)
+                        .accessibilityHidden(true)
                 }
             }
             .buttonStyle(TextButtonStyle(.filled, size: .medium))
@@ -95,9 +107,11 @@ struct DishPickerView: View {
                 card(dish)
                     .offset(drag)
                     .rotationEffect(.degrees(Double(drag.width) / 20))
-                    .contentShape(Rectangle())
-                    .onTapGesture { add(dish) }
-                    .gesture(dragGesture(dish))
+                    // 누르기 · 끌기를 손가락마다 받아요 (손 뗄 때마다 한 번 판정 — 아주 빠른 연속 누르기도 하나도 안 빠져요).
+                    .overlay {
+                        DishCardTouchSurface(onChange: dragChanged, onEnd: { touchEnded($0, dish: dish) })
+                            .accessibilityHidden(true)
+                    }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(dish.name) 추가")
                     .accessibilityAddTraits(.isButton)
@@ -145,22 +159,26 @@ struct DishPickerView: View {
         return UIImage(named: dish.key)
     }
 
-    private func dragGesture(_ dish: DishCatalog.Dish) -> some Gesture {
-        DragGesture(minimumDistance: DSSpacing.s2)
-            .onChanged { value in
-                // 위로는 안 올라가요 (아래로 당기기 · 좌우 넘기기만).
-                drag = CGSize(width: value.translation.width, height: max(0, value.translation.height))
-            }
-            .onEnded { value in
-                let dx = value.translation.width
-                let dy = value.translation.height
-                if abs(dx) > abs(dy), abs(dx) > Layout.swipeDistance {
-                    move(dx < 0 ? 1 : -1)
-                } else if dy > Layout.pullDistance {
-                    add(dish)
-                }
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { drag = .zero }
-            }
+    /// 끄는 손가락을 따라 카드가 움직여요. 누르기 범위 안 작은 떨림은 그대로 두고, 위로는 안 올라가요.
+    private func dragChanged(_ t: CGSize) {
+        guard abs(t.width) > DishPickerGesture.tapSlop || abs(t.height) > DishPickerGesture.tapSlop else {
+            if drag != .zero { drag = .zero }
+            return
+        }
+        drag = CGSize(width: t.width, height: max(0, t.height))
+    }
+
+    /// 손가락 하나를 뗐어요 — 기다림 · 잠금 없이 바로 판정해요.
+    private func touchEnded(_ translation: CGSize, dish: DishCatalog.Dish) {
+        switch DishPickerGesture.outcome(translation: translation) {
+        case .add: add(deck.current ?? dish)
+        case .next: move(1)
+        case .previous: move(-1)
+        case .none: break
+        }
+        if drag != .zero {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { drag = .zero }
+        }
     }
 
     private func move(_ step: Int) {
@@ -183,18 +201,29 @@ struct DishPickerView: View {
 
     private var bottomDecor: some View {
         // 화면 아래 끝 기준 자리 (Figma 화면 874 기준, 아래 끝에서 잰 값). 탭 바가 위에 덮어요.
-        // 화살표 낙서 · 오른쪽 분홍 모눈 종이 · 연필 낙서 줄은 DS에 그림이 없어 넣지 않았어요 (그림을 그리거나 내보내지 않는다는 결정).
+        // 값은 `get_design_context`의 돌린 감싸개(bbox) 중심 — 메타데이터 x · y는 돌린 꼭짓점이라 쓰지 않아요. 겹침 순서도 Figma대로.
         GeometryReader { proxy in
             let bottom = proxy.size.height
+            // 오른쪽 분홍 모눈 종이 `241:12242` (시계 9°): 화면 안에 보이는 부분을 벡터 PDF로 받음 — 왼쪽 위 (141.88, 726.23) 260.12×147.77.
+            Image("meal_picker_paper_grid")
+                .resizable()
+                .frame(width: 260.123, height: 147.772)
+                .position(x: 141.88 + 260.123 / 2, y: bottom - 874 + 726.23 + 147.772 / 2)
+            // 왼쪽 종이 `241:12196` = `NotebookPaper` Binder, 반시계 15°: 감싸개 (−26, 688) 307.88×319.19 → 중심 (127.94, 847.60).
             NotebookPaper(.binder)
                 .rotationEffect(.degrees(-15))
-                .position(x: 128, y: bottom + 38)      // Figma 종이 중심 (128, 912)
-            StationeryTool(.pencil)
-                .rotationEffect(.degrees(180))
-                .position(x: 92, y: bottom - 160)      // Figma 연필 (55–125, 655–760)
+                .position(x: 127.94, y: bottom - 26.40)
+            // 연필 + 낙서 줄 `241:12091` (시계 150°): 연필과 낙서 줄이 한 그림이라 노드째 벡터 PDF로 받음 —
+            // 117.86×157.00, 왼쪽 위 (23, 644) (Figma 화면 그림과 맞춰 찾은 자리) → 중심 (81.93, 722.50).
+            Image("meal_picker_pencil_doodle")
+                .resizable()
+                .frame(width: 117.856, height: 156.997)
+                .position(x: 81.93, y: bottom - 151.50)
+            // 지우개 `241:12101`: 60.5×33 그림을 반시계 45° — 감싸개 (278.39, 639.36) 66.11 → 그림 중심 (311.45, 672.42).
+            // DS 그림은 틀 안에서 이미 시계 15° · 중심이 틀 가운데에서 (−1.05, −1.23)이라, 틀을 −60° 돌리고 틀 중심을 (313.04, 672.13)에 둬요.
             StationeryTool(.eraser)
-                .rotationEffect(.degrees(-60))         // Figma 지우개는 45° 반시계 (DS 그림은 이미 15° 시계)
-                .position(x: 311, y: bottom - 159)     // Figma 지우개 틀 중심 (311, 715)
+                .rotationEffect(.degrees(-60))
+                .position(x: 313.04, y: bottom - 201.87)
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .allowsHitTesting(false)

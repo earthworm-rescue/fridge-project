@@ -253,36 +253,99 @@ extension MealStrokeJudgeTests {
     }
 }
 
-// MARK: 연필 — 선은 요리 줄에 닿은 뒤부터 (사용자 실기기 결정 2026-12-11)
+// MARK: 연필 — 선은 요리 줄 글자 위를 가로로 긋기 시작한 점부터 (사용자 결정 2026-12-11 · B1)
 
 extension MealStrokeJudgeTests {
+    /// 점 `from`에서 `to`까지 곧게 (한 걸음 2pt 정도로 나눠요 — 손가락 움직임처럼).
+    private func path(_ from: CGPoint, _ to: CGPoint) -> [CGPoint] {
+        let steps = max(1, Int(hypot(to.x - from.x, to.y - from.y) / 2))
+        return (0...steps).map { i in
+            let t = CGFloat(i) / CGFloat(steps)
+            return CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t)
+        }
+    }
+
     @Test("쉼 자리에서 줄 오른쪽 빈 곳을 지나 올라가는 길은 선이 아니에요")
     func pencilTravelNotDrawn() {
         // 연필 끝이 화면 오른쪽(x 330)에서 위로 — 글자 띠(x 32–132)에 안 닿아요.
-        #expect(MealStrokeJudge.pencilEntry(from: CGPoint(x: 330, y: 700), to: CGPoint(x: 330, y: 150), rows: [a, b, c]) == nil)
+        #expect(MealStrokeJudge.pencilStart(path: path(CGPoint(x: 330, y: 700), CGPoint(x: 330, y: 150)), rows: [a, b, c]) == nil)
         // 빈 줄 띠는 시작 자리가 아니에요.
         let blank = Row(id: UUID(), name: CGRect(x: 32, y: 270, width: 100, height: 28), isBlank: true)
-        #expect(MealStrokeJudge.pencilEntry(from: CGPoint(x: 80, y: 290), to: CGPoint(x: 90, y: 284), rows: [blank]) == nil)
+        #expect(MealStrokeJudge.pencilStart(path: line(32, 132, y: 284), rows: [blank]) == nil)
     }
 
-    @Test("글자 띠에 처음 닿는 점에서 선이 시작돼요")
-    func pencilEntryPoint() {
-        // 오른쪽에서 왼쪽으로 a 줄(띠 y 132–172, x 32–132)에 들어와요 → 글자 오른쪽 끝 132에서 시작.
-        let entry = MealStrokeJudge.pencilEntry(from: CGPoint(x: 200, y: 152), to: CGPoint(x: 100, y: 152), rows: [a])
-        #expect(near(entry, CGPoint(x: 132, y: 152)))
-        // 첫 점이 이미 띠 안이면 그 점.
-        #expect(MealStrokeJudge.pencilEntry(from: nil, to: CGPoint(x: 60, y: 150), rows: [a]) == CGPoint(x: 60, y: 150))
+    @Test("글자 위를 가로로 그으면 글자 띠에 들어온 점부터 선이 시작돼요")
+    func pencilStartPoint() {
+        // 오른쪽에서 왼쪽으로 a 줄(띠 y 132–172, x 32–132)에 가로로 들어와요 → 글자 오른쪽 끝 132에서 시작.
+        let start = MealStrokeJudge.pencilStart(path: line(200, 100, y: 152, steps: 50), rows: [a])
+        #expect(near(start?.first, CGPoint(x: 132, y: 152)))
+        #expect(start?.last == CGPoint(x: 100, y: 152))
+        // 가로로 12pt가 안 되면 아직 시작하지 않아요.
+        #expect(MealStrokeJudge.pencilStart(path: line(60, 66, y: 150), rows: [a]) == nil)
     }
 
-    @Test("빠르게 끌어 띠를 한 번에 건너뛰어도 닿은 걸로 쳐요 — 먼저 닿는 줄")
-    func pencilEntryFastJump() {
-        // 아래(y 260)에서 위(y 120)로 한 번에: c(띠 y 220–260) → b → a 중 c에 먼저 닿아요.
-        let entry = MealStrokeJudge.pencilEntry(from: CGPoint(x: 50, y: 270), to: CGPoint(x: 50, y: 120), rows: [a, b, c])
-        #expect(near(entry, CGPoint(x: 50, y: 260)))
+    @Test("B1: 다른 줄로 가며 비스듬히 가로지른 줄은 선이 시작되지 않고, 노린 줄에서 가로로 그으면 거기서 시작")
+    func pencilDiagonalPassNoStart() {
+        // (20, 280) → (120, 150): 약 52° — c · b 띠를 비스듬히 지나요. 아직 아무 줄도 가로로 안 그었어요.
+        let travel = path(CGPoint(x: 20, y: 280), CGPoint(x: 120, y: 150))
+        #expect(MealStrokeJudge.pencilStart(path: travel, rows: [a, b, c]) == nil)
+        // 이어서 a 줄 위를 가로로 ← : 선은 a 줄에서 시작해요 (b · c에서 시작하지 않음).
+        let full = travel + line(120, 40, y: 150, steps: 40)
+        let start = MealStrokeJudge.pencilStart(path: full, rows: [a, b, c])
+        #expect(start != nil)
+        #expect((start?.first?.y ?? 0) >= 132 && (start?.first?.y ?? 0) <= 172)
     }
 
     private func near(_ p: CGPoint?, _ q: CGPoint) -> Bool {
         guard let p else { return false }
         return abs(p.x - q.x) < 0.001 && abs(p.y - q.y) < 0.001
+    }
+}
+
+// MARK: 연필 — 가로로 그은 줄만 (사용자 결정 B1 "가로로 그은 줄만", 2026-12-11)
+
+extension MealStrokeJudgeTests {
+    @Test("B1: 비스듬히(30° 넘게) 줄을 가로지르면 안 그어요")
+    func diagonalPassIgnored() {
+        // 45°: a 띠(y 132–172)를 x 32 → 72로 지나가요 — 글자 40%지만 가로가 아니라 0.
+        let diagonal = [CGPoint(x: 32, y: 132), CGPoint(x: 72, y: 172)]
+        #expect(MealStrokeJudge.coverage(of: diagonal, over: a) == 0)
+        // 40°: 띠 40을 x 48로 → 글자 48%... 길게 늘여 100 넘게 덮어도 (40 / tan 40° ≈ 47.7) 기울기 때문에 0.
+        let steep = [CGPoint(x: 0, y: 100), CGPoint(x: 160, y: 234)] // 약 40°
+        #expect(MealStrokeJudge.coverage(of: steep, over: a) == 0)
+        #expect(MealStrokeJudge.struckRows(stroke: steep, rows: [a, b, c]).isEmpty)
+    }
+
+    @Test("B1: 거의 가로(30° 이하)면 그어요")
+    func horizontalPassCounted() {
+        #expect(MealStrokeJudge.struckRows(stroke: line(32, 132, y: 152), rows: [a]) == [a.id])
+        // 약 20° (띠 40을 x 110으로): 그어요.
+        #expect(MealStrokeJudge.struckRows(stroke: [CGPoint(x: 27, y: 132), CGPoint(x: 137, y: 172)], rows: [a]) == [a.id])
+        // 손 떨림(위아래 ±4)이 있어도 가로면 그어요.
+        let wobble = (0...50).map { CGPoint(x: 32 + CGFloat($0) * 2, y: 152 + ($0 % 2 == 0 ? 4 : -4)) }
+        #expect(MealStrokeJudge.struckRows(stroke: wobble, rows: [a]) == [a.id])
+    }
+
+    @Test("B1: 지그재그로 2–3줄을 가로로 그으면 모두 그어요")
+    func zigzagRows() {
+        let two = line(32, 132, y: 152) + line(132, 32, y: 196)
+        #expect(MealStrokeJudge.struckRows(stroke: two, rows: [a, b, c]) == [a.id, b.id])
+        let three = line(32, 132, y: 152) + line(132, 32, y: 196) + line(32, 92, y: 240)
+        #expect(MealStrokeJudge.struckRows(stroke: three, rows: [a, b, c]) == [a.id, b.id, c.id])
+        // 줄 사이를 비스듬히 내려가도(→ ↘ ←) 가로 부분이 있는 줄은 그어요.
+        let slanted = line(32, 132, y: 152) + [CGPoint(x: 110, y: 196)] + line(110, 32, y: 196)
+        #expect(MealStrokeJudge.struckRows(stroke: slanted, rows: [a, b, c]) == [a.id, b.id])
+    }
+
+    @Test("B1: 쉼 자리에서 노린 줄까지 가파르게 내려오며 지난 줄은 안 그어요")
+    func steepTravelToTarget() {
+        // 위(y 100)에서 c 줄(y 240)까지 가파르게 → c 줄을 가로로.
+        let stroke = [CGPoint(x: 40, y: 100), CGPoint(x: 70, y: 240)] + line(70, 32, y: 240) + line(32, 92, y: 240)
+        #expect(MealStrokeJudge.struckRows(stroke: stroke, rows: [a, b, c]) == [c.id])
+        #expect(MealStrokeJudge.coverage(of: stroke, over: a) == 0)
+        #expect(MealStrokeJudge.coverage(of: stroke, over: b) == 0)
+        // 아래(쉼 자리)에서 위 a 줄까지 비스듬히 올라와 a를 가로로: a만.
+        let up = [CGPoint(x: 300, y: 700), CGPoint(x: 120, y: 152)] + line(120, 32, y: 152)
+        #expect(MealStrokeJudge.struckRows(stroke: up, rows: [a, b, c]) == [a.id])
     }
 }

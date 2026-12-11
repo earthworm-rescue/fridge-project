@@ -289,15 +289,27 @@ Figma에 컴포넌트로 **없는** 것 (화면에 그냥 그린 프레임): 요
 - 코드: `App/Features/MealPlan/DishPickerView.swift`(화면) · `DishPickerDeck.swift`(섞기 · 넘기기, 순수 계산) · `MealPlanStore.addDish` · `MealPlanView`(열기 · 닫기 · 토스트). DS 새 컴포넌트 `DishCard`(Figma `1573:22673`, Pink · Yellow · Sky + 그림 Slot), `ProgressCounter` `.countOnly`(`1573:22726`, `ProgressCounter(count:)`), `TopBar(trailing:)`(Dish Picker `1573:22727`, 왼쪽 비움). 테스트 `DishPickerTests` · DS `DishPickerComponentTests`.
 - `+` → 공책 위를 전체로 덮는 카드 고르기 (Figma `241:11788`). 탭 바는 그대로 보여요(앱 틀이 위에 그림). 쓰던 줄은 열 때 저장하고 키보드를 내려요.
 - 카드: `DishCatalog` 30개를 **열 때마다 새로 섞어요**(`SeededGenerator` SplitMix64 — 씨앗이 같으면 같은 순서, 디버그 `-dishPickerSeed <수>` · `-openDishPicker`). 좌우로 밀거나 양옆 카드를 누르면 이전 · 다음, 끝 다음은 처음 · 처음 이전은 끝.
-- 넣기: **가운데 카드를 누르거나 아래로 80pt 넘게 끌어 내리면** 이번 주 장 맨 아래에 요일 없이(카탈로그 키 저장) 들어가요. 같은 요리를 또 넣어도 돼요. 위 숫자 = 이 화면을 연 뒤 넣은 수(열 때 0).
+- 넣기: **가운데 카드를 누르거나(10pt 안에서 떼기) 아래로 80pt 넘게 끌어 내리면** 이번 주 장 맨 아래에 요일 없이(카탈로그 키 저장) 들어가요. 같은 요리를 또 넣어도 돼요. 위 숫자 = 이 화면을 연 뒤 넣은 수(열 때 0).
 - 50줄이 꽉 차면 넣지 않고 토스트 **"한 주에 50개까지 적을 수 있어요"**(아이콘 없음, 3초, 탭 바 위 103). 숫자는 안 올라가요. `직접 추가할래요 →`도 꽉 찼으면 닫고 같은 토스트.
-- 체크 버튼(분홍 `IconButton` Accent — Figma `Done Button` bg/accent + 흰 체크) = 닫고 공책으로. `직접 추가할래요 →`(`Button/Text` Filled Medium) = 닫고 공책 새 줄에 커서 + 키보드.
+- 빠른 연속 누르기 (2026-12-11 고침): 카드 손가락 받기는 `DishCardTouchSurface`(UIKit, 손가락마다 따로)예요. 손을 뗄 때마다 바로 한 번 판정(`DishPickerGesture.outcome`)하고 애니메이션 잠금이 없어요 — 두 손가락으로 번갈아 아주 빠르게 눌러도 누른 수만큼 들어가요(기기: 6번 → 6, 예전 SwiftUI 제스처는 4번 → 3).
+- 체크 버튼 = `IconButton` **Accent** — Figma `Top Bar` Dish Picker의 `Done Button` `1575:25033`이 `Button/Icon` Style=Accent 인스턴스(안쪽 노드 `1035:1466` = Accent 변형)라서요(바탕 `bg/accent` #FFB2E3 + 흰 체크 24). 닫고 공책으로. `직접 추가할래요 →`(`Button/Text` Filled Medium) = 닫고 공책 새 줄에 커서 + 키보드.
 - 카드 색 = 요리 키 FNV-1a 해시 mod 3 (분홍 · 노랑 · 하늘, 그대로). 그림(사용자 결정 B): 이름 · 색만, 121×142 자리는 비워 둬요. 카탈로그 `illustrationAsset` 또는 **요리 키와 같은 이름의 에셋**이 앱에 있으면 그 자리에 보여요.
 - 안내 글은 10-3대로 "이번주 요리로"(Figma는 "다음주").
 - VoiceOver: 가운데 카드 = 버튼 "<이름> 추가"(두 번 탭 = 넣기), 위 · 아래 쓸기 = 다음 · 이전 카드(조정 가능). 넣으면 "<이름> 추가했어요. 이번에 넣은 요리 N개" 알림. 카운터 라벨 "이번에 넣은 요리 N개". 카드 고르기가 열리면 공책은 VoiceOver에서 숨겨요. 손 움직임 줄이기면 카드가 바로 바뀌어요.
-- 아래 장식: 종이(`NotebookPaper` Binder, −15°) · 연필 · 지우개(`StationeryTool`)만 — 누를 수 없어요.
-- 기기 확인 화면: `docs/qa/screenshots/2026-12-11-meal3-*.png` (`figma-241-11788` = Figma 시안). 색 실측: 분홍 카드 #FFB2E3 · 줄 #FF4639 · 노랑 #FFF8D6 · 하늘 #E1FBFF · 카운터 원 #7BECFF · 체크 #FFB2E3 · 직접 추가 #CBF302.
-- Figma와 다른 점(디자인에 알림): 카운터 링 없음(Count Only 링은 디자인이 고치는 중) · 노랑 카드 손글씨 낙서 · 화살표 낙서 · 오른쪽 분홍 모눈 종이 · 연필 낙서 줄 없음(그림을 그리거나 내보내지 않음) · `→` 아이콘은 SF Symbol `arrow.right`(DS에 화살표 아이콘 없음) · 카운터 숫자 굵기 Medium(Figma SemiBold, 앱에 IBM Plex Mono SemiBold 글꼴 없음) · 연필 · 지우개 각도 · 자리는 눈대중 · 오른쪽 카드는 메타데이터 bbox(x 372)가 아니라 Figma 그림(왼쪽 끝 x 318)을 따름.
+- 카운터 = `ProgressCounter(count:)` Count Only — 링은 Figma `1573:22725` 그림 그대로 12시에서 반시계 11/16(약 247.5°) 장식 링이에요(전체 수가 없어 진행률 뜻이 없음, 숫자가 바뀌어도 그대로). 숫자 굵기 Medium(아래).
+- 그림 · 장식 자리 (Figma `get_design_context`의 돌린 감싸개 bbox 기준 — 메타데이터 x · y는 돌린 꼭짓점이라 쓰지 않아요):
+  - 양옆 카드: 가운데 카드 중심에서 왼쪽 (−240, +37) 반시계 15° · 오른쪽 (+240, +38) 시계 14°. (예전 왼쪽 +89 · 오른쪽 +242는 메타데이터 꼭짓점을 잘못 읽은 값.)
+  - 화살표 낙서 `254:14352` (`meal_picker_arrow_doodle`): 왼쪽 위 (186, 556) 30.4×107.1.
+  - 오른쪽 분홍 모눈 종이 `241:12242` (`meal_picker_paper_grid`, 시계 9°): 화면 안 부분 왼쪽 위 (141.88, 726.23) 260.12×147.77.
+  - 왼쪽 종이 `NotebookPaper` Binder 반시계 15°: 중심 (127.94, 847.60).
+  - 연필 + 낙서 줄 `241:12091` (`meal_picker_pencil_doodle`, 시계 150°, 한 그림): 왼쪽 위 (23, 644) 117.86×157.00.
+  - 지우개 `StationeryTool(.eraser)`: 그림 중심 (311.45, 672.42) 반시계 45° (틀 −60°, 틀 중심 (313.04, 672.13)).
+  - 노랑 카드 낙서("you got this!" · 웃는 얼굴)는 `DishCard` Yellow 무늬(`dish_card_pattern_yellow`, Figma `Pattern` `1573:22509`).
+  - `직접 추가할래요 →`의 → = `meal_picker_arrow_right` (Figma `Icon` `657:22981`, template · 글자색).
+  - 모두 누를 수 없어요. 기기 확인: 위 끝 · 모서리 자리 Figma와 0–1pt.
+- 기기 확인 화면: `docs/qa/screenshots/2026-12-11-meal3-*.png` · 고친 뒤 `2026-12-11-meal3-fix-*.png` (`side-by-side` = 앱 | Figma) (`figma-241-11788` = Figma 시안). 색 실측: 분홍 카드 #FFB2E3 · 줄 #FF4639 · 노랑 #FFF8D6 · 하늘 #E1FBFF · 카운터 원 #7BECFF · 체크 #FFB2E3 · 직접 추가 #CBF302.
+- Figma와 다른 점(디자인에 알림): 카운터 숫자 굵기 Medium(Figma SemiBold — 앱 글꼴은 IBM Plex Mono Regular · Medium 파일만 있고 SemiBold 파일 · 토큰이 없어요, 글꼴을 더하지 않음) · 요리 그림 비움(사용자 결정 B) · 안내 글 "이번주"(Figma "다음주", 명세 10-3) · 오른쪽 카드 색은 섞는 순서에 따라 바뀜(Figma는 하늘).
+- 연필 B1 (2026-12-11 사용자 "가로로 그은 줄만", 이 브랜치에서 함께): 줄 띠 안에서 움직임이 거의 가로(세로 폭 ≤ tan 30° × 가로 이동 합)일 때만 긋기로 세요. 비스듬히 · 가파르게 지나간 줄은 안 그어지고 선도 거기서 시작하지 않아요 — 선은 글자 위를 가로로 12pt 넘게 움직이기 시작한 구간이 띠에 들어온 점부터(`MealStrokeJudge.pencilStart`). 지그재그(→ ↓ ←)로 여러 줄은 그대로 모두 그어요. 기기: 쉼 자리에서 비스듬히 올라가 김치치즈밥만 → 1/13, 지그재그 2줄 → 2줄.
 
 ## 6. 접근성
 

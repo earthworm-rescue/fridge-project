@@ -4,7 +4,8 @@ import DesignSystem
 /// 공책 위 연필 · 지우개 (명세 3-6, 2단계). 화면 아래 끝 기준 오른쪽에 떠 있고 목록과 같이 스크롤되지 않아요.
 ///
 /// - 연필을 끌면 연필 끝이 지나간 자리에 낙서 선(`HandDrawnStroke` Doodle)이 그려져요 (Figma `657:25540`).
-///   선은 연필 끝이 요리 줄에 처음 닿은 뒤부터예요 — 쉼 자리에서 줄까지 끌어가는 길은 그리지 않아요 (`pencilEntry`, 사용자 결정 2026-12-11).
+///   선은 연필 끝이 요리 줄 글자 위를 거의 가로로 지나가기 시작한 점부터예요 — 쉼 자리에서 줄까지 끌어가는 길, 가는 길에 비스듬히
+///   가로지른 다른 줄은 그리지 않아요 (`pencilStart`, 사용자 결정 2026-12-11 · B1 "가로로 그은 줄만").
 ///   손을 떼면 `onPencilEnd`가 그은 줄이 있는지 알려 줘요 — 있으면 낙서는 바로 사라지고(줄에 긋기 선이 생겨요),
 ///   없으면 낙서가 스르르 사라져요 (`736:37985`). 연필은 제자리로 돌아가요 (사용자 결정 10-10).
 /// - 지우개를 끌면 닿는 점을 `onEraserMove`로 계속 알려요 (문지르기 판정은 화면이). 손을 떼면 제자리로.
@@ -17,9 +18,9 @@ struct MealStationeryLayer<Card: View>: View {
     let eraserBottom: CGFloat
     /// 연필 · 지우개를 끌기 시작했어요.
     var onToolStart: () -> Void = {}
-    /// 연필 끝이 앞 점(`from`, 첫 점이면 nil)에서 `to`로 옮겨졌을 때 선을 시작할 점 (요리 줄 띠에 처음 닿은 점, `.global`).
+    /// 이번 끌기에서 연필 끝이 지나간 길(`.global`)을 받아, 선을 시작했으면 그릴 점들(시작 점 ~ 지금)을 돌려줘요.
     /// nil이면 아직 그리지 않아요. 한 번 시작하면 손을 뗄 때까지 계속 그려요.
-    var pencilEntry: (_ from: CGPoint?, _ to: CGPoint) -> CGPoint? = { _, to in to }
+    var pencilStart: (_ path: [CGPoint]) -> [CGPoint]? = { $0 }
     /// 손을 뗀 연필 선 (연필 끝 점들, `.global` — 줄에 닿은 뒤부터). 그은 줄이 하나라도 있으면 `true`.
     var onPencilEnd: ([CGPoint]) -> Bool
     /// 지우개가 닿는 점 (`.global`).
@@ -44,7 +45,8 @@ struct MealStationeryLayer<Card: View>: View {
     @State private var dragging: StationeryTool.Kind?
     /// 이번 연필 끌기에서 선을 그리기 시작했는지 · 연필 끝의 앞 점 (줄에 닿기 전까지 판정용).
     @State private var pencilDrawing = false
-    @State private var pencilLastTip: CGPoint?
+    /// 선을 시작하기 전까지 연필 끝이 지나간 길.
+    @State private var pencilPath: [CGPoint] = []
     /// 이번 끌기 선 점들 (판정용).
     @State private var pencilStroke: [CGPoint] = []
 
@@ -118,11 +120,13 @@ struct MealStationeryLayer<Card: View>: View {
 
     /// 줄에 닿기 전엔 선을 그리지 않고 닿는 순간을 기다려요. 닿으면 그 점부터 그려요.
     private func movePencil(to point: CGPoint) {
-        defer { pencilLastTip = point }
         if !pencilDrawing {
-            guard let entry = pencilEntry(pencilLastTip, point) else { return }
+            pencilPath.append(point)
+            guard let start = pencilStart(pencilPath) else { return }
             pencilDrawing = true
-            addDoodlePoint(entry)
+            pencilPath = []
+            start.forEach(addDoodlePoint)
+            return
         }
         addDoodlePoint(point)
     }
@@ -140,7 +144,7 @@ struct MealStationeryLayer<Card: View>: View {
 
     private func endPencil() {
         pencilDrawing = false
-        pencilLastTip = nil
+        pencilPath = []
         let stroke = pencilStroke
         pencilStroke = []
         let struck = onPencilEnd(stroke)

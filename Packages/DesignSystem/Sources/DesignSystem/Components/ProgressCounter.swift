@@ -8,8 +8,9 @@ import SwiftUI
 /// 두께 2(손잡이 36 바깥 ~ 트랙 끝 2pt 자리), 끝 둥글게, 색 `primitive/cyan/500`. Figma `Filled`(`814:1150`)엔 아직 링이 없어요(디자인에 알림).
 /// 값이 바뀔 때 움직임은 바꾸는 쪽 애니메이션을 따라요 (Figma 모션 없음).
 /// `Style=Count Only` (`1573:22726`, 식단표 요리 고르기): 트랙 없이 원 하나 40 — 손잡이(36, 안쪽 2) `bg/info`, 가운데에 수 하나.
-/// 전체 수는 숨겨요. 링은 `total`이 있을 때만(완료 ÷ 전체) 그려요 — 요리 고르기처럼 전체가 없는 곳은 `ProgressCounter(count:)`로 링 없이.
-/// (Figma `Count Only`의 링 모양은 디자인이 고치는 중이라 3단계에선 따라가지 않아요.) `Ring`(장보기)은 장보기 탭에서.
+/// 전체 수는 숨겨요. 링은 Figma `Count Only`의 `Progress Ring`(`1573:22725`) 그림 그대로예요: 12시에서 **반시계 방향**으로
+/// 원의 11/16(약 247.5°)만큼 그린 호(두께 2 · 끝 둥글게 · `primitive/cyan/500`). 전체 수가 없어서 진행률 뜻이 없는 **장식 링**이라
+/// 숫자가 바뀌어도 그대로예요(그림을 따름 — 디자인에 알림). `Ring`(장보기)은 장보기 탭에서.
 public struct ProgressCounter: View {
     public enum Style: CaseIterable, Sendable { case filled, countOnly }
 
@@ -26,7 +27,7 @@ public struct ProgressCounter: View {
         self.style = style
     }
 
-    /// `Count Only` — 수 하나만 (전체 없음, 링 없음). 요리 고르기의 "이 화면에서 넣은 수".
+    /// `Count Only` — 수 하나만 (전체 없음, 장식 링). 요리 고르기의 "이 화면에서 넣은 수".
     public init(count: Int) {
         self.init(done: count, total: 0, style: .countOnly)
     }
@@ -51,7 +52,9 @@ public struct ProgressCounter: View {
             Circle()
                 .fill(DSColor.Background.info)
                 .frame(width: DSSize.s9, height: DSSize.s9)
-            ProgressRing(fraction: Self.fraction(done: done, total: total))
+            // Figma 링은 반시계 방향이라 시계 방향 링을 좌우로 뒤집어요.
+            ProgressRing(fraction: Self.countOnlyRingFraction)
+                .scaleEffect(x: -1, y: 1)
                 .frame(width: Self.ringDiameter, height: Self.ringDiameter)
             number(done)
         }
@@ -76,6 +79,9 @@ public struct ProgressCounter: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(total)개 중 \(done)개 완료")
     }
+
+    /// `Count Only` 장식 링이 차지하는 비율 — Figma `1573:22725` 호(12시 → 반시계 약 247.5°) = 11/16.
+    public static let countOnlyRingFraction: Double = 11.0 / 16.0
 
     /// 링 지름 40 · 두께 2 (Figma `Progress Ring`).
     public static let ringDiameter: CGFloat = DSSize.s10

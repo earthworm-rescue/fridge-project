@@ -1,5 +1,6 @@
 import CoreGraphics
 import SwiftUI
+import UIKit
 import Testing
 @testable import DesignSystem
 
@@ -30,12 +31,19 @@ struct DishPickerComponentTests {
         #expect(DSColor.Primitive.cyan100 == Color(hex: 0xE1FBFF))
     }
 
-    @Test("Progress Counter Count Only: 원 하나 40×40, 전체 없음 → 링 0")
+    @Test("Progress Counter Count Only: 원 하나 40×40 · 장식 링 11/16 (Figma 1573:22725)")
     func countOnly() {
+        #expect(ProgressCounter.countOnlyRingFraction == 0.6875)
         #expect(ProgressCounter.size(.countOnly) == CGSize(width: 40, height: 40))
         #expect(ProgressCounter.size(.filled) == CGSize(width: 74, height: 40))
         #expect(ProgressCounter.fraction(done: 5, total: 0) == 0)
         #expect(ProgressCounter.Style.allCases == [.filled, .countOnly])
+    }
+
+    @Test("Dish Card Yellow 낙서 판: 200×142, 그림이 패키지에 있어요 (Figma Pattern 1573:22509)")
+    func yellowPattern() {
+        #expect(DishCard<EmptyView>.yellowPatternHeight == 142)
+        #expect(UIImage(named: "dish_card_pattern_yellow", in: .module, with: nil) != nil)
     }
 
     @Test("Top Bar Dish Picker: 높이 56 (위아래 8 + 40)")

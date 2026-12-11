@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// 요리 카드 고르기의 카드 묶음 (명세 10-14 · 10-15, 3단계). 화면과 떨어진 순수 계산이라 테스트로 확인해요.
@@ -50,5 +51,27 @@ struct SeededGenerator: RandomNumberGenerator {
         z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
         z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
         return z ^ (z >> 31)
+    }
+}
+
+/// 가운데 카드에서 손을 뗐을 때 할 일 (순수 계산 — 테스트로 확인해요).
+/// 손가락마다(`DishCardTouchSurface`) 손을 뗄 때마다 딱 한 번 판정하고,
+/// 애니메이션이나 잠금을 기다리지 않아서 아주 빠르게 두 번 눌러도 두 번 다 넣어요 (빠지거나 겹치지 않음).
+enum DishPickerGesture: Equatable {
+    case add, next, previous, none
+
+    /// 이만큼 안에서 떼면 누르기.
+    static let tapSlop: CGFloat = 10
+    /// 이만큼 밀면 넘기기 · 끌어 내리면 넣기.
+    static let swipeDistance: CGFloat = 60
+    static let pullDistance: CGFloat = 80
+
+    static func outcome(translation: CGSize) -> DishPickerGesture {
+        let dx = translation.width
+        let dy = translation.height
+        if abs(dx) <= tapSlop, abs(dy) <= tapSlop { return .add }
+        if abs(dx) > abs(dy), abs(dx) > swipeDistance { return dx < 0 ? .next : .previous }
+        if dy > pullDistance { return .add }
+        return .none
     }
 }

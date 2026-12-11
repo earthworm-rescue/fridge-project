@@ -48,21 +48,6 @@ enum MealStrokeJudge {
         return named.contains { coverage(of: stroke, over: $0) > 0 } ? .tooShort : .missedEmpty
     }
 
-    /// 연필 선이 시작되는 자리 (사용자 실기기 결정 2026-12-11 "줄에 닿은 뒤부터"): 쉼 자리에서 줄까지 끌어가는 길은 그리지 않고,
-    /// 연필 끝이 요리 줄(이름 있는 줄)의 판정 띠(글자 가로 범위 × 글자 위아래 6)에 처음 닿는 순간부터 선을 그려요.
-    /// 연필 끝이 `from`에서 `to`로 옮겨졌을 때 그 사이에서 처음 띠에 닿는 점 — 빠르게 끌어 한 번에 띠를 건너뛰어도 잡아요.
-    /// 닿지 않았으면 nil. `from`이 nil이면(첫 점) `to`가 띠 안인지만 봐요.
-    static func pencilEntry(from: CGPoint?, to: CGPoint, rows: [RowFrame]) -> CGPoint? {
-        let a = from ?? to
-        var best: CGFloat?
-        for row in rows where !row.isBlank && row.name.width > 0 {
-            guard let t = firstEntry(a, to, into: band(of: row)) else { continue }
-            if best == nil || t < best! { best = t }
-        }
-        guard let t = best else { return nil }
-        return CGPoint(x: a.x + (to.x - a.x) * t, y: a.y + (to.y - a.y) * t)
-    }
-
     /// 선분 a→b가 `rect` 안에 처음 들어오는 비율 t (0–1, Liang–Barsky). 안 들어오면 nil.
     static func firstEntry(_ a: CGPoint, _ b: CGPoint, into rect: CGRect) -> CGFloat? {
         var t0: CGFloat = 0, t1: CGFloat = 1
@@ -82,21 +67,100 @@ enum MealStrokeJudge {
     }
 
     /// 선이 그 줄 띠 안에서 이름 글자 가로 범위를 덮은 비율 (0–1). 겹쳐 지나간 곳은 한 번만 세요.
+    /// 띠 안을 **거의 가로로** 지나간 구간(`isHorizontal`)만 세요 (사용자 결정 B1 "가로로 그은 줄만"):
+    /// 다른 줄로 가는 길에 비스듬히 · 가파르게 띠를 가로지른 구간은 0이에요.
     static func coverage(of stroke: [CGPoint], over row: RowFrame) -> CGFloat {
         let band = band(of: row)
         let width = row.name.width
         guard width > 0 else { return 0 }
         var spans: [ClosedRange<CGFloat>] = []
+        for pass in passes(of: stroke, through: band) where isHorizontal(pass) {
+            for (a, b) in pass {
+                let lower = max(min(a.x, b.x), row.name.minX)
+                let upper = min(max(a.x, b.x), row.name.maxX)
+                if lower <= upper { spans.append(lower...upper) }
+            }
+        }
+        return covered(spans) / width
+    }
+
+    // MARK: 연필 — 가로로 그은 구간만 (사용자 결정 B1, 2026-12-11)
+
+    /// 띠 안 움직임이 이 기울기(30°) 이하일 때만 그은 걸로 봐요.
+    static let maxStrokeAngle: Double = 30
+    /// 선을 그리기 시작하려면 글자 위 띠 안에서 가로로 이만큼은 움직여야 해요 (비스듬히 들어오는 첫 몇 점 거르기, 임시).
+    static let startHorizontalTravel: CGFloat = 12
+
+    /// 선이 띠 위아래 범위 안에 연달아 머문 구간들 (띠 안으로 잘라 낸 선분 묶음). 띠를 벗어났다 다시 들어오면 새 구간.
+    static func passes(of stroke: [CGPoint], through band: CGRect) -> [[(CGPoint, CGPoint)]] {
+        indexedPasses(of: stroke, through: band).map { $0.map(\.segment) }
+    }
+
+    /// `passes`와 같고, 선분마다 `stroke`에서 몇 번째 선분(i → i+1)인지 함께.
+    static func indexedPasses(of stroke: [CGPoint], through band: CGRect) -> [[(index: Int, segment: (CGPoint, CGPoint))]] {
         let segments: [(CGPoint, CGPoint)] = stroke.count == 1
             ? [(stroke[0], stroke[0])]
             : zip(stroke, stroke.dropFirst()).map { ($0, $1) }
-        for (a, b) in segments {
-            guard let clipped = clip(a, b, toRowsOf: band) else { continue }
-            let lower = max(min(clipped.0.x, clipped.1.x), row.name.minX)
-            let upper = min(max(clipped.0.x, clipped.1.x), row.name.maxX)
-            if lower <= upper { spans.append(lower...upper) }
+        var result: [[(index: Int, segment: (CGPoint, CGPoint))]] = []
+        var current: [(index: Int, segment: (CGPoint, CGPoint))] = []
+        for (i, (a, b)) in segments.enumerated() {
+            if let clipped = clip(a, b, toRowsOf: band) {
+                current.append((i, clipped))
+                // 이 선분이 띠를 빠져나갔으면 구간이 끝나요.
+                if clipped.1 != b { result.append(current); current = [] }
+            } else if !current.isEmpty {
+                result.append(current); current = []
+            }
         }
-        return covered(spans) / width
+        if !current.isEmpty { result.append(current) }
+        return result
+    }
+
+    /// 한 구간이 거의 가로인지: 구간 안 세로 폭(가장 위 ~ 가장 아래) ≤ tan 30° × 가로로 움직인 길이 합.
+    /// 가로로 왔다 갔다 해도 가로 길이는 모두 세고, 손 떨림 정도의 세로 흔들림은 괜찮아요.
+    static func isHorizontal(_ pass: [(CGPoint, CGPoint)]) -> Bool {
+        let travel = horizontalTravel(pass)
+        guard travel > 0 else { return false }
+        return verticalExtent(pass) <= CGFloat(tan(maxStrokeAngle * .pi / 180)) * travel
+    }
+
+    static func horizontalTravel(_ pass: [(CGPoint, CGPoint)]) -> CGFloat {
+        pass.reduce(0) { $0 + abs($1.1.x - $1.0.x) }
+    }
+
+    static func verticalExtent(_ pass: [(CGPoint, CGPoint)]) -> CGFloat {
+        let ys = pass.flatMap { [$0.0.y, $0.1.y] }
+        guard let lo = ys.min(), let hi = ys.max() else { return 0 }
+        return hi - lo
+    }
+
+    /// 연필 선이 시작되는 자리 (사용자 결정 B1): 지금까지 연필 끝이 지나간 길 `path`에서, 요리 줄 띠 안 글자 위를 거의 가로로
+    /// `startHorizontalTravel` 이상 움직인 구간이 생기면, 그 구간이 글자 띠에 들어온 점부터 지금까지의 점들(그릴 점)을 돌려줘요.
+    /// 쉼 자리에서 노린 줄까지 가파르게 · 비스듬히 지나간 줄 띠에서는 시작하지 않아요. 아직 없으면 nil.
+    static func pencilStart(path: [CGPoint], rows: [RowFrame]) -> [CGPoint]? {
+        var best: (order: Int, points: [CGPoint])?
+        for row in rows where !row.isBlank && row.name.width > 0 {
+            let band = band(of: row)
+            for pass in indexedPasses(of: path, through: band) {
+                let onText = pass.compactMap { item in clipX(item.segment, to: band).map { (item.index, $0) } }
+                guard let first = onText.first,
+                      horizontalTravel(onText.map(\.1)) >= startHorizontalTravel,
+                      isHorizontal(pass.map(\.segment)) else { continue }
+                let points = [first.1.0] + path[(first.0 + 1)...]
+                if best == nil || first.0 < best!.order { best = (first.0, points) }
+                break
+            }
+        }
+        return best?.points
+    }
+
+    /// 선분을 띠(글자 가로 범위 × 띠 높이)로 자른 부분.
+    static func clipX(_ segment: (CGPoint, CGPoint), to band: CGRect) -> (CGPoint, CGPoint)? {
+        let (a, b) = segment
+        guard let t0 = firstEntry(a, b, into: band) else { return nil }
+        let t1 = 1 - (firstEntry(b, a, into: band) ?? 0)
+        func point(_ t: CGFloat) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
+        return (point(t0), point(t1))
     }
 
     /// 선분에서 띠의 위아래(minY…maxY) 안에 드는 부분.

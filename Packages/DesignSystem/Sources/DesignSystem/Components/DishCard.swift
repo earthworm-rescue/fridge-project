@@ -5,13 +5,13 @@ import SwiftUI
 /// | Color | Figma | 바탕 | 무늬 (y 20) |
 /// |---|---|---|---|
 /// | `.pink` | `1573:22485` | `bg/accent` | `NotebookPaper(.ruled)` 200×140 |
-/// | `.yellow` | `1573:22496` | `primitive/yellow/200` | 손글씨 낙서 — 아직 없음 (아래 참고) |
+/// | `.yellow` | `1573:22496` | `primitive/yellow/200` | 손그림 낙서 `Pattern` `1573:22509` 200×142 ("you got this!" · 웃는 얼굴) |
 /// | `.sky` | `1573:22586` | `primitive/cyan/100` | `NotebookPaper(.grid)` 200×142 |
 ///
 /// - 이름: `Name` (`mr_round` 24 · 줄 높이 42 · `primitive/blue/900` · 가운데), y 176 · 폭 168, 한 줄 (넘치면 줄여요).
 /// - 그림: `Illustration` Slot — 121×142, 가운데 · y 19. 비우면(`EmptyView`) 그 자리는 빈 채로 남아요
 ///   (사용자 결정 2026-12-11: 요리 그림이 오기 전엔 이름 · 색만).
-/// - Yellow의 "you got this!" · 웃는 얼굴 낙서는 Figma 그림(SVG)이라 아직 안 넣었어요 — 그림을 받으면 `.yellow` 무늬 자리에 넣어요.
+/// - Yellow 낙서는 Figma `Pattern`(`1573:22509`)을 통째로 벡터 PDF로 받은 `dish_card_pattern_yellow`(원래 색)예요 — 글자 · 얼굴 자리가 그림 안에 그대로 있어요.
 /// - Figma의 탐색용 Color(Frame 78 · 79 · 80 · 88)와 `State=Added`는 아직 안 써요.
 /// 누르기 · 끌기는 화면이 맡아요 (이 뷰는 모양만).
 public struct DishCard<Illustration: View>: View {
@@ -23,6 +23,8 @@ public struct DishCard<Illustration: View>: View {
     public static var illustrationSize: CGSize { CGSize(width: 121, height: 142) }
     static var illustrationTop: CGFloat { 19 }
     static var patternTop: CGFloat { DSSpacing.s5 }
+    /// Yellow 낙서 판 200×142 (Figma `Pattern` `1573:22509`).
+    static var yellowPatternHeight: CGFloat { 142 }
     static var nameTop: CGFloat { 176 }
     static var nameWidth: CGFloat { 168 }
     static var nameLineHeight: CGFloat { 42 }
@@ -80,7 +82,11 @@ public struct DishCard<Illustration: View>: View {
                 .frame(width: Self.size.width, height: NotebookPaper.naturalSize(.grid).height)
                 .clipped()
         case .yellow:
-            EmptyView()
+            Image("dish_card_pattern_yellow", bundle: .module)
+                .resizable()
+                .renderingMode(.original)
+                .frame(width: Self.size.width, height: Self.yellowPatternHeight)
+                .accessibilityHidden(true)
         }
     }
 }
