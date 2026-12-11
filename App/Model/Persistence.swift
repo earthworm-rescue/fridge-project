@@ -7,7 +7,8 @@ import SwiftData
 /// - 서명 없음(`CODE_SIGNING_ALLOWED=NO`)이나 컨테이너를 못 만들면: 기기 저장만.
 /// - 테스트: 메모리 저장.
 enum Persistence {
-    static let schema = Schema([KitchenSpace.self, KitchenCompartment.self, OwnedItem.self, ShoppingItem.self])
+    static let schema = Schema([KitchenSpace.self, KitchenCompartment.self, OwnedItem.self, ShoppingItem.self,
+                                MealPlanEntry.self])
 
     static var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
