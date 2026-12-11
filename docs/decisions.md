@@ -80,6 +80,7 @@
 
 ## 미정 — 개발 중 정해도 됨
 
+- [ ] 카드 그림 세로 자리 (2026-12-11, 디자인 QA `docs/qa/2026-12-11-ingredient-png-design.md`) — Figma `Selectable Card` 예시(버터)는 52×52 그림 자리 안 세로 가운데, 앱은 바닥에 붙여요 (PNG 전부터 같음). A 앱 그대로(바닥) / B Figma처럼 가운데.
 ### 디자인 시스템 점검 반영 중 나온 미정 (2026-12-07, 개발 담당)
 
 - `Button/Text` 폭 — Figma는 내용 폭(넓게 쓸 땐 Fill)인데 지금 화면들은 Large를 꽉 채워 써요. 임시: `fillsWidth` 기본값 Large = 채움, Medium · Small = 내용 폭.
