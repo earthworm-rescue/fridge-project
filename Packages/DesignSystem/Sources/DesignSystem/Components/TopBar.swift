@@ -3,7 +3,7 @@ import SwiftUI
 /// `Top Bar` (Figma `814:1326`) — 화면 위 바. 흰 바탕 `bg/default`, 안쪽 좌우 24 · 위아래 8, 높이 56 (내용 40).
 /// 왼쪽 · 오른쪽 자리는 Slot이에요. 오른쪽 묶음 안 간격은 8 (`Progress`).
 /// - `Screen=Meal Plan` `814:1284`: 왼쪽 `DateField`, 오른쪽 `ProgressCounter`(적은 요리가 있을 때) + `IconButton(.plus, style: .accent)`.
-/// - `Screen=Dish Picker` `1573:22727` (요리 카드 고르기): 왼쪽 비움, 오른쪽 `ProgressCounter(count:)` + 체크 버튼
+/// - `Screen=Dish Picker` `1573:22727` (요리 카드 고르기): 왼쪽 비움, 오른쪽 `ProgressCounter(count:fraction:)` + 체크 버튼
 ///   (`IconButton(.check, style: .accent)` — Figma `Done Button` `bg/accent` 40 + 흰 체크 24). 오른쪽만 넣는 `init(trailing:)`을 써요.
 public struct TopBar<Leading: View, Trailing: View>: View {
     /// Figma 높이 56 (위아래 8 + 내용 40).
@@ -93,7 +93,7 @@ public struct DateField: View {
 #Preview("Top Bar / Dish Picker") {
     // 왼쪽 비움 + Count Only 카운터 + 체크 버튼 (Figma 1573:22727).
     TopBar {
-        ProgressCounter(count: 2)
+        ProgressCounter(count: 2, fraction: 0.4)
         IconButton(.check, label: "다 골랐어요", style: .accent) {}
     }
     .frame(width: 402)

@@ -31,9 +31,14 @@ struct DishPickerComponentTests {
         #expect(DSColor.Primitive.cyan100 == Color(hex: 0xE1FBFF))
     }
 
-    @Test("Progress Counter Count Only: 원 하나 40×40 · 장식 링 11/16 (Figma 1573:22725)")
+    @Test("Progress Counter Count Only: 원 하나 40×40 · 링은 받은 진행률(0–1로 잘라요)")
     func countOnly() {
-        #expect(ProgressCounter.countOnlyRingFraction == 0.6875)
+        #expect(ProgressCounter(count: 3, fraction: 0.25).ringFraction == 0.25)
+        #expect(ProgressCounter(count: 3, fraction: 0.25).done == 3)
+        #expect(ProgressCounter(count: 0, fraction: -1).ringFraction == 0)
+        #expect(ProgressCounter(count: 0, fraction: 2).ringFraction == 1)
+        #expect(ProgressCounter(count: 0, fraction: .nan).ringFraction == 0)
+        #expect(ProgressCounter(done: 1, total: 4).ringFraction == 0.25)
         #expect(ProgressCounter.size(.countOnly) == CGSize(width: 40, height: 40))
         #expect(ProgressCounter.size(.filled) == CGSize(width: 74, height: 40))
         #expect(ProgressCounter.fraction(done: 5, total: 0) == 0)
