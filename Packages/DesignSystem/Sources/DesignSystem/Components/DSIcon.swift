@@ -22,6 +22,29 @@ public enum DSIcon: String, CaseIterable, Sendable {
     case statusCaution = "icon_status_caution"     // 1071:1974
     case statusWarning = "icon_status_warning"     // 1071:1994
     case kitchenGloves = "icon_kitchen_gloves"     // 962:4258 (식단표 `+` 툴팁)
+    // 식단표 요일 태그 Badge (Figma `806:127297`, 12×12 그림) — 월 달 · 화 불 · 수 물 · 목 나무 · 금 금 · 토 흙 · 일 해
+    case weekdayMon = "icon_weekday_mon"           // 806:127307
+    case weekdayTue = "icon_weekday_tue"           // 806:127312
+    case weekdayWed = "icon_weekday_wed"           // 806:127318
+    case weekdayThu = "icon_weekday_thu"           // 806:127323
+    case weekdayFri = "icon_weekday_fri"           // 806:127331
+    case weekdaySat = "icon_weekday_sat"           // 806:127337
+    case weekdaySun = "icon_weekday_sun"           // 806:127348
+
+    /// 요일 1(월)–7(일)의 태그 그림. 그 밖이면 nil.
+    public static func weekday(_ weekday: Int) -> DSIcon? {
+        let all: [DSIcon] = [.weekdayMon, .weekdayTue, .weekdayWed, .weekdayThu, .weekdayFri, .weekdaySat, .weekdaySun]
+        guard (1...7).contains(weekday) else { return nil }
+        return all[weekday - 1]
+    }
+
+    /// Figma 원본 그림 크기 (PDF 판 크기). 요일 Badge 그림은 12, 나머지는 24.
+    public var nativeSide: CGFloat {
+        switch self {
+        case .weekdayMon, .weekdayTue, .weekdayWed, .weekdayThu, .weekdayFri, .weekdaySat, .weekdaySun: DSSize.s3
+        default: DSSize.s6
+        }
+    }
 
     /// 에셋 이름 (`Resources/Icons.xcassets`).
     public var assetName: String { rawValue }
@@ -30,7 +53,7 @@ public enum DSIcon: String, CaseIterable, Sendable {
     public var isTemplate: Bool {
         switch self {
         case .plus, .close, .back, .arrowCurl, .caretRight, .check: true
-        case .trash, .move, .energy, .checkCircle, .statusPositive, .statusCaution, .statusWarning, .kitchenGloves: false
+        default: false
         }
     }
 

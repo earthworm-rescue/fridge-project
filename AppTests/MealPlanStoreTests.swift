@@ -22,17 +22,55 @@ struct MealPlanStoreTests {
         lastWeek = calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 9))!
     }
 
-    @Test("이름: 앞뒤 공백 자름 · 빈 이름 저장 안 함 · 30자까지")
+    @Test("이름: 앞뒤 공백 자름 · 빈 줄도 남김(메모장) · 30자까지")
     func nameRules() throws {
         #expect(MealPlanStore.normalizedName("  김치찌개 \n") == "김치찌개")
-        #expect(MealPlanStore.normalizedName("   ") == nil)
-        #expect(throws: MealPlanStore.MealPlanError.emptyName) { try store.add(name: " ", at: now) }
+        #expect(MealPlanStore.normalizedName("   ") == "")
+        let blank = try store.add(name: " ", at: now)
+        #expect(blank.name == "")
         #expect(MealPlanStore.maxNameLength == 30)
         let long = String(repeating: "가", count: 35)
         let entry = try store.add(name: long, at: now)
         #expect(entry.name.count == 30)
-        #expect(throws: MealPlanStore.MealPlanError.emptyName) { try store.update(entry, name: "", weekday: nil, at: now) }
-        #expect(store.entries(inWeekOf: now).count == 1)
+        try store.update(entry, name: "", weekday: 2, at: now)
+        #expect(entry.name == "")
+        #expect(entry.weekday == 2)
+        #expect(store.entries(inWeekOf: now).count == 2)
+    }
+
+    @Test("빈 줄은 카운터에서 빼요 · 50줄 상한에는 세요")
+    func blankRowsCounterAndCap() throws {
+        _ = try store.add(name: "", at: now)
+        #expect(store.counter(inWeekOf: now) == .init(done: 0, total: 0))
+        let a = try store.add(name: "카레", at: now)
+        _ = try store.add(name: "", weekday: 3, at: now)
+        try store.setDone(a, true, at: now)
+        #expect(store.counter(inWeekOf: now) == .init(done: 1, total: 1))
+        #expect(store.counter(inWeekOf: now).isAllDone)
+        for _ in 0..<(MealPlanStore.maxRowsPerWeek - 3) { try store.add(name: "", at: now) }
+        #expect(throws: MealPlanStore.MealPlanError.pageFull) { try store.add(name: "하나 더", at: now) }
+    }
+
+    @Test("return: 고쳐 쓰던 줄 바로 아래에 새 줄을 끼워요")
+    func insertAfter() throws {
+        let a = try store.add(name: "a", at: now)
+        let c = try store.add(name: "c", at: now)
+        let b = try store.add(name: "", after: a, at: now)
+        let d = try store.add(name: "d", after: c, at: now)
+        let first: [PersistentIdentifier] = store.entries(inWeekOf: now).map(\.persistentModelID)
+        let firstExpected: [PersistentIdentifier] = [a, b, c, d].map(\.persistentModelID)
+        #expect(first == firstExpected)
+        let b2 = try store.add(name: "b2", after: b, at: now)
+        let second: [PersistentIdentifier] = store.entries(inWeekOf: now).map(\.persistentModelID)
+        let secondExpected: [PersistentIdentifier] = [a, b, b2, c, d].map(\.persistentModelID)
+        #expect(second == secondExpected)
+    }
+
+    @Test("지난주의 빈 줄은 가져오지 않아요")
+    func importSkipsBlankRows() throws {
+        _ = try store.add(name: "", at: lastWeek)
+        _ = try store.add(name: "카레", at: lastWeek)
+        #expect(store.pendingLastWeekEntries(now: now).map(\.name) == ["카레"])
     }
 
     @Test("줄은 적은 순서 · 요일은 1–7만 · 이 주 장에 들어가요")
@@ -138,6 +176,23 @@ struct MealPlanStoreTests {
         #expect(!store.canImportLastWeek(now: now))
         try store.delete(mine)
         #expect(store.canImportLastWeek(now: now))
+    }
+
+    @Test("빈 줄(태그만 있는 줄 포함)만 있는 장도 빈 장 — 가져오기 카드가 떠요 (임시 결정 2026-12-11)")
+    func importCardOnBlankRowsOnlyPage() throws {
+        _ = try store.add(name: "카레", at: lastWeek)
+        _ = try store.add(name: "", at: now)
+        _ = try store.add(name: "", weekday: 3, at: now)
+        #expect(MealPlanStore.isBlankPage(store.entries(inWeekOf: now)))
+        #expect(store.canImportLastWeek(now: now))
+        let named = try store.add(name: "김치", at: now)
+        #expect(!MealPlanStore.isBlankPage(store.entries(inWeekOf: now)))
+        #expect(!store.canImportLastWeek(now: now))
+        try store.delete(named)
+        // 가져오면 빈 줄 아래에 붙고, 그다음엔 카드가 없어요.
+        #expect(try store.importLastWeek(now: now).map(\.name) == ["카레"])
+        #expect(store.entries(inWeekOf: now).map(\.name) == ["", "", "카레"])
+        #expect(!store.canImportLastWeek(now: now))
     }
 
     @Test("가져오기 카드를 닫으면 그 주엔 다시 안 나와요")

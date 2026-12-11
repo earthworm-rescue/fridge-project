@@ -32,7 +32,8 @@ struct MealPlanView: View {
     @State private var editing: EditTarget?
     @State private var draft = ""
     @State private var draftWeekday: Int?
-    @FocusState private var fieldFocused: Bool
+    /// 입력 칸에 넣을 글자 · 커서 (줄을 옮길 때마다 새 `token`). ⌫로 윗줄과 합치면 커서는 이은 자리.
+    @State private var editorReset = MealEditorReset()
 
     @State private var showsTooltip = false
     @AppStorage(MealPlanTooltipRecord.key) private var tooltipShown = false
@@ -44,6 +45,26 @@ struct MealPlanView: View {
         case entry(UUID)
     }
 
+    /// 공책 한 줄: 저장된 줄, 또는 지금 쓰는 줄. 쓰는 줄은 어느 자리에 있든 같은 ID라서 입력 칸 하나가 줄 사이를 옮겨 다녀요
+    /// — return · ⌫로 줄이 바뀌어도 키보드 포커스가 끊기지 않아요 (B2).
+    private enum Line: Identifiable {
+        case row(MealPlanEntry)
+        case editor
+
+        var id: String {
+            switch self {
+            case .row(let entry): entry.id.uuidString
+            case .editor: "editor"
+            }
+        }
+    }
+
+    private var lines: [Line] {
+        var result = entries.map { editing == .entry($0.id) ? Line.editor : .row($0) }
+        if editing == .new { result.append(.editor) }
+        return result
+    }
+
     /// Figma 값: 목록 안쪽 왼쪽 32 · 오른쪽 24 · 위 20, 줄 사이 16 (줄 28 + 16 = 공책 줄 간격 44).
     private enum Layout {
         static let listLeading: CGFloat = DSSpacing.s8
@@ -52,6 +73,8 @@ struct MealPlanView: View {
         static let rowSpacing: CGFloat = DSSpacing.s4
         /// 탭 바 · 연필에 가리지 않게 목록 아래에 더 두는 자리.
         static let listBottom: CGFloat = 200
+        /// 쓰는 동안 목록 아래에 더 두는 자리: 요일 고르기 띠 48 + 띠 아래 8 (Figma `657:24954`).
+        @MainActor static var dayPickerInset: CGFloat { DayPicker.height + DSSpacing.s2 }
         /// 화면 아래 끝에서 연필 · 지우개 · 가져오기 카드 아래 끝까지 (Figma 93 · 193 · 100).
         static let pencilBottom: CGFloat = 93
         static let eraserBottom: CGFloat = 193
@@ -73,6 +96,8 @@ struct MealPlanView: View {
     private var store: MealPlanStore { MealPlanStore(context: context) }
     private var weekKey: String { MealWeek.key(for: now) }
     private var isFull: Bool { entries.count >= MealPlanStore.maxRowsPerWeek }
+    /// 카운터 — 이름 없는 빈 줄은 빼요 (2026-12-11 사용자 결정).
+    private var counter: MealPlanStore.Counter { MealPlanStore.counter(for: entries) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -83,17 +108,9 @@ struct MealPlanView: View {
         .overlay(alignment: .topTrailing) { tooltip }
         .overlay(alignment: .bottom) { dayPicker }
         .onAppear { importDismissed = MealImportCardDismissal().isDismissed(weekKey: weekKey) }
+        // 31번째 글자부터 막는 건 입력 칸(`MealLineField`)이 해요 (한글 조합이 끝난 뒤 잘라요).
         .onChange(of: draft) { _, new in
-            // 31번째 글자부터 막아요 (명세 10-20).
-            if new.count > MealPlanStore.maxNameLength { draft = String(new.prefix(MealPlanStore.maxNameLength)) }
             if !new.isEmpty { showsTooltip = false }
-        }
-        .onChange(of: fieldFocused) { _, focused in
-            guard !focused else { return }
-            // return 뒤 다음 줄로 넘어갈 때 잠깐 포커스가 빠질 수 있어서, 한 박자 뒤에도 빠져 있으면 닫아요.
-            DispatchQueue.main.async {
-                if !fieldFocused, editing != nil { endEditing() }
-            }
         }
     }
 
@@ -103,8 +120,8 @@ struct MealPlanView: View {
         TopBar {
             DateField(MealWeek.label(for: now), accessibilityLabel: MealWeek.accessibilityLabel(for: now))
         } trailing: {
-            if !entries.isEmpty {
-                ProgressCounter(done: entries.filter(\.isDone).count, total: entries.count)
+            if counter.total > 0 {
+                ProgressCounter(done: counter.done, total: counter.total)
             }
             // TODO(3단계): 요리 카드 고르기 화면을 열어요. 지금은 툴팁만 닫아요.
             IconButton(.plus, label: "요리 카드 고르기", style: .accent) {
@@ -119,17 +136,17 @@ struct MealPlanView: View {
 
     private var notebook: some View {
         GeometryReader { proxy in
+          ScrollViewReader { scroller in
             ScrollView {
                 VStack(alignment: .leading, spacing: Layout.rowSpacing) {
-                    ForEach(entries) { entry in
-                        if editing == .entry(entry.id) {
-                            editorRow(prompt: nil)
-                        } else {
-                            row(entry)
+                    ForEach(lines) { line in
+                        switch line {
+                        case .row(let entry): row(entry)
+                        case .editor: editorRow(prompt: editing == .new && entries.isEmpty ? Layout.placeholder : nil)
                         }
                     }
                     if editing == .new {
-                        editorRow(prompt: entries.isEmpty ? Layout.placeholder : nil)
+                        EmptyView()
                     } else if entries.isEmpty {
                         placeholderRow
                     } else if !isFull {
@@ -151,12 +168,38 @@ struct MealPlanView: View {
                 .background(alignment: .top) { NotebookPaper(.notebook) }
             }
             .scrollDismissesKeyboard(.interactively)
+            // 쓰는 동안 목록 아래에 요일 고르기 띠(48) + 띠 아래 8만큼 자리를 더해요 — 마지막 줄도 띠 위로 올라와요 (QA 버그 1).
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if editing != nil {
+                    Color.clear.frame(height: Layout.dayPickerInset).allowsHitTesting(false)
+                }
+            }
+            // 쓰는 줄이 늘 띠 위에 보이게 스크롤해요: 줄을 고를 때 · return · ⌫로 줄이 바뀔 때 · 글자를 칠 때 · 키보드가 올라와
+            // 보이는 높이가 바뀔 때 (QA 버그 1).
+            .onChange(of: editing) { _, _ in revealEditor(scroller) }
+            .onChange(of: editorReset.token) { _, _ in revealEditor(scroller) }
+            .onChange(of: draft) { _, _ in revealEditor(scroller, animated: false) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in revealEditor(scroller) }
+          }
         }
         .ignoresSafeArea(.container, edges: .bottom)
         // 연필 · 지우개 · 가져오기 카드는 화면 아래 끝 기준 (공책이 화면 아래 끝까지 닿은 다음에 얹어요).
         // 키보드가 올라와 있으면 숨겨요 (Figma에선 키보드가 덮어 안 보여요).
         .overlay(alignment: .bottomTrailing) {
             if editing == nil { bottomDecor }
+        }
+    }
+
+    /// 쓰는 줄(입력 칸)이 보이게 가장 적게 스크롤해요. 줄이 새로 그려진 다음에 재도록 한 박자 뒤에 해요.
+    private func revealEditor(_ scroller: ScrollViewProxy, animated: Bool = true) {
+        guard editing != nil else { return }
+        DispatchQueue.main.async {
+            guard editing != nil else { return }
+            if animated {
+                withAnimation(.easeOut(duration: 0.2)) { scroller.scrollTo(Line.editor.id) }
+            } else {
+                scroller.scrollTo(Line.editor.id)
+            }
         }
     }
 
@@ -169,9 +212,7 @@ struct MealPlanView: View {
 
     private func row(_ entry: MealPlanEntry) -> some View {
         MealRow(entry.name) {
-            if let weekday = entry.weekday {
-                Tag(Layout.weekdayNames[weekday - 1])
-            }
+            if let weekday = entry.weekday { weekdayTag(weekday) }
         }
         .contentShape(Rectangle())
         .onTapGesture { startEditing(entry) }
@@ -182,8 +223,13 @@ struct MealPlanView: View {
         .accessibilityAction(named: "삭제") { delete(entry) }
     }
 
+    /// 요일 태그 (Figma `806:127297` Badge: Neutral 태그 + 요일 그림 12).
+    private func weekdayTag(_ weekday: Int) -> some View {
+        Tag(Layout.weekdayNames[weekday - 1], icon: DSIcon.weekday(weekday)?.image)
+    }
+
     private func rowLabel(_ entry: MealPlanEntry) -> String {
-        var parts = [entry.name]
+        var parts = [entry.name.isEmpty ? "빈 줄" : entry.name]
         if let weekday = entry.weekday { parts.append(Layout.weekdayNames[weekday - 1]) }
         if entry.isDone { parts.append("다 만들었어요") }
         return parts.joined(separator: ", ")
@@ -216,28 +262,30 @@ struct MealPlanView: View {
         .accessibilityLabel("새 요리 적기")
     }
 
+    /// 쓰는 줄: 입력 칸(글자 폭만큼) + 고른 요일 태그. 태그는 글자(커서) 바로 오른쪽에 붙어요 (사이 8 = 커서 자리 4 + 4).
+    /// 요일은 글자 없이도 고를 수 있고, 고르면 태그가 바로 보여요 (2026-12-11 사용자 결정).
     private func editorRow(prompt: String?) -> some View {
-        TextField(text: $draft, prompt: prompt.map {
-            Text($0).font(DSFont.headline.font).foregroundStyle(DSColor.Text.placeholder)
-        }) {
-            Text("요리 이름")
+        HStack(spacing: DSSpacing.s1) {
+            MealLineField(text: $draft,
+                          reset: editorReset,
+                          placeholder: prompt ?? "요리 이름",
+                          placeholderStyle: prompt == nil ? DSFont.bodyLarge : DSFont.headline,
+                          onReturn: submit,
+                          onBackspaceAtStart: backspaceAtStart,
+                          onFocusChange: focusChanged)
+            if let weekday = draftWeekday { weekdayTag(weekday) }
         }
-        .dsFont(DSFont.bodyLarge)
-        .foregroundStyle(DSColor.Text.primary)
-        .tint(DSColor.Text.primary)
-        .focused($fieldFocused)
-        .submitLabel(.return)
-        .autocorrectionDisabled()
-        .onSubmit(submit)
-        .frame(minHeight: prompt == nil ? MealRow<EmptyView>.height : DSFont.headline.lineHeight)
+        .frame(maxWidth: .infinity,
+               minHeight: prompt == nil ? MealRow<EmptyView>.height : DSFont.headline.lineHeight,
+               alignment: .leading)
     }
 
     // MARK: 요일 고르기 · 툴팁 · 아래 그림
 
     @ViewBuilder
     private var dayPicker: some View {
-        // Figma `657:24954`: 글자를 쓰기 시작하면 키보드 위 8에 떠요 (빈 줄에 커서만 있을 땐 없음).
-        if editing != nil, fieldFocused, !draft.isEmpty || draftWeekday != nil {
+        // Figma `657:24954`: 키보드 위 8. 글자가 없어도 보여요 — 요일을 먼저 고를 수 있어요 (2026-12-11 사용자 결정).
+        if editing != nil {
             DayPicker(selection: $draftWeekday)
                 .padding(.horizontal, DSSpacing.s2)
                 .padding(.bottom, DSSpacing.s2)
@@ -259,7 +307,7 @@ struct MealPlanView: View {
     }
 
     private var showsImportCard: Bool {
-        entries.isEmpty && !importDismissed && store.canImportLastWeek(now: now)
+        MealPlanStore.isBlankPage(entries) && !importDismissed && store.canImportLastWeek(now: now)
     }
 
     private var bottomDecor: some View {
@@ -316,24 +364,24 @@ struct MealPlanView: View {
             tooltipShown = true
             showsTooltip = true
         }
-        editing = .new
-        draft = ""
-        draftWeekday = nil
-        focusField()
-    }
-
-    /// 입력 칸이 화면에 생긴 다음 박자에 포커스를 줘요 (같은 박자엔 칸이 아직 없어 무시될 수 있어요).
-    private func focusField() {
-        DispatchQueue.main.async { fieldFocused = true }
+        edit(.new, name: "", weekday: nil)
     }
 
     private func startEditing(_ entry: MealPlanEntry) {
         if editing != nil { commit() }
         showsTooltip = false
-        editing = .entry(entry.id)
-        draft = entry.name
-        draftWeekday = entry.weekday
-        focusField()
+        edit(.entry(entry.id), name: entry.name, weekday: entry.weekday)
+    }
+
+    /// 쓰는 줄을 바꿔요. 입력 칸이 없었으면 화면에 들어오는 순간 바로 포커스를 잡아요 (`MealLineField`, B2).
+    /// 돌려주는 값은 입력 칸에 바로 넣을 글자 · 커서예요 (return · ⌫ 콜백에서 그대로 돌려줘요).
+    @discardableResult
+    private func edit(_ target: EditTarget, name: String, weekday: Int?, cursor: Int? = nil) -> MealEditorReset {
+        editing = target
+        draft = name
+        draftWeekday = weekday
+        editorReset = editorReset.next(text: name, cursor: cursor)
+        return editorReset
     }
 
     private func tapBlank() {
@@ -345,45 +393,98 @@ struct MealPlanView: View {
         }
     }
 
-    /// return: 저장하고 다음 빈 줄로. 빈 줄에서 return이면 닫아요 (명세 10-6).
-    private func submit() {
-        showsTooltip = false
-        let isEmpty = MealPlanStore.normalizedName(draft) == nil
-        if isEmpty, editing == .new {
-            endEditing()
-            return
+    /// 입력 칸 포커스가 빠졌어요 (키보드를 끌어 내림 등). 줄을 옮기는 동안 잠깐 빌 수 있어서, 한 박자 뒤에도 비어 있으면 닫아요.
+    private func focusChanged(_ focused: Bool) {
+        guard !focused else { return }
+        DispatchQueue.main.async {
+            if !MealLineField.isAnyFieldFocused, editing != nil { endEditing() }
         }
-        commit()
-        guard entries.count < MealPlanStore.maxRowsPerWeek else {
-            endEditing()
-            return
-        }
-        editing = .new
-        draft = ""
-        draftWeekday = nil
-        fieldFocused = true
     }
 
-    /// 쓰던 줄을 저장해요. 빈 이름이면 새 줄은 버리고, 고쳐 쓰던 줄은 원래대로 둬요.
+    private var editingEntry: MealPlanEntry? {
+        guard case .entry(let id) = editing else { return nil }
+        return entries.first { $0.id == id }
+    }
+
+    /// 쓰는 줄 바로 윗줄 (새 줄이면 마지막 줄). 맨 첫 줄이면 nil.
+    private var previousEntry: MealPlanEntry? {
+        switch editing {
+        case .new: return entries.last
+        case .entry(let id):
+            guard let index = entries.firstIndex(where: { $0.id == id }), index > 0 else { return nil }
+            return entries[index - 1]
+        case nil: return nil
+        }
+    }
+
+    /// return: 요일을 골랐든 안 골랐든 **항상 줄바꿈** — 지금 줄을 저장하고(빈 줄도) 바로 아래 새 줄로. 키보드는 그대로예요
+    /// (2026-12-11 사용자 결정). 50줄이 차면 줄은 더 생기지 않고 지금 줄에 남아요.
+    /// 입력 칸에 넣을 새 글자를 돌려줘요 (그대로면 nil).
+    private func submit() -> MealEditorReset? {
+        showsTooltip = false
+        switch editing {
+        case .new:
+            guard let saved = try? store.add(name: draft, weekday: draftWeekday) else { return nil }
+            if store.entries(weekKey: weekKey).count >= MealPlanStore.maxRowsPerWeek {
+                return edit(.entry(saved.id), name: saved.name, weekday: saved.weekday)
+            }
+            return edit(.new, name: "", weekday: nil)
+        case .entry:
+            guard let entry = editingEntry else { return nil }
+            try? store.update(entry, name: draft, weekday: draftWeekday)
+            guard let inserted = try? store.add(name: "", after: entry) else { return nil }
+            return edit(.entry(inserted.id), name: "", weekday: nil)
+        case nil:
+            return nil
+        }
+    }
+
+    /// 빈 칸 · 맨 앞에서 ⌫ (한글 조합 중이 아닐 때) — 메모장 규칙 (`MealLineEditing`, 2026-12-11 사용자 결정).
+    /// 입력 칸에 넣을 새 글자를 돌려줘요 (그대로면 nil).
+    private func backspaceAtStart() -> MealEditorReset? {
+        showsTooltip = false
+        let previous = previousEntry
+        let action = MealLineEditing.backspaceAtStart(
+            current: .init(name: draft, weekday: draftWeekday),
+            previous: previous.map { .init(name: $0.name, weekday: $0.weekday, isDone: $0.isDone) })
+        switch action {
+        case .none:
+            return nil
+        case .removeTag:
+            draftWeekday = nil
+            return nil
+        case .deleteLine:
+            guard let previous else { return nil }
+            if let current = editingEntry { _ = try? store.delete(current) }
+            return edit(.entry(previous.id), name: previous.name, weekday: previous.weekday)
+        case .mergeIntoPrevious(let name, let weekday, let cursor):
+            guard let previous else { return nil }
+            if let current = editingEntry { _ = try? store.delete(current) }
+            try? store.update(previous, name: name, weekday: weekday)
+            return edit(.entry(previous.id), name: name, weekday: weekday, cursor: cursor)
+        }
+    }
+
+    /// 쓰던 줄을 저장해요. 새 줄은 글자나 요일이 있을 때만 남기고(아무것도 없으면 버려요), 고쳐 쓰던 줄은 지워도 빈 줄로 남아요.
     private func commit() {
         guard let editing else { return }
         switch editing {
         case .new:
+            guard !MealPlanStore.normalizedName(draft).isEmpty || draftWeekday != nil else { return }
             _ = try? store.add(name: draft, weekday: draftWeekday, at: .now)
-        case .entry(let id):
-            if let entry = entries.first(where: { $0.id == id }) {
+        case .entry:
+            if let entry = editingEntry {
                 try? store.update(entry, name: draft, weekday: draftWeekday, at: .now)
             }
         }
     }
 
-    /// 저장하고 키보드를 닫아요.
+    /// 저장하고 키보드를 닫아요 (입력 칸이 사라지며 포커스를 놓아요).
     private func endEditing() {
         commit()
         editing = nil
         draft = ""
         draftWeekday = nil
-        fieldFocused = false
         showsTooltip = false
     }
 

@@ -67,3 +67,17 @@ Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림 대응표예요.
 - `icon_kitchen_gloves` (`DSIcon.kitchenGloves`, Figma `962:4258`, 원래 색) — 첫 툴팁 아이콘.
 - `stationery_pencil` · `stationery_eraser` (`StationeryTool`) — 공책 화면 연필 · 지우개 그림.
 - 세 개 모두 Figma SVG를 벡터 PDF로 바꿨어요 (`download_assets` 대신 — 데스크톱 MCP가 안 돼서). 모양 · 색은 그대로.
+
+### 식단표 요일 태그 (2026-12-11)
+
+Figma 요일 Badge 7개(`806:127297` 묶음)의 12×12 아이콘. MCP `download_assets` 벡터 PDF, `preserves-vector`, `original`(틴트 안 함). `DSIcon.weekday(1...7)`로 꺼내요(1 = 월). `Tag`에 12로 그려요. 요일 고르기 띠에는 안 써요(Figma에 없음).
+
+| 요일 | DSIcon | 에셋 | Figma 노드 | 그림 |
+|---|---|---|---|---|
+| 월 | `.weekdayMon` | icon_weekday_mon | 806:127307 | 달 |
+| 화 | `.weekdayTue` | icon_weekday_tue | 806:127312 | 불 |
+| 수 | `.weekdayWed` | icon_weekday_wed | 806:127318 | 물 |
+| 목 | `.weekdayThu` | icon_weekday_thu | 806:127323 | 나무 |
+| 금 | `.weekdayFri` | icon_weekday_fri | 806:127331 | 금 |
+| 토 | `.weekdaySat` | icon_weekday_sat | 806:127337 | 흙 |
+| 일 | `.weekdaySun` | icon_weekday_sun | 806:127348 | 해 |
