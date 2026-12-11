@@ -1,7 +1,7 @@
 # 아이콘 그림 (Icons)
 
-Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림을 앱 `App/Assets.xcassets/Icons/`에 넣은 대응표예요.
-모두 24×24 아트보드 PDF, 컬러(템플릿 아님), Preserve Vector Data 켬, `template-rendering-intent: original`.
+Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림 대응표예요.
+공간 아이콘은 앱 `App/Assets.xcassets/Icons/`, UI 아이콘은 DesignSystem 패키지(`DSIcon`, 아래)에 있어요. 모두 24×24 PDF, Preserve Vector Data 켬.
 
 ## 공간 아이콘
 
@@ -22,22 +22,42 @@ Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림을 앱 `App/Assets.xca
 - 코드: `ItemIcon.image(Image(asset))` → `.renderingMode(.original)`, `foregroundStyle` 틴트 없음.
   SF Symbol은 `ItemIcon.system(name)` (미리보기·임시용).
 
-## 화면 아이콘 (2026-12-07)
+## UI 아이콘 — `DSIcon` (2026-12-11)
 
-공간 시트(`743:47125`) · 재료 추가(`757:68274`)에서 SF Symbol을 대신할 그림. 위와 같은 형식 (24×24 PDF, 원래 색, Preserve Vector Data, `template-rendering-intent: original`).
-코드는 아직 SF Symbol을 써요. 바꾸는 건 개발 담당 (`IconButton` · `IconPairLabel` · `TextButtonStyle` 라벨 · `CompartmentBadge`).
+앱 화면에서 SF Symbol을 모두 Figma 아이콘으로 바꿨어요 (사용자 결정 2026-12-11).
+그림은 **DesignSystem 패키지** `Packages/DesignSystem/Sources/DesignSystem/Resources/Icons.xcassets`에 있고,
+코드는 `DSIcon` 열거형으로 써요 (`Image(name, bundle: .module)`). 24×24 벡터 PDF, Preserve Vector Data.
 
-| 에셋 | Figma 컴포넌트 | 노드 | 대신할 SF Symbol | 쓰는 곳 |
-|---|---|---|---|---|
-| icon_plus | Icon/stroke/plus | 962:4252 | plus | 공간 시트 머리 "재료 추가" |
-| icon_close | Icon/stroke/close | 962:4248 | xmark | 공간 시트 머리 닫기, 정보 바 닫기 |
-| icon_trash | Icon/illust/trash | 962:4225 | trash | 정보 바 삭제, 삭제 토스트(앱에 씀, 2026-12-11) |
-| icon_move | Icon/illust/arrow | 962:4226 | arrow.left.arrow.right | 정보 바 "칸 옮기기" |
-| icon_energy | Icon/illust/energy | 962:4223 | bolt.fill | 정보 바 "다 썼어요!" |
-| icon_back | Icon/stroke/back | 1095:8809 | arrow.left | 재료 추가 뒤로 |
-| icon_arrow_curl | Icon/stroke/arrow_curl | 962:4251 | arrow.turn.down.right | 재료 추가 "추가하기" |
-| icon_caret_right | Icon/stroke/caret_right | 962:4254 | chevron.right | 칸 이름 배지(`CompartmentBadge`) |
+- `Icon/stroke/*` (한 색 검은 선) → `template-rendering-intent: template`. 놓인 곳의 색 토큰으로 칠해요.
+- `Icon/illust/*` (여러 색 그림) → `original`. 틴트하지 않아요.
 
-- `stroke` 아이콘은 검은 선(#000000)이에요. 지금은 원래 색으로 넣었어요. 글자 색에 맞춰 칠해야 하면 그 에셋만 `template`으로 바꿔요 (개발 담당이 정하기).
-- 장바구니(basket) 아이콘은 `Icon/illust` · `Icon/stroke`에 없어요. 두 화면의 `Basket` 레이어(`743:47452`, `757:68601`)는 주방 그림 속 장바구니(이미 `kitchen_basket`)예요. 장보기 탭 아이콘은 `tab_shopping_on/off`(`Icon/tab/cart_*`)를 써요.
-- 다시 받는 방법: 노드마다 MCP `download_assets` (`defaultFormat: "pdf"`) → `<에셋>.imageset/<에셋>.pdf`. PDF는 고치지 않아요.
+| `DSIcon` | 에셋 | Figma 컴포넌트 | 노드 | 렌더링 | 쓰는 곳 (크기 · 색) | 예전 SF Symbol |
+|---|---|---|---|---|---|---|
+| `.plus` | icon_plus | Icon/stroke/plus | 962:4252 | template | 공간 시트 머리 · 칸 상세 머리 (20, `Icon.secondary`), 빈 칸 `재료 추가` 버튼 (20, `Text.onTinted`) | plus |
+| `.close` | icon_close | Icon/stroke/close | 962:4248 | template | 공간 시트 머리 · 정보 바 닫기 (20, `Icon.secondary`), `Chip` ✕ (16, `Text.onChip`) | xmark |
+| `.back` | icon_back | Icon/stroke/back | 1095:8809 | template | 칸 상세 · 재료 추가 뒤로 (20, `Icon.secondary`) | arrow.left |
+| `.arrowCurl` | icon_arrow_curl | Icon/stroke/arrow_curl | 962:4251 | template | `N개 추가하기` · 다 썼어요 확인 창 주 버튼 (20, 버튼 글자색 `Text.onTinted` / `onDisabled`) | arrow.turn.down.right |
+| `.caretRight` | icon_caret_right | Icon/stroke/caret_right | 962:4254 | template | 칸 이름 배지 (16, `Text.category`) | chevron.right |
+| `.check` | icon_check | Icon/stroke/check | 962:4249 | template | 칸 옮기기 메뉴의 지금 칸 (시스템 메뉴 글자색) | checkmark |
+| `.trash` | icon_trash | Icon/illust/trash | 962:4225 | original | 정보 바 삭제 (20), 삭제 토스트 (20) | trash |
+| `.move` | icon_move | Icon/illust/arrow | 962:4226 | original | 정보 바 칸 옮기기 (20) | arrow.left.arrow.right |
+| `.energy` | icon_energy | Icon/illust/energy | 962:4223 | original | 정보 바 `다 썼어요!` (20) | bolt.fill |
+| `.checkCircle` | icon_check_circle | Icon/illust/check_circle | 962:4222 | original | "이미 추가한 재료예요." 토스트 (20) | checkmark.circle.fill |
+| `.statusPositive` | icon_status_positive | Icon/illust/positive | 1071:1954 | original | 양 태그 넉넉 (`StatusTag` success, 12) | checkmark.square.fill |
+| `.statusCaution` | icon_status_caution | Icon/illust/caution | 1071:1974 | original | 양 태그 보통 (warning, 12) | exclamationmark.circle.fill |
+| `.statusWarning` | icon_status_warning | Icon/illust/warning | 1071:1994 | original | 양 태그 조금 (danger, 12) | exclamationmark.triangle.fill |
+
+장보기 토스트 그림은 Figma `Icon/tab/cart_on`(962:4215) = 앱 에셋 `tab_shopping_on` (36×36 판을 20으로 줄여 그려요, 원래 색).
+
+### 부품 API
+
+- `IconButton(_ icon: DSIcon, label:style:action:)` · `IconPairLabel(_ icon: DSIcon)` — 아이콘 자리 20, 선 아이콘은 `Icon.secondary`.
+- `Dialog(..., primaryIcon: DSIcon?)` — 주 버튼 글자 뒤 아이콘 20.
+- `Toast(message:icon:...)` — `icon: ItemIcon?`. DS 그림은 `.icon(.trash)`, 앱 에셋은 `.image(Image("tab_shopping_on"))`.
+- 버튼 라벨 아이콘: `Label { Text(...) } icon: { DSIcon.energy.view(side: DSSize.s5) }`.
+- `DSIcon.view(side:)` — 정사각 자리에 맞춰 그리고 VoiceOver에서 숨겨요 (이름은 버튼의 `accessibilityLabel`).
+- SF Symbol(`ItemIcon.system`, `SegmentTabItem/CategoryNavItem(systemImage:)`)은 미리보기 전용으로만 남았어요.
+
+### 다시 받는 방법
+
+노드마다 MCP `download_assets` (`defaultFormat: "pdf"`) → `<에셋>.imageset/<에셋>.pdf`. PDF는 고치지 않아요. Figma는 바꾸지 않아요.

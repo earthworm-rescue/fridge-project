@@ -41,11 +41,11 @@ public struct InfoBar<MoveControl: View>: View {
                     }
                 }
                 Spacer(minLength: 0)
-                IconButton(systemName: "trash", label: "삭제", action: onDelete)
+                IconButton(.trash, label: "삭제", action: onDelete)
                 IconPair {
                     moveControl
                 } trailing: {
-                    Button(action: onClose) { IconPairLabel(systemName: "xmark") }
+                    Button(action: onClose) { IconPairLabel(.close) }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("닫기")
                 }
@@ -58,7 +58,7 @@ public struct InfoBar<MoveControl: View>: View {
                     QuantityBar(percent: quantity)
                 }
                 Button(action: onUsedUp) {
-                    Label("다 썼어요!", systemImage: "bolt.fill")
+                    Label { Text("다 썼어요!") } icon: { DSIcon.energy.view(side: DSSize.s5) }
                 }
                 .buttonStyle(TextButtonStyle(.tinted))
             }
@@ -79,11 +79,11 @@ public struct InfoBar<MoveControl: View>: View {
     VStack(spacing: DSSpacing.s4) {
         InfoBar(title: "버터", subtitle: "유제품·계란", quantity: $percent,
                 onDelete: {}, onClose: {}, onUsedUp: {}) {
-            Menu { Button("기타") {} } label: { IconPairLabel(systemName: "arrow.left.arrow.right") }
+            Menu { Button("기타") {} } label: { IconPairLabel(.move) }
         }
         InfoBar(title: "고추장", subtitle: "장류·소스", quantity: nil,
                 onDelete: {}, onClose: {}, onUsedUp: {}) {
-            Menu { Button("기타") {} } label: { IconPairLabel(systemName: "arrow.left.arrow.right") }
+            Menu { Button("기타") {} } label: { IconPairLabel(.move) }
         }
     }
     .padding(DSSpacing.s5)

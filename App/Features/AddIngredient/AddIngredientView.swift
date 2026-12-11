@@ -45,7 +45,7 @@ struct AddIngredientView: View {
             SheetHandle()
             // Figma Sheet Header: 왼쪽 20 · 버튼과 제목 사이 8 (`IconButton` 원 28pt가 44pt 틀 안쪽 8이라 spacing 0 + 12)
             HStack(spacing: 0) {
-                IconButton(systemName: "arrow.left", label: "뒤로") { dismiss() } // (임시) 고른 것은 묻지 않고 버려요
+                IconButton(.back, label: "뒤로") { dismiss() } // (임시) 고른 것은 묻지 않고 버려요
                 Text("재료 추가")
                     .dsFont(DSFont.title)
                     .foregroundStyle(DSColor.Text.primary)
@@ -165,7 +165,7 @@ struct AddIngredientView: View {
     @ViewBuilder
     private var addedToast: some View {
         if addedToastID != nil {
-            Toast(message: Self.addedToastMessage, systemImage: "checkmark.circle.fill")
+            Toast(message: Self.addedToastMessage, icon: .icon(.checkCircle))
                 .padding(.bottom, DSSize.s11 + DSSpacing.s1 + DSSpacing.s8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .allowsHitTesting(false)
@@ -234,7 +234,7 @@ struct AddIngredientView: View {
                 .frame(width: 115)
             Button(action: startAdding) {
                 // 1개 이상이면 "N개 추가하기" (Figma 898:54565), 0개는 "추가하기" (770:70384)
-                Label(picked.addButtonTitle, systemImage: "arrow.turn.down.right")
+                Label { Text(picked.addButtonTitle) } icon: { DSIcon.arrowCurl.view(side: DSSize.s5) }
                     .labelStyle(TrailingIconLabelStyle())
             }
             .buttonStyle(TextButtonStyle(.tinted))

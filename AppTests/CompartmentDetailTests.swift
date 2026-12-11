@@ -92,8 +92,7 @@ struct SheetToastDurationTests {
             amountPercent: 27, amount: nil, addedAt: .distantPast, updatedAt: .distantPast)
         let toast = SpaceSheetView.SheetToast.deleted(removed)
         #expect(toast.message == "재료를 삭제했어요.")
-        #expect(toast.iconAsset == "icon_trash")
-        #expect(UIImage(named: "icon_trash") != nil)
+        #expect(toast.glyph == .ds(.trash))
         #expect(toast.removed == removed) // 실행취소 버튼 → 6초 (VoiceOver 10초)
     }
 }

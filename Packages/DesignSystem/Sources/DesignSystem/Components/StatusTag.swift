@@ -2,8 +2,7 @@ import SwiftUI
 
 /// `Status Tag` (Figma `1058:2054`) — 상태 알약. Tone이 색과 아이콘을 정하고, 글자는 Label.
 /// 안쪽 여백 위아래 4 · 좌우 8, 아이콘 12pt와 글자 간격 2, 글자 `Round/Caption`.
-/// (임시) 아이콘은 Figma `Icon/illust/positive · caution · warning` 그림이 앱에 없어 SF Symbol로 대신해요
-/// (`docs/decisions.md` "공간 탭 · 공간 목록 아이콘"과 같은 방식, 그림이 들어오면 바꿔요).
+/// 아이콘은 Figma `Icon/illust/positive · caution · warning` 그림 (원래 색).
 public struct StatusTag: View {
     /// Figma variant `Tone`.
     public enum Tone: Sendable, CaseIterable {
@@ -30,29 +29,12 @@ public struct StatusTag: View {
             }
         }
 
-        /// 아이콘 속 기호 색 (체크 · `!`). Figma: positive = 흰 체크, caution · warning = 진한 `!`.
-        var glyph: Color {
+        /// Figma `Icon/illust/positive` · `caution` · `warning`.
+        var icon: DSIcon {
             switch self {
-            case .success: DSColor.Primitive.white
-            case .warning: DSColor.Primitive.yellow500
-            case .danger: DSColor.Primitive.red500
-            }
-        }
-
-        /// 아이콘 바탕 모양 색. Figma: positive = 진한 초록 사각, caution · warning = 연한 원 · 삼각.
-        var shape: Color {
-            switch self {
-            case .success: DSColor.Primitive.green600
-            case .warning: DSColor.Primitive.yellow300
-            case .danger: DSColor.Primitive.red200
-            }
-        }
-
-        var systemImage: String {
-            switch self {
-            case .success: "checkmark.square.fill"
-            case .warning: "exclamationmark.circle.fill"
-            case .danger: "exclamationmark.triangle.fill"
+            case .success: .statusPositive
+            case .warning: .statusCaution
+            case .danger: .statusWarning
             }
         }
     }
@@ -81,11 +63,7 @@ public struct StatusTag: View {
 
     public var body: some View {
         HStack(spacing: DSSpacing.s0_5) {
-            Image(systemName: tone.systemImage)
-                .font(.system(size: 10, weight: .bold))
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(tone.glyph, tone.shape) // (기호, 바탕) — Figma 두 색 그림 흉내 (임시)
-                .frame(width: DSSize.s3, height: DSSize.s3)
+            tone.icon.view(side: DSSize.s3)
             Text(label)
                 .dsFont(DSFont.caption)
                 .foregroundStyle(tone.foreground)

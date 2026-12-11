@@ -133,11 +133,11 @@ public struct TextButtonStyle: ButtonStyle {
 
 #Preview("Text Button — 화면에서 쓰는 모양") {
     VStack(spacing: DSSpacing.s4) {
-        Button {} label: { Label("다 썼어요!", systemImage: "bolt.fill") }
+        Button {} label: { Label { Text("다 썼어요!") } icon: { DSIcon.energy.view(side: DSSize.s5) } }
             .buttonStyle(TextButtonStyle(.tinted))
         HStack(spacing: DSSpacing.s2) {
             Button("초기화") {}.buttonStyle(TextButtonStyle(.plain)).frame(width: 115)
-            Button {} label: { Label("추가하기", systemImage: "arrow.turn.down.right") }
+            Button {} label: { Label { Text("추가하기") } icon: { DSIcon.arrowCurl.view(side: DSSize.s5) } }
                 .buttonStyle(TextButtonStyle(.tinted))
         }
         HStack(spacing: DSSpacing.s2) {

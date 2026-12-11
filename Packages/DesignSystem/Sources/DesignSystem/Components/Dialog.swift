@@ -2,7 +2,7 @@ import SwiftUI
 
 /// `Dialog` `1065:1928` — 가운데 뜨는 확인 창 (폭 320, 모서리 32, 흰 바탕, 그림자 `Shadow/Float`).
 /// 여백 사방 24(`Spacing/6`) · 제목–버튼 16(`Spacing/4`) · 버튼 사이 8(`Spacing/2`).
-/// 가운데 정렬 문구 · 주 버튼(`Button/Text` Tinted Large) · 보조 버튼(Plain Large, 글자 `Text.tertiary`).
+/// 가운데 정렬 문구 · 주 버튼(`Button/Text` Tinted Large, 글자 뒤 아이콘 20 `primaryIcon`) · 보조 버튼(Plain Large, 글자 `Text.tertiary`).
 /// 보조 버튼은 Figma `Show secondary`처럼 `secondaryTitle`을 주면 보여요.
 /// 뒤 어둡게(`Dim`)와 바깥 누르면 닫기는 `DialogOverlay`가 맡아요.
 public struct Dialog: View {
@@ -13,17 +13,17 @@ public struct Dialog: View {
 
     let message: String
     let primaryTitle: String
-    let primarySystemImage: String?
+    let primaryIcon: DSIcon?
     let secondaryTitle: String?
     let onPrimary: () -> Void
     let onSecondary: () -> Void
 
-    public init(message: String, primaryTitle: String, primarySystemImage: String? = nil,
+    public init(message: String, primaryTitle: String, primaryIcon: DSIcon? = nil,
                 secondaryTitle: String? = nil, onPrimary: @escaping () -> Void,
                 onSecondary: @escaping () -> Void = {}) {
         self.message = message
         self.primaryTitle = primaryTitle
-        self.primarySystemImage = primarySystemImage
+        self.primaryIcon = primaryIcon
         self.secondaryTitle = secondaryTitle
         self.onPrimary = onPrimary
         self.onSecondary = onSecondary
@@ -42,7 +42,7 @@ public struct Dialog: View {
                 Button(action: onPrimary) {
                     HStack(spacing: DSSpacing.s1) {
                         Text(primaryTitle)
-                        if let primarySystemImage { Image(systemName: primarySystemImage) }
+                        if let primaryIcon { primaryIcon.view(side: DSSize.s5) } // 선 아이콘은 버튼 글자색
                     }
                 }
                 .buttonStyle(TextButtonStyle(.tinted))
@@ -160,7 +160,7 @@ struct DialogPresenter<Item: Equatable, DialogContent: View>: ViewModifier {
 #Preview("Dialog") {
     DialogOverlay(onDismiss: {}) {
         Dialog(message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
-               primaryTitle: "장보기 목록에 추가하고 삭제", primarySystemImage: "arrow.turn.down.right",
+               primaryTitle: "장보기 목록에 추가하고 삭제", primaryIcon: .arrowCurl,
                secondaryTitle: "재료만 삭제할게요", onPrimary: {}, onSecondary: {})
     }
 }

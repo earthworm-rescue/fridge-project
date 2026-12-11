@@ -28,9 +28,8 @@ public struct Chip: View {
                 .fixedSize()
             if let onRemove {
                 Button(action: onRemove) {
-                    // (임시) Figma `Icon/stroke/close`(손그림 ✕)는 앱에 아직 없어 SF Symbol로 대신해요.
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
+                    // Figma `Icon/stroke/close` 16×16, 글자와 같은 `Text.onChip`.
+                    DSIcon.close.view(side: DSSize.s4)
                         .foregroundStyle(DSColor.Text.onChip)
                         .frame(width: DSSize.s4, height: DSSize.s4)
                         // 그리는 크기는 16pt, 누르는 영역은 44pt

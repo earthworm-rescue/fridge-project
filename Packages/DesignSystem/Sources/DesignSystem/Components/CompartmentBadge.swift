@@ -47,11 +47,9 @@ public struct CompartmentBadge: View {
                         .dsFont(DSFont.label)
                         .lineLimit(1)
                 }
-                // Figma `Icon` 자리 16×16(`Size/4`), SF Symbol은 12pt(`Size/3`) 글꼴로 그 안에 그려요.
-                Image(systemName: "chevron.right")
-                    .font(.system(size: DSSize.s3, weight: .semibold))
+                // Figma `Icon/stroke/caret_right` 16×16(`Size/4`).
+                DSIcon.caretRight.view(side: DSSize.s4)
                     .foregroundStyle(DSColor.Text.category) // 비활성에도 색은 그대로, 원 전체를 40%로
-                    .frame(width: DSSize.s4, height: DSSize.s4)
                     .frame(width: DSSize.s6, height: DSSize.s6)
                     .background(Circle().fill(DSColor.Background.cardChip))
                     .opacity(isEnabled ? 1 : CompartmentBadge.disabledIconOpacity) // 원 바탕까지 40%

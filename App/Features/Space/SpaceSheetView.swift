@@ -55,23 +55,33 @@ struct SpaceSheetView: View {
     struct SheetToast: Equatable {
         let id = UUID()
         let message: String
-        var systemImage: String? = nil
-        /// 앱 그림 이름 (`Icon/illust/*`). 있으면 `systemImage`보다 먼저 써요.
-        var iconAsset: String? = nil
+        /// 아이콘 그림 (없으면 글자만).
+        var glyph: Glyph? = nil
         /// 있으면 `실행취소` 버튼을 보여요.
         var removed: KitchenInventory.RemovedItem? = nil
 
         /// 보여 주는 시간: 실행취소가 있으면 6초, 글만 있으면 4초, VoiceOver를 켜면 실행취소 토스트는 10초.
         /// 삭제 토스트 (Figma "삭제 토스트" `745:61798`, 결정 2026-12-11): 휴지통 그림 + 문구 + `실행취소`.
         static let deleteMessage = "재료를 삭제했어요."
-        static let deleteIconAsset = "icon_trash"
         static func deleted(_ removed: KitchenInventory.RemovedItem) -> SheetToast {
-            SheetToast(message: deleteMessage, iconAsset: deleteIconAsset, removed: removed)
+            SheetToast(message: deleteMessage, glyph: .ds(.trash), removed: removed)
         }
 
+        /// 토스트 아이콘: 디자인 시스템 그림(`Icon/illust/*`) 또는 앱 에셋 (예: 장보기 탭 그림).
+        enum Glyph: Equatable {
+            case ds(DSIcon)
+            case asset(String)
+        }
+
+        /// 장보기 토스트 그림 — Figma `Icon/tab/cart_on` = 앱 `tab_shopping_on` (Toast `1116:50514`).
+        static let shoppingIconAsset = "tab_shopping_on"
+
         var icon: ItemIcon? {
-            if let iconAsset { return .image(Image(iconAsset)) }
-            return systemImage.map(ItemIcon.system)
+            switch glyph {
+            case .ds(let icon): .icon(icon)
+            case .asset(let name): .image(Image(name))
+            case nil: nil
+            }
         }
 
         static func duration(hasAction: Bool, voiceOver: Bool) -> Duration {
@@ -209,7 +219,7 @@ struct SpaceSheetView: View {
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 IconPair {
-                    Button { selectedID = nil; path.append(.add(browsing: nil)) } label: { IconPairLabel(systemName: "plus") }
+                    Button { selectedID = nil; path.append(.add(browsing: nil)) } label: { IconPairLabel(.plus) }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("재료 추가")
                         // 툴팁이 떠 있는 동안 VoiceOver 힌트로 같은 말을 읽어요 (4-14).
@@ -219,7 +229,7 @@ struct SpaceSheetView: View {
                         }
                         .offset(x: -Self.headerIconNudge)
                 } trailing: {
-                    Button { dismiss() } label: { IconPairLabel(systemName: "xmark") }
+                    Button { dismiss() } label: { IconPairLabel(.close) }
                         .buttonStyle(PressDimStyle())
                         .accessibilityLabel("닫기")
                         .offset(x: Self.headerIconNudge)
@@ -490,14 +500,15 @@ struct SpaceSheetView: View {
                         try? inventory.move(item, to: compartment.key)
                     } label: {
                         if compartment.key == item.compartmentKey {
-                            Label(compartment.displayName, systemImage: "checkmark")
+                            // Figma `Icon/stroke/check` (시스템 메뉴가 메뉴 글자색으로 칠해요)
+                            Label { Text(compartment.displayName) } icon: { DSIcon.check.image }
                         } else {
                             Text(compartment.displayName)
                         }
                     }
                 }
             } label: {
-                IconPairLabel(systemName: "arrow.left.arrow.right")
+                IconPairLabel(.move)
             }
             .accessibilityLabel("칸 옮기기")
         }
@@ -529,7 +540,7 @@ struct SpaceSheetView: View {
         Dialog(
             message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
             primaryTitle: "장보기 목록에 추가하고 삭제",
-            primarySystemImage: "arrow.turn.down.right",
+            primaryIcon: .arrowCurl,
             secondaryTitle: "재료만 삭제할게요",
             onPrimary: {
                 usedUpItemID = nil
@@ -537,7 +548,7 @@ struct SpaceSheetView: View {
                       (try? inventory.moveToShoppingList(item)) != nil else { return }
                 selectedID = nil
                 // (임시) `보러가기`는 장보기 화면이 생기면, 실행취소는 없음
-                toast = SheetToast(message: "장보기 목록에 추가했어요.", systemImage: "basket.fill")
+                toast = SheetToast(message: "장보기 목록에 추가했어요.", glyph: .asset(SheetToast.shoppingIconAsset))
             },
             onSecondary: {
                 usedUpItemID = nil

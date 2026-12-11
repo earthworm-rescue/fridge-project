@@ -11,16 +11,16 @@ public struct IconButton: View {
     public static let diameter: CGFloat = DSSize.s7
     /// 아이콘 자리 — Figma 20×20 (`Size/5`).
     public static let iconSize: CGFloat = DSSize.s5
-    /// SF Symbol 글꼴 크기 — `Size/4` 16.
-    public static let symbolSize: CGFloat = DSSize.s4
-
-    let systemName: String
+    let icon: DSIcon
     let label: String
     let style: Style
     let action: () -> Void
 
-    public init(systemName: String, label: String, style: Style = .subtle, action: @escaping () -> Void) {
-        self.systemName = systemName
+    /// - Parameters:
+    ///   - icon: Figma 아이콘 그림. 선 아이콘은 `Icon.secondary`로 칠하고, 그림 아이콘은 원래 색 그대로예요.
+    ///   - label: VoiceOver 이름.
+    public init(_ icon: DSIcon, label: String, style: Style = .subtle, action: @escaping () -> Void) {
+        self.icon = icon
         self.label = label
         self.style = style
         self.action = action
@@ -28,12 +28,9 @@ public struct IconButton: View {
 
     public var body: some View {
         Button(action: action) {
-            // Figma `Icon` 프레임 20×20 안에 SF Symbol을 16pt(`Size/4`) 글꼴로 그려요
-            // (Figma 선 아이콘도 20 자리 안쪽에 여백을 두고 그려져 있어요).
-            Image(systemName: systemName)
-                .font(.system(size: Self.symbolSize, weight: .medium))
-                .frame(width: Self.iconSize, height: Self.iconSize)
-                .foregroundStyle(DSColor.Icon.secondary)
+            // Figma `Icon` 프레임 20×20에 아이콘 그림을 그대로 그려요.
+            icon.view(side: Self.iconSize)
+                .foregroundStyle(DSColor.Icon.secondary) // 선 아이콘만 칠해져요 (그림은 원래 색)
         }
         .buttonStyle(IconButtonStyle(style))
         .accessibilityLabel(label)
@@ -83,14 +80,14 @@ public struct IconPair<Leading: View, Trailing: View>: View {
 }
 
 /// `IconPair` 안 아이콘 한 칸의 모양. `Button`이나 `Menu`의 라벨로 써요.
+/// 아이콘 자리 20×20 (`Size/5`). 선 아이콘은 `Icon.secondary`, 그림 아이콘(예: `.move`)은 원래 색.
 public struct IconPairLabel: View {
-    let systemName: String
+    let icon: DSIcon
 
-    public init(systemName: String) { self.systemName = systemName }
+    public init(_ icon: DSIcon) { self.icon = icon }
 
     public var body: some View {
-        Image(systemName: systemName)
-            .font(.system(size: 15, weight: .medium))
+        icon.view(side: DSSize.s5)
             .foregroundStyle(DSColor.Icon.secondary)
             .frame(width: DSSize.s9, height: DSSize.s11)
             .contentShape(Rectangle().inset(by: -DSSpacing.s1))
@@ -107,12 +104,12 @@ public struct PressDimStyle: ButtonStyle {
 
 #Preview("Icon Button / Icon Pair") {
     HStack {
-        IconButton(systemName: "trash", label: "삭제") {}
-        IconButton(systemName: "arrow.left", label: "뒤로", style: .plain) {}
+        IconButton(.trash, label: "삭제") {}
+        IconButton(.back, label: "뒤로", style: .plain) {}
         IconPair {
-            Button {} label: { IconPairLabel(systemName: "plus") }.accessibilityLabel("재료 추가")
+            Button {} label: { IconPairLabel(.plus) }.accessibilityLabel("재료 추가")
         } trailing: {
-            Button {} label: { IconPairLabel(systemName: "xmark") }.accessibilityLabel("닫기")
+            Button {} label: { IconPairLabel(.close) }.accessibilityLabel("닫기")
         }
     }
     .padding()
@@ -123,9 +120,7 @@ public struct PressDimStyle: ButtonStyle {
     HStack(spacing: DSSpacing.s4) {
         ForEach(IconButton.Style.allCases, id: \.self) { style in
             ForEach([false, true], id: \.self) { pressed in
-                Image(systemName: "trash")
-                    .font(.system(size: IconButton.symbolSize, weight: .medium))
-                    .frame(width: IconButton.iconSize, height: IconButton.iconSize)
+                DSIcon.back.view(side: IconButton.iconSize)
                     .foregroundStyle(DSColor.Icon.secondary)
                     .frame(width: IconButton.diameter, height: IconButton.diameter)
                     .background(Circle().fill(IconButtonStyle.background(style, pressed: pressed)))
