@@ -47,6 +47,8 @@ struct MealPlanView: View {
     /// 공책이 보이는 자리 (`.global`) — 위 바 뒤로 스크롤된 줄은 판정에서 빼요.
     @State private var notebookViewport: CGRect = .zero
     @State private var rubTracker = MealStrokeJudge.RubTracker()
+    /// 지우개 왼쪽 → 오른쪽 한 번 긋기 (사용자 결정 2026-12-11).
+    @State private var passTracker = MealStrokeJudge.PassTracker()
     /// 이번 지우개 끌기에서 바꾼 것 (손을 떼면 실행취소 토스트 하나로).
     @State private var eraseBatch: [MealUndo] = []
     @State private var toast: MealToast?
@@ -661,8 +663,11 @@ struct MealPlanView: View {
 
     /// 지우개가 움직였어요: 문지른 줄은 바로 지워요 — 그은 줄도 줄째 (사용자 실기기 결정 2026-12-11 "요리 자체를 지우기", 10-11 · 12).
     /// 실행취소하면 그은 줄은 그은 그대로(같은 선 모양) 돌아와요.
+    /// 왼쪽 → 오른쪽으로 한 번 그어 글자 폭 절반 이상 지나간 줄도 지워요 (사용자 결정 2026-12-11, `PassTracker`).
     private func eraserMoved(_ point: CGPoint) {
-        let rubbed = rubTracker.move(to: point, rows: judgeRows)
+        let rows = judgeRows
+        var rubbed = rubTracker.move(to: point, rows: rows)
+        for id in passTracker.move(to: point, rows: rows) where !rubbed.contains(id) { rubbed.append(id) }
         guard !rubbed.isEmpty else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             for id in rubbed {
@@ -671,6 +676,7 @@ struct MealPlanView: View {
                     rowFrames.frames[id] = nil
                     eraseBatch.append(.deleted(removed))
                     rubTracker.rowsChanged()
+                    passTracker.rowsChanged()
                 }
             }
         }
@@ -682,6 +688,7 @@ struct MealPlanView: View {
     /// 지우개를 뗐어요: 다음 끌기는 새로 세요.
     private func eraserEnded() {
         rubTracker = MealStrokeJudge.RubTracker()
+        passTracker = MealStrokeJudge.PassTracker()
         eraseBatch = []
     }
 
