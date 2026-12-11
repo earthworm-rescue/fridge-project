@@ -76,9 +76,9 @@ struct SheetToastDurationTests {
         #expect(SpaceSheetView.SheetToast.duration(hasAction: true, voiceOver: false) == .seconds(6))
     }
 
-    @Test func textOnlyToastStaysFourSeconds() {
-        #expect(SpaceSheetView.SheetToast.duration(hasAction: false, voiceOver: false) == .seconds(4))
-        #expect(SpaceSheetView.SheetToast.duration(hasAction: false, voiceOver: true) == .seconds(4))
+    @Test func textOnlyToastStaysThreeSeconds() {
+        #expect(SpaceSheetView.SheetToast.duration(hasAction: false, voiceOver: false) == .seconds(3))
+        #expect(SpaceSheetView.SheetToast.duration(hasAction: false, voiceOver: true) == .seconds(3))
     }
 
     @Test func undoToastStaysTenSecondsWithVoiceOver() {

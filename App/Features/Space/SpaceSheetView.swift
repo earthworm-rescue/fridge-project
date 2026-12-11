@@ -60,7 +60,7 @@ struct SpaceSheetView: View {
         /// 있으면 `실행취소` 버튼을 보여요.
         var removed: KitchenInventory.RemovedItem? = nil
 
-        /// 보여 주는 시간: 실행취소가 있으면 6초, 글만 있으면 4초, VoiceOver를 켜면 실행취소 토스트는 10초.
+        /// 보여 주는 시간은 DS `Toast.displayDuration` (실행취소가 있으면 6초, 글만 있으면 3초, VoiceOver를 켜면 실행취소 토스트는 10초).
         /// 삭제 토스트 (Figma "삭제 토스트" `745:61798`, 결정 2026-12-11): 휴지통 그림 + 문구 + `실행취소`.
         static let deleteMessage = "재료를 삭제했어요."
         static func deleted(_ removed: KitchenInventory.RemovedItem) -> SheetToast {
@@ -85,8 +85,7 @@ struct SpaceSheetView: View {
         }
 
         static func duration(hasAction: Bool, voiceOver: Bool) -> Duration {
-            guard hasAction else { return .seconds(4) }
-            return voiceOver ? .seconds(10) : .seconds(6)
+            Toast.displayDuration(hasAction: hasAction, voiceOver: voiceOver)
         }
     }
 

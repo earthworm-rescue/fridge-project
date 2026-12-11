@@ -8,8 +8,8 @@ struct MealLineEditingTests {
     @Test("① 글자 · 태그 없는 줄 → 줄 지우고 윗줄로")
     func deleteEmptyLine() {
         #expect(MealLineEditing.backspaceAtStart(current: Line(name: ""), previous: Line(name: "카레")) == .deleteLine)
-        // 윗줄이 그은 줄이어도 빈 줄은 지워요 (합치기가 아니라서).
-        #expect(MealLineEditing.backspaceAtStart(current: Line(name: ""), previous: Line(name: "카레", isDone: true)) == .deleteLine)
+        // 윗줄이 그은 줄이면 빈 줄만 지우고 키보드를 내려요 — 그은 줄은 고쳐 쓸 수 없어서 그 줄로 옮겨 가지 않아요 (2026-12-11).
+        #expect(MealLineEditing.backspaceAtStart(current: Line(name: ""), previous: Line(name: "카레", isDone: true)) == .deleteLineAndClose)
         // 윗줄이 빈 줄이어도 지워요.
         #expect(MealLineEditing.backspaceAtStart(current: Line(name: ""), previous: Line(name: "")) == .deleteLine)
     }

@@ -48,6 +48,39 @@ enum MealStrokeJudge {
         return named.contains { coverage(of: stroke, over: $0) > 0 } ? .tooShort : .missedEmpty
     }
 
+    /// 연필 선이 시작되는 자리 (사용자 실기기 결정 2026-12-11 "줄에 닿은 뒤부터"): 쉼 자리에서 줄까지 끌어가는 길은 그리지 않고,
+    /// 연필 끝이 요리 줄(이름 있는 줄)의 판정 띠(글자 가로 범위 × 글자 위아래 6)에 처음 닿는 순간부터 선을 그려요.
+    /// 연필 끝이 `from`에서 `to`로 옮겨졌을 때 그 사이에서 처음 띠에 닿는 점 — 빠르게 끌어 한 번에 띠를 건너뛰어도 잡아요.
+    /// 닿지 않았으면 nil. `from`이 nil이면(첫 점) `to`가 띠 안인지만 봐요.
+    static func pencilEntry(from: CGPoint?, to: CGPoint, rows: [RowFrame]) -> CGPoint? {
+        let a = from ?? to
+        var best: CGFloat?
+        for row in rows where !row.isBlank && row.name.width > 0 {
+            guard let t = firstEntry(a, to, into: band(of: row)) else { continue }
+            if best == nil || t < best! { best = t }
+        }
+        guard let t = best else { return nil }
+        return CGPoint(x: a.x + (to.x - a.x) * t, y: a.y + (to.y - a.y) * t)
+    }
+
+    /// 선분 a→b가 `rect` 안에 처음 들어오는 비율 t (0–1, Liang–Barsky). 안 들어오면 nil.
+    static func firstEntry(_ a: CGPoint, _ b: CGPoint, into rect: CGRect) -> CGFloat? {
+        var t0: CGFloat = 0, t1: CGFloat = 1
+        let d = CGPoint(x: b.x - a.x, y: b.y - a.y)
+        let checks: [(CGFloat, CGFloat)] = [(-d.x, a.x - rect.minX), (d.x, rect.maxX - a.x),
+                                            (-d.y, a.y - rect.minY), (d.y, rect.maxY - a.y)]
+        for (p, q) in checks {
+            if abs(p) < .ulpOfOne {
+                if q < 0 { return nil }
+            } else {
+                let r = q / p
+                if p < 0 { t0 = max(t0, r) } else { t1 = min(t1, r) }
+                if t0 > t1 { return nil }
+            }
+        }
+        return t0
+    }
+
     /// 선이 그 줄 띠 안에서 이름 글자 가로 범위를 덮은 비율 (0–1). 겹쳐 지나간 곳은 한 번만 세요.
     static func coverage(of stroke: [CGPoint], over row: RowFrame) -> CGFloat {
         let band = band(of: row)

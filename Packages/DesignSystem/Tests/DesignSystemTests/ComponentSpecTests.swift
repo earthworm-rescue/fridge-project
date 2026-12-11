@@ -6,6 +6,26 @@ import Testing
 /// 디자인 시스템 점검(2026-12-07) 묶음 A — 컴포넌트 값이 Figma와 같은지.
 @Suite("Component specs")
 struct ComponentSpecTests {
+    // MARK: Progress Counter `814:1158` — Progress Ring
+
+    @Test("Progress Ring: 지름 40 · 두께 2, 채움 = 완료 ÷ 전체 (전체 0이면 0)")
+    func progressRing() {
+        #expect(ProgressCounter.ringDiameter == 40)
+        #expect(ProgressCounter.ringWidth == 2)
+        #expect(ProgressCounter.fraction(done: 0, total: 7) == 0)
+        #expect(ProgressCounter.fraction(done: 3, total: 6) == 0.5)
+        #expect(ProgressCounter.fraction(done: 7, total: 7) == 1)
+        #expect(ProgressCounter.fraction(done: 0, total: 0) == 0)
+    }
+
+    @Test("Toast 보여 주는 시간: 글자만 3초 · 버튼 6초 · VoiceOver 버튼 10초")
+    func toastDuration() {
+        #expect(Toast.displayDuration(hasAction: false, voiceOver: false) == .seconds(3))
+        #expect(Toast.displayDuration(hasAction: false, voiceOver: true) == .seconds(3))
+        #expect(Toast.displayDuration(hasAction: true, voiceOver: false) == .seconds(6))
+        #expect(Toast.displayDuration(hasAction: true, voiceOver: true) == .seconds(10))
+    }
+
     // MARK: Button/Text `1045:1590`
 
     @Test("Button/Text 크기: Large 44 · Medium 40 · Small 28, 모서리 12 · 12 · 8")

@@ -73,6 +73,17 @@ public struct Toast: View {
     }
 }
 
+public extension Toast {
+    /// 토스트를 보여 주는 시간 — 앱의 모든 토스트가 이 값을 써요 (공간 시트 · 재료 추가 · 식단표).
+    /// 글자만 있으면 3초, 버튼(`실행취소` · `보러가기`)이 있으면 6초, VoiceOver가 켜져 있으면 버튼 토스트 10초.
+    /// 글자만 4초 → 3초: 사용자 실기기 "떠 있는 시간이 조금 긴 듯, 살짝 짧게" (2026-12-11, 임시 값 — `docs/decisions.md`).
+    /// 버튼 토스트 6초는 그대로 (4초일 때 실행취소를 놓쳤어요, 2026-12-07 결정).
+    static func displayDuration(hasAction: Bool, voiceOver: Bool) -> Duration {
+        guard hasAction else { return .seconds(3) }
+        return voiceOver ? .seconds(10) : .seconds(6)
+    }
+}
+
 /// 내용 폭에 맞추되 `min`~`max` 안으로 (넘치면 안쪽이 줄바꿈). `frame(maxWidth:)`와 달리 늘어나지 않아요.
 private struct HuggingWidth: Layout {
     var min: CGFloat = 0
