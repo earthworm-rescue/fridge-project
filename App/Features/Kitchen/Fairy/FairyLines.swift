@@ -15,8 +15,6 @@ enum FairyLines {
     static let sheetFirstVisit = "아직 재료가 없어요.\n우리 같이 재료를 채워볼까요?"
     /// 8번: 첫 방문에 재료를 넣고 시트로 돌아옴 (`1456:39089`).
     static let sheetFirstVisitDone = "잘하셨어요!\n이제 다른 재료도 채워 볼까요?"
-    /// 첫 방문이 끝난 뒤 빈 공간 시트.
-    static let sheetEmpty = "아직 재료가 없어요.\n+ 버튼으로 채워 보세요!"
     /// 6번: `+`를 가리키는 툴팁 (`1456:34234`).
     static let addTooltip = "여기서 재료를 추가해요!"
 

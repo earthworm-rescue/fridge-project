@@ -10,7 +10,7 @@ import Observation
 ///   사용자가 무언가 하면 (그 동작은 그대로 하면서) 사라져요.
 /// - 재료를 넣고 목록으로 돌아오면 (8번) "잘하셨어요!\n이제 다른 재료도 채워 볼까요?" (폴짝). 글자가 다 나오고 3초 뒤
 ///   (또는 카드를 누르면 바로) 카드가 사라지고 (페이드 아웃 0.25) 다시 안 나와요 (2026-12-08 사용자).
-/// - 첫 방문이 아니면 빈 공간에서만 카드 "아직 재료가 없어요.\n+ 버튼으로 채워 보세요!", 툴팁 없음.
+/// - 첫 방문이 아니면 (빈 공간이어도) 카드 · 툴팁 없음 — 빈 칸 뱃지만 (2026-12-11 사용자, `kitchen-space.md` 4-13).
 @MainActor
 @Observable
 final class SheetGuide {
@@ -19,7 +19,7 @@ final class SheetGuide {
         case firstVisit
         /// 8번 — 재료를 넣었어요. 시트를 닫을 때까지 칭찬 카드.
         case firstVisitDone
-        /// 첫 방문이 아니에요 — 빈 공간에서만 + 안내 카드.
+        /// 첫 방문이 아니에요 — 카드 · 툴팁 없음.
         case normal
     }
 
@@ -88,7 +88,7 @@ final class SheetGuide {
         case .firstVisitDone:
             speech.say(FairyLines.sheetFirstVisitDone, animated: animated, hop: animated)
         case .normal:
-            speech.say(FairyLines.sheetEmpty, animated: animated, hop: false)
+            speech.say("", animated: false, hop: false) // 말할 것 없음 (카드가 안 나와요)
         }
         #if DEBUG
         // QA 화면 캡처용 `-firstVisitStep tooltip`: 5번을 건너뛰고 6번(툴팁만)으로 바로.
@@ -114,12 +114,13 @@ final class SheetGuide {
         }
     }
 
-    /// 이 공간에서 카드를 보여 줄지. 첫 방문 5번 · 8번은 재료가 있어도, 6번은 카드 없음, 평소엔 빈 공간에서만.
-    func showsCard(spaceEmpty: Bool) -> Bool {
+    /// 요정 카드를 보여 줄지. 첫 방문 5번 · 8번은 재료가 있어도 보이고, 6번은 카드 없음,
+    /// 첫 방문이 아니면 빈 공간이어도 없음 (2026-12-11 사용자, `kitchen-space.md` 4-13).
+    var showsCard: Bool {
         switch mode {
         case .firstVisit: firstVisitStep == .card
         case .firstVisitDone: doneCardVisible
-        case .normal: spaceEmpty
+        case .normal: false
         }
     }
 
@@ -207,7 +208,7 @@ final class SheetGuide {
             doneLinePending = true
         } else {
             mode = .normal
-            speech.say(FairyLines.sheetEmpty, animated: false, hop: false)
+            speech.say("", animated: false, hop: false)
         }
     }
 

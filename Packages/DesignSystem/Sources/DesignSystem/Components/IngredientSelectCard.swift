@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// `Selectable Card` — 재료 추가 화면 카드 (60×90, 이름 두 줄이면 110).
-/// 그림 영역 60×60 안에 52pt 정사각에 맞춘 그림, 아래 이름 16pt.
+/// 그림 영역 60×60 안 52pt 그림 자리에 맞춘 그림(세로 · 가로 가운데), 아래 이름 16pt.
 public struct IngredientSelectCard: View {
     /// Figma variant
     public enum State: Sendable { case `default`, selected, added }
@@ -24,8 +24,11 @@ public struct IngredientSelectCard: View {
         Button(action: action) {
             // Figma `Selectable Card` 1091:5303 — 세로 여백 4, 그림 영역과 이름 사이 2.
             VStack(spacing: DSSpacing.s0_5) {
+                // `Illustration Area` 60×60, 안쪽 여백 4 → 그림 자리 52×52. 그림은 자리 안 가로 · 세로 가운데
+                // (Figma `Selectable Card`, 2026-12-11 사용자 결정 — `IngredientIllustration.cardArtFrame`).
                 IngredientIllustration(name: name, assetName: assetName, cell: cell, fitSide: IngredientIllustration.cardSide)
-                    .frame(width: 60, height: 60) // `Illustration Area` 60×60, 안쪽 여백 4 → 그림 52
+                    .frame(width: IngredientIllustration.cardSide, height: IngredientIllustration.cardSide, alignment: .center)
+                    .padding(DSSpacing.s1)
                 VStack(spacing: 0) {
                     ForEach(Self.lines(for: name), id: \.self) { line in
                         Text(line)

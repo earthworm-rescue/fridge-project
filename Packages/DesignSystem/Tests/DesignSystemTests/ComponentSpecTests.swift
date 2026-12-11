@@ -107,4 +107,19 @@ struct ComponentSpecTests {
     func sheetHeaderBackOffset() {
         #expect(SheetHeader<EmptyView>.touchOutset == 8)
     }
+
+    // MARK: Selectable Card · Ingredient Item 그림 자리
+
+    @Test("카드 그림은 52×52 자리 안 가로 · 세로 가운데 (Figma Selectable Card, 2026-12-11)")
+    func cardArtCentered() {
+        // 우유 1×2 (세로로 긴 그림) → 26×52, 가로 가운데
+        #expect(IngredientIllustration.cardArtFrame(for: .init(width: 1, height: 2)) == CGRect(x: 13, y: 0, width: 26, height: 52))
+        // 대파 3×1.5 (가로로 긴 그림) → 52×26, 세로 가운데 (예전엔 바닥 y 26이라 적혀 있었어요)
+        #expect(IngredientIllustration.cardArtFrame(for: .init(width: 3, height: 1.5)) == CGRect(x: 0, y: 13, width: 52, height: 26))
+        // 가염버터 2×1 — Figma 예시 버터 y 13
+        #expect(IngredientIllustration.cardArtFrame(for: .init(width: 2, height: 1)).minY == 13)
+        // 정사각 → 자리 꽉
+        #expect(IngredientIllustration.cardArtFrame(for: .init(width: 1, height: 1)) == CGRect(x: 0, y: 0, width: 52, height: 52))
+        #expect(IngredientItem<EmptyView>.illustrationSide == IngredientIllustration.cardSide)
+    }
 }

@@ -52,4 +52,11 @@ struct AddedElsewhereNoticeTests {
                                                    spaceName: { $0 == .fridge ? "큰 냉장고" : $0.defaultName })
         #expect(message == "우유는 큰 냉장고에 넣었어요")
     }
+
+    @Test("공간 시트 토스트 자리: 토스트만 있으면 아래에서 40 (Figma 삭제 토스트), 정보 바가 있으면 20")
+    func sheetToastBottomInset() {
+        #expect(SpaceSheetView.bottomInset(hasToast: true, hasInfoBar: false) == 40)
+        #expect(SpaceSheetView.bottomInset(hasToast: false, hasInfoBar: true) == 20)
+        #expect(SpaceSheetView.bottomInset(hasToast: true, hasInfoBar: true) == 20)
+    }
 }
