@@ -424,6 +424,8 @@ struct SpaceSheetView: View {
                     }
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+                // 내려가는 정보 바보다 위에 둬서, 휴지통 바로 뒤 같은 자리를 눌러도 실행취소가 받아요 (QA B1).
+                .zIndex(1)
             }
             if let item = selectedItem {
                 infoBar(for: item)
@@ -448,6 +450,12 @@ struct SpaceSheetView: View {
         hasToast && !hasInfoBar ? toastBottomInset : infoBarBottomInset
     }
 
+    /// 정보 바 버튼이 눌렸을 때 아직 그 재료가 선택돼 있는지 (QA B1, 2026-12-11).
+    /// 휴지통 · 닫기 뒤 내려가는 정보 바는 지난 재료를 들고 있어서, 그 버튼은 아무 일도 하지 않아야 해요.
+    static func isInfoBarActive(for itemID: UUID, selectedID: UUID?) -> Bool {
+        selectedID == itemID
+    }
+
     private func infoBar(for item: OwnedItem) -> some View {
         let quantity: Binding<Int>? = (item.space?.tracksAmount ?? false)
             ? Binding(
@@ -459,9 +467,15 @@ struct SpaceSheetView: View {
             title: item.displayName,
             subtitle: compartmentName(item.compartmentKey, in: space), // (임시) 칸 이름 A
             quantity: quantity,
-            onDelete: { remove(item) },
+            onDelete: {
+                guard Self.isInfoBarActive(for: item.id, selectedID: selectedID) else { return }
+                remove(item)
+            },
             onClose: { selectedID = nil },
-            onUsedUp: { usedUpItemID = item.id }
+            onUsedUp: {
+                guard Self.isInfoBarActive(for: item.id, selectedID: selectedID) else { return }
+                usedUpItemID = item.id
+            }
         ) {
             // (임시) 칸 옮기기 A: 시스템 메뉴, 같은 공간 칸만, 지금 칸 체크
             Menu {
