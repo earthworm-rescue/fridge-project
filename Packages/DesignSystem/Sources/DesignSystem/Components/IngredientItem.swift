@@ -14,7 +14,7 @@ public struct IngredientItem<Illustration: View>: View {
     let illustration: Illustration
 
     /// 그림을 맞추는 정사각 한 변 (Figma Slot 52pt — 재료 추가 카드와 같은 값).
-    public static var illustrationSide: CGFloat { 52 }
+    public static var illustrationSide: CGFloat { IngredientIllustration.cardSide }
 
     /// - Parameter status: 양 단계. nil이면 태그가 없어요 (양념, Figma `Show status` 끔).
     public init(name: String, status: QuantityLevel?, isSelected: Bool = false,

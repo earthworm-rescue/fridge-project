@@ -1,8 +1,14 @@
 {
   "images": [
     {
-      "filename": "zero_cider.pdf",
-      "idiom": "universal"
+      "filename": "zero_cider@2x.png",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "zero_cider@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {
@@ -10,7 +16,6 @@
     "version": 1
   },
   "properties": {
-    "preserves-vector-representation": true,
     "template-rendering-intent": "original"
   }
 }

@@ -1,8 +1,14 @@
 {
   "images": [
     {
-      "filename": "frozen_mixed_vegetables.pdf",
-      "idiom": "universal"
+      "filename": "frozen_mixed_vegetables@2x.png",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "frozen_mixed_vegetables@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {
@@ -10,7 +16,6 @@
     "version": 1
   },
   "properties": {
-    "preserves-vector-representation": true,
     "template-rendering-intent": "original"
   }
 }

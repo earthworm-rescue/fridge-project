@@ -1,8 +1,14 @@
 {
   "images": [
     {
-      "filename": "red_onion.pdf",
-      "idiom": "universal"
+      "filename": "red_onion@2x.png",
+      "idiom": "universal",
+      "scale": "2x"
+    },
+    {
+      "filename": "red_onion@3x.png",
+      "idiom": "universal",
+      "scale": "3x"
     }
   ],
   "info": {
@@ -10,7 +16,6 @@
     "version": 1
   },
   "properties": {
-    "preserves-vector-representation": true,
     "template-rendering-intent": "original"
   }
 }

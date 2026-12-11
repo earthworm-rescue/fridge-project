@@ -24,7 +24,7 @@ public struct IngredientSelectCard: View {
         Button(action: action) {
             // Figma `Selectable Card` 1091:5303 — 세로 여백 4, 그림 영역과 이름 사이 2.
             VStack(spacing: DSSpacing.s0_5) {
-                IngredientIllustration(name: name, assetName: assetName, cell: cell, fitSide: 52)
+                IngredientIllustration(name: name, assetName: assetName, cell: cell, fitSide: IngredientIllustration.cardSide)
                     .frame(width: 60, height: 60) // `Illustration Area` 60×60, 안쪽 여백 4 → 그림 52
                 VStack(spacing: 0) {
                     ForEach(Self.lines(for: name), id: \.self) { line in
