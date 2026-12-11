@@ -9,6 +9,8 @@ enum MealStrokeJudge {
     struct RowFrame: Equatable {
         let id: UUID
         let name: CGRect
+        /// 이름 없는 빈 줄 (연필이 닿아도 "빈 곳"으로 봐요).
+        var isBlank: Bool = false
     }
 
     /// 줄 판정 띠: 이름 글자(28) 위아래로 6씩 더 → 40. 공책 줄 간격(44)보다 좁아서 두 줄 사이 4pt는 어느 줄도 아니에요 (임시).
@@ -27,6 +29,23 @@ enum MealStrokeJudge {
     /// 손을 뗀 연필 선(연필 끝이 지나간 점들)이 그은 줄들. 지나간 줄은 모두 (사용자 결정 10-10). 입력 순서대로.
     static func struckRows(stroke: [CGPoint], rows: [RowFrame]) -> [UUID] {
         rows.filter { coverage(of: stroke, over: $0) >= pencilCoverage }.map(\.id)
+    }
+
+    /// 연필을 뗀 결과 (사용자 결정 2026-12-11 "경우마다 다르게").
+    enum PencilResult: Equatable {
+        /// 절반 이상 지나간 줄들 — 다 만든 걸로.
+        case struck([UUID])
+        /// 요리 글자에 닿지 않았어요 (빈 줄 · 줄 오른쪽 · 줄 아래 빈 화면) → "다 만든 음식에만 밑줄을 쫙쫙!"
+        case missedEmpty
+        /// 요리 글자에 닿았지만 어느 줄도 절반이 안 돼요 → "조금 더 길게 쓱 그어 주세요!"
+        case tooShort
+    }
+
+    static func judgePencil(stroke: [CGPoint], rows: [RowFrame]) -> PencilResult {
+        let named = rows.filter { !$0.isBlank }
+        let struck = struckRows(stroke: stroke, rows: named)
+        if !struck.isEmpty { return .struck(struck) }
+        return named.contains { coverage(of: stroke, over: $0) > 0 } ? .tooShort : .missedEmpty
     }
 
     /// 선이 그 줄 띠 안에서 이름 글자 가로 범위를 덮은 비율 (0–1). 겹쳐 지나간 곳은 한 번만 세요.

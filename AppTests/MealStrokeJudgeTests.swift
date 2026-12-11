@@ -192,3 +192,34 @@ struct MealStrokeJudgeTests {
         #expect(tap(300, tag: 70, blank: true, keyboard: false) == .edit)
     }
 }
+
+// MARK: 연필 — 못 그었을 때 토스트 두 가지 (사용자 결정 2026-12-11)
+
+extension MealStrokeJudgeTests {
+    @Test("절반 이상이면 그은 줄들을 돌려줘요")
+    func pencilStruck() {
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 132, y: 152), rows: [a, b]) == .struck([a.id]))
+    }
+
+    @Test("요리 글자 위를 절반 안 되게 그으면 '조금 더 길게'")
+    func pencilTooShort() {
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 60, y: 152), rows: [a, b]) == .tooShort)
+        // 글자 끝을 조금 걸치고 오른쪽 빈 곳으로 길게 — 글자 위는 32%라 짧아요.
+        #expect(MealStrokeJudge.judgePencil(stroke: line(100, 300, y: 152), rows: [a]) == .tooShort)
+    }
+
+    @Test("줄 아래 빈 화면 · 두 줄 사이 · 줄 오른쪽 빈 곳에 그리면 '빈 곳'")
+    func pencilMissedEmpty() {
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 200, y: 400), rows: [a, b, c]) == .missedEmpty)
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 132, y: 175), rows: [a, b]) == .missedEmpty)
+        #expect(MealStrokeJudge.judgePencil(stroke: line(140, 300, y: 152), rows: [a]) == .missedEmpty)
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 200, y: 400), rows: []) == .missedEmpty) // 빈 장
+    }
+
+    @Test("빈 줄 위에 그으면 '빈 곳' — 빈 줄은 다 만든 걸로 안 바뀌어요")
+    func pencilOnBlankRow() {
+        let blank = Row(id: UUID(), name: CGRect(x: 32, y: 182, width: 100, height: 28), isBlank: true)
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 132, y: 196), rows: [a, blank]) == .missedEmpty)
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 50, y: 196), rows: [a, blank]) == .missedEmpty)
+    }
+}

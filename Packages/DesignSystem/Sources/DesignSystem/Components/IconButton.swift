@@ -5,8 +5,12 @@ import SwiftUI
 ///   Subtle 바탕 `Background.subtle`, Plain 바탕 없음, 눌림은 둘 다 `Background.subtlePressed`.
 /// - Accent (`1032:1319` · 눌림 `1032:1323` · 비활성 `1032:1327`): 원 40pt(`Size/10`, 안쪽 8), 아이콘 24pt(`Size/6`) `Icon.inverse`,
 ///   바탕 `bg/accent` · 눌림 `bg/accent-pressed` · 비활성 `bg/disabled`. 식단표 `+` · 카드 고르기 체크.
+/// - Tinted (식단표 키보드 내리기 체크, 화면 `657:24954`의 `1583:25311`): 원 44pt(`Size/11`), 아이콘 20pt(`Size/5`),
+///   색은 `Button/Text` Tinted(`TextButtonStyle(.tinted)`)와 같은 토큰 — 바탕 `Background.tinted` · 눌림 `tintedPressed`,
+///   아이콘 `Icon.onTinted`, 아래 테 4 `Shadow.tinted` (Figma `Style=Tinted` `1588:22461` · 눌림 `1588:22488` · 비활성 `1588:22496`). 비활성은 바탕 `Background.disabled` · 테 `Shadow.neutral` · 아이콘 `Text.onDisabled`.
+///   Figma 안쪽 여백은 좌우 16 · 위아래 8이지만 크기를 44×44로 고정해 아이콘이 가운데(12, 12)에 와요 — 그 모양 그대로예요.
 public struct IconButton: View {
-    public enum Style: CaseIterable, Sendable { case subtle, plain, accent }
+    public enum Style: CaseIterable, Sendable { case subtle, plain, accent, tinted }
 
     /// 그리는 원 지름 — Subtle · Plain 28 (`Size/7`).
     public static let diameter: CGFloat = DSSize.s7
@@ -14,11 +18,20 @@ public struct IconButton: View {
     public static let iconSize: CGFloat = DSSize.s5
 
     /// 스타일별 원 지름 — Accent 40 (`Size/10`).
-    public static func diameter(_ style: Style) -> CGFloat { style == .accent ? DSSize.s10 : diameter }
+    public static func diameter(_ style: Style) -> CGFloat {
+        switch style {
+        case .accent: DSSize.s10
+        case .tinted: DSSize.s11
+        case .subtle, .plain: diameter
+        }
+    }
+    /// Tinted 아래 테 두께 4 (`Button/Text` Large · Medium과 같음).
+    public static let tintedRimHeight: CGFloat = DSSpacing.s1
     /// 스타일별 아이콘 크기 — Accent 24 (`Size/6`).
     public static func iconSize(_ style: Style) -> CGFloat { style == .accent ? DSSize.s6 : iconSize }
     let icon: DSIcon
     let label: String
+    @Environment(\.isEnabled) private var isEnabled
     let style: Style
     let action: () -> Void
 
@@ -37,7 +50,7 @@ public struct IconButton: View {
             // Figma `Icon` 프레임 20×20에 아이콘 그림을 그대로 그려요.
             icon.view(side: Self.iconSize(style))
                 // 선 아이콘만 칠해져요 (그림은 원래 색)
-                .foregroundStyle(style == .accent ? DSColor.Icon.inverse : DSColor.Icon.secondary)
+                .foregroundStyle(IconButtonStyle.foreground(style, isEnabled: isEnabled))
         }
         .buttonStyle(IconButtonStyle(style))
         .accessibilityLabel(label)
@@ -55,6 +68,28 @@ public struct IconButtonStyle: ButtonStyle {
     @ViewBuilder
     public func makeBody(configuration: Configuration) -> some View {
         let side = IconButton.diameter(style)
+        if style == .tinted {
+            tintedBody(configuration, side: side)
+        } else {
+            plainBody(configuration, side: side)
+        }
+    }
+
+    /// Tinted: 44 원 + 아래 테 4. 눌리면 테 쪽으로 2 내려가고 테가 숨어요 (`TextButtonStyle`과 같은 움직임).
+    private func tintedBody(_ configuration: Configuration, side: CGFloat) -> some View {
+        let pressed = configuration.isPressed
+        return configuration.label
+            .frame(width: side, height: side)
+            .background {
+                Circle().fill(Self.rim(isEnabled: isEnabled)).offset(y: pressed ? 0 : IconButton.tintedRimHeight)
+                Circle().fill(Self.background(.tinted, pressed: pressed, isEnabled: isEnabled))
+            }
+            .offset(y: pressed ? DSSpacing.s0_5 : 0)
+            .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func plainBody(_ configuration: Configuration, side: CGFloat) -> some View {
         let drawn = configuration.label
             .frame(width: side, height: side)
             .background(Circle().fill(Self.background(style, pressed: configuration.isPressed, isEnabled: isEnabled)))
@@ -73,12 +108,30 @@ public struct IconButtonStyle: ButtonStyle {
     public static let accentHitOutset: CGFloat = (DSSize.s11 - DSSize.s10) / 2
 
     static func background(_ style: IconButton.Style, pressed: Bool, isEnabled: Bool = true) -> Color {
+        if style == .tinted {
+            guard isEnabled else { return DSColor.Background.disabled }
+            return pressed ? DSColor.Background.tintedPressed : DSColor.Background.tinted
+        }
         if style == .accent {
             guard isEnabled else { return DSColor.Background.disabled }
             return pressed ? DSColor.Background.accentPressed : DSColor.Background.accent
         }
         if pressed { return DSColor.Background.subtlePressed }
         return style == .subtle ? DSColor.Background.subtle : .clear
+    }
+
+    /// 아이콘 색. Tinted는 Figma `1588:22461` `icon/on-tinted` (= `Button/Text` Tinted 글자와 같은 red500), 비활성 `text/on-disabled` (`1588:22496`).
+    static func foreground(_ style: IconButton.Style, isEnabled: Bool = true) -> Color {
+        switch style {
+        case .accent: DSColor.Icon.inverse
+        case .tinted: isEnabled ? DSColor.Icon.onTinted : DSColor.Text.onDisabled
+        case .subtle, .plain: DSColor.Icon.secondary
+        }
+    }
+
+    /// Tinted 아래 테 색 (`Button/Text` Tinted와 같음).
+    static func rim(isEnabled: Bool = true) -> Color {
+        isEnabled ? DSColor.Shadow.tinted : DSColor.Shadow.neutral
     }
 }
 
@@ -133,6 +186,7 @@ public struct PressDimStyle: ButtonStyle {
         IconButton(.back, label: "뒤로", style: .plain) {}
         IconButton(.plus, label: "요리 카드 고르기", style: .accent) {}
         IconButton(.plus, label: "요리 카드 고르기", style: .accent) {}.disabled(true)
+        IconButton(.check, label: "키보드 내리기", style: .tinted) {}
         IconPair {
             Button {} label: { IconPairLabel(.plus) }.accessibilityLabel("재료 추가")
         } trailing: {
@@ -148,7 +202,7 @@ public struct PressDimStyle: ButtonStyle {
         ForEach(IconButton.Style.allCases, id: \.self) { style in
             ForEach([false, true], id: \.self) { pressed in
                 DSIcon.plus.view(side: IconButton.iconSize(style))
-                    .foregroundStyle(style == .accent ? DSColor.Icon.inverse : DSColor.Icon.secondary)
+                    .foregroundStyle(IconButtonStyle.foreground(style))
                     .frame(width: IconButton.diameter(style), height: IconButton.diameter(style))
                     .background(Circle().fill(IconButtonStyle.background(style, pressed: pressed)))
             }

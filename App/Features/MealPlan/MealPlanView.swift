@@ -97,8 +97,9 @@ struct MealPlanView: View {
         static let pencilBottom: CGFloat = 93
         static let eraserBottom: CGFloat = 193
         static let importCardBottom: CGFloat = 100
-        /// 토스트 아래 끝 ~ 화면 아래 끝 (Figma `663:25902` 토스트 y 709, 높이 52 → 874 − 761).
-        static let toastBottom: CGFloat = 113
+        /// 토스트 아래 끝 ~ 화면 아래 끝 (Figma `736:37985` 연필 손뗌 토스트 y 719, 높이 52 → 874 − 771 = 103).
+        /// (식단추가 `663:25902`의 삭제 토스트는 y 709 → 113이라 Figma끼리 10 달라요. 디자인 QA 추천 · 사용자 결정대로 103 하나로.)
+        static let toastBottom: CGFloat = 103
         /// Figma 툴팁 위 끝은 `+` 아래 끝에서 4, 오른쪽 끝은 화면 오른쪽에서 12.
         static let tooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1 // 위 바 안쪽 8 + `+` 40 + 4
         static let tooltipTrailing: CGFloat = DSSpacing.s3
@@ -330,8 +331,8 @@ struct MealPlanView: View {
         if editing != nil {
             VStack(alignment: .trailing, spacing: Layout.doneButtonGap) {
                 // 키보드 내리기 체크 버튼 (사용자 결정 2026-12-11, Figma `657:24954` `1583:25311`): 쓰던 줄을 저장하고 키보드를 내려요.
-                // 그리는 원 40 · 누르는 자리 44, 44 틀 가운데가 Figma 버튼 가운데와 같아요.
-                IconButton(.check, label: "키보드 내리기", style: .accent) { endEditing() }
+                // DS `IconButton` Tinted: 원 44 · 체크 20 · 아래 테 4, 색은 `Button/Text` Tinted와 같은 토큰 (사용자 결정).
+                IconButton(.check, label: "키보드 내리기", style: .tinted) { endEditing() }
                     .accessibilityHint("적은 줄을 저장해요")
                     .frame(width: DSSize.s11, height: DSSize.s11)
                     .padding(.trailing, Layout.doneButtonGap - DSSpacing.s2)
@@ -602,15 +603,20 @@ struct MealPlanView: View {
         entries.compactMap { entry in
             guard editing != .entry(entry.id), let frame = rowFrames.frames[entry.id] else { return nil }
             guard notebookViewport.isEmpty || notebookViewport.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return nil }
-            return MealStrokeJudge.RowFrame(id: entry.id, name: frame)
+            return MealStrokeJudge.RowFrame(id: entry.id, name: frame, isBlank: entry.name.isEmpty)
         }
     }
 
-    /// 연필을 뗐어요: 글자 폭 절반 이상 지나간 줄은 모두 다 만든 걸로 (10-10). 없으면 안내 토스트 (10-18).
+    /// 연필을 뗐어요: 글자 폭 절반 이상 지나간 줄은 모두 다 만든 걸로 (10-10). 못 그었으면 경우에 맞는 안내 토스트 (10-18).
     private func pencilEnded(_ stroke: [CGPoint]) -> Bool {
-        let ids = Set(MealStrokeJudge.struckRows(stroke: stroke, rows: judgeRows))
-        guard !ids.isEmpty else {
-            show(MealToast(message: Self.pencilHint, icon: .pencil))
+        let ids: Set<UUID>
+        switch MealStrokeJudge.judgePencil(stroke: stroke, rows: judgeRows) {
+        case .struck(let struck): ids = Set(struck)
+        case .missedEmpty:
+            show(MealToast(message: Self.pencilEmptyHint, icon: .pencil))
+            return false
+        case .tooShort:
+            show(MealToast(message: Self.pencilShortHint, icon: .pencil))
             return false
         }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
@@ -621,7 +627,10 @@ struct MealPlanView: View {
         return true
     }
 
-    static let pencilHint = "다 만든 음식에만 쭉 그어 주세요!"
+    /// 빈 곳(빈 줄 · 줄 아래 빈 화면)에 그렸을 때 (Figma 문구).
+    static let pencilEmptyHint = "다 만든 음식에만 밑줄을 쫙쫙!"
+    /// 요리 줄 위에 글자 폭 절반이 안 되게 그었을 때.
+    static let pencilShortHint = "조금 더 길게 쓱 그어 주세요!"
     static let deletedMessage = "요리를 삭제했어요."
     static let unstruckMessage = "선을 지웠어요."
 
