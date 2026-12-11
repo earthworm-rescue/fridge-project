@@ -204,11 +204,13 @@ struct DishPickerView: View {
         // 값은 `get_design_context`의 돌린 감싸개(bbox) 중심 — 메타데이터 x · y는 돌린 꼭짓점이라 쓰지 않아요. 겹침 순서도 Figma대로.
         GeometryReader { proxy in
             let bottom = proxy.size.height
-            // 오른쪽 분홍 모눈 종이 `241:12242` (시계 9°): 화면 안에 보이는 부분을 벡터 PDF로 받음 — 왼쪽 위 (141.88, 726.23) 260.12×147.77.
+            // 오른쪽 분홍 모눈 종이 `241:12242` (시계 9°): 종이 전체(돌린 감싸개 286.25×299.55)를 벡터 PDF로 받음.
+            // 화면 오른쪽 끝 기준 — 오른쪽 26pt · 아래쪽은 화면 밖으로 나가요. 폭이 넓은 폰에서도 오른쪽 틈이 없어요.
+            let paper = DishPickerDecor.gridPaperFrame(width: proxy.size.width, bottom: bottom)
             Image("meal_picker_paper_grid")
                 .resizable()
-                .frame(width: 260.123, height: 147.772)
-                .position(x: 141.88 + 260.123 / 2, y: bottom - 874 + 726.23 + 147.772 / 2)
+                .frame(width: paper.width, height: paper.height)
+                .position(x: paper.midX, y: paper.midY)
             // 왼쪽 종이 `241:12196` = `NotebookPaper` Binder, 반시계 15°: 감싸개 (−26, 688) 307.88×319.19 → 중심 (127.94, 847.60).
             NotebookPaper(.binder)
                 .rotationEffect(.degrees(-15))
@@ -228,6 +230,26 @@ struct DishPickerView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// 카드 고르기 아래 장식 자리 계산 (미리보기 · 테스트에서 프레임을 확인해요).
+enum DishPickerDecor {
+    /// 모눈 종이 그림 크기 = Figma `241:12242` 돌린 감싸개.
+    static let gridPaperSize = CGSize(width: 286.246, height: 299.545)
+    /// 402폭 Figma 화면에서 보이는 폭 (왼쪽 끝 141.88 → 화면 오른쪽 끝). 이만큼만 화면 안에 들어와요.
+    static let gridPaperVisibleWidth: CGFloat = 260.123
+    /// Figma 화면(874)에서 종이 위 끝 y.
+    static let gridPaperTop: CGFloat = 726.23
+
+    /// 종이 프레임 — 오른쪽 끝 기준. 폭 402에서는 예전 자리(왼쪽 위 141.88, 726.23)와 같아요.
+    static func gridPaperFrame(width: CGFloat, bottom: CGFloat) -> CGRect {
+        CGRect(
+            x: width - gridPaperVisibleWidth,
+            y: bottom - 874 + gridPaperTop,
+            width: gridPaperSize.width,
+            height: gridPaperSize.height
+        )
     }
 }
 

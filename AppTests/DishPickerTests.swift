@@ -119,4 +119,23 @@ struct DishPickerTests {
         // 그림이 없는 요리는 빈 자리 (에셋 없음).
         #expect(DishPickerView.illustration(for: DishCatalog.bundled.dishes[0]) == nil)
     }
+
+    /// 디자인 QA: 오른쪽 모눈 종이는 화면 오른쪽 끝 기준 — 넓은 폰(430 · 440)에서도 오른쪽 틈이 없어요.
+    @Test("Grid paper is anchored to the right edge", arguments: [
+        (CGFloat(402), CGFloat(874)), (430, 932), (440, 956),
+    ])
+    func gridPaperAnchoredRight(width: CGFloat, height: CGFloat) {
+        let paper = DishPickerDecor.gridPaperFrame(width: width, bottom: height)
+        // 보이는 폭은 늘 260.12 — 402에서의 모습 그대로 오른쪽으로 옮겨져요.
+        #expect(abs((width - paper.minX) - 260.123) < 0.01)
+        // 그림 오른쪽 끝이 화면 밖 → 틈 없음.
+        #expect(paper.maxX > width + 20)
+        // 아래 끝 기준 위 끝 (874 화면에서 726.23).
+        #expect(abs((height - paper.minY) - (874 - 726.23)) < 0.01)
+        if width == 402 {
+            // 402폭에서는 예전 자리(왼쪽 위 141.88, 726.23)와 같아요.
+            #expect(abs(paper.minX - 141.88) < 0.01)
+            #expect(abs(paper.minY - 726.23) < 0.01)
+        }
+    }
 }
