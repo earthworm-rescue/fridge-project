@@ -98,6 +98,8 @@ struct RootView: View {
                 .onAppear { guide.spaceSheetAppeared() }
                 .presentationDetents([.large])
                 .presentationCornerRadius(DSRadius.s8)
+                // 시트 뒤 어둡게: iOS 기본(약 20%) 대신 `bg/dim-sheet` 50% (2026-12-11 사용자 결정).
+                .dsSheetDim()
                 .presentationDragIndicator(.hidden)
         }
         .onAppear {

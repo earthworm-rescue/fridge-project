@@ -40,12 +40,15 @@ struct ShadowTokenTests {
         #expect(DSShadow.bar.color == Color(hex: 0x000000, opacity: 0.12))
     }
 
-    @Test("투명 검정 primitive: black-12 → shadow/bar, black-20 → bg/dim-sheet")
+    @Test("투명 검정 primitive: black-12 → shadow/bar, black-50 → bg/dim-sheet (시트 뒤 50%, 2026-12-11)")
     func blackAlphaPrimitives() {
         #expect(DSColor.Primitive.black12 == Color(hex: 0x000000, opacity: 0.12))
         #expect(DSColor.Primitive.black20 == Color(hex: 0x000000, opacity: 0.2))
         #expect(DSColor.Shadow.bar == DSColor.Primitive.black12)
-        #expect(DSColor.Background.dimSheet == DSColor.Primitive.black20)
+        #expect(DSColor.Primitive.black50 == Color(hex: 0x000000, opacity: 0.5))
+        #expect(DSColor.Background.dimSheet == DSColor.Primitive.black50)
+        // 시트 뒤와 확인 창 뒤 어둡게는 같은 값이에요.
+        #expect(DSColor.Background.dimSheet == DSColor.Background.dim)
         #expect(DSShadow.bar.color == DSColor.Shadow.bar)
     }
 
