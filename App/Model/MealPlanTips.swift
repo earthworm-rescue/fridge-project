@@ -1,0 +1,23 @@
+import Foundation
+
+/// '지난주 요리 가져오기' 카드를 닫은 주 (사용자 결정 2026-12-11: 닫으면 그 주엔 다시 안 나와요).
+/// (임시) 기기 `UserDefaults`에만 저장해요 — iCloud로 다른 기기와 맞추지 않아요. 키는 주마다 하나라 쌓여도 작아요.
+struct MealImportCardDismissal {
+    var defaults: UserDefaults = .standard
+
+    static let keyPrefix = "mealPlan.importCardDismissed."
+
+    func isDismissed(weekKey: String) -> Bool {
+        defaults.bool(forKey: Self.keyPrefix + weekKey)
+    }
+
+    func dismiss(weekKey: String) {
+        defaults.set(true, forKey: Self.keyPrefix + weekKey)
+    }
+}
+
+/// 식단표 `+` 툴팁 "요리가 떠오르지 않을 때는 여기서!"를 이미 보여 줬는지 (명세 10-17: 첫 방문 · 첫 입력 때 한 번만).
+/// (임시) 기기 `UserDefaults`.
+enum MealPlanTooltipRecord {
+    static let key = "mealPlan.addTooltipShown"
+}

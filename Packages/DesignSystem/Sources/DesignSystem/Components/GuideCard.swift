@@ -24,36 +24,72 @@ public enum GuideCardMode: Sendable, CaseIterable {
 
 /// `Guide Card` — 탭 바와 떨어져 떠 있는 가로 안내 카드 (Figma `1481:21768`, 기능 명세 kitchen-main 3-4).
 ///
-/// 왼쪽 그림 자리(사과요정 80×76) + 12 + 오른쪽 문구(남은 폭, 왼쪽 정렬). 안쪽 여백 위 · 아래 12, 좌 · 우 20,
-/// 세로 가운데. 높이는 `minHeight`(100) — 문구 두 줄까지는 그대로이고, 세 줄 이상(큰 글자)이면 커져요.
+/// 왼쪽 그림 자리(사과요정 80×76) + 12 + 가운데 `Content`(남은 폭, 왼쪽 정렬) [+ 12 + 오른쪽 닫기]. 안쪽 여백 위 · 아래 12, 좌 · 우 20,
+/// 세로 가운데. 높이는 `minHeight`(100) — 문구 두 줄까지는 그대로이고, 세 줄 이상(큰 글자)이거나 버튼을 켜면 커져요.
 /// 모서리 32. 앱은 Figma의 배경 흐림 · Glass 대신 흰 배경 + 옅은 그림자 (임시).
 ///
 /// 문구 자리에는 `.dsFont(DSFont.bodyLarge)`와 `mode.textColor`가 기본으로 걸려요.
-public struct GuideCard<Leading: View, Message: View>: View {
-    /// Figma 카드 높이. 두 줄 문구까지 이 높이예요.
+///
+/// 2026-12-11 넓힘 (Figma 새 속성, 기본은 모두 꺼짐 — 기존 카드는 그대로):
+/// - `Show button` + `Button`: 버튼 Slot (`action`). 자리는 `actionPlacement` — `.below`: 문구 아래 8 (컴포넌트 기본),
+///   `.trailing`: 문구 오른쪽 12에 한 줄로 (식단표 새 주 화면 `1573:22976`의 카드 `1574:24265`, 사용자가 고친 모양). 기본 모양은 `Button/Text` Tinted Small
+///   (`TextButtonStyle(.tinted, size: .small)`) — Slot에 넣는 쪽이 스타일을 붙여요.
+/// - `Show close`: 오른쪽 끝 × 닫기 (`Button/Icon` Plain 28 + `Icon/stroke/close` 20, `IconButton(.close, style: .plain)`).
+///   `onClose`가 있으면 보여요. 그리는 원은 28이지만 터치는 44 — 넓힌 만큼 바깥으로 내어 Figma 자리에 원이 오게 해요.
+public struct GuideCard<Leading: View, Message: View, Action: View>: View {
+    /// 버튼 자리.
+    public enum ActionPlacement: Sendable { case below, trailing }
+
+    /// Figma 카드 높이. 두 줄 문구까지 이 높이예요 (버튼을 켜지 않았을 때).
     public static var minHeight: CGFloat { 100 }
 
     let mode: GuideCardMode
     let leading: Leading
     let message: Message
+    let action: Action
+    let actionPlacement: ActionPlacement
+    let closeLabel: String
+    let onClose: (() -> Void)?
 
+    /// - Parameters:
+    ///   - action: 문구 아래 버튼 (`Show button`).
+    ///   - closeLabel: 닫기 버튼 VoiceOver 이름.
+    ///   - onClose: 있으면 오른쪽에 닫기 ×를 보여요 (`Show close`).
     public init(mode: GuideCardMode = .day,
+                actionPlacement: ActionPlacement = .below,
+                closeLabel: String = "닫기",
+                onClose: (() -> Void)? = nil,
                 @ViewBuilder leading: () -> Leading,
-                @ViewBuilder message: () -> Message) {
+                @ViewBuilder message: () -> Message,
+                @ViewBuilder action: () -> Action) {
         self.mode = mode
         self.leading = leading()
         self.message = message()
+        self.action = action()
+        self.actionPlacement = actionPlacement
+        self.closeLabel = closeLabel
+        self.onClose = onClose
     }
 
     public var body: some View {
         HStack(alignment: .center, spacing: DSSpacing.s3) {
             leading
-            message
-                .dsFont(DSFont.bodyLarge)
-                .foregroundStyle(mode.textColor)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            switch actionPlacement {
+            case .below:
+                VStack(alignment: .leading, spacing: DSSpacing.s2) {
+                    styledMessage
+                    // 버튼이 없으면 `EmptyView`라 자리도 간격도 생기지 않아요.
+                    action
+                }
+            case .trailing:
+                styledMessage
+                action.fixedSize()
+            }
+            if let onClose {
+                IconButton(.close, label: closeLabel, style: .plain, action: onClose)
+                    // 원 28 · 터치 44: 오른쪽으로 8 내어 원이 Figma 자리(안쪽 여백 20 안쪽 끝)에 와요.
+                    .padding(.horizontal, -DSSpacing.s2)
+            }
         }
         .padding(.vertical, DSSpacing.s3)
         .padding(.horizontal, DSSpacing.s5)
@@ -73,9 +109,30 @@ public struct GuideCard<Leading: View, Message: View>: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: DSRadius.s8))
     }
+
+    private var styledMessage: some View {
+        message
+            .dsFont(DSFont.bodyLarge)
+            .foregroundStyle(mode.textColor)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }
 
-public extension GuideCard where Message == Text {
+public extension GuideCard where Action == EmptyView {
+    /// 버튼 없는 카드 (기존 모양). `onClose`를 주면 닫기 ×만 보여요.
+    init(mode: GuideCardMode = .day,
+         closeLabel: String = "닫기",
+         onClose: (() -> Void)? = nil,
+         @ViewBuilder leading: () -> Leading,
+         @ViewBuilder message: () -> Message) {
+        self.init(mode: mode, closeLabel: closeLabel, onClose: onClose,
+                  leading: leading, message: message, action: { EmptyView() })
+    }
+}
+
+public extension GuideCard where Message == Text, Action == EmptyView {
     /// 문구가 글자 하나뿐인 카드.
     init(_ text: String, mode: GuideCardMode = .day, @ViewBuilder leading: () -> Leading) {
         self.init(mode: mode, leading: leading) { Text(text) }
@@ -98,6 +155,34 @@ private struct PreviewFairy: View {
     }
     .padding(DSSpacing.s5)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(DSColor.Primitive.orange100)
+}
+
+#Preview("Guide Card / Button + Close") {
+    // 식단표 새 주 (Figma 1573:23049): 문구 두 줄 + 가져오기 버튼 + 닫기 → 362×116.
+    GuideCard(onClose: {}) {
+        PreviewFairy()
+    } message: {
+        Text("지난주에 못 만든 요리가\n3개 있어요")
+    } action: {
+        Button("가져오기") {}.buttonStyle(TextButtonStyle(.tinted, size: .small))
+    }
+    .frame(width: 362)
+    .padding(DSSpacing.s5)
+    .background(DSColor.Primitive.orange100)
+}
+
+#Preview("Guide Card / Trailing Button + Close") {
+    // 식단표 새 주 (Figma 1573:22976 카드 1574:24265): 요정 · 문구 · 가져오기 · × 한 줄, 362×100.
+    GuideCard(actionPlacement: .trailing, onClose: {}) {
+        PreviewFairy()
+    } message: {
+        Text("지난주에 못 만든 요리가 3개 있어요.")
+    } action: {
+        Button("가져오기") {}.buttonStyle(TextButtonStyle(.tinted, size: .small))
+    }
+    .frame(width: 362)
+    .padding(DSSpacing.s5)
     .background(DSColor.Primitive.orange100)
 }
 

@@ -3,14 +3,14 @@ import SwiftData
 
 /// 식단표 줄을 넣고 · 바꾸고 · 지우는 규칙 (명세 5장 · 10장).
 /// - 한 장 = 한 주(월요일 시작). 지난 장은 지우지 않고 데이터로 남겨요.
-/// - 이름: 앞뒤 공백을 자르고, 비면 저장 안 함, 20자까지(넘으면 잘라요).
+/// - 이름: 앞뒤 공백을 자르고, 비면 저장 안 함, 30자까지(넘으면 잘라요 — 화면 입력 칸은 31번째 글자부터 막아요).
 /// - 한 장에 50줄까지 (안전 상한).
 @MainActor
 struct MealPlanStore {
     let context: ModelContext
     var calendar: Calendar = MealWeek.calendar()
 
-    static let maxNameLength = 20
+    static let maxNameLength = 30
     static let maxRowsPerWeek = 50
 
     enum MealPlanError: Error, Equatable {
@@ -154,9 +154,10 @@ struct MealPlanStore {
         return entries(weekKey: lastWeekKey).filter { !$0.isDone && !imported.contains($0.id) }
     }
 
-    /// 버튼을 보일지: 가져올 줄이 있고 이번 주 장이 50줄 미만.
+    /// 가져오기 카드를 보일지 (사용자 결정 2026-12-11): **이번 주 장이 비어 있고** 지난주에 안 그은 줄이 있을 때만.
+    /// 카드를 닫았는지는 화면이 따로 봐요 (`MealImportCardDismissal`).
     func canImportLastWeek(now: Date = .now) -> Bool {
-        !pendingLastWeekEntries(now: now).isEmpty && entries(inWeekOf: now).count < Self.maxRowsPerWeek
+        entries(inWeekOf: now).isEmpty && !pendingLastWeekEntries(now: now).isEmpty
     }
 
     /// 지난주의 안 그은 줄을 이번 주 장 맨 아래로 복사해요 (순서 · 이름 · 요일 · 카탈로그 키 유지, 안 그은 상태).

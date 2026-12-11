@@ -16,7 +16,7 @@ final class MealPlanEntry {
     var weekKey: String = ""
     /// 그 주 월요일 0시 (적은 기기의 시간대). 보기 · 정렬용이고 비교는 `weekKey`로 해요.
     var weekStart: Date = Date.distantPast
-    /// 보이는 요리 이름. 앞뒤 공백을 자르고 20자까지 (`MealPlanStore.normalizedName`).
+    /// 보이는 요리 이름. 앞뒤 공백을 자르고 30자까지 (`MealPlanStore.normalizedName`).
     var name: String = ""
     /// 요리 카탈로그 키 (`DishCatalog`). 직접 쓴 요리면 nil.
     var dishKey: String?

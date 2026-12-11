@@ -22,14 +22,15 @@ struct MealPlanStoreTests {
         lastWeek = calendar.date(from: DateComponents(year: 2026, month: 12, day: 2, hour: 9))!
     }
 
-    @Test("이름: 앞뒤 공백 자름 · 빈 이름 저장 안 함 · 20자까지")
+    @Test("이름: 앞뒤 공백 자름 · 빈 이름 저장 안 함 · 30자까지")
     func nameRules() throws {
         #expect(MealPlanStore.normalizedName("  김치찌개 \n") == "김치찌개")
         #expect(MealPlanStore.normalizedName("   ") == nil)
         #expect(throws: MealPlanStore.MealPlanError.emptyName) { try store.add(name: " ", at: now) }
-        let long = String(repeating: "가", count: 25)
+        #expect(MealPlanStore.maxNameLength == 30)
+        let long = String(repeating: "가", count: 35)
         let entry = try store.add(name: long, at: now)
-        #expect(entry.name.count == 20)
+        #expect(entry.name.count == 30)
         #expect(throws: MealPlanStore.MealPlanError.emptyName) { try store.update(entry, name: "", weekday: nil, at: now) }
         #expect(store.entries(inWeekOf: now).count == 1)
     }
@@ -112,22 +113,43 @@ struct MealPlanStoreTests {
         #expect(store.entries(inWeekOf: lastWeek).count == 3)
     }
 
-    @Test("두 번 눌러도 겹치지 않고, 가져올 게 없으면 버튼이 없어요")
+    @Test("두 번 눌러도 겹치지 않고, 가져올 게 없으면 카드가 없어요")
     func importIdempotent() throws {
         #expect(!store.canImportLastWeek(now: now)) // 지난주가 비었음
         let done = try store.add(name: "다 만든 것", at: lastWeek)
         try store.setDone(done, true, at: lastWeek)
         #expect(!store.canImportLastWeek(now: now)) // 다 그었음
         _ = try store.add(name: "카레", at: lastWeek)
-        _ = try store.add(name: "이번주에 쓴 것", at: now)
         try store.importLastWeek(now: now)
         #expect(!store.canImportLastWeek(now: now))
         #expect(try store.importLastWeek(now: now).isEmpty)
-        #expect(store.entries(inWeekOf: now).map(\.name) == ["이번주에 쓴 것", "카레"])
-        // 지난주에 새 줄이 생기면(다른 기기) 그 줄만 다시 가져올 수 있어요
+        #expect(store.entries(inWeekOf: now).map(\.name) == ["카레"])
+        // 지난주에 새 줄이 생겨도(다른 기기) 이번 주 장이 비어 있지 않으니 카드는 없어요. 함수로는 그 줄만 가져와요.
         _ = try store.add(name: "부대찌개", at: lastWeek.addingTimeInterval(60))
-        #expect(store.canImportLastWeek(now: now))
+        #expect(!store.canImportLastWeek(now: now))
         #expect(try store.importLastWeek(now: now).map(\.name) == ["부대찌개"])
+    }
+
+    @Test("가져오기 카드는 이번 주 장이 비어 있을 때만 (사용자 결정 2026-12-11)")
+    func importCardOnlyOnEmptyPage() throws {
+        _ = try store.add(name: "카레", at: lastWeek)
+        #expect(store.canImportLastWeek(now: now))
+        let mine = try store.add(name: "이번주에 쓴 것", at: now)
+        #expect(!store.canImportLastWeek(now: now))
+        try store.delete(mine)
+        #expect(store.canImportLastWeek(now: now))
+    }
+
+    @Test("가져오기 카드를 닫으면 그 주엔 다시 안 나와요")
+    func importCardDismissal() {
+        let defaults = UserDefaults(suiteName: "MealImportCardDismissalTests")!
+        defaults.removePersistentDomain(forName: "MealImportCardDismissalTests")
+        let dismissal = MealImportCardDismissal(defaults: defaults)
+        #expect(!dismissal.isDismissed(weekKey: "2026-W50"))
+        dismissal.dismiss(weekKey: "2026-W50")
+        #expect(dismissal.isDismissed(weekKey: "2026-W50"))
+        #expect(!dismissal.isDismissed(weekKey: "2026-W51"))
+        defaults.removePersistentDomain(forName: "MealImportCardDismissalTests")
     }
 
     @Test("가져오기도 50줄을 넘지 않아요")
@@ -139,13 +161,22 @@ struct MealPlanStoreTests {
         #expect(!store.canImportLastWeek(now: now))
     }
 
-    @Test("요리 카탈로그 30개: 키는 겹치지 않고 이름은 20자 이하")
+    @Test("요리 카탈로그 30개: 키는 겹치지 않고 이름은 30자 이하")
     func dishCatalog() {
         let dishes = DishCatalog.bundled.dishes
         #expect(dishes.count == 30)
         #expect(Set(dishes.map(\.key)).count == dishes.count)
         #expect(dishes.allSatisfy { $0.name.count <= MealPlanStore.maxNameLength })
         #expect(DishCatalog.bundled.dish(forKey: "chaeso_bokkeum")?.name == "채소볶음")
+    }
+
+    @Test("카드 색: 요리마다 고정(키 해시) · 세 색이 다 쓰여요")
+    func dishCardColorStable() {
+        let dishes = DishCatalog.bundled.dishes
+        // 같은 키는 언제나 같은 색 (실행마다 바뀌는 hashValue를 안 써요). 값을 박아 두어 바뀌면 알아채요.
+        #expect(DishCatalog.CardColor.stable(forKey: "kimchi_jjigae") == DishCatalog.CardColor.stable(forKey: "kimchi_jjigae"))
+        #expect(dishes.map(\.cardColor) == dishes.map { DishCatalog.CardColor.stable(forKey: $0.key) })
+        #expect(Set(dishes.map(\.cardColor)) == Set(DishCatalog.CardColor.allCases))
     }
 
     @Test("요리 카탈로그 = docs/meal-dishes.md 표 (순서 · 이름 · 분류 · key)")
