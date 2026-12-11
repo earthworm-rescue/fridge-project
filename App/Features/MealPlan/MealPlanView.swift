@@ -51,6 +51,7 @@ struct MealPlanView: View {
     @State private var toast: MealToast?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.scenePhase) private var scenePhase
 
     enum EditTarget: Equatable {
         case new
@@ -85,8 +86,13 @@ struct MealPlanView: View {
         static let rowSpacing: CGFloat = DSSpacing.s4
         /// 탭 바 · 연필에 가리지 않게 목록 아래에 더 두는 자리.
         static let listBottom: CGFloat = 200
-        /// 쓰는 동안 목록 아래에 더 두는 자리: 요일 고르기 띠 48 + 띠 아래 8 (Figma `657:24954`).
-        @MainActor static var dayPickerInset: CGFloat { DayPicker.height + DSSpacing.s2 }
+        /// 쓰는 동안 목록 아래에 더 두는 자리: 띠 아래 8 + 요일 고르기 띠 48 + 띠 위 12 + 체크 버튼 44 (Figma `657:24954`).
+        /// 체크 버튼은 오른쪽에만 있지만, 긴 줄 끝 태그도 가리지 않게 목록 전체를 그 위까지 올려요.
+        @MainActor static var dayPickerInset: CGFloat {
+            DSSpacing.s2 + DayPicker.height + doneButtonGap + DSSize.s11
+        }
+        /// 체크 버튼(44 자리) ~ 요일 띠 위 끝 12, 화면 오른쪽 끝 ~ 버튼 12 (Figma `1583:25311`: x 346 · y 455, 띠 y 511).
+        static let doneButtonGap: CGFloat = DSSpacing.s3
         /// 화면 아래 끝에서 연필 · 지우개 · 가져오기 카드 아래 끝까지 (Figma 93 · 193 · 100).
         static let pencilBottom: CGFloat = 93
         static let eraserBottom: CGFloat = 193
@@ -125,6 +131,10 @@ struct MealPlanView: View {
         // 31번째 글자부터 막는 건 입력 칸(`MealLineField`)이 해요 (한글 조합이 끝난 뒤 잘라요).
         .onChange(of: draft) { _, new in
             if !new.isEmpty { showsTooltip = false }
+        }
+        // 앱이 뒤로 가면(비활성 · 백그라운드) 쓰던 줄을 그 자리에서 저장해요 — 키보드는 그대로 (사용자 결정 2026-12-11).
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { saveDraftInPlace() }
         }
     }
 
@@ -231,14 +241,21 @@ struct MealPlanView: View {
         let frames = rowFrames
         return MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
                        onNameFrame: { frames.frames[id] = $0 }) {
-            if let weekday = entry.weekday { weekdayTag(weekday) }
+            if let weekday = entry.weekday {
+                weekdayTag(weekday)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frames.tagWidths[id] = $0 }
+            }
         }
         .contentShape(Rectangle())
-        .onTapGesture { startEditing(entry) }
-        .onDisappear { frames.frames[id] = nil }
+        // 글자 · 태그를 누르면 고쳐 쓰기, 그 오른쪽 빈 공간은 키보드가 올라와 있으면 내리기 · 아니면 아무 일 없음,
+        // 빈 줄은 어디를 눌러도 그 줄에 쓰기 (사용자 결정 2026-12-11, `MealStrokeJudge.rowTap`).
+        .onTapGesture { location in rowTapped(entry, x: location.x) }
+        .onDisappear { frames.frames[id] = nil; frames.tagWidths[id] = nil }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowLabel(entry))
         .accessibilityAddTraits(.isButton)
+        // VoiceOver 두 번 탭은 누른 자리와 상관없이 고쳐 쓰기.
+        .accessibilityAction { startEditing(entry) }
         .accessibilityHint("두 번 탭하면 고쳐 써요")
         // 연필 · 지우개 끌기의 대신 길 (명세 6장).
         .accessibilityAction(named: entry.isDone ? "안 만든 걸로" : "다 만들었어요") { toggleDone(entry) }
@@ -300,6 +317,9 @@ struct MealPlanView: View {
         .frame(maxWidth: .infinity,
                minHeight: prompt == nil ? MealRow<EmptyView>.height : DSFont.headline.lineHeight,
                alignment: .leading)
+        // 쓰는 줄의 글자 · 태그 오른쪽 빈 공간을 누르면 키보드를 내려요 (다른 적은 줄과 같아요). 입력 칸은 UIKit이라 칸 안 누르기는 칸이 받아요.
+        .contentShape(Rectangle())
+        .onTapGesture { tapBlank() }
     }
 
     // MARK: 요일 고르기 · 툴팁 · 아래 그림
@@ -308,9 +328,17 @@ struct MealPlanView: View {
     private var dayPicker: some View {
         // Figma `657:24954`: 키보드 위 8. 글자가 없어도 보여요 — 요일을 먼저 고를 수 있어요 (2026-12-11 사용자 결정).
         if editing != nil {
-            DayPicker(selection: $draftWeekday)
-                .padding(.horizontal, DSSpacing.s2)
-                .padding(.bottom, DSSpacing.s2)
+            VStack(alignment: .trailing, spacing: Layout.doneButtonGap) {
+                // 키보드 내리기 체크 버튼 (사용자 결정 2026-12-11, Figma `657:24954` `1583:25311`): 쓰던 줄을 저장하고 키보드를 내려요.
+                // 그리는 원 40 · 누르는 자리 44, 44 틀 가운데가 Figma 버튼 가운데와 같아요.
+                IconButton(.check, label: "키보드 내리기", style: .accent) { endEditing() }
+                    .accessibilityHint("적은 줄을 저장해요")
+                    .frame(width: DSSize.s11, height: DSSize.s11)
+                    .padding(.trailing, Layout.doneButtonGap - DSSpacing.s2)
+                DayPicker(selection: $draftWeekday)
+            }
+            .padding(.horizontal, DSSpacing.s2)
+            .padding(.bottom, DSSpacing.s2)
         }
     }
 
@@ -420,6 +448,17 @@ struct MealPlanView: View {
             showsTooltip = true
         }
         edit(.new, name: "", weekday: nil)
+    }
+
+    private func rowTapped(_ entry: MealPlanEntry, x: CGFloat) {
+        let action = MealStrokeJudge.rowTap(x: x, nameWidth: rowFrames.frames[entry.id]?.width ?? 0,
+                                            tagWidth: entry.weekday == nil ? nil : rowFrames.tagWidths[entry.id],
+                                            isBlank: entry.name.isEmpty, keyboardUp: editing != nil)
+        switch action {
+        case .edit: startEditing(entry)
+        case .dismiss: tapBlank()
+        case .none: showsTooltip = false
+        }
     }
 
     private func startEditing(_ entry: MealPlanEntry) {
@@ -534,6 +573,19 @@ struct MealPlanView: View {
         }
     }
 
+    /// 쓰는 줄을 키보드를 닫지 않고 저장해요 (앱이 뒤로 갈 때). 새 줄이었으면 이제 그 줄을 고쳐 쓰는 걸로 바꿔요 —
+    /// 입력 칸은 같은 자리 · 같은 글자라 그대로예요 (`editorReset`을 바꾸지 않아요).
+    private func saveDraftInPlace() {
+        guard let editing else { return }
+        let current: MealPlanEntry?
+        switch editing {
+        case .new: current = nil
+        case .entry: guard let entry = editingEntry else { return }; current = entry
+        }
+        guard let saved = try? store.saveDraft(current, name: draft, weekday: draftWeekday) else { return }
+        if editing == .new { self.editing = .entry(saved.id) }
+    }
+
     /// 저장하고 키보드를 닫아요 (입력 칸이 사라지며 포커스를 놓아요).
     private func endEditing() {
         commit()
@@ -586,6 +638,7 @@ struct MealPlanView: View {
                 } else if let removed = try? store.delete(entry) {
                     rowFrames.frames[id] = nil
                     eraseBatch.append(.deleted(removed))
+                    rubTracker.rowsChanged()
                 }
             }
         }
@@ -645,6 +698,8 @@ struct MealPlanView: View {
 /// 줄 이름 자리 상자. 스크롤할 때마다 바뀌지만 화면을 다시 그릴 필요는 없어서 관찰하지 않아요.
 final class RowFrameBox {
     var frames: [UUID: CGRect] = [:]
+    /// 요일 태그 폭 (줄 누르기 판정용).
+    var tagWidths: [UUID: CGFloat] = [:]
 }
 
 /// 지우개 · 삭제로 바꾼 것 하나 (실행취소로 되돌려요).

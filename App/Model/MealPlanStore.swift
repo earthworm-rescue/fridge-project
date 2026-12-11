@@ -119,6 +119,21 @@ struct MealPlanStore {
         try context.save()
     }
 
+    /// 쓰는 중인 줄을 그 자리에서 저장해요 — 키보드는 그대로 (앱이 뒤로 갈 때, 사용자 결정 2026-12-11:
+    /// 쓰다가 앱을 강제로 꺼도 한글 조합 중인 글자 말고는 잃지 않게).
+    /// - `entry`가 있으면(고쳐 쓰는 줄) 이름 · 요일을 바꿔요.
+    /// - 없으면(새 줄) 글자나 요일이 있을 때만 맨 아래에 넣고 그 줄을 돌려줘요 — 화면은 이제 그 줄을 고쳐 쓰는 걸로 바꿔요
+    ///   (다음에 또 저장해도 줄이 두 번 생기지 않게). 아무것도 없으면 `nil`.
+    @discardableResult
+    func saveDraft(_ entry: MealPlanEntry?, name: String, weekday: Int?, at date: Date = .now) throws -> MealPlanEntry? {
+        if let entry {
+            try update(entry, name: name, weekday: weekday, at: date)
+            return entry
+        }
+        guard !Self.normalizedName(name).isEmpty || Self.validWeekday(weekday) != nil else { return nil }
+        return try add(name: name, weekday: weekday, at: date)
+    }
+
     /// 연필로 긋기(true) · 지우개로 선 지우기(false).
     func setDone(_ entry: MealPlanEntry, _ done: Bool, at date: Date = .now) throws {
         guard entry.isDone != done else { return }

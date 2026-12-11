@@ -87,6 +87,24 @@ struct MealPlanStoreTests {
         #expect(store.entries(inWeekOf: lastWeek).isEmpty)
     }
 
+    @Test("앱이 뒤로 갈 때 쓰던 줄 저장: 새 줄은 한 번만 생기고, 다음 저장은 그 줄을 고쳐요")
+    func saveDraftInPlace() throws {
+        // 아무것도 안 쓴 새 줄은 남기지 않아요.
+        #expect(try store.saveDraft(nil, name: "  ", weekday: nil, at: now) == nil)
+        #expect(store.entries(inWeekOf: now).isEmpty)
+        // 새 줄 → 넣고, 그 줄을 돌려줘요.
+        let saved = try #require(try store.saveDraft(nil, name: "된장찌", weekday: 2, at: now))
+        // 계속 쓰다가 또 뒤로 가면 같은 줄을 고쳐요 (두 줄이 되지 않아요).
+        let again = try store.saveDraft(saved, name: "된장찌개", weekday: 2, at: now)
+        #expect(again?.id == saved.id)
+        let list = store.entries(inWeekOf: now)
+        #expect(list.count == 1)
+        #expect(list.first?.name == "된장찌개")
+        #expect(list.first?.weekday == 2)
+        // 요일만 고른 새 줄도 남아요.
+        #expect(try store.saveDraft(nil, name: "", weekday: 5, at: now) != nil)
+    }
+
     @Test("다시 쓰기: 이름을 바꾸면 직접 쓴 요리가 돼요")
     func updateClearsDishKey() throws {
         let e = try store.add(name: "김치찌개", dishKey: "kimchi_jjigae", at: now)

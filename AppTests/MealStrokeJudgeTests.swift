@@ -145,4 +145,50 @@ struct MealStrokeJudgeTests {
         #expect(first == [a.id])
         #expect(second == [b.id])
     }
+
+    @Test("문질러 지운 줄 아래 줄이 지우개 밑으로 올라와도 남은 문지르기로 같이 지워지지 않아요 (기기 확인)")
+    func noCascadeAfterDelete() {
+        var tracker = MealStrokeJudge.RubTracker()
+        // a를 → ← → 로 지워요.
+        #expect(rub(&tracker, xs: [40, 60, 80, 60, 40, 60, 80], y: 152, rows: [a, b]) == [a.id])
+        tracker.rowsChanged()
+        // b가 a 자리로 올라왔어요 (같은 id, 위 끝 138).
+        let bUp = Row(id: b.id, name: a.name)
+        // 같은 높이에서 계속 문질러도(꺾기 여러 번) 안 지워요.
+        #expect(rub(&tracker, xs: [100, 120, 60, 120, 60, 120, 60], y: 152, rows: [bUp]).isEmpty)
+        // 지우개가 줄 높이를 벗어났다(22pt 이상) 돌아와 다시 문지르면 그때 지워요.
+        _ = tracker.move(to: CGPoint(x: 60, y: 200), rows: [bUp])
+        #expect(rub(&tracker, xs: [60, 90, 120, 90, 60, 90], y: 152, rows: [bUp]) == [b.id])
+    }
+
+    @Test("줄이 움직이면(셈 도중 위 줄이 사라짐) 그 줄 셈은 처음부터")
+    func rowMovedRestarts() {
+        var tracker = MealStrokeJudge.RubTracker()
+        // b 자리에서 → ← 까지 셌는데, b가 44 위로 올라왔어요.
+        _ = rub(&tracker, xs: [40, 60, 80, 60, 40], y: 196, rows: [b])
+        let bUp = Row(id: b.id, name: b.name.offsetBy(dx: 0, dy: -44))
+        #expect(rub(&tracker, xs: [60, 80], y: 152, rows: [bUp]).isEmpty)
+    }
+
+    // MARK: 줄 누르기 (사용자 결정 2026-12-11 "빈 곳 넓히기")
+
+    @Test("글자 · 태그(+8)를 누르면 고쳐 쓰기, 오른쪽 빈 공간은 키보드가 있으면 내리기 · 없으면 아무 일 없음")
+    func rowTapRegions() {
+        // 이름 100, 태그 70 → 글자 · 태그 끝 = 100 + 8 + 70 = 178, 여유 8 → 186.
+        func tap(_ x: CGFloat, tag: CGFloat? = 70, blank: Bool = false, keyboard: Bool) -> MealStrokeJudge.RowTap {
+            MealStrokeJudge.rowTap(x: x, nameWidth: blank ? 0 : 100, tagWidth: tag, isBlank: blank, keyboardUp: keyboard)
+        }
+        #expect(tap(10, keyboard: true) == .edit)       // 글자
+        #expect(tap(150, keyboard: true) == .edit)      // 태그
+        #expect(tap(186, keyboard: true) == .edit)      // 여유 끝
+        #expect(tap(187, keyboard: true) == .dismiss)   // 오른쪽 빈 공간 + 키보드
+        #expect(tap(300, keyboard: false) == .none)     // 오른쪽 빈 공간, 키보드 없음
+        #expect(tap(150, keyboard: false) == .edit)
+        // 태그 없는 줄: 글자 끝 100 + 8.
+        #expect(tap(108, tag: nil, keyboard: true) == .edit)
+        #expect(tap(120, tag: nil, keyboard: true) == .dismiss)
+        // 빈 줄(태그만 있는 줄 포함)은 어디를 눌러도 그 줄에 써요.
+        #expect(tap(300, tag: nil, blank: true, keyboard: true) == .edit)
+        #expect(tap(300, tag: 70, blank: true, keyboard: false) == .edit)
+    }
 }

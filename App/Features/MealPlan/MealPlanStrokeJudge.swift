@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import DesignSystem
 
 /// 연필 · 지우개 판정 (명세 10-10 · 11 · 12, 2단계). 화면과 떨어진 순수 계산이라 테스트로 확인해요.
 /// 좌표는 모두 같은 공간(화면은 `.global`)이에요.
@@ -99,26 +100,46 @@ enum MealStrokeJudge {
 
         private struct State {
             var lastX: CGFloat
+            /// 셈을 시작할 때 줄 자리 (위 끝). 줄이 움직이면(위 줄이 지워져 올라옴) 셈을 처음부터 해요.
+            var rowMinY: CGFloat
             var direction: CGFloat = 0
             var sweep: CGFloat = 0
             var reversals = 0
         }
 
         private var states: [UUID: State] = [:]
+        private var lastPoint: CGPoint?
+        private var holdY: CGFloat?
         private(set) var rubbed: [UUID] = []
 
         init() {}
 
+        /// 줄을 지운 뒤 지우개가 위아래로 이만큼 움직이기 전엔 아무 줄도 세지 않아요 (공책 줄 간격 44의 절반, 임시).
+        static let holdDistance: CGFloat = 22
+
+        /// 줄이 지워져 목록이 바뀌었어요. 셈을 모두 처음부터 하고, 지우개가 그 높이를 벗어날 때까지 쉬어요 —
+        /// 지운 줄 아래 줄이 지우개 밑으로 올라와도 계속 문지르는 손길로 같이 지워지지 않게
+        /// (기기 확인: 한 줄을 문질렀는데 아래 줄까지 두 줄이 지워졌어요).
+        mutating func rowsChanged() {
+            states.removeAll()
+            holdY = lastPoint?.y
+        }
+
         /// 지우개가 닿는 점이 `point`로 옮겨졌어요. 이번에 새로 문지름이 끝난 줄을 돌려줘요.
         mutating func move(to point: CGPoint, rows: [RowFrame]) -> [UUID] {
+            lastPoint = point
+            if let hold = holdY {
+                guard abs(point.y - hold) >= Self.holdDistance else { return [] }
+                holdY = nil
+            }
             var finished: [UUID] = []
             for row in rows where !rubbed.contains(row.id) {
                 guard Self.zone(of: row).contains(point) else {
                     states[row.id] = nil
                     continue
                 }
-                guard var state = states[row.id] else {
-                    states[row.id] = State(lastX: point.x)
+                guard var state = states[row.id], abs(state.rowMinY - row.name.minY) < 1 else {
+                    states[row.id] = State(lastX: point.x, rowMinY: row.name.minY)
                     continue
                 }
                 let dx = point.x - state.lastX
@@ -150,4 +171,35 @@ enum MealStrokeJudge {
             return finished
         }
     }
+
+    // MARK: 줄 누르기 (사용자 결정 2026-12-11 "빈 곳 넓히기")
+
+    /// 적은 줄을 눌렀을 때 할 일.
+    enum RowTap: Equatable {
+        /// 그 줄을 고쳐 써요.
+        case edit
+        /// 키보드를 내려요(쓰던 줄 저장).
+        case dismiss
+        /// 아무 일 없음.
+        case none
+    }
+
+    /// 글자 · 태그 끝에서 이만큼까지는 글자 · 태그를 누른 걸로 봐요 (손가락 끝 여유, 임시).
+    static let rowTapSlack: CGFloat = 8
+
+    /// 줄 안 가로 자리 `x`(줄 왼쪽 끝 = 0)를 눌렀어요.
+    /// - 이름 없는 빈 줄(태그만 있는 줄 포함)은 어디를 눌러도 그 줄에 써요.
+    /// - 글자 · 태그(+ 여유 8)를 누르면 그 줄을 고쳐 써요.
+    /// - 그 오른쪽 남은 공간: 키보드가 올라와 있으면 내리고, 내려가 있으면 아무 일 없음 (연필 긋기와 덜 겹치게).
+    static func rowTap(x: CGFloat, nameWidth: CGFloat, tagWidth: CGFloat?, isBlank: Bool, keyboardUp: Bool) -> RowTap {
+        if isBlank { return .edit }
+        let contentEnd = nameWidth + (tagWidth.map { MealRowLayout.tagGap + $0 } ?? 0)
+        if x <= contentEnd + rowTapSlack { return .edit }
+        return keyboardUp ? .dismiss : .none
+    }
+}
+
+/// `MealRow` 안 이름과 태그 사이 (Figma 8).
+enum MealRowLayout {
+    static let tagGap: CGFloat = DSSpacing.s2
 }
