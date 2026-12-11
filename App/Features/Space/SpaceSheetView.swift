@@ -382,7 +382,7 @@ struct SpaceSheetView: View {
             VStack(spacing: gap) {
                 ForEach(rows, id: \.self) { row in
                     HStack(spacing: gap) {
-                        ForEach(row, id: \.self) { key in card(key, in: space) }
+                        ForEach(row, id: \.self) { key in card(key, in: space, isHalfWidth: row.count > 1) }
                     }
                     .frame(height: rowHeight)
                 }
@@ -390,12 +390,18 @@ struct SpaceSheetView: View {
         }
     }
 
-    private func card(_ compartmentKey: String, in space: SpaceKey) -> some View {
+    private func card(_ compartmentKey: String, in space: SpaceKey, isHalfWidth: Bool = false) -> some View {
         let inCompartment = items.filter { $0.spaceKey == space.rawValue && $0.compartmentKey == compartmentKey }
         let limit = CompartmentArrangement.visibleLimit(space: space, compartment: compartmentKey)
         let visible = Array(inCompartment.prefix(limit))
         return CompartmentCard(title: compartmentName(compartmentKey, in: space), count: inCompartment.count,
-                               style: space.usesPlankShelves ? .plank : .card,
+                               // 실온 · 양념 = 판, 냉동 = 하늘색 + 무늬(반 폭 / 전체 폭 에셋, Figma 648:4481 · 648:4662), 냉장 = 기본 카드
+                               style: space.usesPlankShelves ? .plank
+                                   : space == .freezer
+                                       ? .texturedCard(fill: DSColor.Primitive.cyan100,
+                                                       texture: Image(isHalfWidth ? "space_freezer_card_texture_half"
+                                                                                  : "space_freezer_card_texture_wide"))
+                                       : .card,
                                onBadgeTap: { selectedID = nil; path.append(.compartment(compartmentKey)) }) {
             // 최근 순으로 들어가는 만큼만 (최대 6/10/6). 넘치는 그림은 자르거나 줄이지 않고 빼요 (QA B2-2).
             GeometryReader { geo in

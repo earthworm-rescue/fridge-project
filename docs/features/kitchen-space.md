@@ -239,10 +239,11 @@
 - 벽지는 탭 아래 칸 영역 전체(바깥 여백 포함)에 깔고, 스크롤과 같이 움직여요 **(임시)**. 그림이 영역보다 작으면 반복(타일)해요 **(임시 — 디자인 담당이 내보낸 크기를 보고 정함)**.
 - 그림 파일: ~~벽지 2장은 Figma `Wallpaper_bg`를 **PNG**(@2x · @3x)로 내보내 `Assets.xcassets`에 넣어요 (사용자 결정).~~ → 2026-12-11: 벽지는 코드로 그려요(위). `space_seasoning_wallpaper` PNG는 안 써요. 판 · 냉동 카드 채움은 Figma 값으로 그리거나 이미지로 — 디자인 담당이 내보낼 때 정해요. 에셋 이름은 공간 키를 써요 (예: `space_bg_pantry`, `space_bg_seasoning`, `space_plank_pantry`, `space_plank_seasoning`) **(임시 이름)** — `docs/assets-kitchen.md`에 적어요(디자인 담당).
 - 그림이 아직 없으면 실온 · 양념은 냉장처럼 카드로 보여도 돼요(앱이 멈추지 않게). 그림이 들어오면 바뀌어요.
+- 냉동 칸 (2026-12-11 연결): Figma `Category Card` `648:4481`(반 폭) · `648:4662`(전체 폭) 그대로 — 채움 `primitive/cyan/100` #E1FBFF 위에 `Texture`(카드와 같은 크기, 반복 없이 늘려 씀)를 깔고 모서리 20으로 잘라요. 반 폭 칸(1줄 간식·얼음 · 밥·면·빵)은 `space_freezer_card_texture_half`, 전체 폭 칸은 `_wide`. DS `CompartmentCard(style: .texturedCard(fill:texture:))`. 모양 · 여백 · 뱃지는 `.card`와 같아요.
 
 ### 4-5. 칸 카드 (`Category Card`)
 
-- 배경 `DSColor.Background.card` (`orange100`), 모서리 `DSRadius.s5` (20), 안쪽 여백 `DSSpacing.s2` (8), 세로 간격 `DSSpacing.s2` (8).
+- 배경 `DSColor.Background.card` (`orange100`, 냉장. 냉동은 4-4-1 하늘색 + 무늬), 모서리 `DSRadius.s5` (20), 안쪽 여백 `DSSpacing.s2` (8), 세로 간격 `DSSpacing.s2` (8).
 - Figma에는 종이 질감(Noise 효과)이 있어요. 1차에는 빼도 돼요 **(임시)**.
 - 위에서부터: 칸 이름 뱃지 → 선반.
 
