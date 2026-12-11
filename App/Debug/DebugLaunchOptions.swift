@@ -29,6 +29,9 @@ import SwiftData
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
 /// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
 /// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
+/// - `-mealSeed <list|lastWeek|full|long>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
+///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 50줄, `long` = 30자 이름 한 줄.
+/// - `-resetMealTips`: 식단표 첫 툴팁 · 가져오기 카드 닫음 기록을 지워요.
 /// - `-fairyLine <문구>`: 켜자마자 안내 카드 문구를 그 글자로 바꿔요 (`\n`은 줄바꿈). 8초 뒤엔 돌려 쓰는 멘트로 넘어가요 (화면 캡처용).
 enum DebugLaunchOptions {
     static var arguments: [String] { ProcessInfo.processInfo.arguments }
@@ -79,8 +82,47 @@ enum DebugLaunchOptions {
     static let sampleSeasoningItems = ["gochujang", "doenjang", "ketchup", "mayonnaise",
                                        "tomato_pasta_sauce", "wholegrain_mustard"]
 
+    /// Figma 목록 화면(`175:9366`)의 13줄.
+    static let sampleMealNames = ["치킨샌드위치", "김치치즈밥", "고사리나물", "미역국", "제육볶음", "두부젓국", "애호박 두부찌개",
+                                  "토마토 파스타", "당근라페", "양배추쌈", "양배추 채소볶음", "배추 겉절이", "길거리 토스트"]
+
+    @MainActor
+    static func applyMealPlan(to context: ModelContext) {
+        if arguments.contains("-resetMealTips") {
+            let defaults = UserDefaults.standard
+            defaults.removeObject(forKey: MealPlanTooltipRecord.key)
+            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(MealImportCardDismissal.keyPrefix) {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        guard let seed = value(after: "-mealSeed") else { return }
+        let store = MealPlanStore(context: context)
+        let now = Date.now
+        let lastWeek = MealWeek.previousStart(of: now).addingTimeInterval(3600)
+        for entry in store.entries(inWeekOf: now) + store.entries(inWeekOf: lastWeek) { context.delete(entry) }
+        try? context.save()
+        switch seed {
+        case "list":
+            for (index, name) in sampleMealNames.enumerated() {
+                _ = try? store.add(name: name, weekday: index == 0 ? 1 : nil, at: now.addingTimeInterval(Double(index)))
+            }
+        case "lastWeek":
+            for (index, name) in ["카레", "김치찌개", "미역국"].enumerated() {
+                _ = try? store.add(name: name, weekday: index == 0 ? 3 : nil, at: lastWeek.addingTimeInterval(Double(index)))
+            }
+        case "full":
+            for index in 0..<MealPlanStore.maxRowsPerWeek {
+                _ = try? store.add(name: "요리 \(index + 1)", at: now.addingTimeInterval(Double(index)))
+            }
+        case "long":
+            _ = try? store.add(name: "할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식", weekday: 7, at: now)
+        default: break
+        }
+    }
+
     @MainActor
     static func apply(to context: ModelContext) {
+        applyMealPlan(to: context)
         guard arguments.contains("-seedSampleItems") else { return }
         let inventory = KitchenInventory(context: context)
         for item in inventory.items(in: .fridge) { context.delete(item) }

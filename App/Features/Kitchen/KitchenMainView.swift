@@ -203,7 +203,7 @@ struct FairyGuideCard: View {
     var onTap: (() -> Void)?
 
     /// 카드 기본 높이 (두 줄 멘트까지).
-    static var height: CGFloat { GuideCard<EmptyView, EmptyView>.minHeight }
+    static var height: CGFloat { GuideCard<EmptyView, EmptyView, EmptyView>.minHeight }
 
     var body: some View {
         GuideCard(mode: mode) {

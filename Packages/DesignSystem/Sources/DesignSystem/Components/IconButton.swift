@@ -1,16 +1,22 @@
 import SwiftUI
 
-/// `Button/Icon` `1032:1331` — 둥근 아이콘 버튼. 그리는 원은 28pt(`Size/7`), 아이콘 자리 20pt(`Size/5`),
-/// 터치 영역은 44pt(`Size/11`)예요.
-/// - Subtle: 바탕 `Background.subtle`. Plain: 바탕 없음.
-/// - 눌림: 두 스타일 모두 바탕 `Background.subtlePressed` (`IconButtonStyle`).
+/// `Button/Icon` `1032:1331` — 둥근 아이콘 버튼. 터치 영역은 44pt(`Size/11`)예요.
+/// - Subtle · Plain: 그리는 원 28pt(`Size/7`), 아이콘 20pt(`Size/5`) `Icon.secondary`.
+///   Subtle 바탕 `Background.subtle`, Plain 바탕 없음, 눌림은 둘 다 `Background.subtlePressed`.
+/// - Accent (`1032:1319` · 눌림 `1032:1323` · 비활성 `1032:1327`): 원 40pt(`Size/10`, 안쪽 8), 아이콘 24pt(`Size/6`) `Icon.inverse`,
+///   바탕 `bg/accent` · 눌림 `bg/accent-pressed` · 비활성 `bg/disabled`. 식단표 `+` · 카드 고르기 체크.
 public struct IconButton: View {
-    public enum Style: CaseIterable, Sendable { case subtle, plain }
+    public enum Style: CaseIterable, Sendable { case subtle, plain, accent }
 
-    /// 그리는 원 지름 — Figma 28 (`Size/7`).
+    /// 그리는 원 지름 — Subtle · Plain 28 (`Size/7`).
     public static let diameter: CGFloat = DSSize.s7
-    /// 아이콘 자리 — Figma 20×20 (`Size/5`).
+    /// 아이콘 자리 — Subtle · Plain 20×20 (`Size/5`).
     public static let iconSize: CGFloat = DSSize.s5
+
+    /// 스타일별 원 지름 — Accent 40 (`Size/10`).
+    public static func diameter(_ style: Style) -> CGFloat { style == .accent ? DSSize.s10 : diameter }
+    /// 스타일별 아이콘 크기 — Accent 24 (`Size/6`).
+    public static func iconSize(_ style: Style) -> CGFloat { style == .accent ? DSSize.s6 : iconSize }
     let icon: DSIcon
     let label: String
     let style: Style
@@ -29,8 +35,9 @@ public struct IconButton: View {
     public var body: some View {
         Button(action: action) {
             // Figma `Icon` 프레임 20×20에 아이콘 그림을 그대로 그려요.
-            icon.view(side: Self.iconSize)
-                .foregroundStyle(DSColor.Icon.secondary) // 선 아이콘만 칠해져요 (그림은 원래 색)
+            icon.view(side: Self.iconSize(style))
+                // 선 아이콘만 칠해져요 (그림은 원래 색)
+                .foregroundStyle(style == .accent ? DSColor.Icon.inverse : DSColor.Icon.secondary)
         }
         .buttonStyle(IconButtonStyle(style))
         .accessibilityLabel(label)
@@ -43,15 +50,22 @@ public struct IconButtonStyle: ButtonStyle {
 
     public init(_ style: IconButton.Style = .subtle) { self.style = style }
 
+    @Environment(\.isEnabled) private var isEnabled
+
     public func makeBody(configuration: Configuration) -> some View {
+        let side = IconButton.diameter(style)
         configuration.label
-            .frame(width: IconButton.diameter, height: IconButton.diameter)
-            .background(Circle().fill(Self.background(style, pressed: configuration.isPressed)))
+            .frame(width: side, height: side)
+            .background(Circle().fill(Self.background(style, pressed: configuration.isPressed, isEnabled: isEnabled)))
             .frame(width: DSSize.s11, height: DSSize.s11)
             .contentShape(Rectangle())
     }
 
-    static func background(_ style: IconButton.Style, pressed: Bool) -> Color {
+    static func background(_ style: IconButton.Style, pressed: Bool, isEnabled: Bool = true) -> Color {
+        if style == .accent {
+            guard isEnabled else { return DSColor.Background.disabled }
+            return pressed ? DSColor.Background.accentPressed : DSColor.Background.accent
+        }
         if pressed { return DSColor.Background.subtlePressed }
         return style == .subtle ? DSColor.Background.subtle : .clear
     }
@@ -106,6 +120,8 @@ public struct PressDimStyle: ButtonStyle {
     HStack {
         IconButton(.trash, label: "삭제") {}
         IconButton(.back, label: "뒤로", style: .plain) {}
+        IconButton(.plus, label: "요리 카드 고르기", style: .accent) {}
+        IconButton(.plus, label: "요리 카드 고르기", style: .accent) {}.disabled(true)
         IconPair {
             Button {} label: { IconPairLabel(.plus) }.accessibilityLabel("재료 추가")
         } trailing: {
@@ -120,9 +136,9 @@ public struct PressDimStyle: ButtonStyle {
     HStack(spacing: DSSpacing.s4) {
         ForEach(IconButton.Style.allCases, id: \.self) { style in
             ForEach([false, true], id: \.self) { pressed in
-                DSIcon.back.view(side: IconButton.iconSize)
-                    .foregroundStyle(DSColor.Icon.secondary)
-                    .frame(width: IconButton.diameter, height: IconButton.diameter)
+                DSIcon.plus.view(side: IconButton.iconSize(style))
+                    .foregroundStyle(style == .accent ? DSColor.Icon.inverse : DSColor.Icon.secondary)
+                    .frame(width: IconButton.diameter(style), height: IconButton.diameter(style))
                     .background(Circle().fill(IconButtonStyle.background(style, pressed: pressed)))
             }
         }

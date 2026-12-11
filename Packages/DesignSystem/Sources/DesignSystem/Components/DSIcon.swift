@@ -21,6 +21,7 @@ public enum DSIcon: String, CaseIterable, Sendable {
     case statusPositive = "icon_status_positive"   // 1071:1954
     case statusCaution = "icon_status_caution"     // 1071:1974
     case statusWarning = "icon_status_warning"     // 1071:1994
+    case kitchenGloves = "icon_kitchen_gloves"     // 962:4258 (식단표 `+` 툴팁)
 
     /// 에셋 이름 (`Resources/Icons.xcassets`).
     public var assetName: String { rawValue }
@@ -29,7 +30,7 @@ public enum DSIcon: String, CaseIterable, Sendable {
     public var isTemplate: Bool {
         switch self {
         case .plus, .close, .back, .arrowCurl, .caretRight, .check: true
-        case .trash, .move, .energy, .checkCircle, .statusPositive, .statusCaution, .statusWarning: false
+        case .trash, .move, .energy, .checkCircle, .statusPositive, .statusCaution, .statusWarning, .kitchenGloves: false
         }
     }
 

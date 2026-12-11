@@ -61,3 +61,9 @@ Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림 대응표예요.
 ### 다시 받는 방법
 
 노드마다 MCP `download_assets` (`defaultFormat: "pdf"`) → `<에셋>.imageset/<에셋>.pdf`. PDF는 고치지 않아요. Figma는 바꾸지 않아요.
+
+### 식단표 1단계 (2026-12-11)
+
+- `icon_kitchen_gloves` (`DSIcon.kitchenGloves`, Figma `962:4258`, 원래 색) — 첫 툴팁 아이콘.
+- `stationery_pencil` · `stationery_eraser` (`StationeryTool`) — 공책 화면 연필 · 지우개 그림.
+- 세 개 모두 Figma SVG를 벡터 PDF로 바꿨어요 (`download_assets` 대신 — 데스크톱 MCP가 안 돼서). 모양 · 색은 그대로.

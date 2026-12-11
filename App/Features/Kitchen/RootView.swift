@@ -4,7 +4,7 @@ import CoreData
 import DesignSystem
 
 /// 앱 첫 화면 — 아래 탭 바(부엌 · 식단표 · 장보기)가 있는 앱 틀.
-/// 부엌 탭은 주방 메인(`599:20030`), 식단표 · 장보기는 1차엔 "곧 만들어요" 자리 화면 (임시).
+/// 부엌 탭은 주방 메인(`599:20030`), 식단표는 공책 화면(`MealPlanTab`), 장보기는 1차엔 "곧 만들어요" 자리 화면 (임시).
 /// 그림을 누르면 공간 시트가 그 공간 탭으로 크게 열리고, 시트가 탭 바를 덮어요.
 struct RootView: View {
     @Environment(\.modelContext) private var context
@@ -41,7 +41,7 @@ struct RootView: View {
                     })
                     #endif
                 case .mealPlan:
-                    ComingSoonView(icon: "tab_mealplan_off")
+                    MealPlanTab()
                 case .shopping:
                     ComingSoonView(icon: "tab_shopping_off")
                 }
