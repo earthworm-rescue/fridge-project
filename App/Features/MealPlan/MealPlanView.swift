@@ -49,8 +49,8 @@ struct MealPlanView: View {
     @State private var notebookViewport: CGRect = .zero
     /// 지우개 문지르기 · 왼쪽 → 오른쪽 한 번 긋기 — 한 번 끌기에 한 줄만 (사용자 결정 2026-12-11).
     @State private var eraserTracker = MealStrokeJudge.EraserTracker()
-    /// 이번 지우개 끌기에서 바꾼 것 (손을 떼면 실행취소 토스트 하나로).
-    @State private var eraseBatch: [MealUndo] = []
+    /// 지우개 자국 (문지른 자리가 지워져 보여요, 사용자 결정 2026-12-12). 줄마다 따로 관찰해 문지르는 줄만 다시 그려요.
+    @State private var eraseBoard = MealEraseBoard()
     @State private var toast: MealToast?
     /// 요리 추천 — 열려 있으면 그 카드 묶음 (열 때마다 새로 섞어요). nil이면 닫힘.
     @State private var picker: DishPickerDeck?
@@ -268,11 +268,13 @@ struct MealPlanView: View {
     private func row(_ entry: MealPlanEntry) -> some View {
         let id = entry.id
         let frames = rowFrames
-        return MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
-                       onNameFrame: { frames.frames[id] = $0 }) {
-            if let weekday = entry.weekday {
-                weekdayTag(weekday)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frames.tagWidths[id] = $0 }
+        return MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
+            MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
+                    onNameFrame: { frames.frames[id] = $0 }, erasure: erasure) {
+                if let weekday = entry.weekday {
+                    weekdayTag(weekday)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frames.tagWidths[id] = $0 }
+                }
             }
         }
         .contentShape(Rectangle())
@@ -682,28 +684,54 @@ struct MealPlanView: View {
     /// 그은 줄을 눌렀을 때 (사용자가 고른 문구).
     static let doneLockedMessage = "다 만든 요리는 고칠 수 없어요"
 
-    /// 지우개가 움직였어요: 문지른 줄은 바로 지워요 — 그은 줄도 줄째 (사용자 실기기 결정 2026-12-11 "요리 자체를 지우기", 10-11 · 12).
+    /// 지우개가 움직였어요: 문지른 줄은 지워요 — 그은 줄도 줄째 (사용자 실기기 결정 2026-12-11 "요리 자체를 지우기", 10-11 · 12).
     /// 실행취소하면 그은 줄은 그은 그대로(같은 선 모양) 돌아와요.
     /// 왼쪽 → 오른쪽으로 한 번 그어 글자 폭 절반 이상 지나간 줄도 지워요 (사용자 결정 2026-12-11, `PassTracker`).
     /// 한 번 끌기에 한 줄만 지워요 — 지운 뒤엔 손을 뗄 때까지 아무것도 더 안 지워요 (`EraserTracker`).
+    /// 지우개 자국 (사용자 결정 2026-12-12): 닿는 순간부터 지나간 자리의 글자 · 긋기 선이 지워져 보이고,
+    /// 판정이 끝나면 남은 글자를 0.15초에 흐리게 한 뒤 지워요. 동작 줄이기가 켜져 있으면 자국 없이 판정 때 바로 지워요.
     private func eraserMoved(_ point: CGPoint) {
-        guard let id = eraserTracker.move(to: point, rows: judgeRows),
+        let rows = judgeRows
+        let animates = !reduceMotion
+        if animates { eraseBoard.update { $0.add(point, rows: rows) } }
+        guard let id = eraserTracker.move(to: point, rows: rows),
               let entry = entries.first(where: { $0.id == id }) else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-            if let removed = try? store.delete(entry) {
-                rowFrames.frames[id] = nil
-                eraseBatch = [.deleted(removed)]
-            }
+        guard animates else {
+            erase(entry)
+            return
         }
-        guard !eraseBatch.isEmpty else { return }
-        // 지우는 그 순간 실행취소 토스트 (Figma `663:25902`: 지우개가 아직 줄 위에 있을 때 토스트가 떠 있어요). 끌기마다 한 번.
-        show(MealToast(undoing: eraseBatch))
+        withAnimation(.easeOut(duration: MealEraseMarks.restoreDuration)) { eraseBoard.update { $0.judge(id) } }
+        withAnimation(.easeOut(duration: MealEraseMarks.fadeDuration)) { eraseBoard.slot(id).fading = true }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MealEraseMarks.fadeDuration))
+            guard let entry = entries.first(where: { $0.id == id }) else { return }
+            erase(entry)
+        }
     }
 
-    /// 지우개를 뗐어요: 다음 끌기는 새로 세요.
+    /// 판정이 끝난 줄을 지우고 실행취소 토스트를 띄워요 (Figma `663:25902`: 지우개가 아직 줄 위에 있을 때 토스트가 떠 있어요).
+    private func erase(_ entry: MealPlanEntry) {
+        let id = entry.id
+        var removed: MealPlanStore.RemovedEntry?
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            removed = try? store.delete(entry)
+            if removed != nil { rowFrames.frames[id] = nil }
+        }
+        eraseBoard.remove(id)
+        guard let removed else { return }
+        show(MealToast(undoing: [.deleted(removed)]))
+    }
+
+    /// 지우개를 뗐어요: 다음 끌기는 새로 세요. 판정이 안 된 자국은 0.2초에 되돌려요 (줄 데이터는 그대로).
     private func eraserEnded() {
         eraserTracker = MealStrokeJudge.EraserTracker()
-        eraseBatch = []
+        var ended = 0
+        withAnimation(reduceMotion ? nil : .easeOut(duration: MealEraseMarks.restoreDuration)) { ended = eraseBoard.end() }
+        let board = eraseBoard
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(MealEraseMarks.restoreDuration))
+            board.update { $0.finishRestore(drag: ended) }
+        }
     }
 
     /// VoiceOver 동작 "다 만들었어요" / "안 만든 걸로".
@@ -718,11 +746,14 @@ struct MealPlanView: View {
         if editing == .entry(entry.id) { editing = nil }
         guard let removed = try? store.delete(entry) else { return }
         rowFrames.frames[entry.id] = nil
+        eraseBoard.remove(entry.id)
         show(MealToast(undoing: [.deleted(removed)]))
     }
 
     /// 실행취소: 지운 줄은 같은 자리 · 같은 값으로 (그은 줄은 같은 선 모양으로) 되돌려요.
     private func undo(_ current: MealToast) {
+        // 실행취소는 줄 데이터만 되돌려요 — 자국은 모두 치워요.
+        eraseBoard.removeAll()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             for change in current.undo.reversed() {
                 switch change {
@@ -809,6 +840,20 @@ struct MealPlanView: View {
     private func dismissImport() {
         MealImportCardDismissal().dismiss(weekKey: weekKey)
         importDismissed = true
+    }
+}
+
+/// 줄 하나를 지우개 자국 칸과 이어요: 칸을 이 뷰에서 읽어, 자국이 바뀌면 이 줄만 다시 그려요.
+/// 판정이 끝난 줄은 남은 글자(태그 포함)를 흐리게 해요.
+private struct MealErasableRow<Content: View>: View {
+    let slot: MealEraseSlot
+    @ViewBuilder let content: (MealRowErasure?) -> Content
+
+    var body: some View {
+        content(slot.mark.map {
+            MealRowErasure(strokes: $0.strokes, lineWidth: MealEraseMarks.eraseWidth, strength: $0.strength)
+        })
+        .opacity(slot.fading ? 0 : 1)
     }
 }
 
