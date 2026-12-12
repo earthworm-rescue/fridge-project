@@ -20,7 +20,7 @@ struct MealPlanTab: View {
 /// 공책 화면 (Figma 빈 화면 `657:25264` · 키보드 `657:24662` · 툴팁 `657:23199` · 입력 중 `657:24954` · 목록 `175:9366`
 /// · 새 주 가져오기 `1573:22976`).
 ///
-/// 1단계: 줄 쓰기 · 고쳐 쓰기 · 요일 고르기 · 카운터 · 스크롤 · 99줄 상한(`MealPlanStore.maxRowsPerWeek`) · 첫 툴팁 · 지난주 가져오기 카드.
+/// 1단계: 줄 쓰기 · 고쳐 쓰기 · 요일 고르기 · 카운터 · 스크롤 · 요리 99개 상한(`MealPlanStore.maxDishesPerWeek`) · 첫 툴팁 · 지난주 가져오기 카드.
 /// 2단계: 연필 긋기 · 지우개 문지르기 · 실행취소 토스트 · VoiceOver 동작 (Figma `657:25540` · `736:37985` · `657:22242` · `657:22603` · `663:25902`).
 /// 3단계: `+` → 요리 추천(`DishPickerView`, Figma `241:11788`) — 밑으로 당겨 담기 → 화살표 → 선택한 메뉴 보기(`1598:27304`)
 /// → 화살표로 공책에 옮기기 · `직접 써서 추가할래요` → 새 줄. 설치 후 식단표 탭에 처음 들어가면 공책 대신 요리 추천부터 (한 번만).
@@ -133,7 +133,8 @@ struct MealPlanView: View {
 
     private var store: MealPlanStore { MealPlanStore(context: context) }
     private var weekKey: String { MealWeek.key(for: now) }
-    private var isFull: Bool { entries.count >= MealPlanStore.maxRowsPerWeek }
+    /// 요리 99개(빈 줄은 안 셈) 또는 빈 줄까지 198줄 — 새 줄을 더 못 써요.
+    private var isFull: Bool { MealPlanStore.isFull(entries) }
     /// 카운터 — 이름 없는 빈 줄은 빼요 (2026-12-11 사용자 결정).
     private var counter: MealPlanStore.Counter { MealPlanStore.counter(for: entries) }
 
@@ -552,7 +553,7 @@ struct MealPlanView: View {
         openSwipe = nil
         guard !isFull else { return }
         if editing != nil { commit() }
-        guard entries.count < MealPlanStore.maxRowsPerWeek else { return }
+        guard !isFull else { return }
         if allowsTooltip, entries.isEmpty, !tooltipShown {
             // 첫 방문 · 첫 입력 때 한 번만 (명세 10-17).
             tooltipShown = true
@@ -563,6 +564,12 @@ struct MealPlanView: View {
 
     private func rowTapped(_ entry: MealPlanEntry, x: CGFloat) {
         if closeSwipe() { return }
+        // 요리가 99개면 빈 줄에 더 쓸 수 없어요 — 꽉 참 토스트 (빈 줄에 쓰면 100번째 요리가 돼서).
+        if entry.name.isEmpty, editing != .entry(entry.id), Self.blocksBlankRow(entries) {
+            if editing != nil { endEditing() }
+            show(MealToast(message: Self.pageFullMessage, icon: nil))
+            return
+        }
         let action = MealStrokeJudge.rowTap(x: x, nameWidth: rowFrames.frames[entry.id]?.width ?? 0,
                                             tagWidth: entry.weekday == nil ? nil : rowFrames.tagWidths[entry.id],
                                             isBlank: entry.name.isEmpty, keyboardUp: editing != nil)
@@ -581,8 +588,17 @@ struct MealPlanView: View {
         show(MealToast(message: Self.doneLockedMessage, icon: .pencil))
     }
 
+    /// 빈 줄을 고쳐 쓰지 못하는 장: 요리가 이미 99개 (빈 줄에 이름을 쓰면 100번째가 돼요).
+    static func blocksBlankRow(_ list: [MealPlanEntry]) -> Bool {
+        MealPlanStore.dishCount(list) >= MealPlanStore.maxDishesPerWeek
+    }
+
     private func startEditing(_ entry: MealPlanEntry) {
         guard !entry.isDone else { showDoneLocked(); return }
+        if entry.name.isEmpty, Self.blocksBlankRow(entries) {
+            show(MealToast(message: Self.pageFullMessage, icon: nil))
+            return
+        }
         if editing != nil { commit() }
         showsTooltip = false
         edit(.entry(entry.id), name: entry.name, weekday: entry.weekday)
@@ -634,26 +650,37 @@ struct MealPlanView: View {
     }
 
     /// return: 요일을 골랐든 안 골랐든 **항상 줄바꿈** — 지금 줄을 저장하고(빈 줄도) 바로 아래 새 줄로. 키보드는 그대로예요
-    /// (2026-12-11 사용자 결정). 99줄이 차면 줄은 더 생기지 않고 지금 줄에 남아요.
+    /// (2026-12-11 사용자 결정). 요리가 99개 차면(빈 줄은 안 셈) 줄은 더 생기지 않고 지금 줄에 남아요.
     /// 글자 가운데 · 맨 앞에서 누르면 메모장처럼 두 줄로 나눠요 (사용자 결정 2026-12-11 "두 줄로 나누기", `MealLineEditing.returnPressed`):
-    /// 커서 앞 글자는 이 줄(요일 태그도 이 줄), 커서 뒤 글자는 바로 아래 새 줄, 커서는 아랫줄 맨 앞. 나누면 99줄을 넘으면 안 나눠요(임시).
+    /// 커서 앞 글자는 이 줄(요일 태그도 이 줄), 커서 뒤 글자는 바로 아래 새 줄, 커서는 아랫줄 맨 앞. 나누면 요리 99개를 넘으면 안 나눠요(임시).
     /// 입력 칸에 넣을 새 글자를 돌려줘요 (그대로면 nil).
     private func submit(selection: Range<Int>) -> MealEditorReset? {
         showsTooltip = false
         guard editing != nil else { return nil }
-        let rowCount = entries.count + (editing == .new ? 1 : 0)
+        // 지금 쓰는 줄은 입력 칸의 글자로 세요 (저장된 이름이 아니라).
+        let others = entries.filter { editing != .entry($0.id) }
+        let current = MealPlanStore.normalizedName(draft).isEmpty ? 0 : 1
         let action = MealLineEditing.returnPressed(current: .init(name: draft, weekday: draftWeekday),
-                                                   selection: selection, rowCount: rowCount)
+                                                   selection: selection,
+                                                   dishCount: MealPlanStore.dishCount(others) + current,
+                                                   lineCount: others.count + 1)
         switch (editing, action) {
         case (.new, .newLineBelow):
-            guard let saved = try? store.add(name: draft, weekday: draftWeekday) else { return nil }
-            if store.entries(weekKey: weekKey).count >= MealPlanStore.maxRowsPerWeek {
+            switch Self.returnOnNewLine(name: draft, weekday: draftWeekday, in: store) {
+            case .nextLine: return edit(.new, name: "", weekday: nil)
+            case .stay(let saved):
+                show(MealToast(message: Self.pageFullMessage, icon: nil))
                 return edit(.entry(saved.id), name: saved.name, weekday: saved.weekday)
+            case nil: return nil
             }
-            return edit(.new, name: "", weekday: nil)
         case (.entry, .newLineBelow):
             guard let entry = editingEntry else { return nil }
             try? store.update(entry, name: draft, weekday: draftWeekday)
+            // 꽉 찼으면 새 줄 없이 지금 줄에 남아요 (새 줄을 써도 요리를 더 못 적어서).
+            if MealPlanStore.isFull(store.entries(weekKey: weekKey)) {
+                show(MealToast(message: Self.pageFullMessage, icon: nil))
+                return nil
+            }
             guard let inserted = try? store.add(name: "", after: entry) else { return nil }
             return edit(.entry(inserted.id), name: "", weekday: nil)
         case (.new, .split(let upper, let lower)):
@@ -666,12 +693,28 @@ struct MealPlanView: View {
             guard let inserted = try? store.add(name: lower, after: entry) else { return nil }
             return edit(.entry(inserted.id), name: inserted.name, weekday: nil, cursor: 0)
         case (_, .keep):
-            // 99줄이 차서 안 나눠요(임시): 지금 줄을 그 자리에서 저장만 하고 커서도 그 자리.
+            // 요리 99개가 차서 안 나눠요(임시): 지금 줄을 그 자리에서 저장만 하고 커서도 그 자리 + 꽉 참 토스트.
             saveDraftInPlace()
+            show(MealToast(message: Self.pageFullMessage, icon: nil))
             return nil
         case (nil, _):
             return nil
         }
+    }
+
+    enum NewLineReturn: Equatable {
+        /// 저장하고 맨 아래 새 줄로.
+        case nextLine
+        /// 저장했더니 꽉 참 — 새 줄 없이 저장한 줄에 남아요.
+        case stay(MealPlanEntry)
+    }
+
+    /// 새 줄(맨 아래)에서 글자 끝 return: 지금 줄을 저장(빈 줄도)하고, 꽉 차지 않았으면 다음 새 줄로 (테스트용으로 떼 둔 규칙).
+    /// 꽉 참 = 요리 99개(빈 줄은 안 셈) 또는 빈 줄까지 198줄. 저장이 안 되면(이미 꽉 참) nil.
+    static func returnOnNewLine(name: String, weekday: Int?, in store: MealPlanStore,
+                                at date: Date = .now) -> NewLineReturn? {
+        guard let saved = try? store.add(name: name, weekday: weekday, at: date) else { return nil }
+        return MealPlanStore.isFull(store.entries(inWeekOf: date)) ? .stay(saved) : .nextLine
     }
 
     /// 빈 칸 · 맨 앞에서 ⌫ (한글 조합 중이 아닐 때) — 메모장 규칙 (`MealLineEditing`, 2026-12-11 사용자 결정).
@@ -895,12 +938,12 @@ struct MealPlanView: View {
 
     // MARK: 요리 카드 고르기 (3단계, 명세 10-14 · 10-15)
 
-    /// 줄이 꽉 찼을 때 (직접 써서 추가할래요). 숫자는 `MealPlanStore.maxRowsPerWeek`(99).
-    static let pageFullMessage = "한 주에 \(MealPlanStore.maxRowsPerWeek)개까지 적을 수 있어요"
+    /// 줄이 꽉 찼을 때 (직접 써서 추가할래요). 숫자는 `MealPlanStore.maxDishesPerWeek`(99).
+    static let pageFullMessage = "한 주에 \(MealPlanStore.maxDishesPerWeek)개까지 적을 수 있어요"
 
-    /// (임시) 선택한 메뉴를 옮길 때 99줄이 차서 못 넣은 요리가 있을 때.
+    /// (임시) 선택한 메뉴를 옮길 때 요리 99개가 차서 못 넣은 요리가 있을 때. (2026-12-12: 빈 줄은 안 세서 "99줄" → "99개")
     static func movePartlyFullMessage(skipped: Int) -> String {
-        "\(MealPlanStore.maxRowsPerWeek)줄이 다 차서 \(skipped)개는 못 옮겼어요"
+        "\(MealPlanStore.maxDishesPerWeek)개가 다 차서 \(skipped)개는 못 옮겼어요"
     }
 
     /// `+`(또는 첫 방문): 쓰던 줄을 저장하고 요리 추천을 열어요. 열 때마다 새로 섞고, 담은 요리는 0부터.
@@ -917,7 +960,7 @@ struct MealPlanView: View {
     }
 
     /// 선택한 메뉴 보기 체크 · 추천 화면 오른쪽 위 화살표 (같은 길, 사용자 결정 2026-12-12): 담은 요리를 마지막 적힌 줄 아래부터
-    /// 담은 순서대로 넣고 공책으로. 99줄을 넘는 건 넣지 않고 토스트. 담은 게 없으면 아무것도 안 넣고 공책으로만.
+    /// 담은 순서대로 넣고 공책으로. 요리 99개를 넘는 건 넣지 않고 토스트. 담은 게 없으면 아무것도 안 넣고 공책으로만.
     private func commitPicked(_ dishes: [DishCatalog.Dish]) {
         let result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         closePicker()
@@ -926,7 +969,7 @@ struct MealPlanView: View {
         }
     }
 
-    /// 체크 · 화살표로 옮긴 뒤 토스트 문구 — 99줄이 차서 못 옮긴 게 있을 때만 (순수 계산).
+    /// 체크 · 화살표로 옮긴 뒤 토스트 문구 — 요리 99개가 차서 못 옮긴 게 있을 때만 (순수 계산).
     static func commitToastMessage(skipped: Int) -> String? {
         skipped > 0 ? movePartlyFullMessage(skipped: skipped) : nil
     }
@@ -943,15 +986,15 @@ struct MealPlanView: View {
     }
 
     /// - Parameters:
-    ///   - rowsAfterMove: 담은 요리를 옮긴 뒤 이번 주 줄 수 (빈 줄 포함).
-    ///   - skipped: 99줄이 차서 못 옮긴 요리 수.
-    static func typeInsteadOutcome(rowsAfterMove: Int, skipped: Int) -> TypeInsteadOutcome {
+    ///   - fullAfterMove: 담은 요리를 옮긴 뒤 장이 꽉 찼는지 (`MealPlanStore.isFull` — 요리 99개, 빈 줄은 안 셈).
+    ///   - skipped: 요리 99개가 차서 못 옮긴 요리 수.
+    static func typeInsteadOutcome(fullAfterMove: Bool, skipped: Int) -> TypeInsteadOutcome {
         if skipped > 0 { return .toast(movePartlyFullMessage(skipped: skipped)) }
-        if rowsAfterMove >= MealPlanStore.maxRowsPerWeek { return .toast(pageFullMessage) }
+        if fullAfterMove { return .toast(pageFullMessage) }
         return .newRow
     }
 
-    /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 99줄)으로 옮기고,
+    /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 요리 99개)으로 옮기고,
     /// 닫고 공책 맨 아래 새 줄에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
     private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
         var skipped = 0
@@ -959,9 +1002,9 @@ struct MealPlanView: View {
             skipped = ((try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)).skipped.count
         }
         closePicker()
-        // `entries`(Query)는 다음 그리기에서야 늘어나서, 줄 수는 저장소에서 바로 세요.
-        let rows = store.entries(inWeekOf: .now).count
-        switch Self.typeInsteadOutcome(rowsAfterMove: rows, skipped: skipped) {
+        // `entries`(Query)는 다음 그리기에서야 늘어나서, 꽉 찼는지는 저장소에서 바로 봐요.
+        let full = MealPlanStore.isFull(store.entries(inWeekOf: .now))
+        switch Self.typeInsteadOutcome(fullAfterMove: full, skipped: skipped) {
         case .toast(let message): show(MealToast(message: message, icon: nil))
         // 옮긴 요리가 있으면 빈 공책이 아니라서 첫 입력 툴팁은 띄우지 않아요.
         case .newRow: startNew(allowsTooltip: dishes.isEmpty)
@@ -1062,4 +1105,3 @@ struct MealToast: Equatable {
 #Preview("Meal Plan — 빈 장") {
     MealPlanTab().modelContainer(Persistence.memoryContainer())
 }
-

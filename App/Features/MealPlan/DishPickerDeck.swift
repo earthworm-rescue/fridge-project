@@ -16,12 +16,12 @@ struct DishPickerDeck: Equatable {
     private(set) var selectedStyles: [String: Int] = [:]
     /// `remaining` 안의 가운데 카드 자리.
     private(set) var index = 0
-    /// 담을 수 있는 최대 수 — 한 주 99줄 (`MealPlanStore.maxRowsPerWeek`). 다 차면 더 담지 않아요.
+    /// 담을 수 있는 최대 수 — 한 주 요리 99개 (`MealPlanStore.maxDishesPerWeek`). 다 차면 더 담지 않아요.
     let limit: Int
 
-    /// 기본 한도 — `MealPlanStore.maxRowsPerWeek`(99).
+    /// 기본 한도 — `MealPlanStore.maxDishesPerWeek`(99).
 
-    init(catalog: DishCatalog = .bundled, seed: UInt64, limit: Int = MealPlanStore.maxRowsPerWeek) {
+    init(catalog: DishCatalog = .bundled, seed: UInt64, limit: Int = MealPlanStore.maxDishesPerWeek) {
         var generator = SeededGenerator(seed: seed)
         dishes = catalog.dishes.shuffled(using: &generator)
         self.limit = limit

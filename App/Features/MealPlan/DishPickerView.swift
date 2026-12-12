@@ -110,7 +110,7 @@ struct DishPickerView: View {
 
     /// 위 링 — 담은 수 ÷ 한 장 최대 줄 수 99 (사용자 결정 2026-12-12 "담은 개수 ÷ 99"). 담을수록 늘어요 (Figma 선택한 메뉴 보기 "12" 링과 비슷한 양).
     static func ringFraction(added: Int) -> Double {
-        Double(added) / Double(MealPlanStore.maxRowsPerWeek)
+        Double(added) / Double(MealPlanStore.maxDishesPerWeek)
     }
 
     /// 카드 무늬: 보이는 자리 순서대로 7가지를 돌려 써요 (사용자 결정 2026-12-12, "옆 카드는 다른 무늬").

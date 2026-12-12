@@ -12,7 +12,7 @@ struct TwoDigitCounterTests {
     func twoDigitsFit() throws {
         let style = DSFont.monoLabel
         let font = try #require(UIFont(name: style.fontName, size: style.size))
-        for text in ["88", "99", String(MealPlanStore.maxRowsPerWeek)] {
+        for text in ["88", "99", String(MealPlanStore.maxDishesPerWeek)] {
             let width = (text as NSString).size(withAttributes: [.font: font]).width
             #expect(width <= DSSize.s6, "\(text): \(width)")
         }
