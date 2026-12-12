@@ -36,6 +36,8 @@ public enum GuideCardMode: Sendable, CaseIterable {
 ///   (`TextButtonStyle(.tinted, size: .small)`) — Slot에 넣는 쪽이 스타일을 붙여요.
 /// - `Show close`: 오른쪽 끝 × 닫기 (`Button/Icon` Plain 28 + `Icon/stroke/close` 20, `IconButton(.close, style: .plain)`).
 ///   `onClose`가 있으면 보여요. 그리는 원은 28이지만 터치는 44 — 넓힌 만큼 바깥으로 내어 Figma 자리에 원이 오게 해요.
+///
+/// 2026-12-12: 그림 ~ 문구 간격 8 (`DSSpacing.s2`) — 사용자 결정 "모두 8로 통일" (예전 12). Figma 컴포넌트 설명 · 부엌 시안은 아직 12 — 사용자 확인 중.
 public struct GuideCard<Leading: View, Message: View, Action: View>: View {
     /// 버튼 자리.
     public enum ActionPlacement: Sendable { case below, trailing }
@@ -50,6 +52,9 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
     let actionPlacement: ActionPlacement
     let closeLabel: String
     let onClose: (() -> Void)?
+
+    /// 그림 ~ 문구 간격.
+    public static var leadingSpacing: CGFloat { DSSpacing.s2 }
 
     /// - Parameters:
     ///   - action: 문구 아래 버튼 (`Show button`).
@@ -72,42 +77,51 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
     }
 
     public var body: some View {
-        HStack(alignment: .center, spacing: DSSpacing.s3) {
+        HStack(alignment: .center, spacing: Self.leadingSpacing) {
             leading
-            switch actionPlacement {
-            case .below:
-                VStack(alignment: .leading, spacing: DSSpacing.s2) {
-                    styledMessage
-                    // 버튼이 없으면 `EmptyView`라 자리도 간격도 생기지 않아요.
-                    action
-                }
-            case .trailing:
-                styledMessage
-                action.fixedSize()
-            }
-            if let onClose {
-                IconButton(.close, label: closeLabel, style: .plain, action: onClose)
-                    // 원 28 · 터치 44: 오른쪽으로 8 내어 원이 Figma 자리(안쪽 여백 20 안쪽 끝)에 와요.
-                    .padding(.horizontal, -DSSpacing.s2)
-            }
+            HStack(alignment: .center, spacing: DSSpacing.s3) { content }
         }
         .padding(.vertical, DSSpacing.s3)
         .padding(.horizontal, DSSpacing.s5)
         .frame(maxWidth: .infinity, minHeight: Self.minHeight)
-        .background {
-            switch mode {
-            case .day:
-                RoundedRectangle(cornerRadius: DSRadius.s8)
-                    .fill(mode.background)
-                    .shadow(color: DSColor.Shadow.neutral.opacity(0.5), radius: DSSpacing.s3, y: DSSpacing.s1)
-            case .night:
-                // Figma 밤 카드: 그림자 0/0/16, 검정 8%.
-                RoundedRectangle(cornerRadius: DSRadius.s8)
-                    .fill(mode.background)
-                    .shadow(color: DSColor.Primitive.black.opacity(0.08), radius: DSSpacing.s2)
-            }
-        }
+        .background { cardBackground }
         .contentShape(RoundedRectangle(cornerRadius: DSRadius.s8))
+    }
+
+    /// 그림 오른쪽 — 문구 [+ 버튼] [+ 닫기], 서로 12.
+    @ViewBuilder
+    private var content: some View {
+        switch actionPlacement {
+        case .below:
+            VStack(alignment: .leading, spacing: DSSpacing.s2) {
+                styledMessage
+                // 버튼이 없으면 `EmptyView`라 자리도 간격도 생기지 않아요.
+                action
+            }
+        case .trailing:
+            styledMessage
+            action.fixedSize()
+        }
+        if let onClose {
+            IconButton(.close, label: closeLabel, style: .plain, action: onClose)
+                // 원 28 · 터치 44: 오른쪽으로 8 내어 원이 Figma 자리(안쪽 여백 20 안쪽 끝)에 와요.
+                .padding(.horizontal, -DSSpacing.s2)
+        }
+    }
+
+    @ViewBuilder
+    private var cardBackground: some View {
+        switch mode {
+        case .day:
+            RoundedRectangle(cornerRadius: DSRadius.s8)
+                .fill(mode.background)
+                .shadow(color: DSColor.Shadow.neutral.opacity(0.5), radius: DSSpacing.s3, y: DSSpacing.s1)
+        case .night:
+            // Figma 밤 카드: 그림자 0/0/16, 검정 8%.
+            RoundedRectangle(cornerRadius: DSRadius.s8)
+                .fill(mode.background)
+                .shadow(color: DSColor.Primitive.black.opacity(0.08), radius: DSSpacing.s2)
+        }
     }
 
     private var styledMessage: some View {

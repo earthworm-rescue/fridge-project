@@ -271,7 +271,31 @@ extension MealStrokeJudgeTests {
     func pencilOnBlankRow() {
         let blank = Row(id: UUID(), name: CGRect(x: 32, y: 182, width: 100, height: 28), isBlank: true)
         #expect(MealStrokeJudge.judgePencil(stroke: line(32, 132, y: 196), rows: [a, blank]) == .missedEmpty)
-        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 50, y: 196), rows: [a, blank]) == .missedEmpty)
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 54, y: 196), rows: [a, blank]) == .missedEmpty)
+        // 20pt가 안 되는 → 는 긋기가 아니에요 (선이 나타나는 기준과 같아요) — 토스트 없음.
+        #expect(MealStrokeJudge.judgePencil(stroke: line(32, 50, y: 196), rows: [a, blank]) == .noStroke)
+    }
+
+    @Test("연필을 들었다 놓기만 하면 토스트 없음 (사용자 결정 2026-12-12)")
+    func pencilPickUpAndRelease() {
+        // 누르고 바로 놓음 (움직임 없음 · 점 하나 · 점 없음).
+        #expect(MealStrokeJudge.judgePencil(stroke: [], rows: [a, b, c]) == .noStroke)
+        #expect(MealStrokeJudge.judgePencil(stroke: [CGPoint(x: 330, y: 700)], rows: [a, b, c]) == .noStroke)
+        #expect(MealStrokeJudge.judgePencil(stroke: [CGPoint(x: 330, y: 700), CGPoint(x: 331, y: 699)], rows: [a, b, c]) == .noStroke)
+        // 쉼 자리에서 들어 왼쪽 위로 옮겼다가 놓음 (빈 장 · 줄이 있는 장 모두).
+        let lift = path(CGPoint(x: 330, y: 700), CGPoint(x: 200, y: 450))
+        #expect(MealStrokeJudge.judgePencil(stroke: lift, rows: []) == .noStroke)
+        #expect(MealStrokeJudge.judgePencil(stroke: lift, rows: [a, b, c]) == .noStroke)
+        // 들어서 이리저리 옮기다(위 · 아래 · 가파르게 오른쪽 아래로 되돌림) 놓음.
+        let wander = lift + path(CGPoint(x: 200, y: 450), CGPoint(x: 190, y: 300)) + path(CGPoint(x: 190, y: 300), CGPoint(x: 230, y: 600))
+        #expect(MealStrokeJudge.judgePencil(stroke: wander, rows: [a, b, c]) == .noStroke)
+        // 기기 녹화처럼 왼쪽 위로 끌어가며 다른 줄을 완만하게(← 약 15°) 지나도 긋기가 아니에요.
+        let travel = path(CGPoint(x: 330, y: 400), CGPoint(x: 140, y: 205))
+            + path(CGPoint(x: 140, y: 205), CGPoint(x: 80, y: 190))
+            + path(CGPoint(x: 80, y: 190), CGPoint(x: 20, y: 150))
+        #expect(MealStrokeJudge.judgePencil(stroke: travel, rows: [a, b, c]) == .noStroke)
+        // 들었다가 빈 곳에 → 로 그으면 그때는 '빈 곳' 안내.
+        #expect(MealStrokeJudge.judgePencil(stroke: lift + path(CGPoint(x: 200, y: 450), CGPoint(x: 260, y: 452)), rows: [a, b, c]) == .missedEmpty)
     }
 }
 
@@ -319,7 +343,8 @@ extension MealStrokeJudgeTests {
     @Test("오른쪽 → 왼쪽으로는 아무리 길게 가로로 그어도 선이 안 나타나요")
     func pencilLeftwardNeverStarts() {
         #expect(firstStart(line(200, 0, y: 152, steps: 100), rows: [a, b, c]) == nil)
-        #expect(MealStrokeJudge.judgePencil(stroke: line(200, 0, y: 152, steps: 100), rows: [a, b, c]) == .missedEmpty)
+        // 판정도 없어요 — 왼쪽으로만 움직였으면 긋지 않은 것(들었다 놓기)과 같아요: 토스트 없음 (2026-12-12).
+        #expect(MealStrokeJudge.judgePencil(stroke: line(200, 0, y: 152, steps: 100), rows: [a, b, c]) == .noStroke)
         // 손 떨림(왼쪽으로 가며 오른쪽으로 2pt씩 되돌기)도 오른쪽 긋기가 아니에요.
         var jitter: [CGPoint] = []
         for i in 0..<40 { jitter += [CGPoint(x: 140 - CGFloat(i) * 4, y: 150), CGPoint(x: 142 - CGFloat(i) * 4, y: 151)] }

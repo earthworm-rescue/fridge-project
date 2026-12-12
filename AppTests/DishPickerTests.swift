@@ -258,9 +258,10 @@ struct DishPickerTests {
         let started = jiggle.kick(at: start, reduceMotion: false)
         #expect(started)
         for item in [jiggle.notebook, jiggle.pencil, jiggle.eraser, jiggle.paper] {
-            // 시간차 전에는 가만히, 그 뒤엔 위로 튀어요 (거의 정한 높이까지).
-            #expect(item.pose(at: start + item.feel.delay - 0.001) == DecorPose())
-            let samples = stride(from: 0.0, through: 1.0, by: 0.002).map { item.pose(at: start + item.feel.delay + $0) }
+            // 첫 충격(lead) + 시간차 전에는 가만히, 그 뒤엔 위로 튀어요 (거의 정한 높이까지).
+            let hit = start + DishPickerJiggle.lead + item.feel.delay
+            #expect(item.pose(at: hit - 0.001) == DecorPose())
+            let samples = stride(from: 0.0, through: 1.0, by: 0.002).map { item.pose(at: hit + $0) }
             let top = samples.map(\.y).min() ?? 0
             #expect(abs(Double(top) + item.feel.lift) < item.feel.lift * 0.05)
             // 기울기도 흔들려요 (양쪽으로).
@@ -528,11 +529,16 @@ struct DishPickerTests {
         }
         for feel in [notebook, DishPickerDecor.pencilFeel, DishPickerDecor.eraserFeel, DishPickerDecor.paperFeel] {
             #expect(feel.dampingFraction > 0 && feel.dampingFraction < 1)
-            #expect(feel.delay <= 0.1)
+            #expect(feel.delay <= 0.05)
+            // 조금 느리게 (사용자 2026-12-12 "들썩이는 속도가 조금 느렸으면"): 가장 빠른 것도 0.45초 넘게.
+            #expect(feel.response >= 0.45)
         }
-        // 시간차는 30–60ms씩.
-        #expect(DishPickerDecor.pencilFeel.delay - notebook.delay >= 0.03)
-        #expect(DishPickerDecor.eraserFeel.delay - DishPickerDecor.pencilFeel.delay >= 0.03)
+        // 시간차는 20ms 안팎씩 (예전 40ms에서 줄임).
+        #expect(DishPickerDecor.pencilFeel.delay - notebook.delay >= 0.015)
+        #expect(DishPickerDecor.eraserFeel.delay - DishPickerDecor.pencilFeel.delay >= 0.015)
+        // 일찍 시작 (사용자 2026-12-12 "시작 타이밍이 좀 빨랐으면"): 마지막 물건도 카드가 내려앉는 0.2초 전에 들썩여요.
+        #expect(DishPickerJiggle.lead > 0)
+        #expect(DishPickerJiggle.lead + DishPickerDecor.eraserFeel.delay < 0.2)
         // 화살표 낙서 튀기 높이는 4단위.
         #expect(DishPickerDecor.DoodleBounce.height.truncatingRemainder(dividingBy: 4) == 0)
     }

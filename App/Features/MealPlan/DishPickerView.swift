@@ -21,9 +21,9 @@ import DesignSystem
 /// - 담은 카드를 담은 순서대로 흩어 놓아요 (Figma 자리 6개를 되풀이).
 /// - 빼기: 왼쪽 열 카드는 왼쪽으로, 오른쪽 열 카드는 오른쪽으로 밀어요 (`SelectedDishSwipe`). 빠진 요리는 추천 목록으로 돌아가요.
 ///   반대로 밀거나 짧게 밀면 제자리로 튕겨 와요. 누르기로는 빼지 않아요. VoiceOver는 카드마다 "빼기" 동작. 다 빼면 추천 화면으로.
-/// - 위 바: 왼쪽 위 버튼 없음. 오른쪽 위 숫자 + 화살표 — 추천 화면 화살표와 같은 버튼 · 같은 길(`onCommit`).
-/// - 추천 화면으로 돌아가기: 화면 왼쪽 끝(`SelectedEdgeBack.edgeWidth`)에서 오른쪽으로 밀어요 (담은 요리는 그대로).
-///   VoiceOver는 두 손가락 문지르기(escape) 또는 요정 카드의 "추천 화면으로 돌아가기" 동작.
+/// - 위 바 (사용자 결정 2026-12-12 "결정 고침", Figma와 달라요): 왼쪽 위 뒤로 = 추천 화면으로 (담은 요리는 그대로, VoiceOver도 이 버튼).
+///   오른쪽 위 숫자를 눌러도 추천 화면으로 돌아가요. 화살표는 추천 화면 화살표와 같은 버튼 · 같은 길(`onCommit`).
+///   화면 왼쪽 끝 밀어 돌아가기는 없어요 (왼쪽 열 카드 밀기와 겹쳐서).
 /// - 요정 카드: 세 문구를 부엌 탭처럼 8초마다 돌려 한 글자씩 (`FairyLineCycle`).
 struct DishPickerView: View {
     @State var deck: DishPickerDeck
@@ -40,7 +40,7 @@ struct DishPickerView: View {
     @State private var axis: DishPickerGesture.Axis?
     /// 밑으로 당겨 담아 떨어지는 중인 카드들 (덱에서는 이미 담았어요). 떨어지는 동안에도 다음 끌기를 받아요.
     @State private var flights = DishPickerFlights()
-    /// 담을 때마다(카드가 내려앉을 때) 아래 공책 · 연필 · 지우개 · 모눈 종이를 툭 치는 물리 스프링 (`DishPickerJiggle`).
+    /// 담을 때마다(카드가 떨어지는 중간쯤) 아래 공책 · 연필 · 지우개 · 모눈 종이를 툭 치는 물리 스프링 (`DishPickerJiggle`).
     @State private var jiggle = DishPickerJiggle()
     /// 출렁이는 동안만 화면을 매 프레임 다시 그려요. 다 멈추면 false.
     @State private var jiggleRunning = false
@@ -56,11 +56,18 @@ struct DishPickerView: View {
     @State private var cardDrag: SelectedCardDrag?
     /// 바깥으로 날아가는 중인 카드 (빼기 확정 뒤 잠깐).
     @State private var flyingOut: Set<String> = []
-    /// 왼쪽 끝에서 밀어 돌아가는 거리.
-    @State private var edgeDrag: CGFloat = 0
     /// 선택한 메뉴 보기 요정 카드 — 세 문구 돌려 쓰기.
     @State private var fairy = FairyLineCycle(lines: Layout.selectedLines)
+    /// '다 담음' 상태 (`DishPickerAllAdded`) — 들어간 · 나온 때와 들썩임 차례.
+    @State private var allAdded = DishPickerAllAdded()
+    /// 종이비행기가 끝 자리에 와 있어요 (날아오기 스프링의 목표). 한 번 오면 선택한 메뉴 보기에 갔다 와도 그대로예요.
+    @State private var planeArrived = false
+    @State private var planeVisible = false
+    @State private var trailVisible = false
+    /// 둥실을 시작하는 시각 (자리 잡은 때). nil이면 둥실 없음.
+    @State private var floatStart: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Figma 값 (화면 402×874, 위 바 아래 끝 y 118 기준).
     enum Layout {
@@ -107,20 +114,28 @@ struct DishPickerView: View {
     }
 
     /// 카드 무늬: 보이는 자리 순서대로 7가지를 돌려 써요 (사용자 결정 2026-12-12, "옆 카드는 다른 무늬").
-    /// 추천 목록 = `DishPickerDeck.styleIndices` (섞은 자리 순서, 옆 카드 · 끝 넘기 이웃과 겹치면 다음 무늬). 선택한 메뉴 = 담은 순서의 자리.
+    /// 추천 목록 = `DishPickerDeck.styleIndices` (섞은 자리 순서, 옆 카드 · 끝 넘기 이웃과 겹치면 다음 무늬). 선택한 메뉴 = 담을 때 놓인 자리로 정한 무늬를 계속 가져가요(`DishPickerDeck.selectedStyles`, 빼서 당겨져도 그대로).
     static func style(at position: Int) -> DishCardStyle { DishCardStyle.cycling(position) }
 
     /// 위 숫자를 누르면 "선택한 메뉴 보기"로 가요 — 1개 이상 담았을 때만 (0개면 반응 없음).
     static func counterOpensSelected(added: Int) -> Bool { added > 0 }
 
-    /// 위 바에 놓는 것 — 두 화면 모두 왼쪽은 비고, 오른쪽은 숫자 + 화살표 (Figma `241:11788` · `1598:27304`).
-    /// 화살표는 두 화면이 같은 버튼 · 같은 길(`onCommit`)이에요. 숫자는 추천 화면에서만 눌러요.
-    enum TopBarItem: Hashable { case counter(tappable: Bool), commitArrow }
-
-    static func topBarLeading(_ page: Page) -> [TopBarItem] { [] }
-    static func topBarTrailing(_ page: Page) -> [TopBarItem] {
-        [.counter(tappable: page == .recommend), .commitArrow]
+    /// 숫자를 눌렀을 때 갈 화면 — 추천 화면: 1개 이상이면 선택한 메뉴 보기(0개면 nil, 반응 없음).
+    /// 선택한 메뉴 보기: 추천 화면(카드 고르기)으로 돌아가요, 담은 건 그대로 (사용자 결정 2026-12-12 "결정 고침").
+    static func counterTarget(from page: Page, added: Int) -> Page? {
+        switch page {
+        case .recommend: counterOpensSelected(added: added) ? .selected : nil
+        case .selected: .recommend
+        }
     }
+
+    /// 위 바에 놓는 것 (Figma `241:11788` · `1598:27304`, 선택한 메뉴 보기 뒤로 버튼은 사용자 결정 2026-12-12 "결정 고침" — Figma와 달라요).
+    /// 추천: 왼쪽 비고, 오른쪽 숫자 + 화살표. 선택한 메뉴 보기: 왼쪽 뒤로(추천 화면으로), 오른쪽 숫자 + 화살표.
+    /// 화살표는 두 화면이 같은 버튼 · 같은 길(`onCommit`)이에요. 숫자는 두 화면 모두 눌러요(`counterTarget`).
+    enum TopBarItem: Hashable { case back, counter, commitArrow }
+
+    static func topBarLeading(_ page: Page) -> [TopBarItem] { page == .selected ? [.back] : [] }
+    static func topBarTrailing(_ page: Page) -> [TopBarItem] { [.counter, .commitArrow] }
 
     /// 선택한 메뉴 보기에서 하나를 뺀 뒤 있을 화면 — 다 빼면 추천 화면으로.
     static func pageAfterRemoval(remaining: Int) -> Page { remaining == 0 ? .recommend : .selected }
@@ -136,6 +151,71 @@ struct DishPickerView: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityElement(children: .contain)
         .preference(key: AppTabBarHiddenKey.self, value: page == .selected)
+        // 마지막 카드가 내려앉아 숫자가 다 찬 뒤 '다 담음'으로 (결정 ①). 처음 열 때 이미 다 담았으면 새 화면이라 날아와요.
+        .onChange(of: DishPickerAllAdded.isAllAdded(remaining: deck.remaining.count, flying: flights.flights.count),
+                  initial: true) { _, isAll in
+            allAddedChanged(isAll)
+        }
+        // 아래 그림 가끔 들썩임: 추천 화면에 '다 담음'이 보이고 앱이 앞에 있을 때만. 떠나면(선택한 메뉴 보기 · 공책 · 백그라운드) 멈춰요.
+        .task(id: AllAddedKickLoop(running: allAdded.isShowing && page == .recommend && scenePhase == .active && !reduceMotion,
+                                   entry: allAdded.entries)) {
+            await runAllAddedKicks()
+        }
+    }
+
+    /// 들썩임 되풀이를 다시 시작할 신호.
+    private struct AllAddedKickLoop: Equatable {
+        let running: Bool
+        let entry: Int
+    }
+
+    private func runAllAddedKicks() async {
+        guard allAdded.isShowing, page == .recommend, scenePhase == .active, !reduceMotion else { return }
+        while !Task.isCancelled {
+            let next = allAdded.nextKick()
+            try? await Task.sleep(for: .seconds(next.delay))
+            guard !Task.isCancelled else { return }
+            kickDecor(lead: 0, strength: next.strength)
+            allAdded.didKick()
+        }
+    }
+
+    private func allAddedChanged(_ isAll: Bool) {
+        switch allAdded.update(allAdded: isAll) {
+        case .enter:
+            let entry = allAdded.entries
+                AccessibilityNotification.Announcement(DishPickerAllAdded.announcement).post()
+            guard !reduceMotion else {
+                // 동작 줄이기: 처음부터 제자리, 둥실 · 들썩임 없음.
+                planeArrived = true
+                planeVisible = true
+                trailVisible = true
+                floatStart = nil
+                return
+            }
+            planeArrived = false
+            planeVisible = false
+            trailVisible = false
+            floatStart = .now.addingTimeInterval(DishPickerAllAdded.flyInDelay + DishPickerAllAdded.settleTime)
+            DispatchQueue.main.asyncAfter(deadline: .now() + DishPickerAllAdded.flyInDelay) {
+                guard allAdded.isShowing, allAdded.entries == entry else { return }
+                withAnimation(.spring(response: DishPickerAllAdded.flyInResponse,
+                                      dampingFraction: DishPickerAllAdded.flyInDamping)) { planeArrived = true }
+                withAnimation(.easeOut(duration: DishPickerAllAdded.flyInFade)) { planeVisible = true }
+                withAnimation(.easeOut(duration: DishPickerAllAdded.trailFade).delay(DishPickerAllAdded.trailDelay)) {
+                    trailVisible = true
+                }
+            }
+        case .leave:
+            withAnimation(reduceMotion ? nil : .easeOut(duration: DishPickerAllAdded.leaveFade)) {
+                planeVisible = false
+                trailVisible = false
+            }
+            planeArrived = false
+            floatStart = nil
+        case .none:
+            break
+        }
     }
 
     // MARK: 위 바
@@ -151,9 +231,17 @@ struct DishPickerView: View {
     @ViewBuilder
     private func topBarItem(_ item: TopBarItem) -> some View {
         switch item {
-        case .counter(let tappable): counter(tappable: tappable)
+        case .back: backButton
+        case .counter: counter
         case .commitArrow: commitArrow
         }
+    }
+
+    /// 선택한 메뉴 보기 왼쪽 위 뒤로 — d041105 전과 같은 버튼 (Figma `1598:30619`: `Button/Icon` Muted + `arrow_curl_left`).
+    /// DS에 `arrow_curl_left` 그림이 없어 `arrow_curl`을 좌우로 뒤집어 써요 (모양 같음). VoiceOver로 돌아가는 길도 이 버튼이에요.
+    private var backButton: some View {
+        IconButton(.arrowCurl, label: "뒤로", style: .muted, mirrored: true) { show(.recommend) }
+            .accessibilityHint("추천 화면으로 돌아가요. 담은 요리는 그대로예요")
     }
 
     /// Figma `Done Button`(추천) · `Add Button` `1598:27576`(선택한 메뉴) = `Button/Icon` Accent + `Icon/stroke/arrow_curl` (사용자 결정 8641953).
@@ -167,22 +255,26 @@ struct DishPickerView: View {
     }
 
     /// 위 숫자 · 링은 카드가 내려앉을 때 늘어요 (떨어지는 중인 카드는 아직 안 세요).
-    /// 추천 화면에선 눌러서 "선택한 메뉴 보기"로 (1개 이상일 때). 누르는 영역은 그리는 원(40) 사방 2씩 넓혀 44.
+    /// 추천 화면: 눌러서 "선택한 메뉴 보기"로 (1개 이상일 때). 선택한 메뉴 보기: 눌러서 추천 화면으로 (`counterTarget`).
+    /// 누르는 영역은 그리는 원(40) 사방 2씩 넓혀 44.
     @ViewBuilder
-    private func counter(tappable: Bool) -> some View {
+    private var counter: some View {
         let landed = deck.added.count - flights.flights.count
         let display = ProgressCounter(count: landed, fraction: Self.ringFraction(added: landed))
-        let label = "담은 요리 \(deck.added.count)개"
-        if tappable {
-            let enabled = Self.counterOpensSelected(added: deck.added.count)
-            Button { show(.selected) } label: { display }
-                .buttonStyle(PressDimStyle())
-                .contentShape(Rectangle().inset(by: -IconButtonStyle.accentHitOutset))
-                .disabled(!enabled)
-                .accessibilityLabel(label)
-                .accessibilityHint(enabled ? "눌러서 담은 요리를 모아 봐요" : "")
-        } else {
-            display.accessibilityLabel(label)
+        let target = Self.counterTarget(from: page, added: deck.added.count)
+        Button { if let target { show(target) } } label: { display }
+            .buttonStyle(PressDimStyle())
+            .contentShape(Rectangle().inset(by: -IconButtonStyle.accentHitOutset))
+            .disabled(target == nil)
+            .accessibilityLabel("담은 요리 \(deck.added.count)개")
+            .accessibilityHint(Self.counterHint(target))
+    }
+
+    static func counterHint(_ target: Page?) -> String {
+        switch target {
+        case .selected: "눌러서 담은 요리를 모아 봐요"
+        case .recommend: "눌러서 요리 고르기로 돌아가요. 담은 요리는 그대로예요"
+        case nil: ""
         }
     }
 
@@ -193,20 +285,31 @@ struct DishPickerView: View {
             topBar(.recommend)
             // 겹침 순서(아래 → 위): 화살표 낙서 · 안내 · 카드 · 아래 그림. 당긴 · 떨어지는 카드는 공책 · 연필 · 지우개 뒤로 들어가요
             // (사용자 결정 2026-12-12). 쉴 때 카드와 아래 그림은 겹치지 않아요.
+            // '다 담음'(`DishPickerAllAdded`, Figma `1628:37120`): 화살표 낙서 · 연두 버튼 · 카드 대신 종이비행기 · 비행 자국, 안내 글만 바뀌어요.
             ZStack(alignment: .top) {
-                Image("meal_picker_arrow_doodle")
-                    .resizable()
-                    .frame(width: Layout.arrowDoodleSize.width, height: Layout.arrowDoodleSize.height)
-                    .doodleBounce(enabled: !reduceMotion)
-                    .padding(.top, Layout.arrowDoodleTop)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if !allAdded.isShowing {
+                    Image("meal_picker_arrow_doodle")
+                        .resizable()
+                        .frame(width: Layout.arrowDoodleSize.width, height: Layout.arrowDoodleSize.height)
+                        .doodleBounce(enabled: !reduceMotion)
+                        .padding(.top, Layout.arrowDoodleTop)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
+                if allAdded.isShowing {
+                    allAddedArt
+                }
                 guide
                     .padding(.top, Layout.guideTop)
-                cards
-                    .padding(.top, Layout.cardTop)
+                if !allAdded.isShowing {
+                    cards
+                        .padding(.top, Layout.cardTop)
+                        .transition(.opacity)
+                }
                 bottomDecor
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: DishPickerAllAdded.guideCrossfade), value: allAdded.isShowing)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .overlay(alignment: .topTrailing) { addTooltip }
@@ -239,30 +342,76 @@ struct DishPickerView: View {
 
     private var guide: some View {
         VStack(spacing: Layout.guideSpacing) {
-            Text(Layout.guideText)
-                .dsFont(DSFont.title)
-                .foregroundStyle(DSColor.Primitive.blue900)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(width: Layout.guideWidth)
-            Button {
-                showsAddTooltip = false
-                onTypeInstead(deck.added)
-            } label: {
-                HStack(spacing: DSSpacing.s1) {
-                    Text(Layout.typeInsteadTitle)
-                    // Figma `Icon` `657:22981` (20 칸, 손그림 →). 화면 그림이라 벡터 PDF로 받았어요(틴트: 글자색).
-                    Image("meal_picker_arrow_right")
-                        .resizable()
-                        .renderingMode(.template)
-                        .frame(width: DSSize.s5, height: DSSize.s5)
-                        .accessibilityHidden(true)
+            // '다 담음'이면 글이 0.25초 겹치며 바뀌고 연두 버튼이 빠져요 (Figma `1628:37245`, 결정 ① · ②). 글은 눌러도 이동 없음(④).
+            ZStack {
+                if allAdded.isShowing {
+                    guideText(DishPickerAllAdded.guideText).transition(.opacity)
+                } else {
+                    guideText(Layout.guideText).transition(.opacity)
                 }
             }
-            .buttonStyle(TextButtonStyle(.filled, size: .medium))
-            .accessibilityLabel(Layout.typeInsteadTitle)
-            .accessibilityHint("담은 요리를 공책에 옮기고, 새 줄에 적어요")
+            if !allAdded.isShowing {
+                typeInsteadButton.transition(.opacity)
+            }
         }
+    }
+
+    private func guideText(_ text: String) -> some View {
+        Text(text)
+            .dsFont(DSFont.title)
+            .foregroundStyle(DSColor.Primitive.blue900)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: Layout.guideWidth)
+    }
+
+    private var typeInsteadButton: some View {
+        Button {
+            showsAddTooltip = false
+            onTypeInstead(deck.added)
+        } label: {
+            HStack(spacing: DSSpacing.s1) {
+                Text(Layout.typeInsteadTitle)
+                // Figma `Icon` `657:22981` (20 칸, 손그림 →). 화면 그림이라 벡터 PDF로 받았어요(틴트: 글자색).
+                Image("meal_picker_arrow_right")
+                    .resizable()
+                    .renderingMode(.template)
+                    .frame(width: DSSize.s5, height: DSSize.s5)
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(TextButtonStyle(.filled, size: .medium))
+        .accessibilityLabel(Layout.typeInsteadTitle)
+        .accessibilityHint("담은 요리를 공책에 옮기고, 새 줄에 적어요")
+    }
+
+    /// '다 담음' 종이비행기 `1638:40078` + 비행 자국 `1639:40410` — 장식이라 VoiceOver에서 숨겨요.
+    /// 비행기는 자국 방향(왼쪽 아래 → 오른쪽 위)으로 한 번 날아와 자리 잡고 둥실 떠요. 자국은 페이드로 나타나 고정.
+    private var allAddedArt: some View {
+        ZStack(alignment: .top) {
+            Image("meal_picker_plane_trail")
+                .resizable()
+                .frame(width: DishPickerAllAdded.trailSize.width, height: DishPickerAllAdded.trailSize.height)
+                .opacity(trailVisible ? 1 : 0)
+                .offset(x: DishPickerAllAdded.trailCenterXFromMiddle)
+                .padding(.top, DishPickerAllAdded.trailCenterY - DishPickerAllAdded.trailSize.height / 2)
+            TimelineView(.animation(paused: floatStart == nil || reduceMotion || scenePhase != .active)) { context in
+                let pose = floatStart.map { DishPickerAllAdded.floatPose(elapsed: context.date.timeIntervalSince($0)) } ?? DecorPose()
+                Image("meal_picker_paper_plane")
+                    .resizable()
+                    .frame(width: DishPickerAllAdded.planeSize.width, height: DishPickerAllAdded.planeSize.height)
+                    .scaleEffect(planeArrived ? 1 : DishPickerAllAdded.flyInStartScale)
+                    .rotationEffect(.degrees((planeArrived ? 0 : DishPickerAllAdded.flyInStartDegrees) + pose.degrees))
+                    .offset(planeArrived ? .zero : DishPickerAllAdded.flyInStartOffset)
+                    .offset(y: pose.y)
+                    .opacity(planeVisible ? 1 : 0)
+            }
+            .padding(.top, DishPickerAllAdded.planeTop)
+        }
+        .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .transition(.opacity)
     }
 
     // MARK: 추천 카드 (좌우 스냅 · 밑으로 당겨 담기)
@@ -325,11 +474,6 @@ struct DishPickerView: View {
                     .zIndex(2)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-            }
-            if deck.isEmpty {
-                Text("추천할 요리를 다 담았어요")
-                    .dsFont(DSFont.body)
-                    .foregroundStyle(DSColor.Text.secondary)
             }
         }
         .frame(width: DishCard<EmptyView>.size.width, height: DishCard<EmptyView>.size.height)
@@ -432,7 +576,7 @@ struct DishPickerView: View {
     }
 
     /// 가운데 카드를 담아요: 덱에서는 손을 뗄 때 바로 담고(오른쪽 카드가 가운데로 와요), 담은 카드는 아래(공책 쪽)로
-    /// 떨어지며 사라져요. 내려앉으면 노트 · 연필 · 지우개가 들썩이고 위 숫자가 늘어요.
+    /// 떨어지며 사라져요. 떨어지는 중간쯤 노트 · 연필 · 지우개가 들썩이고, 내려앉으면 위 숫자가 늘어요.
     /// 떨어지는 중에도 다음 당기기를 받아요 — 당길 때마다 한 개씩, 덱 순서대로 (사용자 결정 2026-12-12 "오는 중에도 담기").
     /// - Parameter key: 끌기를 시작할 때 가운데였던 카드 (없으면 지금 가운데 카드). 이미 담았거나 50개를 채웠으면 담지 않아요.
     private func pullAdd(_ key: String? = nil) {
@@ -461,9 +605,10 @@ struct DishPickerView: View {
         }
         let id = flights.launch(dish, style: styles[dish.key] ?? 0, startPull: startPull)
         if firstAdd { tooltipFlight = id }
+        // 들썩임은 손을 뗄 때 쳐서 카드가 떨어지는 중간쯤 시작해요 (`DishPickerJiggle.lead`).
+        kickDecor()
         DispatchQueue.main.asyncAfter(deadline: .now() + FlyingCard.duration) {
             guard flights.land(id) else { return }
-            kickDecor()
             if tooltipFlight == id {
                 tooltipFlight = nil
                 // 그 사이 다른 동작(넘기기 · 화면 바꾸기)을 했어도 한 번은 보여 줘요 — 다음 동작에 사라져요.
@@ -473,8 +618,9 @@ struct DishPickerView: View {
     }
 
     /// 아래 그림을 툭 쳐요 — 지금 위치 · 속도에서 이어 출렁여요. 손 움직임 줄이기면 안 움직여요.
-    private func kickDecor() {
-        guard jiggle.kick(at: Date.now.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion) else { return }
+    /// - Parameter lead: 담을 때는 `DishPickerJiggle.lead`(카드가 떨어지는 중간), '다 담음' 들썩임은 0.
+    private func kickDecor(lead: TimeInterval = DishPickerJiggle.lead, strength: Double = 1) {
+        guard jiggle.kick(at: Date.now.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion, lead: lead, strength: strength) else { return }
         jiggleRunning = true
     }
 
@@ -549,45 +695,16 @@ struct DishPickerView: View {
         }
         .overlay(alignment: .bottom) {
             FairyGuideCard(speech: fairy.speech, onTap: { fairy.cardTapped() })
-                .accessibilityAction(named: "추천 화면으로 돌아가기") { show(.recommend) }
                 .padding(.horizontal, Layout.fairyInset)
                 .padding(.bottom, Layout.fairyInset)
                 .ignoresSafeArea(.container, edges: .bottom)
         }
-        .offset(x: edgeDrag)
-        // 왼쪽 끝 띠: 여기서 시작한 끌기만 뒤로 가기예요. 카드 밀기는 카드 안에서 시작해요 (띠가 카드 위를 덮어요).
-        .overlay(alignment: .leading) {
-            Color.clear
-                .frame(width: SelectedEdgeBack.edgeWidth)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(edgeBackGesture)
-                .accessibilityHidden(true)
-        }
-        .accessibilityAction(.escape) { show(.recommend) }
         .onAppear { fairy.start(animated: !reduceMotion) }
         .onDisappear {
             fairy.stop()
             cardDrag = nil
             flyingOut = []
-            edgeDrag = 0
         }
-    }
-
-    private var edgeBackGesture: some Gesture {
-        DragGesture(minimumDistance: DishPickerGesture.tapSlop, coordinateSpace: .global)
-            .onChanged { value in
-                // 오른쪽으로만 따라와요.
-                edgeDrag = max(0, value.translation.width)
-            }
-            .onEnded { value in
-                if SelectedEdgeBack.goesBack(translation: value.translation, predicted: value.predictedEndTranslation) {
-                    edgeDrag = 0
-                    show(.recommend)
-                } else {
-                    withAnimation(snap) { edgeDrag = 0 }
-                }
-            }
     }
 
     private func scattered(width: CGFloat) -> some View {
@@ -597,14 +714,15 @@ struct DishPickerView: View {
                 let spot = DishPickerScatter.spot(index)
                 let column = SelectedDishSwipe.column(for: spot)
                 let dx = cardOffset(dish.key, column: column, width: width)
-                Self.card(dish, style: Self.style(at: index))
+                // 무늬는 요리를 따라가요(처음 받은 무늬), 열 · 빼는 방향은 지금 자리를 따라요.
+                Self.card(dish, style: Self.style(at: deck.selectedStyle(for: dish.key) ?? index))
                     .rotationEffect(.degrees(spot.degrees + SelectedDishSwipe.tilt(offset: dx)))
                     .offset(x: dx)
                     // Figma 402폭 가운데 기준으로 잰 자리라 화면 가운데에서 옮겨요.
                     .position(x: width / 2 + spot.centerXFromMiddle, y: spot.centerY)
                     .zIndex(cardDrag?.key == dish.key || flyingOut.contains(dish.key) ? 1 : 0)
                     // 세로 스크롤은 ScrollView가 받고, 가로로 시작한 밀기만 카드를 밀어요.
-                    .onHorizontalSwipe { cardSwiped($0, dish: dish, column: column) }
+                    .onHorizontalSwipe { cardSwiped($0, dish: dish, column: column, width: width) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(dish.name)
                     .accessibilityHint(column == .left ? "왼쪽으로 밀어서 빼요" : "오른쪽으로 밀어서 빼요")
@@ -621,7 +739,7 @@ struct DishPickerView: View {
         return SelectedDishSwipe.visualOffset(column: column, dx: drag.dx)
     }
 
-    private func cardSwiped(_ swipe: HorizontalSwipe, dish: DishCatalog.Dish, column: SelectedDishSwipe.Column) {
+    private func cardSwiped(_ swipe: HorizontalSwipe, dish: DishCatalog.Dish, column: SelectedDishSwipe.Column, width: CGFloat) {
         switch swipe.phase {
         case .changed:
             // 한 번에 한 장만 밀어요. 날아가는 카드는 다시 안 잡아요.
@@ -639,20 +757,22 @@ struct DishPickerView: View {
                 ? SelectedDishSwipe.outcome(column: column, translation: swipe.translation, predicted: swipe.predicted)
                 : .springBack
             switch outcome {
-            case .remove: flyOut(dish)
+            case .remove: flyOut(dish, column: column, from: drag.dx, velocity: swipe.velocity.width, width: width)
             case .springBack: withAnimation(snap) { cardDrag = nil }
             }
         }
     }
 
-    /// 밀어서 빼기 확정: 바깥쪽으로 날아간 뒤 빼요. 동작 줄이기면 바로 빼요.
-    private func flyOut(_ dish: DishCatalog.Dish) {
+    /// 밀어서 빼기 확정: 손을 뗀 빠르기를 이어받아 바깥쪽으로 날아간 뒤 빼요 (사용자 결정 2026-12-12). 동작 줄이기면 바로 빼요.
+    private func flyOut(_ dish: DishCatalog.Dish, column: SelectedDishSwipe.Column, from dx: CGFloat, velocity: CGFloat, width: CGFloat) {
         guard !reduceMotion else {
             cardDrag = nil
             removeSelected(dish)
             return
         }
-        withAnimation(.easeIn(duration: SelectedDishSwipe.flyOutDuration)) {
+        let initial = SelectedDishSwipe.flyOutInitialVelocity(
+            column: column, from: SelectedDishSwipe.visualOffset(column: column, dx: dx), velocity: velocity, width: width)
+        withAnimation(SelectedDishSwipe.flyOutAnimation(initialVelocity: initial)) {
             flyingOut.insert(dish.key)
             cardDrag = nil
         }
@@ -711,6 +831,23 @@ enum SelectedDishSwipe {
     /// (임시) 빼기 확정 뒤 바깥으로 날아가는 시간.
     static let flyOutDuration: Double = 0.22
 
+    /// 날아가기 시작 빠르기 — 스프링 `initialVelocity` 단위(남은 거리 1 = 지금 자리 → 화면 밖 자리, 초당).
+    /// 바깥쪽 빠르기 ÷ 남은 거리. 안쪽으로 움직이던 중이면 0 (멈춘 데서 출발).
+    /// - Parameters:
+    ///   - from: 손을 뗄 때 카드가 옮겨진 거리 (`visualOffset`).
+    ///   - velocity: 손을 뗄 때 가로 빠르기 (pt/s).
+    ///   - width: 날아갈 끝 거리 (화면 폭 — 끝 자리 = `outward × width`).
+    static func flyOutInitialVelocity(column: Column, from: CGFloat, velocity: CGFloat, width: CGFloat) -> Double {
+        let remaining = width - from * column.outward
+        guard remaining > 1 else { return 0 }
+        return Double(max(0, velocity * column.outward) / remaining)
+    }
+
+    /// 날아가기 — 출렁임 없는 스프링이 손을 뗀 빠르기에서 이어 가요 (끝은 화면 밖이라 살짝 넘쳐도 안 보여요).
+    static func flyOutAnimation(initialVelocity: Double) -> Animation {
+        .interpolatingSpring(duration: flyOutDuration, bounce: 0, initialVelocity: initialVelocity)
+    }
+
     /// 카드 열 — Figma 자리에서 화면 가운데보다 왼쪽이면 왼쪽 열.
     static func column(for spot: DishPickerScatter.Spot) -> Column {
         spot.centerXFromMiddle < 0 ? .left : .right
@@ -738,26 +875,6 @@ enum SelectedDishSwipe {
     }
 }
 
-/// 선택한 메뉴 보기 → 추천 화면: 화면 왼쪽 끝에서 오른쪽으로 밀기 (사용자 결정 2026-12-12, 순수 계산). 값은 임시.
-enum SelectedEdgeBack {
-    /// (임시) 이 폭의 왼쪽 끝 띠에서 시작한 끌기만 뒤로 가기예요 (iOS 뒤로 밀기와 비슷한 폭). 카드 밀기는 카드 안에서 시작해요.
-    static let edgeWidth: CGFloat = 20
-    /// (임시) 오른쪽으로 이만큼 밀고 놓으면 돌아가요.
-    static let backDistance: CGFloat = 80
-    /// (임시) 빠르게 튕기면 짧게 밀어도 돌아가요 (예상 거리) · 그래도 적어도 `flingMinimum`.
-    static let flingDistance: CGFloat = 220
-    static let flingMinimum: CGFloat = 24
-
-    static func startsAtEdge(x: CGFloat) -> Bool { x >= 0 && x <= edgeWidth }
-
-    /// 손을 뗐을 때 뒤로 갈지 — 가로가 세로보다 커야 하고, 오른쪽으로 충분히 밀었거나 튕겼어요.
-    static func goesBack(translation: CGSize, predicted: CGSize? = nil) -> Bool {
-        let dx = translation.width
-        guard abs(dx) > abs(translation.height) else { return false }
-        if dx >= backDistance { return true }
-        return dx >= flingMinimum && (predicted ?? translation).width >= flingDistance
-    }
-}
 
 /// "선택한 메뉴 보기"의 흩어 놓은 카드 자리 (Figma `1598:27304`, 순수 계산).
 /// Figma 6장 자리(돌린 감싸개 중심, 화면 가운데 x 201 · 위 바 아래 y 118 기준)를 담은 순서대로 쓰고,
@@ -820,10 +937,10 @@ enum DishPickerDecor {
     /// (임시) "말랑하게 출렁" — 물건마다 시간차 · 높이 · 기울기 · 무게(주기 · 감쇠). 사용자 결정 2026-12-12 "하단 그림 들썩이는거 너무 딱딱해."
     /// 담은 카드가 떨어지는 쪽부터: 공책(무거움: 작게 · 느리게 · 덜 출렁) → 연필 · 지우개(가벼움: 크게 · 통통) → 오른쪽 종이.
     /// 값은 휴대폰에서 정해요 (`docs/decisions.md` 미정). 물리는 `DecorJiggle`.
-    static let notebookFeel = DecorJiggle.Feel(delay: 0, lift: 12, tilt: -3, response: 0.62, dampingFraction: 0.5)
-    static let pencilFeel = DecorJiggle.Feel(delay: 0.04, lift: 30, tilt: 12, response: 0.42, dampingFraction: 0.3)
-    static let eraserFeel = DecorJiggle.Feel(delay: 0.08, lift: 26, tilt: -16, response: 0.38, dampingFraction: 0.28)
-    static let paperFeel = DecorJiggle.Feel(delay: 0.06, lift: 10, tilt: 2.5, response: 0.56, dampingFraction: 0.45)
+    static let notebookFeel = DecorJiggle.Feel(delay: 0, lift: 12, tilt: -3, response: 0.74, dampingFraction: 0.5)
+    static let pencilFeel = DecorJiggle.Feel(delay: 0.02, lift: 30, tilt: 12, response: 0.5, dampingFraction: 0.3)
+    static let eraserFeel = DecorJiggle.Feel(delay: 0.04, lift: 26, tilt: -16, response: 0.46, dampingFraction: 0.28)
+    static let paperFeel = DecorJiggle.Feel(delay: 0.03, lift: 10, tilt: 2.5, response: 0.67, dampingFraction: 0.45)
 
     /// (임시) 아래로 당기라는 화살표 낙서의 위아래 튀기 — 계속 되풀이 (사용자 결정 2026-12-12). 손 움직임 줄이기면 멈춤.
     enum DoodleBounce {

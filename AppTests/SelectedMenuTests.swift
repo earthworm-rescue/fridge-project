@@ -1,6 +1,8 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
+import DesignSystem
 @testable import Fridge
 
 /// 선택한 메뉴 보기 — 밀어서 빼기 · 왼쪽 끝 밀어 돌아가기 · 위 바 · 요정 세 문구 (사용자 결정 2026-12-12).
@@ -55,22 +57,21 @@ struct SelectedMenuTests {
         #expect(SelectedDishSwipe.tilt(offset: -10_000) == -SelectedDishSwipe.maxTilt)
     }
 
-    @Test("왼쪽 끝 밀어 돌아가기: 끝 띠(20) 안에서 시작 · 오른쪽으로 충분히 · 세로 끌기 · 왼쪽 밀기는 아니에요")
-    func edgeBack() {
-        #expect(SelectedEdgeBack.edgeWidth == 20)
-        #expect(SelectedEdgeBack.startsAtEdge(x: 0))
-        #expect(SelectedEdgeBack.startsAtEdge(x: 20))
-        #expect(!SelectedEdgeBack.startsAtEdge(x: 21))
-        let back = SelectedEdgeBack.backDistance
-        #expect(SelectedEdgeBack.goesBack(translation: CGSize(width: back, height: 10)))
-        #expect(!SelectedEdgeBack.goesBack(translation: CGSize(width: back - 1, height: 0)))
-        #expect(!SelectedEdgeBack.goesBack(translation: CGSize(width: -back, height: 0)))
-        #expect(!SelectedEdgeBack.goesBack(translation: CGSize(width: back, height: back + 1)), "세로가 더 크면 스크롤")
-        #expect(SelectedEdgeBack.goesBack(translation: CGSize(width: 30, height: 0),
-                                          predicted: CGSize(width: SelectedEdgeBack.flingDistance, height: 0)))
-        // 끝 띠 폭 ≤ 왼쪽 열 카드가 화면 안에 보이는 폭 — 카드 대부분은 카드 밀기로 남아요.
-        let leftCardVisible = 402 / 2 + DishPickerScatter.spots[0].centerXFromMiddle + 200 / 2
-        #expect(leftCardVisible > SelectedEdgeBack.edgeWidth * 5)
+    @Test("날아가기: 손을 뗀 바깥쪽 빠르기를 이어받아요 (남은 거리로 나눈 스프링 빠르기) · 안쪽 빠르기면 0 · 문턱은 그대로")
+    func flyOutVelocity() {
+        // 왼쪽 열: −100 옮긴 채 −1000pt/s로 놓음 → 남은 거리 402 − 100 = 302.
+        let left = SelectedDishSwipe.flyOutInitialVelocity(column: .left, from: -100, velocity: -1000, width: 402)
+        #expect(abs(left - 1000.0 / 302.0) < 0.0001)
+        let right = SelectedDishSwipe.flyOutInitialVelocity(column: .right, from: 50, velocity: 800, width: 402)
+        #expect(abs(right - 800.0 / 352.0) < 0.0001)
+        // 거리로만 뺐고 안쪽으로 되돌리던 중이면 멈춘 데서 출발.
+        #expect(SelectedDishSwipe.flyOutInitialVelocity(column: .right, from: 100, velocity: -300, width: 402) == 0)
+        #expect(SelectedDishSwipe.flyOutInitialVelocity(column: .left, from: -100, velocity: 0, width: 402) == 0)
+        // 이미 화면 밖이면 0.
+        #expect(SelectedDishSwipe.flyOutInitialVelocity(column: .left, from: -402, velocity: -1000, width: 402) == 0)
+        #expect(SelectedDishSwipe.removeDistance == 88)
+        #expect(SelectedDishSwipe.flingMinimum == 24)
+        #expect(SelectedDishSwipe.flingDistance == 220)
     }
 
     @Test("가로 밀기: 가로가 세로보다 클 때만 시작 (세로는 스크롤) · 예상 거리 = 거리 + 빠르기 × 0.2초")
@@ -81,6 +82,7 @@ struct SelectedMenuTests {
         #expect(!HorizontalSwipe.beginsHorizontally(CGSize(width: 5, height: -5)))
         #expect(HorizontalSwipe.predicted(translation: CGSize(width: 30, height: 0), velocity: CGSize(width: 1000, height: 0))
                 == CGSize(width: 30 + 1000 * HorizontalSwipe.predictionTime, height: 0))
+        #expect(HorizontalSwipe(phase: .ended, translation: .zero, predicted: .zero).velocity == .zero)
     }
 
     @Test("다 빼면 추천 화면으로 · 남아 있으면 그대로 — 빠진 요리는 추천 목록으로")
@@ -99,13 +101,83 @@ struct SelectedMenuTests {
         #expect(deck.remaining.count == deck.dishes.count)
     }
 
-    @Test("위 바: 두 화면 모두 왼쪽 비어 있음 · 오른쪽 숫자 + 같은 화살표(같은 옮기기 길) · 숫자는 추천에서만 눌러요")
+    @Test("무늬는 요리를 따라가요: 앞 카드를 빼서 한 칸씩 당겨져도 처음 받은 무늬 그대로 (사용자 결정 2026-12-12)")
+    func patternStaysWithDish() {
+        #expect(DishPickerDeck.styleCount == DishCardStyle.allCases.count)
+        var deck = DishPickerDeck(seed: 5)
+        for _ in 0..<9 { deck.addCurrent() }
+        let first = deck.added
+        // 처음엔 담은 자리 순서대로 돌려 써요 (7개 넘으면 처음으로).
+        for (index, dish) in first.enumerated() {
+            #expect(deck.selectedStyle(for: dish.key) == index % 7)
+        }
+        let before = Dictionary(uniqueKeysWithValues: first.map { ($0.key, deck.selectedStyle(for: $0.key)) })
+        deck.remove(first[0])
+        deck.remove(first[4])
+        for dish in deck.added {
+            #expect(deck.selectedStyle(for: dish.key) == before[dish.key] ?? nil, "\(dish.key) 무늬가 바뀌었어요")
+        }
+        #expect(deck.selectedStyle(for: first[0].key) == nil, "뺀 요리는 무늬를 잊어요")
+        // 뺀 요리를 다시 담으면 새로 놓이는 자리로 새 무늬.
+        deck.add(key: first[0].key)
+        #expect(deck.added.last == first[0])
+        #expect(deck.selectedStyle(for: first[0].key) == (deck.added.count - 1) % 7)
+    }
+
+    @Test("열 · 빼는 방향은 새 자리를 따라요: 앞 카드를 빼면 남은 카드의 열이 바뀌어요")
+    func columnFollowsNewSlot() {
+        var deck = DishPickerDeck(seed: 5)
+        for _ in 0..<3 { deck.addCurrent() }
+        let first = deck.added
+        #expect(SelectedDishSwipe.column(at: deck.added.firstIndex(of: first[1])!) == .right)
+        let style1 = deck.selectedStyle(for: first[1].key)
+        deck.remove(first[0])
+        // 두 번째 카드가 첫 자리(왼쪽 열)로 — 이제 왼쪽으로 밀어야 빠져요. 무늬는 그대로.
+        let slot = deck.added.firstIndex(of: first[1])!
+        #expect(slot == 0)
+        let column = SelectedDishSwipe.column(at: slot)
+        #expect(column == .left)
+        let far = CGSize(width: SelectedDishSwipe.removeDistance + 1, height: 0)
+        #expect(SelectedDishSwipe.outcome(column: column, translation: CGSize(width: -far.width, height: 0)) == .remove)
+        #expect(SelectedDishSwipe.outcome(column: column, translation: far) == .springBack)
+        #expect(deck.selectedStyle(for: first[1].key) == style1)
+        #expect(SelectedDishSwipe.column(at: deck.added.firstIndex(of: first[2])!) == .right)
+    }
+
+    @Test("(확인용) 빼고 다시 담으면 옆 카드끼리 같은 무늬가 될 수 있어요 — 고치지 않고 기록만 (PM 질문거리)")
+    func neighbourSamePatternCanHappen() {
+        var deck = DishPickerDeck(seed: 5)
+        deck.addCurrent()   // A: 자리 0 → 무늬 0
+        deck.addCurrent()   // B: 자리 1 → 무늬 1
+        let a = deck.added[0], b = deck.added[1]
+        deck.remove(a)      // B가 자리 0으로 (무늬 1 그대로)
+        deck.addCurrent()   // C: 자리 1 → 무늬 1
+        let c = deck.added[1]
+        #expect(deck.added == [b, c])
+        #expect(deck.selectedStyle(for: b.key) == deck.selectedStyle(for: c.key), "B와 C가 바로 옆인데 무늬가 같아요")
+    }
+
+    @Test("위 바: 선택한 메뉴 보기는 왼쪽 위 뒤로 · 추천은 비어 있음 · 오른쪽 숫자 + 같은 화살표 (사용자 결정 2026-12-12 결정 고침)")
     func topBar() {
-        #expect(DishPickerView.topBarLeading(.selected).isEmpty, "뒤로 버튼 없음 (Figma 1598:27304)")
+        #expect(DishPickerView.topBarLeading(.selected) == [.back])
         #expect(DishPickerView.topBarLeading(.recommend).isEmpty)
-        #expect(DishPickerView.topBarTrailing(.selected) == [.counter(tappable: false), .commitArrow])
-        #expect(DishPickerView.topBarTrailing(.recommend) == [.counter(tappable: true), .commitArrow])
-        #expect(DishPickerView.topBarTrailing(.selected).last == DishPickerView.topBarTrailing(.recommend).last)
+        #expect(DishPickerView.topBarTrailing(.selected) == [.counter, .commitArrow])
+        #expect(DishPickerView.topBarTrailing(.recommend) == [.counter, .commitArrow])
+    }
+
+    @Test("숫자 누르기: 선택한 메뉴 보기에선 추천 화면으로(담은 건 그대로) · 추천에선 1개 이상일 때 선택한 메뉴 보기로")
+    func counterNavigation() {
+        #expect(DishPickerView.counterTarget(from: .selected, added: 3) == .recommend)
+        #expect(DishPickerView.counterTarget(from: .selected, added: 1) == .recommend)
+        #expect(DishPickerView.counterTarget(from: .recommend, added: 1) == .selected)
+        #expect(DishPickerView.counterTarget(from: .recommend, added: 0) == nil)
+        #expect(DishPickerView.counterHint(.recommend).contains("돌아가요"))
+        #expect(DishPickerView.counterHint(nil).isEmpty)
+    }
+
+    @Test("가이드 카드 그림 ~ 글자: 모두 8 (사용자 결정 \"모두 8로 통일\")")
+    func fairyGap() {
+        #expect(GuideCard<EmptyView, EmptyView, EmptyView>.leadingSpacing == 8)
     }
 
     @Test("요정 문구: 세 줄 · 줄바꿈 한 번씩 · 첫 줄은 Figma 문구")
