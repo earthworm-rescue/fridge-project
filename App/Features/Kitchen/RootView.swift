@@ -17,6 +17,8 @@ struct RootView: View {
     @State private var wasInBackground = false
     /// 탭 바 유리 배경 위 끝의 화면 y (안내 카드를 탭 바 위 20pt에 띄우려고 부엌 화면에 넘겨요).
     @State private var tabBarMinY: CGFloat?
+    /// 탭 화면이 탭 바를 숨겨 달라고 했는지 (`AppTabBarHiddenKey`, 식단표 선택한 메뉴 보기).
+    @State private var tabBarHidden = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -42,6 +44,7 @@ struct RootView: View {
                     #endif
                 case .mealPlan:
                     MealPlanTab()
+                        .onPreferenceChange(AppTabBarHiddenKey.self) { tabBarHidden = $0 }
                 case .shopping:
                     ComingSoonView(icon: "tab_shopping_off")
                 }
@@ -61,9 +64,11 @@ struct RootView: View {
                     .ignoresSafeArea(edges: .bottom)
                     // 4번 다가가기 동안 사라져요 (Figma 4번엔 없음).
                     .opacity(scene.chromeOpacity)
+                    .opacity(tab == .mealPlan && tabBarHidden ? 0 : 1)
+                    .accessibilityHidden(tab == .mealPlan && tabBarHidden)
                     // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
                     // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
-                    .allowsHitTesting(!guide.isOpeningFridge)
+                    .allowsHitTesting(!guide.isOpeningFridge && !(tab == .mealPlan && tabBarHidden))
                     .overlay {
                         if guide.isOpeningFridge {
                             Color.clear

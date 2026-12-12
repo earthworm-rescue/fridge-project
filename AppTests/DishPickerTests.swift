@@ -1,10 +1,11 @@
 import CoreGraphics
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import Fridge
 
-/// 요리 카드 고르기 (명세 10-14 · 10-15, 3단계) — 섞기 · 돌아가기 · 넣기 · 50줄 상한.
+/// 요리 추천 → 선택한 메뉴 → 공책 (명세 10-14 · 10-15, 사용자 결정 2026-12-12) — 섞기 · 돌아가기 · 담기/빼기 순서 · 옮기는 자리 · 50줄 · 첫 방문.
 @MainActor
 @Suite("Dish picker")
 struct DishPickerTests {
@@ -57,81 +58,273 @@ struct DishPickerTests {
         #expect(deck.index == 0)
     }
 
-    @Test("넣기: 맨 아래 · 요일 없음 · 카탈로그 키 · 같은 요리 두 번 가능")
-    func addDish() throws {
-        _ = try store.add(name: "직접 쓴 요리", weekday: 3, at: now)
-        let dish = DishCatalog.bundled.dishes[0]
-        let first = try store.addDish(dish, at: now)
-        let second = try store.addDish(dish, at: now.addingTimeInterval(1))
-        let list = store.entries(inWeekOf: now)
-        #expect(list.count == 3)
-        #expect(list.last?.id == second.id)
-        #expect(list[1].id == first.id)
-        for entry in [first, second] {
-            #expect(entry.name == dish.name)
-            #expect(entry.weekday == nil)
-            #expect(entry.dishKey == dish.key)
-            #expect(entry.source == .catalog(dishKey: dish.key))
-            #expect(!entry.isDone)
-        }
-        #expect(store.counter(inWeekOf: now) == .init(done: 0, total: 3))
+    @Test("담기 · 빼기 순서: 담으면 목록에서 빠지고 담은 순서대로 쌓여요 · 빼면 원래 자리로 돌아가요")
+    func addRemoveOrdering() {
+        var deck = DishPickerDeck(seed: 3)
+        let order = deck.dishes
+        // 가운데 담기 → 오른쪽 카드가 가운데로.
+        #expect(deck.addCurrent() == order[0])
+        #expect(deck.current == order[1])
+        deck.move(by: 2)
+        #expect(deck.addCurrent() == order[3])
+        #expect(deck.current == order[4])
+        deck.move(by: -2)   // 목록 [1,2,4,5…] 에서 4 → 1
+        #expect(deck.current == order[1])
+        #expect(deck.addCurrent() == order[1])
+        #expect(deck.added == [order[0], order[3], order[1]])
+        #expect(deck.remaining.count == 27)
+        #expect(!deck.remaining.contains(order[0]))
+        // 같은 요리를 두 번 담을 수 없어요 (목록에 없으니까).
+        #expect(Set(deck.added.map(\.key)).count == deck.added.count)
+        // 빼기: 담은 순서는 유지, 뺀 요리는 섞은 순서의 원래 자리로, 가운데 카드는 그대로.
+        let center = deck.current
+        deck.remove(order[3])
+        #expect(deck.added == [order[0], order[1]])
+        #expect(deck.current == center)
+        #expect(deck.remaining.firstIndex(of: order[3]) == deck.remaining.firstIndex(of: order[2])! + 1)
+        // 끝 카드 담기 → 처음으로 돌아가요.
+        while deck.current != deck.remaining.last { deck.move(by: 1) }
+        let last = deck.current
+        deck.addCurrent()
+        #expect(deck.current == deck.remaining.first)
+        #expect(deck.added.last == last)
     }
 
-    @Test("카운터 링: 메인과 같은 이번 주 다 만든 ÷ 적은(빈 줄 뺌) · 넣으면 줄어요 · 0이면 숨김")
-    func counterRing() throws {
-        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 0)
-        let first = try store.add(name: "김치찌개", at: now)
+    @Test("빠르게 여러 번 당기기 (QA 버그 1): 끌기를 시작할 때 가운데였던 카드를 담고, 떨어지는 중에 시작한 끌기는 무시해요")
+    func rapidPullsAddCardCenteredAtDragStart() {
+        var deck = DishPickerDeck(seed: 7)
+        let order = deck.dishes
+        var session = DishPickerDragSession()
+        var flying: String?
+        var visibleAtStart: [String] = []
+
+        /// 끌기 하나: 시작(첫 움직임) → (그 사이 일) → 손 뗌 → 담기 시작(날아감).
+        func pull(between: (inout DishPickerDeck) -> Void = { _ in }) {
+            session.begin(current: deck.current?.key, busy: flying != nil)
+            let startCenter = deck.current?.key
+            between(&deck)
+            let ended = session.end()
+            guard ended.started, !ended.ignored, flying == nil, let target = ended.target else { return }
+            visibleAtStart.append(startCenter!)
+            flying = target
+        }
+        /// 0.2초 뒤 떨어지기 끝 — 정해 둔 카드를 담아요.
+        func land() {
+            if let key = flying { deck.add(key: key) }
+            flying = nil
+        }
+
+        pull(); land()                                  // order[0]
+        pull()                                          // order[1] 날아가는 중…
+        pull()                                          // 떨어지는 중에 시작 → 무시
+        land()
+        pull(between: { $0.move(by: 3) })               // 시작 뒤 덱 자리가 바뀌어도 시작 때 카드(order[2])
+        land()
+        pull(); land()
+        #expect(deck.added == Array(visibleAtStart.map { key in order.first { $0.key == key }! }))
+        #expect(deck.added.map(\.key) == [order[0], order[1], order[2]].map(\.key) + [deck.added[3].key])
+        #expect(Set(deck.added.map(\.key)).count == 4)
+        // 담기 대상을 키로 정하면, 이미 담은 요리는 다시 안 담겨요.
+        #expect(deck.add(key: order[0].key) == nil)
+        #expect(deck.added.count == 4)
+        // 한 끌기에서 begin이 여러 번 불려도 처음 정한 카드 그대로.
+        var one = DishPickerDragSession()
+        one.begin(current: "a", busy: false)
+        one.begin(current: "b", busy: false)
+        #expect(one.end().target == "a")
+        #expect(!one.started)
+    }
+
+    @Test("카드 무늬: 옆 카드는 다른 무늬 — 끝 넘기 자리 · 담고 뺀 뒤에도 (사용자 결정 2026-12-12)")
+    func neighborStylesDiffer() {
+        func check(_ styles: [Int], _ note: Comment) {
+            guard styles.count > 1 else { return }
+            for i in styles.indices {
+                let next = styles[(i + 1) % styles.count]
+                #expect(styles[i] != next, note)
+            }
+        }
+        // 차례대로 돌리기: 0…6, 0…
+        #expect(DishPickerDeck.neighborSafeStyles(positions: Array(0..<8)) == [0, 1, 2, 3, 4, 5, 6, 1])
+        // 30장: 29번(무늬 1)과 0번(무늬 0)은 원래 다르고, 29장이면 28번(0)이 0번과 같아 다음 무늬로.
+        check(DishPickerDeck.neighborSafeStyles(positions: Array(0..<30)), "30")
+        #expect(DishPickerDeck.neighborSafeStyles(positions: Array(0..<29)).last == 1)
+        // 빠진 자리 때문에 같은 무늬가 붙으면 다음 무늬로.
+        #expect(DishPickerDeck.neighborSafeStyles(positions: [0, 7, 8]) == [0, 1, 2])
+        for count in 1...40 { check(DishPickerDeck.neighborSafeStyles(positions: Array(0..<count)), "\(count)") }
+        // 실제 덱: 하나씩 담고, 몇 개 빼면서 매번 확인.
+        var deck = DishPickerDeck(seed: 7)
+        func deckStyles() -> [Int] { deck.remaining.map { deck.styleIndices[$0.key]! } }
+        check(deckStyles(), "start")
+        for step in 0..<29 {
+            deck.move(by: step % 5)
+            deck.addCurrent()
+            check(deckStyles(), "add \(step)")
+        }
+        for dish in deck.added.prefix(10) {
+            deck.remove(dish)
+            check(deckStyles(), "remove")
+        }
+    }
+
+    @Test("직접 추가할래요: 옮긴 뒤 새 줄 · 다 못 옮겼으면 토스트 · 꽉 찼으면 토스트")
+    func typeInsteadOutcome() throws {
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 0, skipped: 0) == .newRow)
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 49, skipped: 0) == .newRow)
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 50, skipped: 0) == .toast("한 주에 50개까지 적을 수 있어요"))
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 50, skipped: 3) == .toast("50줄이 다 차서 3개는 못 옮겼어요"))
+        // 옮기는 규칙은 체크와 같은 `moveDishes` (마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로).
+        _ = try store.add(name: "라면", at: now)
         _ = try store.add(name: "", at: now.addingTimeInterval(1))
-        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 0)
-        try store.setDone(first, true, at: now)
-        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 1)
-        _ = try store.addDish(DishCatalog.bundled.dishes[0], at: now.addingTimeInterval(2))
-        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 0.5)
-        _ = try store.addDish(DishCatalog.bundled.dishes[1], at: now.addingTimeInterval(3))
-        #expect(DishPickerView.ringFraction(store.counter(inWeekOf: now)) == 1.0 / 3.0)
+        let dishes = Array(DishCatalog.bundled.dishes.prefix(2))
+        let result = try store.moveDishes(dishes, at: now.addingTimeInterval(2))
+        #expect(names() == ["라면"] + dishes.map(\.name) + [""])
+        #expect(store.entries(inWeekOf: now).allSatisfy { $0.weekday == nil })
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: store.entries(inWeekOf: now).count,
+                                                skipped: result.skipped.count) == .newRow)
     }
 
-    @Test("50줄 상한: 꽉 차면 pageFull, 줄은 더 안 생겨요")
-    func capAt50() throws {
-        for index in 0..<MealPlanStore.maxRowsPerWeek - 1 {
-            _ = try store.add(name: "요리 \(index)", at: now.addingTimeInterval(Double(index)))
+    @Test("들썩임 끝: 마지막 키프레임이 정확히 0으로 돌아와요 (QA 버그 2)")
+    func bounceEndsAtRest() {
+        for bounce in [DishPickerDecor.notebookBounce, DishPickerDecor.pencilBounce, DishPickerDecor.eraserBounce, DishPickerDecor.paperBounce] {
+            let timeline = KeyframeTimeline(initialValue: BounceValue()) { DishPickerDecor.keyframes(bounce) }
+            let end = timeline.value(time: timeline.duration)
+            #expect(end.y == 0)
+            #expect(end.degrees == 0)
+            #expect(timeline.value(progress: 1) == BounceValue())
+            // 중간에는 위로 튀어요.
+            #expect(timeline.value(time: bounce.delay + 0.15).y < -1)
         }
-        let dish = DishCatalog.bundled.dishes[1]
-        _ = try store.addDish(dish, at: now.addingTimeInterval(100))
-        #expect(store.entries(inWeekOf: now).count == 50)
-        #expect(throws: MealPlanStore.MealPlanError.pageFull) {
-            try store.addDish(dish, at: now.addingTimeInterval(101))
-        }
-        #expect(store.entries(inWeekOf: now).count == 50)
     }
 
-    @Test("빠른 연속 누르기: 손 뗄 때마다 딱 한 번 넣기 — 판정은 상태 없이 같은 결과")
-    func rapidTapsEachAddOnce() throws {
-        // 누르기(작은 떨림 포함) · 끌어 내리기 = 넣기, 좌우 밀기 = 넘기기, 애매한 짧은 끌기 = 아무 일 없음.
-        #expect(DishPickerGesture.outcome(translation: .zero) == .add)
-        #expect(DishPickerGesture.outcome(translation: CGSize(width: 6, height: -8)) == .add)
-        #expect(DishPickerGesture.outcome(translation: CGSize(width: 0, height: 81)) == .add)
+    @Test("다 담으면 카드 없음 · 넘겨도 멈추지 않음")
+    func addAll() {
+        var deck = DishPickerDeck(seed: 9)
+        for _ in 0..<30 { deck.addCurrent() }
+        #expect(deck.isEmpty)
+        #expect(deck.current == nil)
+        #expect(deck.addCurrent() == nil)
+        deck.move(by: 1)
+        #expect(deck.added.count == 30)
+        deck.remove(deck.added[5])
+        #expect(deck.current == deck.dishes.first { !deck.added.contains($0) })
+    }
+
+    @Test("손 뗐을 때: 누르기는 아무 일 없음 · 밑으로 당기면 담기 · 옆으로 밀거나 튕기면 한 장")
+    func gestureOutcome() {
+        #expect(DishPickerGesture.outcome(translation: .zero) == .none)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 6, height: -8)) == .none)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 0, height: 121)) == .add)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 0, height: 100)) == .none)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 0, height: -200)) == .none)
         #expect(DishPickerGesture.outcome(translation: CGSize(width: -61, height: 5)) == .next)
         #expect(DishPickerGesture.outcome(translation: CGSize(width: 61, height: 5)) == .previous)
-        #expect(DishPickerGesture.outcome(translation: CGSize(width: 20, height: 30)) == .none)
-        // 아주 빠른 누르기 6번(사이 기다림 없음) → 6줄, 겹치거나 빠지지 않아요.
-        let dish = DishCatalog.bundled.dishes[0]
-        var added = 0
-        for _ in 0..<6 where DishPickerGesture.outcome(translation: .zero) == .add {
-            _ = try store.addDish(dish, at: now)
-            added += 1
-        }
-        #expect(added == 6)
-        #expect(store.entries(inWeekOf: now).count == 6)
+        // 짧게 빠르게 튕기기 (예상 거리).
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: -30, height: 0),
+                                          predicted: CGSize(width: -200, height: 0)) == .next)
+        // 방향은 처음 정한 대로: 세로로 시작했으면 옆으로 흘러도 넘기지 않아요.
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 90, height: 130), axis: .vertical) == .add)
+        #expect(DishPickerGesture.outcome(translation: CGSize(width: 90, height: 200), axis: .horizontal) == .previous)
+        #expect(DishPickerGesture.axis(for: CGSize(width: 5, height: 5)) == nil)
+        #expect(DishPickerGesture.axis(for: CGSize(width: 20, height: 11)) == .horizontal)
+        #expect(DishPickerGesture.axis(for: CGSize(width: 3, height: 15)) == .vertical)
     }
 
-    @Test("카드 색: 카탈로그 고정 색 → DS 색 (분홍 · 노랑 · 하늘)")
-    func cardColor() {
-        #expect(DishCatalog.CardColor.pink.dishCardColor == .pink)
-        #expect(DishCatalog.CardColor.yellow.dishCardColor == .yellow)
-        #expect(DishCatalog.CardColor.cyan.dishCardColor == .sky)
+    @Test("카드 자리: 가운데 0 · 양옆 ±240 (기울기 −15° · 14°) · 끄는 동안 사이 값")
+    func carouselSlots() {
+        #expect(DishPickerView.carouselSlot(0) == .init(x: 0, y: 0, degrees: 0, opacity: 1))
+        #expect(DishPickerView.carouselSlot(-1) == .init(x: -240, y: 37.5, degrees: -15, opacity: 1))
+        #expect(DishPickerView.carouselSlot(1) == .init(x: 240, y: 37.5, degrees: 14, opacity: 1))
+        #expect(DishPickerView.carouselSlot(2).opacity == 0)
+        #expect(DishPickerView.carouselSlot(0.5).x == 120)
+    }
+
+    @Test("카드 무늬: 보이는 자리 순서대로 7가지 · 링은 담은 수 ÷ 50")
+    func styleAndRing() {
+        #expect(DishPickerView.style(at: 0) == .pinkLineNote)
+        #expect(DishPickerView.style(at: 6) == .dotted)
+        #expect(DishPickerView.style(at: 7) == .pinkLineNote)
+        #expect(DishPickerView.ringFraction(added: 0) == 0)
+        #expect(DishPickerView.ringFraction(added: 12) == 0.24)
         // 그림이 없는 요리는 빈 자리 (에셋 없음).
         #expect(DishPickerView.illustration(for: DishCatalog.bundled.dishes[0]) == nil)
+    }
+
+    @Test("흩어 놓기: Figma 6자리 · 7번째부터 718 아래로 되풀이")
+    func scatter() {
+        #expect(DishPickerScatter.spot(0) == DishPickerScatter.spots[0])
+        #expect(DishPickerScatter.spot(7).centerY == DishPickerScatter.spots[1].centerY + 718)
+        #expect(DishPickerScatter.spot(7).centerXFromMiddle == DishPickerScatter.spots[1].centerXFromMiddle)
+        #expect(DishPickerScatter.contentHeight(count: 0) == 0)
+        #expect(DishPickerScatter.contentHeight(count: 6) > 874 - 118)
+    }
+
+    // MARK: 공책에 옮기기 (사용자 결정 2026-12-12 "적힌 줄 아래 이어서")
+
+    private func names() -> [String] { store.entries(inWeekOf: now).map(\.name) }
+
+    @Test("옮기기: 마지막 적힌 줄 아래부터 담은 순서대로 · 요일 없음 · 카탈로그 키")
+    func moveBelowLastWritten() throws {
+        _ = try store.add(name: "A", weekday: 2, at: now)
+        _ = try store.add(name: "", at: now.addingTimeInterval(1))       // 적힌 줄 사이 빈 줄
+        _ = try store.add(name: "B", at: now.addingTimeInterval(2))
+        _ = try store.add(name: "", at: now.addingTimeInterval(3))       // 아래 빈 줄
+        _ = try store.add(name: "", at: now.addingTimeInterval(4))
+        let dishes = Array(DishCatalog.bundled.dishes.prefix(3))
+        let result = try store.moveDishes(dishes, at: now.addingTimeInterval(10))
+        #expect(result == .init(inserted: 3, skipped: []))
+        #expect(names() == ["A", "", "B"] + dishes.map(\.name) + ["", ""])
+        let moved = store.entries(inWeekOf: now).filter { $0.dishKey != nil }
+        #expect(moved.map(\.dishKey) == dishes.map(\.key))
+        #expect(moved.allSatisfy { $0.weekday == nil && !$0.isDone })
+        // 한 번 더 옮기면 새 마지막 적힌 줄 아래로.
+        _ = try store.moveDishes([DishCatalog.bundled.dishes[5]], at: now.addingTimeInterval(20))
+        #expect(names() == ["A", "", "B"] + dishes.map(\.name) + [DishCatalog.bundled.dishes[5].name, "", ""])
+    }
+
+    @Test("옮기기: 빈 장 · 빈 줄만 있는 장은 맨 위부터")
+    func moveIntoBlankPage() throws {
+        let dishes = Array(DishCatalog.bundled.dishes.prefix(2))
+        _ = try store.moveDishes(dishes, at: now)
+        #expect(names() == dishes.map(\.name))
+        for entry in store.entries(inWeekOf: now) { _ = try store.delete(entry) }
+        _ = try store.add(name: "", at: now)
+        _ = try store.moveDishes(dishes, at: now.addingTimeInterval(5))
+        #expect(names() == dishes.map(\.name) + [""])
+    }
+
+    @Test("옮기기 50줄 상한: 빈 줄도 한 줄로 세고, 넘치는 요리는 넣지 않고 돌려줘요")
+    func moveCapAt50() throws {
+        for index in 0..<47 {
+            _ = try store.add(name: index == 46 ? "" : "요리 \(index)", at: now.addingTimeInterval(Double(index)))
+        }
+        let dishes = Array(DishCatalog.bundled.dishes.prefix(5))
+        let result = try store.moveDishes(dishes, at: now.addingTimeInterval(100))
+        #expect(result.inserted == 3)
+        #expect(result.skipped == Array(dishes.suffix(2)))
+        #expect(store.entries(inWeekOf: now).count == 50)
+        #expect(Array(names().suffix(4)) == dishes.prefix(3).map(\.name) + [""])
+        let full = try store.moveDishes(dishes, at: now.addingTimeInterval(200))
+        #expect(full == .init(inserted: 0, skipped: dishes))
+        #expect(MealPlanStore.insertionOrders(rows: [], count: 0).isEmpty)
+        #expect(MealPlanStore.insertionOrders(rows: [(0, true), (1, false)], count: 2) == [1.0 / 3.0, 2.0 / 3.0])
+    }
+
+    // MARK: 설치 후 처음엔 요리 추천부터
+
+    @Test("첫 방문 기록: 처음 한 번만 true, 그 뒤로는 false · 지우면 다시 처음")
+    func introRecord() throws {
+        let defaults = try #require(UserDefaults(suiteName: "DishPickerIntroTests"))
+        defaults.removePersistentDomain(forName: "DishPickerIntroTests")
+        let record = DishPickerIntroRecord(defaults: defaults)
+        #expect(record.shouldShow)
+        #expect(record.consume())
+        #expect(!record.shouldShow)
+        #expect(!record.consume())
+        #expect(!DishPickerIntroRecord(defaults: defaults).consume())
+        defaults.removeObject(forKey: DishPickerIntroRecord.key)
+        #expect(record.consume())
+        defaults.removePersistentDomain(forName: "DishPickerIntroTests")
     }
 
     /// 디자인 QA: 오른쪽 모눈 종이는 화면 오른쪽 끝 기준 — 넓은 폰(430 · 440)에서도 오른쪽 틈이 없어요.

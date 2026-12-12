@@ -179,6 +179,7 @@ public enum DSColor {
         public static let danger = Primitive.red500  // semantic/icon
         public static let primary = Primitive.black  // semantic/icon
         public static let onTinted = Primitive.red500  // semantic/icon
+        public static let onDisabled = Primitive.gray500  // semantic/icon
     }
 
     public enum Shadow {

@@ -256,15 +256,6 @@ struct MealPlanStoreTests {
         #expect(DishCatalog.bundled.dish(forKey: "chaeso_bokkeum")?.name == "채소볶음")
     }
 
-    @Test("카드 색: 요리마다 고정(키 해시) · 세 색이 다 쓰여요")
-    func dishCardColorStable() {
-        let dishes = DishCatalog.bundled.dishes
-        // 같은 키는 언제나 같은 색 (실행마다 바뀌는 hashValue를 안 써요). 값을 박아 두어 바뀌면 알아채요.
-        #expect(DishCatalog.CardColor.stable(forKey: "kimchi_jjigae") == DishCatalog.CardColor.stable(forKey: "kimchi_jjigae"))
-        #expect(dishes.map(\.cardColor) == dishes.map { DishCatalog.CardColor.stable(forKey: $0.key) })
-        #expect(Set(dishes.map(\.cardColor)) == Set(DishCatalog.CardColor.allCases))
-    }
-
     @Test("요리 카탈로그 = docs/meal-dishes.md 표 (순서 · 이름 · 분류 · key)")
     func dishCatalogMatchesDoc() throws {
         let doc = URL(fileURLWithPath: #filePath)
