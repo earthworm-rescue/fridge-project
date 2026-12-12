@@ -112,19 +112,16 @@ struct ComponentSpecTests {
         #expect(IconButton.diameter(.muted) + IconButtonStyle.accentHitOutset * 2 == 44)
     }
 
-    @Test("Button/Icon 비활성 아이콘: 모든 스타일 icon/on-disabled (gray/500) · Subtle · Plain은 40% 투명")
+    @Test("Button/Icon 비활성 아이콘: Subtle · Plain primitive/gray/300 (투명도 없음) · Accent · Tinted · Muted icon/on-disabled")
     func iconButtonDisabledIcon() {
         #expect(DSColor.Icon.onDisabled == DSColor.Primitive.gray500)
         #expect(DSColor.Icon.onDisabled == DSColor.Text.onDisabled)
-        for style in IconButton.Style.allCases {
+        #expect(IconButtonStyle.subtleDisabledIcon == DSColor.Primitive.gray300)
+        #expect(IconButtonStyle.foreground(.subtle, isEnabled: false) == DSColor.Primitive.gray300)
+        #expect(IconButtonStyle.foreground(.plain, isEnabled: false) == DSColor.Primitive.gray300)
+        for style in [IconButton.Style.accent, .tinted, .muted] {
             #expect(IconButtonStyle.foreground(style, isEnabled: false) == DSColor.Icon.onDisabled)
-            #expect(IconButtonStyle.iconOpacity(style, isEnabled: true) == 1)
         }
-        #expect(IconButtonStyle.iconOpacity(.subtle, isEnabled: false) == 0.4)
-        #expect(IconButtonStyle.iconOpacity(.plain, isEnabled: false) == 0.4)
-        #expect(IconButtonStyle.iconOpacity(.accent, isEnabled: false) == 1)
-        #expect(IconButtonStyle.iconOpacity(.tinted, isEnabled: false) == 1)
-        #expect(IconButtonStyle.iconOpacity(.muted, isEnabled: false) == 1)
     }
 
     @Test("Button/Icon Tinted: 원 44 · 아이콘 20 · 테 4, 색은 Button/Text Tinted와 같은 토큰 (모든 상태)")
