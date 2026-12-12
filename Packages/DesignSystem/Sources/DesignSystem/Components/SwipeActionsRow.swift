@@ -8,6 +8,8 @@ import SwiftUI
 ///   밀려 나간 내용의 오른쪽 끝은 줄 오른쪽 끝에서 잘려요.
 /// - 왼쪽으로 밀면 오른쪽(`trailing`) 버튼이 줄 오른쪽 끝에 나오고, 내용은 `trailingShift`만큼(기본 버튼 폭 + 8) 왼쪽으로 밀려요.
 ///   내용 오른쪽은 버튼 앞 `gap`에서 잘리고, 왼쪽은 줄 왼쪽 끝에서 `leadingOverflow`만큼 나간 자리에서 잘려요 (공책 여백선 가림).
+/// - 버튼은 밀리는 만큼 바깥에서 미끄러져 들어와요. `fadesActions`(기본 켬)면 들어오며 흐려졌다 진해지고, 끄면 처음부터 진해요 —
+///   바깥이 줄 위에 가림막(예: 공책 왼쪽 여백 `Leftside`)을 얹어 버튼이 그 아래에서 나오게 할 때 꺼요.
 /// - 버튼 폭은 그려진 크기로 재요 (내용에 맞춰 줄어드는 버튼). 버튼은 줄 높이 가운데에 와요.
 /// - 밀기는 가로로 시작할 때만 받아요(`onHorizontalSwipe`) — 세로로 끌면 바깥 스크롤이 움직여요.
 /// - 손을 떼면 예상 거리가 여는 거리 절반을 넘었으면 열리고, 아니면 닫혀요. 더 밀면 고무줄처럼 덜 따라와요.
@@ -27,6 +29,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
     let gap: CGFloat
     let trailingShift: CGFloat?
     let leadingOverflow: CGFloat
+    let fadesActions: Bool
     let content: Content
     let leading: Leading
     let trailing: Trailing
@@ -54,6 +57,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
     ///   - gap: 버튼 ~ 내용 간격 (Figma `Spacing/2` 8).
     ///   - trailingShift: 오른쪽 버튼이 열렸을 때 내용이 왼쪽으로 밀리는 거리. `nil`이면 버튼 폭 + `gap`.
     ///   - leadingOverflow: 내용이 왼쪽으로 밀릴 때 줄 왼쪽 끝 밖으로 보이는 폭 (그 너머는 잘려요).
+    ///   - fadesActions: 버튼이 들어오며 흐려졌다 진해지는지. 끄면 늘 진해요 (가림막 아래에서 미끄러져 나올 때).
     public init(openEdge: SwipeActionsEdge?,
                 onOpenChange: @escaping (SwipeActionsEdge?) -> Void,
                 onSwipeBegan: @escaping () -> Void = {},
@@ -63,6 +67,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
                 gap: CGFloat = DSSpacing.s2,
                 trailingShift: CGFloat? = nil,
                 leadingOverflow: CGFloat = 0,
+                fadesActions: Bool = true,
                 @ViewBuilder content: () -> Content,
                 @ViewBuilder leading: () -> Leading,
                 @ViewBuilder trailing: () -> Trailing) {
@@ -75,6 +80,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
         self.gap = gap
         self.trailingShift = trailingShift
         self.leadingOverflow = leadingOverflow
+        self.fadesActions = fadesActions
         self.content = content()
         self.leading = leading()
         self.trailing = trailing()
@@ -158,7 +164,8 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
             .fixedSize()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measure($0) }
             .offset(x: x)
-            .opacity(Double(progress))
+            // 숨어 있을 때(0)는 늘 안 보여요 — 가림막이 없는 오른쪽 끝 밖에 걸쳐 보이지 않게.
+            .opacity(fadesActions ? Double(progress) : (progress > 0 ? 1 : 0))
             .allowsHitTesting(openEdge == edge && dragOffset == nil)
             .accessibilityHidden(true)
     }

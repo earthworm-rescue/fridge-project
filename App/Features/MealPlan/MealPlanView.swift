@@ -234,6 +234,9 @@ struct MealPlanView: View {
                 .padding(.top, Layout.listTop)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .background(alignment: .top) { NotebookPaper(.notebook) }
+                // 공책 왼쪽 여백(Figma `Leftside` `1648:40781`: x 0–24 흰 바탕 + 가로 줄 + 오른쪽 여백 선)은 줄들 **위** 층이에요 —
+                // 밀린 줄 글자 · 나오는 완료 버튼이 여백 선 아래로 들어가요 (사용자 휴대폰 피드백 2026-12-12, Figma `1647:40597` · `1648:41484`).
+                .overlay(alignment: .topLeading) { NotebookMarginCover() }
                 // 스크롤하면 열린 줄 밀기를 닫아요 (iOS 기본처럼, QA 2026-12-12). 목록 위 끝의 화면 y가 움직이면 스크롤 —
                 // iOS 17 · 18 같은 길 (`onScrollPhaseChange` · `onScrollGeometryChange`는 18+라 안 써요).
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
@@ -299,7 +302,9 @@ struct MealPlanView: View {
             isEnabled: Self.swipeEnabled(toolHeld: toolHeld, editing: editing != nil),
             allowsLeading: Self.swipeCompleteAllowed(entry),
             trailingShift: Layout.swipeDeleteShift,
-            leadingOverflow: Layout.swipeLeadingOverflow
+            leadingOverflow: Layout.swipeLeadingOverflow,
+            // 버튼은 흐려지지 않고 여백 가림막(`NotebookMarginCover`) 아래에서 미끄러져 나와요.
+            fadesActions: false
         ) {
             MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
                 MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
@@ -1104,4 +1109,19 @@ struct MealToast: Equatable {
 
 #Preview("Meal Plan — 빈 장") {
     MealPlanTab().modelContainer(Persistence.memoryContainer())
+}
+
+/// 공책 왼쪽 여백 가림막 — Figma `Leftside` (`1648:40781`, 식단표 줄 밀기 화면 `1647:40597` · `1648:41484`):
+/// 줄 목록 위에 얹는 x 0–24 흰 띠. 같은 공책 줄무늬(가로 줄 + x 24 여백 선)를 그대로 그려 평소엔 보이지 않고,
+/// 왼쪽으로 밀린 글자 · 오른쪽으로 밀 때 나오는 완료 버튼이 이 아래로 지나가요. 누르기는 아래 줄로 그대로 가요.
+private struct NotebookMarginCover: View {
+    var body: some View {
+        NotebookPaper(.notebook)
+            .background(DSColor.Background.default)
+            // 여백 선(1pt, x 24 가운데)까지 덮어요.
+            .frame(width: NotebookPaper.Notebook.marginX + DSBorderWidth.s1 / 2)
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
