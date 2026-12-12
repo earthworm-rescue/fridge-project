@@ -58,7 +58,16 @@ struct DishPickerView: View {
     @State private var flyingOut: Set<String> = []
     /// 선택한 메뉴 보기 요정 카드 — 세 문구 돌려 쓰기.
     @State private var fairy = FairyLineCycle(lines: Layout.selectedLines)
+    /// '다 담음' 상태 (`DishPickerAllAdded`) — 들어간 · 나온 때와 들썩임 차례.
+    @State private var allAdded = DishPickerAllAdded()
+    /// 종이비행기가 끝 자리에 와 있어요 (날아오기 스프링의 목표). 한 번 오면 선택한 메뉴 보기에 갔다 와도 그대로예요.
+    @State private var planeArrived = false
+    @State private var planeVisible = false
+    @State private var trailVisible = false
+    /// 둥실을 시작하는 시각 (자리 잡은 때). nil이면 둥실 없음.
+    @State private var floatStart: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Figma 값 (화면 402×874, 위 바 아래 끝 y 118 기준).
     enum Layout {
@@ -144,6 +153,71 @@ struct DishPickerView: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityElement(children: .contain)
         .preference(key: AppTabBarHiddenKey.self, value: page == .selected)
+        // 마지막 카드가 내려앉아 숫자가 다 찬 뒤 '다 담음'으로 (결정 ①). 처음 열 때 이미 다 담았으면 새 화면이라 날아와요.
+        .onChange(of: DishPickerAllAdded.isAllAdded(remaining: deck.remaining.count, flying: flights.flights.count),
+                  initial: true) { _, isAll in
+            allAddedChanged(isAll)
+        }
+        // 아래 그림 가끔 들썩임: 추천 화면에 '다 담음'이 보이고 앱이 앞에 있을 때만. 떠나면(선택한 메뉴 보기 · 공책 · 백그라운드) 멈춰요.
+        .task(id: AllAddedKickLoop(running: allAdded.isShowing && page == .recommend && scenePhase == .active && !reduceMotion,
+                                   entry: allAdded.entries)) {
+            await runAllAddedKicks()
+        }
+    }
+
+    /// 들썩임 되풀이를 다시 시작할 신호.
+    private struct AllAddedKickLoop: Equatable {
+        let running: Bool
+        let entry: Int
+    }
+
+    private func runAllAddedKicks() async {
+        guard allAdded.isShowing, page == .recommend, scenePhase == .active, !reduceMotion else { return }
+        while !Task.isCancelled {
+            let next = allAdded.nextKick()
+            try? await Task.sleep(for: .seconds(next.delay))
+            guard !Task.isCancelled else { return }
+            kickDecor(strength: next.strength)
+            allAdded.didKick()
+        }
+    }
+
+    private func allAddedChanged(_ isAll: Bool) {
+        switch allAdded.update(allAdded: isAll) {
+        case .enter:
+            let entry = allAdded.entries
+                AccessibilityNotification.Announcement(DishPickerAllAdded.announcement).post()
+            guard !reduceMotion else {
+                // 동작 줄이기: 처음부터 제자리, 둥실 · 들썩임 없음.
+                planeArrived = true
+                planeVisible = true
+                trailVisible = true
+                floatStart = nil
+                return
+            }
+            planeArrived = false
+            planeVisible = false
+            trailVisible = false
+            floatStart = .now.addingTimeInterval(DishPickerAllAdded.flyInDelay + DishPickerAllAdded.settleTime)
+            DispatchQueue.main.asyncAfter(deadline: .now() + DishPickerAllAdded.flyInDelay) {
+                guard allAdded.isShowing, allAdded.entries == entry else { return }
+                withAnimation(.spring(response: DishPickerAllAdded.flyInResponse,
+                                      dampingFraction: DishPickerAllAdded.flyInDamping)) { planeArrived = true }
+                withAnimation(.easeOut(duration: DishPickerAllAdded.flyInFade)) { planeVisible = true }
+                withAnimation(.easeOut(duration: DishPickerAllAdded.trailFade).delay(DishPickerAllAdded.trailDelay)) {
+                    trailVisible = true
+                }
+            }
+        case .leave:
+            withAnimation(reduceMotion ? nil : .easeOut(duration: DishPickerAllAdded.leaveFade)) {
+                planeVisible = false
+                trailVisible = false
+            }
+            planeArrived = false
+            floatStart = nil
+        case .none:
+            break
+        }
     }
 
     // MARK: 위 바
@@ -213,20 +287,31 @@ struct DishPickerView: View {
             topBar(.recommend)
             // 겹침 순서(아래 → 위): 화살표 낙서 · 안내 · 카드 · 아래 그림. 당긴 · 떨어지는 카드는 공책 · 연필 · 지우개 뒤로 들어가요
             // (사용자 결정 2026-12-12). 쉴 때 카드와 아래 그림은 겹치지 않아요.
+            // '다 담음'(`DishPickerAllAdded`, Figma `1628:37120`): 화살표 낙서 · 연두 버튼 · 카드 대신 종이비행기 · 비행 자국, 안내 글만 바뀌어요.
             ZStack(alignment: .top) {
-                Image("meal_picker_arrow_doodle")
-                    .resizable()
-                    .frame(width: Layout.arrowDoodleSize.width, height: Layout.arrowDoodleSize.height)
-                    .doodleBounce(enabled: !reduceMotion)
-                    .padding(.top, Layout.arrowDoodleTop)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+                if !allAdded.isShowing {
+                    Image("meal_picker_arrow_doodle")
+                        .resizable()
+                        .frame(width: Layout.arrowDoodleSize.width, height: Layout.arrowDoodleSize.height)
+                        .doodleBounce(enabled: !reduceMotion)
+                        .padding(.top, Layout.arrowDoodleTop)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
+                if allAdded.isShowing {
+                    allAddedArt
+                }
                 guide
                     .padding(.top, Layout.guideTop)
-                cards
-                    .padding(.top, Layout.cardTop)
+                if !allAdded.isShowing {
+                    cards
+                        .padding(.top, Layout.cardTop)
+                        .transition(.opacity)
+                }
                 bottomDecor
             }
+            .animation(reduceMotion ? nil : .easeInOut(duration: DishPickerAllAdded.guideCrossfade), value: allAdded.isShowing)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .overlay(alignment: .topTrailing) { addTooltip }
@@ -259,30 +344,76 @@ struct DishPickerView: View {
 
     private var guide: some View {
         VStack(spacing: Layout.guideSpacing) {
-            Text(Layout.guideText)
-                .dsFont(DSFont.title)
-                .foregroundStyle(DSColor.Primitive.blue900)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(width: Layout.guideWidth)
-            Button {
-                showsAddTooltip = false
-                onTypeInstead(deck.added)
-            } label: {
-                HStack(spacing: DSSpacing.s1) {
-                    Text(Layout.typeInsteadTitle)
-                    // Figma `Icon` `657:22981` (20 칸, 손그림 →). 화면 그림이라 벡터 PDF로 받았어요(틴트: 글자색).
-                    Image("meal_picker_arrow_right")
-                        .resizable()
-                        .renderingMode(.template)
-                        .frame(width: DSSize.s5, height: DSSize.s5)
-                        .accessibilityHidden(true)
+            // '다 담음'이면 글이 0.25초 겹치며 바뀌고 연두 버튼이 빠져요 (Figma `1628:37245`, 결정 ① · ②). 글은 눌러도 이동 없음(④).
+            ZStack {
+                if allAdded.isShowing {
+                    guideText(DishPickerAllAdded.guideText).transition(.opacity)
+                } else {
+                    guideText(Layout.guideText).transition(.opacity)
                 }
             }
-            .buttonStyle(TextButtonStyle(.filled, size: .medium))
-            .accessibilityLabel(Layout.typeInsteadTitle)
-            .accessibilityHint("담은 요리를 공책에 옮기고, 새 줄에 적어요")
+            if !allAdded.isShowing {
+                typeInsteadButton.transition(.opacity)
+            }
         }
+    }
+
+    private func guideText(_ text: String) -> some View {
+        Text(text)
+            .dsFont(DSFont.title)
+            .foregroundStyle(DSColor.Primitive.blue900)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: Layout.guideWidth)
+    }
+
+    private var typeInsteadButton: some View {
+        Button {
+            showsAddTooltip = false
+            onTypeInstead(deck.added)
+        } label: {
+            HStack(spacing: DSSpacing.s1) {
+                Text(Layout.typeInsteadTitle)
+                // Figma `Icon` `657:22981` (20 칸, 손그림 →). 화면 그림이라 벡터 PDF로 받았어요(틴트: 글자색).
+                Image("meal_picker_arrow_right")
+                    .resizable()
+                    .renderingMode(.template)
+                    .frame(width: DSSize.s5, height: DSSize.s5)
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(TextButtonStyle(.filled, size: .medium))
+        .accessibilityLabel(Layout.typeInsteadTitle)
+        .accessibilityHint("담은 요리를 공책에 옮기고, 새 줄에 적어요")
+    }
+
+    /// '다 담음' 종이비행기 `1638:40078` + 비행 자국 `1639:40410` — 장식이라 VoiceOver에서 숨겨요.
+    /// 비행기는 자국 방향(왼쪽 아래 → 오른쪽 위)으로 한 번 날아와 자리 잡고 둥실 떠요. 자국은 페이드로 나타나 고정.
+    private var allAddedArt: some View {
+        ZStack(alignment: .top) {
+            Image("meal_picker_plane_trail")
+                .resizable()
+                .frame(width: DishPickerAllAdded.trailSize.width, height: DishPickerAllAdded.trailSize.height)
+                .opacity(trailVisible ? 1 : 0)
+                .offset(x: DishPickerAllAdded.trailCenterXFromMiddle)
+                .padding(.top, DishPickerAllAdded.trailCenterY - DishPickerAllAdded.trailSize.height / 2)
+            TimelineView(.animation(paused: floatStart == nil || reduceMotion || scenePhase != .active)) { context in
+                let pose = floatStart.map { DishPickerAllAdded.floatPose(elapsed: context.date.timeIntervalSince($0)) } ?? DecorPose()
+                Image("meal_picker_paper_plane")
+                    .resizable()
+                    .frame(width: DishPickerAllAdded.planeSize.width, height: DishPickerAllAdded.planeSize.height)
+                    .scaleEffect(planeArrived ? 1 : DishPickerAllAdded.flyInStartScale)
+                    .rotationEffect(.degrees((planeArrived ? 0 : DishPickerAllAdded.flyInStartDegrees) + pose.degrees))
+                    .offset(planeArrived ? .zero : DishPickerAllAdded.flyInStartOffset)
+                    .offset(y: pose.y)
+                    .opacity(planeVisible ? 1 : 0)
+            }
+            .padding(.top, DishPickerAllAdded.planeTop)
+        }
+        .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .transition(.opacity)
     }
 
     // MARK: 추천 카드 (좌우 스냅 · 밑으로 당겨 담기)
@@ -345,11 +476,6 @@ struct DishPickerView: View {
                     .zIndex(2)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-            }
-            if deck.isEmpty {
-                Text("추천할 요리를 다 담았어요")
-                    .dsFont(DSFont.body)
-                    .foregroundStyle(DSColor.Text.secondary)
             }
         }
         .frame(width: DishCard<EmptyView>.size.width, height: DishCard<EmptyView>.size.height)
@@ -493,8 +619,8 @@ struct DishPickerView: View {
     }
 
     /// 아래 그림을 툭 쳐요 — 지금 위치 · 속도에서 이어 출렁여요. 손 움직임 줄이기면 안 움직여요.
-    private func kickDecor() {
-        guard jiggle.kick(at: Date.now.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion) else { return }
+    private func kickDecor(strength: Double = 1) {
+        guard jiggle.kick(at: Date.now.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion, strength: strength) else { return }
         jiggleRunning = true
     }
 

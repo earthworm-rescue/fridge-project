@@ -152,9 +152,10 @@ struct DecorJiggle: Equatable {
                              dampingFraction: feel.dampingFraction)
     }
 
-    mutating func kick(at now: TimeInterval) {
-        lift.kick(Self.liftKick(feel), at: now, delay: feel.delay)
-        tilt.kick(Self.tiltKick(feel), at: now, delay: feel.delay)
+    /// - Parameter strength: 치는 세기 (1 = 담을 때, 0.5 = '다 담음' 가끔 들썩임). 속도에 곱해요 — 높이 · 기울기도 그만큼.
+    mutating func kick(at now: TimeInterval, strength: Double = 1) {
+        lift.kick(Self.liftKick(feel) * strength, at: now, delay: feel.delay)
+        tilt.kick(Self.tiltKick(feel) * strength, at: now, delay: feel.delay)
     }
 
     func pose(at time: TimeInterval) -> DecorPose {
@@ -174,13 +175,14 @@ struct DishPickerJiggle: Equatable {
     private(set) var kicks = 0
 
     /// 담을 때 한 번 쳐요. 손 움직임 줄이기면 아무것도 안 해요 (false).
+    /// - Parameter strength: 세기 (기본 1). '다 담음' 화면의 가끔 들썩임은 0.5 (`DishPickerAllAdded.repeatStrength`).
     @discardableResult
-    mutating func kick(at now: TimeInterval, reduceMotion: Bool) -> Bool {
-        guard !reduceMotion else { return false }
-        notebook.kick(at: now)
-        pencil.kick(at: now)
-        eraser.kick(at: now)
-        paper.kick(at: now)
+    mutating func kick(at now: TimeInterval, reduceMotion: Bool, strength: Double = 1) -> Bool {
+        guard !reduceMotion, strength > 0 else { return false }
+        notebook.kick(at: now, strength: strength)
+        pencil.kick(at: now, strength: strength)
+        eraser.kick(at: now, strength: strength)
+        paper.kick(at: now, strength: strength)
         kicks += 1
         return true
     }

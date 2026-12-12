@@ -90,6 +90,8 @@ MCP `download_assets` (`defaultFormat: "pdf"`)로 노드째 받은 벡터 PDF, `
 |---|---|---|---|---|
 | `dish_card_pattern_yellow` | DS `Icons.xcassets` | Dish Card Yellow `Pattern` 1573:22509 | original | 200×142, `DishCard` Yellow 무늬 (y 20) — "you got this!" · 웃는 얼굴 |
 | `meal_picker_arrow_doodle` | 앱 `Assets.xcassets/MealPicker` | Arrow Doodle 254:14352 | original | 30.4×107.1, 카드 고르기 화면 |
+| `meal_picker_paper_plane` | 앱 `Assets.xcassets/MealPicker` | Paper plane 1638:40078 | original | 233.3×177.55, '다 담음' 화면 (Figma `download_assets` PDF, 색은 모두 primitive gray · cyan · red) |
+| `meal_picker_plane_trail` | 앱 `Assets.xcassets/MealPicker` | Arrow Doodle 1639:40410 | original | 78.16×104.39 (31.06° 돌린 감싸개 그대로), '다 담음' 비행 자국 — 화살촉 없는 다른 그림 |
 | `meal_picker_paper_grid` | 앱 `MealPicker` | Paper Deco 241:12242 (오른쪽 분홍 모눈, 시계 9°) | original | 286.25×299.55 — 종이 전체(화면 틀에 안 잘림), 회전이 그림에 들어 있어요. 화면 틀이 잘라 `download_assets`로는 보이는 부분만 나와서, 읽기 전용 `use_figma` `exportAsync({format: "PDF", useAbsoluteBounds: true})`로 받았어요. 화면 오른쪽 끝 기준(`DishPickerDecor.gridPaperFrame`), 오른쪽 26pt · 아래는 화면 밖 |
 | `meal_picker_pencil_doodle` | 앱 `MealPicker` | Pencil 241:12091 (연필 + 낙서 줄 한 그림, 시계 150°) | original | 117.86×157.00 — 낙서 줄이 따로 된 노드가 없어 노드째 받았어요 |
 | `meal_picker_arrow_right` | 앱 `MealPicker` | `직접 추가할래요` 안 Icon 657:22981 | template | 20×20, 버튼 글자색. 파일에 `Icon/stroke` 화살표 컴포넌트가 없어(라이브러리 검색) `DSIcon`에 넣지 않았어요 |
