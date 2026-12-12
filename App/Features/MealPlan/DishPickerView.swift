@@ -40,7 +40,7 @@ struct DishPickerView: View {
     @State private var axis: DishPickerGesture.Axis?
     /// 밑으로 당겨 담아 떨어지는 중인 카드들 (덱에서는 이미 담았어요). 떨어지는 동안에도 다음 끌기를 받아요.
     @State private var flights = DishPickerFlights()
-    /// 담을 때마다(카드가 내려앉을 때) 아래 공책 · 연필 · 지우개 · 모눈 종이를 툭 치는 물리 스프링 (`DishPickerJiggle`).
+    /// 담을 때마다(카드가 떨어지는 중간쯤) 아래 공책 · 연필 · 지우개 · 모눈 종이를 툭 치는 물리 스프링 (`DishPickerJiggle`).
     @State private var jiggle = DishPickerJiggle()
     /// 출렁이는 동안만 화면을 매 프레임 다시 그려요. 다 멈추면 false.
     @State private var jiggleRunning = false
@@ -432,7 +432,7 @@ struct DishPickerView: View {
     }
 
     /// 가운데 카드를 담아요: 덱에서는 손을 뗄 때 바로 담고(오른쪽 카드가 가운데로 와요), 담은 카드는 아래(공책 쪽)로
-    /// 떨어지며 사라져요. 내려앉으면 노트 · 연필 · 지우개가 들썩이고 위 숫자가 늘어요.
+    /// 떨어지며 사라져요. 떨어지는 중간쯤 노트 · 연필 · 지우개가 들썩이고, 내려앉으면 위 숫자가 늘어요.
     /// 떨어지는 중에도 다음 당기기를 받아요 — 당길 때마다 한 개씩, 덱 순서대로 (사용자 결정 2026-12-12 "오는 중에도 담기").
     /// - Parameter key: 끌기를 시작할 때 가운데였던 카드 (없으면 지금 가운데 카드). 이미 담았거나 50개를 채웠으면 담지 않아요.
     private func pullAdd(_ key: String? = nil) {
@@ -461,9 +461,10 @@ struct DishPickerView: View {
         }
         let id = flights.launch(dish, style: styles[dish.key] ?? 0, startPull: startPull)
         if firstAdd { tooltipFlight = id }
+        // 들썩임은 손을 뗄 때 쳐서 카드가 떨어지는 중간쯤 시작해요 (`DishPickerJiggle.lead`).
+        kickDecor()
         DispatchQueue.main.asyncAfter(deadline: .now() + FlyingCard.duration) {
             guard flights.land(id) else { return }
-            kickDecor()
             if tooltipFlight == id {
                 tooltipFlight = nil
                 // 그 사이 다른 동작(넘기기 · 화면 바꾸기)을 했어도 한 번은 보여 줘요 — 다음 동작에 사라져요.
@@ -820,10 +821,10 @@ enum DishPickerDecor {
     /// (임시) "말랑하게 출렁" — 물건마다 시간차 · 높이 · 기울기 · 무게(주기 · 감쇠). 사용자 결정 2026-12-12 "하단 그림 들썩이는거 너무 딱딱해."
     /// 담은 카드가 떨어지는 쪽부터: 공책(무거움: 작게 · 느리게 · 덜 출렁) → 연필 · 지우개(가벼움: 크게 · 통통) → 오른쪽 종이.
     /// 값은 휴대폰에서 정해요 (`docs/decisions.md` 미정). 물리는 `DecorJiggle`.
-    static let notebookFeel = DecorJiggle.Feel(delay: 0, lift: 12, tilt: -3, response: 0.62, dampingFraction: 0.5)
-    static let pencilFeel = DecorJiggle.Feel(delay: 0.04, lift: 30, tilt: 12, response: 0.42, dampingFraction: 0.3)
-    static let eraserFeel = DecorJiggle.Feel(delay: 0.08, lift: 26, tilt: -16, response: 0.38, dampingFraction: 0.28)
-    static let paperFeel = DecorJiggle.Feel(delay: 0.06, lift: 10, tilt: 2.5, response: 0.56, dampingFraction: 0.45)
+    static let notebookFeel = DecorJiggle.Feel(delay: 0, lift: 12, tilt: -3, response: 0.74, dampingFraction: 0.5)
+    static let pencilFeel = DecorJiggle.Feel(delay: 0.02, lift: 30, tilt: 12, response: 0.5, dampingFraction: 0.3)
+    static let eraserFeel = DecorJiggle.Feel(delay: 0.04, lift: 26, tilt: -16, response: 0.46, dampingFraction: 0.28)
+    static let paperFeel = DecorJiggle.Feel(delay: 0.03, lift: 10, tilt: 2.5, response: 0.67, dampingFraction: 0.45)
 
     /// (임시) 아래로 당기라는 화살표 낙서의 위아래 튀기 — 계속 되풀이 (사용자 결정 2026-12-12). 손 움직임 줄이기면 멈춤.
     enum DoodleBounce {

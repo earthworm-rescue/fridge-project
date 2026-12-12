@@ -112,7 +112,7 @@ struct DecorPose: Equatable {
 struct DecorJiggle: Equatable {
     /// (임시) 물건 느낌 — 값은 휴대폰에서 정해요 (`docs/decisions.md` 미정).
     struct Feel: Equatable {
-        /// 담는 순간부터 이 물건이 출렁이기 시작할 때까지 (시간차).
+        /// 첫 충격(`DishPickerJiggle.lead`) 뒤 이 물건이 출렁이기 시작할 때까지 (물건끼리 시간차).
         let delay: TimeInterval
         /// 한 번 쳤을 때 위로 올라가는 높이 (pt).
         let lift: Double
@@ -152,9 +152,10 @@ struct DecorJiggle: Equatable {
                              dampingFraction: feel.dampingFraction)
     }
 
-    mutating func kick(at now: TimeInterval) {
-        lift.kick(Self.liftKick(feel), at: now, delay: feel.delay)
-        tilt.kick(Self.tiltKick(feel), at: now, delay: feel.delay)
+    /// `lead` 뒤에 시간차(`feel.delay`)를 더한 때 쳐요.
+    mutating func kick(at now: TimeInterval, lead: TimeInterval = 0) {
+        lift.kick(Self.liftKick(feel), at: now, delay: lead + feel.delay)
+        tilt.kick(Self.tiltKick(feel), at: now, delay: lead + feel.delay)
     }
 
     func pose(at time: TimeInterval) -> DecorPose {
@@ -173,14 +174,18 @@ struct DishPickerJiggle: Equatable {
     /// 친 횟수 (멈춤 시각을 다시 잡는 신호).
     private(set) var kicks = 0
 
-    /// 담을 때 한 번 쳐요. 손 움직임 줄이기면 아무것도 안 해요 (false).
+    /// (임시) 담는 순간(손을 떼 카드가 떨어지기 시작)부터 첫 충격까지 — 떨어지는 카드(0.2초)의 절반쯤에서 들썩이기 시작해요.
+    /// 사용자 결정 2026-12-12 "들썩이는 시작 타이밍이 좀 빨랐으면" (예전: 카드가 내려앉는 0.2초에 쳤어요).
+    static let lead: TimeInterval = 0.1
+
+    /// 담을 때(손을 뗄 때) 한 번 쳐요 — 실제 충격은 `lead` + 물건마다 시간차 뒤. 손 움직임 줄이기면 아무것도 안 해요 (false).
     @discardableResult
     mutating func kick(at now: TimeInterval, reduceMotion: Bool) -> Bool {
         guard !reduceMotion else { return false }
-        notebook.kick(at: now)
-        pencil.kick(at: now)
-        eraser.kick(at: now)
-        paper.kick(at: now)
+        notebook.kick(at: now, lead: Self.lead)
+        pencil.kick(at: now, lead: Self.lead)
+        eraser.kick(at: now, lead: Self.lead)
+        paper.kick(at: now, lead: Self.lead)
         kicks += 1
         return true
     }
