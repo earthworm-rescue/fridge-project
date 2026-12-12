@@ -1,0 +1,30 @@
+import CoreGraphics
+import Testing
+import DesignSystem
+@testable import Fridge
+
+/// 토스트 자리 앱 전체 규칙 (사용자 결정 2026-12-12): 탭 바가 있으면 탭 바 위 8pt, 없으면 화면 아래에서 40pt.
+@MainActor
+@Suite("Toast position")
+struct ToastPositionTests {
+    @Test("탭 바 위 8 · 탭 바가 없으면 아래에서 40")
+    func rule() {
+        #expect(Toast.tabBarGap == 8)
+        #expect(Toast.screenBottomGap == 40)
+        #expect(Toast.bottomInset(tabBarHeight: nil) == 40)
+        // iPhone 17: 탭 바 알약 아래 끝 24 + 알약 52 + 유리 4 = 아래에서 80 → 토스트 아래 끝 88.
+        #expect(Toast.bottomInset(tabBarHeight: 80) == 88)
+    }
+
+    @Test("식단표(앱 틀): 규칙 자리, 가져오기 카드가 더 높으면 카드 위")
+    func hosted() {
+        #expect(HostedToast.bottom(tabBarHeight: 80, minBottom: nil) == 88)
+        #expect(HostedToast.bottom(tabBarHeight: nil, minBottom: nil) == 40)
+        #expect(HostedToast.bottom(tabBarHeight: 80, minBottom: 180) == 180)
+    }
+
+    @Test("공간 시트(탭 바 없음): 토스트만 있으면 아래에서 40")
+    func sheet() {
+        #expect(SpaceSheetView.toastBottomInset == Toast.bottomInset(tabBarHeight: nil))
+    }
+}

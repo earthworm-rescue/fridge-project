@@ -10,11 +10,17 @@ struct HostedToast: Equatable {
     var icon: ItemIcon?
     var actionTitle: String?
     var action: (() -> Void)?
-    /// 토스트 아래 끝 ~ 화면 아래 끝.
-    var bottom: CGFloat
+    /// 이보다 아래로는 내려가지 않아요 (토스트 아래 끝 ~ 화면 아래 끝). 화면에 탭 바 위로 떠 있는 것(식단표 가져오기 카드)이 있을 때만.
+    /// 자리는 보통 앱 공통 규칙(`Toast.bottomInset` — 탭 바 위 8, 탭 바가 없으면 아래에서 40)을 앱 틀이 정해요.
+    var minBottom: CGFloat?
 
     static func == (lhs: HostedToast, rhs: HostedToast) -> Bool {
-        lhs.id == rhs.id && lhs.bottom == rhs.bottom
+        lhs.id == rhs.id && lhs.minBottom == rhs.minBottom
+    }
+
+    /// 토스트 아래 끝 ~ 화면 아래 끝 (순수 계산): 앱 공통 규칙 자리와 `minBottom` 중 높은 쪽.
+    static func bottom(tabBarHeight: CGFloat?, minBottom: CGFloat?) -> CGFloat {
+        max(Toast.bottomInset(tabBarHeight: tabBarHeight), minBottom ?? 0)
     }
 }
 
@@ -32,21 +38,26 @@ extension View {
     }
 
     /// 안쪽 화면이 올린 토스트를 이 뷰 맨 위(탭 바 위)에 그려요. 앱 틀에서 한 번만 써요.
-    func hostedToastLayer() -> some View {
+    /// - Parameter tabBarTop: 탭 바(유리 배경) 위 끝의 화면 y (`.global`). 탭 바가 안 보이면 `nil` → 아래에서 40.
+    func hostedToastLayer(tabBarTop: CGFloat?) -> some View {
         overlayPreferenceValue(HostedToastKey.self) { toast in
+            GeometryReader { proxy in
+            let screenBottom = proxy.frame(in: .global).maxY
             ZStack(alignment: .bottom) {
                 if let toast {
                     Toast(message: toast.message, icon: toast.icon,
                           actionTitle: toast.actionTitle, action: toast.action)
                         .padding(.horizontal, DSSpacing.s5)
-                        .padding(.bottom, toast.bottom)
+                        .padding(.bottom, HostedToast.bottom(tabBarHeight: tabBarTop.map { screenBottom - $0 },
+                                                             minBottom: toast.minBottom))
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .id(toast.id)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .ignoresSafeArea(.container, edges: .bottom)
             .animation(.snappy(duration: 0.25), value: toast)
+            }
+            .ignoresSafeArea(.container, edges: .bottom)
         }
     }
 }

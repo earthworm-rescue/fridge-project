@@ -179,7 +179,7 @@ struct MealPlanStoreTests {
         for entry in [d, b, e] { changes.append(.deleted(try store.delete(entry))) }
         #expect(store.entries(inWeekOf: now).map(\.name) == ["a", "c"])
         let toast = MealToast(erasing: changes)
-        #expect(toast.message == "3줄을 지웠어요")
+        #expect(toast.message == "요리 3개를 삭제했어요.")
         #expect(toast.icon == .trash)
         MealUndo.undoAll(toast.undo, in: store)
         let back = store.entries(inWeekOf: now)
@@ -189,10 +189,10 @@ struct MealPlanStoreTests {
         #expect(back[3].strokeSeed == seed)
     }
 
-    @Test("지우개 토스트 문구: 한 줄은 지금 문구 그대로, 여러 줄은 \"N줄을 지웠어요\"")
+    @Test("지우개 토스트 문구: 한 줄은 지금 문구 그대로, 여러 줄은 \"요리 n개를 삭제했어요.\"")
     func eraseToastCopy() throws {
         #expect(MealPlanView.erasedMessage(count: 1) == "요리를 삭제했어요.")
-        #expect(MealPlanView.erasedMessage(count: 2) == "2줄을 지웠어요")
+        #expect(MealPlanView.erasedMessage(count: 2) == "요리 2개를 삭제했어요.")
         let one = MealToast(erasing: [.deleted(try store.delete(try store.add(name: "a", at: now)))])
         let single = MealToast(undoing: one.undo)
         #expect(one.message == single.message)

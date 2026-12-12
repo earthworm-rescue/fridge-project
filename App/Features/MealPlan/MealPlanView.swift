@@ -102,9 +102,6 @@ struct MealPlanView: View {
         static let pencilBottom: CGFloat = 93
         static let eraserBottom: CGFloat = 193
         static let importCardBottom: CGFloat = 100
-        /// 토스트 아래 끝 ~ 화면 아래 끝 (Figma `736:37985` 연필 손뗌 토스트 y 719, 높이 52 → 874 − 771 = 103).
-        /// (식단추가 `663:25902`의 삭제 토스트는 y 709 → 113이라 Figma끼리 10 달라요. 디자인 QA 추천 · 사용자 결정대로 103 하나로.)
-        static let toastBottom: CGFloat = 103
         /// Figma 툴팁 위 끝은 `+` 아래 끝에서 4, 오른쪽 끝은 화면 오른쪽에서 12.
         static let tooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1 // 위 바 안쪽 8 + `+` 40 + 4
         static let tooltipTrailing: CGFloat = DSSpacing.s3
@@ -422,16 +419,16 @@ struct MealPlanView: View {
 
     // MARK: 토스트 (명세 3-8 · 10-12 · 10-18)
 
-    /// 앱 틀에 올릴 토스트 (아래 끝 자리는 Figma `736:37985` 103, 가져오기 카드가 있으면 카드 위 8).
+    /// 앱 틀에 올릴 토스트. 자리는 앱 공통 규칙(탭 바 위 8 — `Toast.bottomInset`)을 앱 틀이 정하고, 가져오기 카드가 있으면 카드 위 8.
     private var hostedToast: HostedToast? {
         guard let toast else { return nil }
-        let bottom = showsImportCard && editing == nil && picker == nil
+        let minBottom: CGFloat? = showsImportCard && editing == nil && picker == nil
             ? Layout.importCardBottom + importCardHeight + DSSpacing.s2
-            : Layout.toastBottom
+            : nil
         return HostedToast(id: toast.id, message: toast.message, icon: toast.icon.map { .icon($0) },
                            actionTitle: toast.undo.isEmpty ? nil : "실행취소",
                            action: toast.undo.isEmpty ? nil : { undo(toast) },
-                           bottom: bottom)
+                           minBottom: minBottom)
     }
 
     private func show(_ new: MealToast) {
@@ -691,9 +688,10 @@ struct MealPlanView: View {
     /// 그은 줄을 눌렀을 때 (사용자가 고른 문구).
     static let doneLockedMessage = "다 만든 요리는 고칠 수 없어요"
 
-    /// 지우개 "N줄" 실행취소 토스트 문구 (사용자 결정 2026-12-12). 한 줄은 `deletedMessage` 그대로.
+    /// 지우개 · 삭제 실행취소 토스트 문구 (사용자 결정 2026-12-12, Figma '식단표/메인/식단추가'): 한 줄 "요리를 삭제했어요.",
+    /// 여러 줄 "요리 n개를 삭제했어요." (전 "N줄을 지웠어요"). 줄 밀기 삭제도 같은 문구.
     static func erasedMessage(count: Int) -> String {
-        count == 1 ? deletedMessage : "\(count)줄을 지웠어요"
+        count == 1 ? deletedMessage : "요리 \(count)개를 삭제했어요."
     }
 
     /// 지우개가 움직였어요: 문지른 줄은 지워요 — 그은 줄도 줄째 (사용자 실기기 결정 2026-12-11 "요리 자체를 지우기", 10-11 · 12).
@@ -718,7 +716,7 @@ struct MealPlanView: View {
     }
 
     /// 지우개를 뗐어요: 이번 끌기에 판정된 줄을 한 번에 지우고 실행취소 토스트 하나를 띄워요 (한 줄 = "요리를 삭제했어요.",
-    /// 여러 줄 = "N줄을 지웠어요"). 판정이 안 된 자국은 0.2초에 되돌려요 (줄 데이터는 그대로). 다음 끌기는 새로 세요.
+    /// 여러 줄 = "요리 n개를 삭제했어요."). 판정이 안 된 자국은 0.2초에 되돌려요 (줄 데이터는 그대로). 다음 끌기는 새로 세요.
     private func eraserEnded() {
         eraserTracker = MealStrokeJudge.EraserTracker()
         var ended = (drag: 0, judged: [UUID]())
@@ -916,7 +914,7 @@ struct MealToast: Equatable {
         self.init(message: MealPlanView.deletedMessage, icon: .trash, undo: changes)
     }
 
-    /// 지우개 한 번 끌기의 토스트 (사용자 결정 2026-12-12): 한 줄이면 위와 똑같고, 여러 줄이면 "N줄을 지웠어요" + 실행취소 —
+    /// 지우개 한 번 끌기의 토스트 (사용자 결정 2026-12-12): 한 줄이면 위와 똑같고, 여러 줄이면 "요리 n개를 삭제했어요." + 실행취소 —
     /// 같은 틀 · 같은 휴지통. 실행취소는 지운 줄을 모두 한 번에 되돌려요.
     init(erasing changes: [MealUndo]) {
         self.init(message: MealPlanView.erasedMessage(count: changes.count), icon: .trash, undo: changes)
