@@ -76,6 +76,47 @@ struct ComponentSpecTests {
         #expect(S.rim(.filled, isEnabled: false) == DSColor.Shadow.neutral)
     }
 
+    @Test("Button/Text 속성 기본값 = Figma에 있는 조합: Tinted·Filled Extrude · Plain Flat · Radius Basic(12 · 12 · 8) (지금 화면 그대로)")
+    func textButtonTypeRadiusDefaults() {
+        typealias S = TextButtonStyle
+        for size in S.Size.allCases {
+            for kind in [S.Kind.tinted, .filled] {
+                let style = S(kind, size: size)
+                #expect(style.type == .extrude)
+                #expect(style.radius == .basic)
+            }
+            let plain = S(.plain, size: size)
+            #expect(plain.type == .flat)
+            #expect(plain.radius == .basic)
+            #expect(S.Radius.basic.value(for: size) == size.cornerRadius)
+            #expect(S.Radius.full.value(for: size) == DSRadius.full)
+        }
+        #expect(S.Radius.basic.value(for: .large) == 12 && S.Radius.basic.value(for: .small) == 8)
+        // 테는 Extrude에만 — 같은 Tinted라도 Flat이면 없어요.
+        #expect(S.rim(.tinted, type: .flat, isEnabled: true) == nil)
+        #expect(S.rim(.tinted, type: .extrude, isEnabled: true) == DSColor.Shadow.tinted)
+    }
+
+    @Test("Button/Text Info: Flat · Full · Medium 40 · 바탕 bg/info · 글자 text/on-info(cyan/800) · 꺼짐 bg/disabled + text/on-disabled · 눌림 임시 bg/info-strong")
+    func textButtonInfo() {
+        typealias S = TextButtonStyle
+        let info = S(.info, size: .medium)
+        #expect(info.type == .flat)
+        #expect(info.radius == .full)
+        #expect(!info.fillsWidth)
+        #expect(S.Size.medium.height == 40)
+        #expect(S.Size.medium.horizontalPadding == 16 && S.Size.medium.verticalPadding == 8)
+        #expect(S.foreground(.info, isEnabled: true) == DSColor.Text.onInfo)
+        #expect(DSColor.Text.onInfo == DSColor.Primitive.cyan800)
+        #expect(S.background(.info, pressed: false, isEnabled: true) == DSColor.Background.info)
+        #expect(DSColor.Background.info == DSColor.Primitive.cyan300)
+        #expect(S.background(.info, pressed: true, isEnabled: true) == DSColor.Background.infoStrong)
+        #expect(S.background(.info, pressed: false, isEnabled: false) == DSColor.Background.disabled)
+        #expect(S.foreground(.info, isEnabled: false) == DSColor.Text.onDisabled)
+        #expect(S.rim(.info, isEnabled: true) == nil)
+        #expect(S.rim(.info, type: .extrude, isEnabled: true) == nil)
+    }
+
     @Test("Button/Text 폭: Large는 꽉 채움, Medium·Small은 내용 폭 (기본값)")
     func textButtonWidthDefaults() {
         #expect(TextButtonStyle(.tinted).fillsWidth)

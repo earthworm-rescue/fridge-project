@@ -362,15 +362,11 @@ struct DishPickerTests {
         #expect(DishPickerView.carouselSlot(0.5).x == 120)
     }
 
-    @Test("카드 무늬: 보이는 자리 순서대로 7가지 · 링은 담은 수 ÷ 99")
+    @Test("카드 무늬: 보이는 자리 순서대로 7가지")
     func styleAndRing() {
         #expect(DishPickerView.style(at: 0) == .pinkLineNote)
         #expect(DishPickerView.style(at: 6) == .dotted)
         #expect(DishPickerView.style(at: 7) == .pinkLineNote)
-        #expect(DishPickerView.ringFraction(added: 0) == 0)
-        #expect(DishPickerView.ringFraction(added: 12) == 12.0 / 99.0)
-        #expect(DishPickerView.ringFraction(added: 99) == 1)
-        #expect(DishPickerView.ringFraction(added: 50) < 1)
         // 그림이 없는 요리는 빈 자리 (에셋 없음).
         #expect(DishPickerView.illustration(for: DishCatalog.bundled.dishes[0]) == nil)
     }
@@ -439,7 +435,7 @@ struct DishPickerTests {
         _ = try store.add(name: "", at: now.addingTimeInterval(4))
         let dishes = Array(DishCatalog.bundled.dishes.prefix(3))
         let result = try store.moveDishes(dishes, at: now.addingTimeInterval(10))
-        #expect(result == .init(inserted: 3, skipped: []))
+        #expect(result.inserted == 3 && result.skipped.isEmpty && result.insertedIDs.count == 3)
         #expect(names() == ["A", "", "B"] + dishes.map(\.name) + ["", ""])
         let moved = store.entries(inWeekOf: now).filter { $0.dishKey != nil }
         #expect(moved.map(\.dishKey) == dishes.map(\.key))
@@ -475,7 +471,7 @@ struct DishPickerTests {
         #expect(Array(names().suffix(7)) == dishes.prefix(4).map(\.name) + ["", "", ""])
         #expect(MealPlanStore.isFull(store.entries(inWeekOf: now)))
         let full = try store.moveDishes(dishes, at: now.addingTimeInterval(200))
-        #expect(full == .init(inserted: 0, skipped: dishes))
+        #expect(full.inserted == 0 && full.skipped == dishes && full.insertedIDs.isEmpty)
         #expect(MealPlanStore.insertionOrders(rows: [], count: 0).isEmpty)
         #expect(MealPlanStore.insertionOrders(rows: [(0, true), (1, false)], count: 2) == [1.0 / 3.0, 2.0 / 3.0])
     }
@@ -531,12 +527,11 @@ struct DishPickerTests {
         defaults.removePersistentDomain(forName: suite)
     }
 
-    @Test("첫 담기 툴팁 자리: 꼬리 끝이 숫자 가운데 (화면 오른쪽에서 92) · 4단위")
+    @Test("첫 담기 툴팁 자리 (Figma 1637:37918): 말풍선 오른쪽 끝 = '담은 요리' 버튼 오른쪽 끝 (화면 오른쪽에서 72) · 위 52")
     func addTooltipPlacement() {
         let trailing = DishPickerView.Layout.addTooltipTrailing
-        #expect(trailing == 60)
-        // 말풍선 오른쪽 끝 ~ 꼬리 끝 32 → 화면 오른쪽 ~ 꼬리 끝 92 = 위 바 안쪽 24 + 화살표 40 + 8 + 숫자 반 20.
-        #expect(trailing + Tooltip.arrowInset + Tooltip.arrowSize.width / 2 == 92)
+        #expect(trailing == 72)
+        // 위 바 안쪽 24 + 체크 40 + 간격 8 = 72 (Figma 402 − (76 + 254)).
         #expect(DishPickerView.Layout.addTooltipTop == 52)
     }
 
@@ -546,13 +541,13 @@ struct DishPickerTests {
         _ = try store.add(name: "", at: now.addingTimeInterval(1))
         // 빈 경우: 줄이 그대로예요.
         let empty = try store.moveDishes([], at: now.addingTimeInterval(2))
-        #expect(empty == .init(inserted: 0, skipped: []))
+        #expect(empty.inserted == 0 && empty.skipped.isEmpty && empty.insertedIDs.isEmpty)
         #expect(names() == ["라면", ""])
         #expect(MealPlanView.commitToastMessage(skipped: empty.skipped.count) == nil)
         // 담은 게 있으면 체크와 같은 규칙 (마지막 적힌 줄 아래 · 담은 순서 · 빈 줄 그대로).
         let dishes = Array(DishCatalog.bundled.dishes.prefix(3))
         let moved = try store.moveDishes(dishes, at: now.addingTimeInterval(3))
-        #expect(moved == .init(inserted: 3, skipped: []))
+        #expect(moved.inserted == 3 && moved.skipped.isEmpty)
         #expect(names() == ["라면"] + dishes.map(\.name) + [""])
         #expect(MealPlanView.commitToastMessage(skipped: 0) == nil)
         #expect(MealPlanView.commitToastMessage(skipped: 2) == "99개가 다 차서 2개는 못 옮겼어요.")

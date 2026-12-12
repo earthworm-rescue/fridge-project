@@ -60,6 +60,10 @@ struct MealPlanView: View {
     @State private var listTop: CGFloat?
     /// 요리 추천 — 열려 있으면 그 카드 묶음 (열 때마다 새로 섞어요). nil이면 닫힘.
     @State private var picker: DishPickerDeck?
+    /// 카드 고르기에서 옮겨 온 줄들 — 도착하면 첫 줄까지 스크롤하고 1초쯤 형광펜처럼 강조해요 (사용자 결정 2026-12-13 A안). nil이면 없음.
+    @State private var arrival: MealArrival?
+    /// 도착 강조가 켜져 있는지 (켜고 끄는 걸 애니메이션해요 — 손 움직임 줄이기면 바로).
+    @State private var arrivalLit = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.scenePhase) private var scenePhase
@@ -258,6 +262,8 @@ struct MealPlanView: View {
             .onChange(of: editorReset.token) { _, _ in revealEditor(scroller) }
             .onChange(of: draft) { _, _ in revealEditor(scroller, animated: false) }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in revealEditor(scroller) }
+            // 카드 고르기에서 돌아오면: 새로 들어간 첫 줄까지 스크롤 · 새 줄 강조 (사용자 결정 2026-12-13 A안).
+            .task(id: arrival?.token) { await runArrival(scroller) }
           }
         }
         .ignoresSafeArea(.container, edges: .bottom)
@@ -314,6 +320,7 @@ struct MealPlanView: View {
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frames.tagWidths[id] = $0 }
                     }
                 }
+                .background(alignment: .leading) { arrivalMark(entry) }
             }
         } leading: {
             swipeButton("완료", icon: .pencil, kind: .filled) {
@@ -935,6 +942,11 @@ struct MealPlanView: View {
     private func undo(_ current: MealToast) {
         // 실행취소는 줄 데이터만 되돌려요 — 자국은 모두 치워요.
         eraseBoard.removeAll()
+        // 담기를 되돌리면 강조도 같이 끝내요.
+        if current.undo.contains(where: { if case .inserted = $0 { true } else { false } }) {
+            arrival = nil
+            arrivalLit = false
+        }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             MealUndo.undoAll(current.undo, in: store)
             toast = nil
@@ -951,6 +963,78 @@ struct MealPlanView: View {
         "\(MealPlanStore.maxDishesPerWeek)개가 다 차서 \(skipped)개는 못 옮겼어요."
     }
 
+    /// 카드 고르기 체크 · `직접 써서 추가할래요 →` 뒤 도착 (사용자 결정 2026-12-13 A안): 옮긴 줄이 있으면 강조 + "요리 n개를 담았어요."
+    /// 실행취소 토스트, 없으면 강조 · 토스트 없이 (못 옮긴 안내 `extra`만 있으면 그 토스트만).
+    /// - Parameters:
+    ///   - extra: 같이 알릴 말 (99개가 차서 못 옮김 · 꽉 참). 옮긴 게 있으면 담았어요 토스트 뒤에 붙여 한 토스트로 (임시, `docs/decisions.md` 미정).
+    ///   - scrolls: 첫 새 줄까지 스크롤할지 — `직접 써서 추가할래요 →`는 새로 쓰는 줄로 스크롤하니 안 해요.
+    private func arrive(_ result: MealPlanStore.MoveResult, extra: String?, scrolls: Bool) {
+        if !result.insertedIDs.isEmpty {
+            arrivalLit = false
+            arrival = MealArrival(ids: result.insertedIDs, scrolls: scrolls)
+        }
+        if let toast = Self.arrivalToast(insertedIDs: result.insertedIDs, extra: extra) { show(toast) }
+    }
+
+    /// 도착 토스트 — 순수 계산. 옮긴 게 있으면 "요리 n개를 담았어요." (+ `extra`) · 체크 동그라미 · 실행취소(옮긴 줄을 한꺼번에 빼요).
+    /// 옮긴 게 없으면 `extra`만 (실행취소 없음), 그것도 없으면 nil (토스트 없음).
+    static func arrivalToast(insertedIDs: [UUID], extra: String?) -> MealToast? {
+        if !insertedIDs.isEmpty { return MealToast(moving: insertedIDs, extra: extra) }
+        return extra.map { MealToast(message: $0, icon: nil) }
+    }
+
+    /// (임시) 도착 토스트 문구 — 사용자 결정 2026-12-13 "요리 n개를 담았어요." + 같이 알릴 말을 한 칸 띄워 붙여요.
+    static func movedMessage(count: Int, extra: String? = nil) -> String {
+        let moved = "요리 \(count)개를 담았어요."
+        return extra.map { "\(moved) \($0)" } ?? moved
+    }
+
+    /// 도착 뒤 스크롤할 줄 — 새로 들어간 줄 중 공책에서 가장 위 줄 (순수 계산). 공책에 없으면 nil.
+    static func arrivalScrollTarget(inserted: [UUID], in list: [MealPlanEntry]) -> UUID? {
+        let ids = Set(inserted)
+        return list.first { ids.contains($0.id) }?.id
+    }
+
+    /// 도착: (그리기 한 박자 뒤) 첫 새 줄까지 스크롤 → 고르기 화면이 사라진 뒤 강조 켜기 → 1초 → 끄기 (`MealArrivalHighlight`).
+    private func runArrival(_ scroller: ScrollViewProxy) async {
+        guard let current = arrival else { return }
+        let timing = MealArrivalHighlight.self
+        // `entries`(Query)는 다음 그리기에서야 새 줄이 들어와요.
+        try? await Task.sleep(for: .seconds(timing.scrollDelay))
+        guard !Task.isCancelled, arrival?.token == current.token else { return }
+        if current.scrolls, editing == nil, let target = Self.arrivalScrollTarget(inserted: current.ids, in: entries) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: timing.scrollDuration)) {
+                scroller.scrollTo(target.uuidString, anchor: .center)
+            }
+        }
+        try? await Task.sleep(for: .seconds(timing.startDelay))
+        guard !Task.isCancelled, arrival?.token == current.token else { return }
+        withAnimation(timing.animation(on: true, reduceMotion: reduceMotion)) { arrivalLit = true }
+        try? await Task.sleep(for: .seconds(timing.visibleDuration(reduceMotion: reduceMotion)))
+        guard !Task.isCancelled, arrival?.token == current.token else { return }
+        withAnimation(timing.animation(on: false, reduceMotion: reduceMotion)) { arrivalLit = false }
+        try? await Task.sleep(for: .seconds(reduceMotion ? 0 : timing.fadeOut))
+        if arrival?.token == current.token { arrival = nil }
+    }
+
+    /// 새 줄 강조 — 이름 글자 뒤에 깔리는 형광펜 띠 (글자 폭 + 양옆 4, 줄 높이 28). 줄 밀기와 같이 움직여요.
+    @ViewBuilder
+    private func arrivalMark(_ entry: MealPlanEntry) -> some View {
+        if let arrival, arrival.ids.contains(entry.id) {
+            Text(entry.name)
+                .dsFont(DSFont.bodyLarge)
+                .lineLimit(1)
+                .hidden()
+                .padding(.horizontal, MealArrivalHighlight.overhang)
+                .frame(height: MealRow<EmptyView>.height)
+                .background(MealArrivalHighlight.color, in: RoundedRectangle(cornerRadius: DSRadius.s1))
+                .offset(x: -MealArrivalHighlight.overhang)
+                .opacity(arrivalLit ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
     /// `+`(또는 첫 방문): 쓰던 줄을 저장하고 요리 추천을 열어요. 열 때마다 새로 섞고, 담은 요리는 0부터.
     private func openPicker(animated: Bool = true) {
         showsTooltip = false
@@ -964,17 +1048,16 @@ struct MealPlanView: View {
         withAnimation(animated && !reduceMotion ? .easeOut(duration: 0.2) : nil) { picker = deck }
     }
 
-    /// 선택한 메뉴 보기 체크 · 추천 화면 오른쪽 위 화살표 (같은 길, 사용자 결정 2026-12-12): 담은 요리를 마지막 적힌 줄 아래부터
-    /// 담은 순서대로 넣고 공책으로. 요리 99개를 넘는 건 넣지 않고 토스트. 담은 게 없으면 아무것도 안 넣고 공책으로만.
+    /// 카드 고르기 오른쪽 위 체크 (추천 · 선택한 메뉴 보기 같은 길, 사용자 결정 2026-12-12 · 2026-12-13): 담은 요리를 마지막 적힌 줄 아래부터
+    /// 담은 순서대로 넣고 공책으로. 요리 99개를 넘는 건 넣지 않아요. 도착하면 첫 새 줄로 스크롤 · 강조 · 담았어요 토스트 (`arrive`).
+    /// 담은 게 없으면 아무것도 안 넣고 공책으로만 (강조 · 토스트 없음).
     private func commitPicked(_ dishes: [DishCatalog.Dish]) {
         let result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         closePicker()
-        if let message = Self.commitToastMessage(skipped: result.skipped.count) {
-            show(MealToast(message: message, icon: nil))
-        }
+        arrive(result, extra: Self.commitToastMessage(skipped: result.skipped.count), scrolls: true)
     }
 
-    /// 체크 · 화살표로 옮긴 뒤 토스트 문구 — 요리 99개가 차서 못 옮긴 게 있을 때만 (순수 계산).
+    /// 체크로 옮긴 뒤 같이 알릴 말 — 요리 99개가 차서 못 옮긴 게 있을 때만 (순수 계산).
     static func commitToastMessage(skipped: Int) -> String? {
         skipped > 0 ? movePartlyFullMessage(skipped: skipped) : nil
     }
@@ -1001,19 +1084,21 @@ struct MealPlanView: View {
 
     /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 요리 99개)으로 옮기고,
     /// 닫고 공책 맨 아래 새 줄에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
+    /// 도착은 체크와 같아요 — 옮긴 줄 강조 · 담았어요 실행취소 토스트 (사용자 결정 2026-12-13 A안). 스크롤만 새로 쓰는 줄 쪽이에요.
     private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
-        var skipped = 0
+        var result = MealPlanStore.MoveResult(inserted: 0, skipped: [])
         if !dishes.isEmpty {
-            skipped = ((try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)).skipped.count
+            result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         }
         closePicker()
         // `entries`(Query)는 다음 그리기에서야 늘어나서, 꽉 찼는지는 저장소에서 바로 봐요.
         let full = MealPlanStore.isFull(store.entries(inWeekOf: .now))
-        switch Self.typeInsteadOutcome(fullAfterMove: full, skipped: skipped) {
-        case .toast(let message): show(MealToast(message: message, icon: nil))
+        let outcome = Self.typeInsteadOutcome(fullAfterMove: full, skipped: result.skipped.count)
+        var extra: String?
+        if case .toast(let message) = outcome { extra = message }
+        arrive(result, extra: extra, scrolls: false)
         // 옮긴 요리가 있으면 빈 공책이 아니라서 첫 입력 툴팁은 띄우지 않아요.
-        case .newRow: startNew(allowsTooltip: dishes.isEmpty)
-        }
+        if outcome == .newRow { startNew(allowsTooltip: dishes.isEmpty) }
     }
 
     private func importLastWeek() {
@@ -1052,6 +1137,8 @@ enum MealUndo: Equatable {
     case deleted(MealPlanStore.RemovedEntry)
     /// 연필 · 줄 밀기로 다 만든 걸로 바꾼 줄 — 실행취소하면 안 그은 줄로 (선 모양 · 그은 시각도 지워져 전과 같아요).
     case completed(UUID)
+    /// 카드 고르기에서 옮겨 넣은 줄 — 실행취소하면 빼요 (다른 줄의 `order`는 안 바꿨으니 전과 똑같아요, 사용자 결정 2026-12-13 A안).
+    case inserted(UUID)
 
     /// 토스트 하나의 실행취소: 바꾼 것을 모두 한 번에, 거꾸로 되돌려요 (지우개 한 번 끌기로 지운 여러 줄도 같은 자리 · 같은 값으로).
     @MainActor
@@ -1062,6 +1149,8 @@ enum MealUndo: Equatable {
                 _ = try? store.restore(removed)
             case .completed(let id):
                 if let entry = store.entry(id: id) { try? store.setDone(entry, false) }
+            case .inserted(let id):
+                if let entry = store.entry(id: id) { _ = try? store.delete(entry) }
             }
         }
     }
@@ -1095,6 +1184,50 @@ struct MealToast: Equatable {
     /// 같은 틀 · 같은 휴지통. 실행취소는 지운 줄을 모두 한 번에 되돌려요.
     init(erasing changes: [MealUndo]) {
         self.init(message: MealPlanView.erasedMessage(count: changes.count), icon: .trash, undo: changes)
+    }
+
+    /// 카드 고르기 도착 토스트 (사용자 결정 2026-12-13 A안): 삭제 · 완료 토스트와 같은 틀 · 체크 동그라미(`Icon/illust/check_circle`, 재료 추가
+    /// "담았어요" 토스트와 같은 그림) + "요리 n개를 담았어요." + 실행취소 — 옮긴 줄을 한꺼번에 빼요.
+    init(moving ids: [UUID], extra: String? = nil) {
+        self.init(message: MealPlanView.movedMessage(count: ids.count, extra: extra), icon: .checkCircle,
+                  undo: ids.map { .inserted($0) })
+    }
+}
+
+/// 카드 고르기에서 옮겨 온 줄들 (도착 강조 한 번).
+struct MealArrival: Equatable {
+    let token = UUID()
+    /// 옮긴 줄 ID (공책 위 → 아래).
+    let ids: [UUID]
+    /// 첫 새 줄까지 스크롤할지.
+    let scrolls: Bool
+}
+
+/// (임시) 도착 강조 값 — Figma 시안이 없어 개발이 정했어요. 휴대폰에서 보고 다듬어요 (`docs/decisions.md` 미정 2026-12-13).
+enum MealArrivalHighlight {
+    /// 형광펜 색: `primitive/lime/400` 70% (카드 고르기의 연두 버튼과 같은 계열).
+    static let color = DSColor.Primitive.lime400.opacity(0.7)
+    /// 글자 양옆으로 더 칠하는 폭.
+    static let overhang: CGFloat = DSSpacing.s1
+    /// 스크롤 전 기다림 (공책 줄이 새로 그려지게 한 박자).
+    static let scrollDelay = 0.05
+    static let scrollDuration = 0.3
+    /// 스크롤 뒤 강조를 켜기까지 (고르기 화면이 0.2초에 사라진 뒤).
+    static let startDelay = 0.2
+    static let fadeIn = 0.15
+    /// 다 켜진 채로 있는 시간.
+    static let hold = 1.0
+    static let fadeOut = 0.4
+
+    /// 켜고 끄는 애니메이션 — 손 움직임 줄이기면 nil(바로 켜고 바로 꺼요).
+    static func animation(on: Bool, reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        return on ? .easeOut(duration: fadeIn) : .easeInOut(duration: fadeOut)
+    }
+
+    /// 켜기 시작 ~ 끄기 시작. 손 움직임 줄이기면 켜진 채 `hold`만.
+    static func visibleDuration(reduceMotion: Bool) -> Double {
+        reduceMotion ? hold : fadeIn + hold
     }
 }
 

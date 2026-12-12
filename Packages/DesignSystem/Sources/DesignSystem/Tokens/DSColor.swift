@@ -126,6 +126,7 @@ public enum DSColor {
         public static let success = Primitive.green600  // semantic/text
         public static let warning = Primitive.yellow600  // semantic/text
         public static let info = Primitive.cyan300  // semantic/text
+        public static let onInfo = Primitive.cyan800  // semantic/text
         public static let onDisabled = Primitive.gray500  // semantic/text
         public static let onTinted = Primitive.red500  // semantic/text
         public static let onChip = Primitive.green500  // semantic/text

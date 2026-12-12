@@ -161,8 +161,8 @@ struct SelectedMenuTests {
     func topBar() {
         #expect(DishPickerView.topBarLeading(.selected) == [.back])
         #expect(DishPickerView.topBarLeading(.recommend).isEmpty)
-        #expect(DishPickerView.topBarTrailing(.selected) == [.counter, .commitArrow])
-        #expect(DishPickerView.topBarTrailing(.recommend) == [.counter, .commitArrow])
+        #expect(DishPickerView.topBarTrailing(.selected) == [.picked, .commitCheck])
+        #expect(DishPickerView.topBarTrailing(.recommend) == [.picked, .commitCheck])
     }
 
     @Test("숫자 누르기: 선택한 메뉴 보기에선 추천 화면으로(담은 건 그대로) · 추천에선 1개 이상일 때 선택한 메뉴 보기로")
@@ -186,7 +186,7 @@ struct SelectedMenuTests {
         #expect(lines.count == 3)
         #expect(lines[0] == "와, 맛있겠는데요!\n이 메뉴를 이제 식단표에 옮길게요.")
         #expect(lines[1] == "빼고 싶은 요리는\n바깥쪽으로 쓱 밀어 주세요!")
-        #expect(lines[2] == "다 골랐으면\n오른쪽 위 화살표를 눌러 주세요!")
+        #expect(lines[2] == "다 골랐으면\n오른쪽 위 체크를 눌러 주세요!")
         #expect(lines.allSatisfy { $0.filter { $0 == "\n" }.count == 1 })
     }
 

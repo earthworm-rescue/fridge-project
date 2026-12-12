@@ -137,6 +137,8 @@ struct MealPlanStore {
         let inserted: Int
         /// 요리가 다 차서(`maxDishesPerWeek`) 넣지 못한 요리 (담은 순서).
         let skipped: [DishCatalog.Dish]
+        /// 넣은 줄 ID (담은 순서 = 공책 위에서 아래 순서). 도착 강조 · 실행취소가 써요 (사용자 결정 2026-12-13 A안).
+        var insertedIDs: [UUID] = []
     }
 
     /// 담은 요리를 넣을 자리(`order`)를 정해요 — 순수 계산 (사용자 결정 2026-12-12 "적힌 줄 아래 이어서").
@@ -180,6 +182,7 @@ struct MealPlanStore {
         let orders = Self.insertionOrders(rows: list.map { (order: $0.order, named: Self.counts($0)) }, count: dishes.count)
         let weekKey = MealWeek.key(for: date, calendar: calendar)
         let weekStart = MealWeek.start(of: date, calendar: calendar)
+        var ids: [UUID] = []
         for (offset, order) in orders.enumerated() {
             let dish = dishes[offset]
             // 같은 시각이면 `order`로만 줄이 서요. 담은 순서가 흔들리지 않게 1ms씩 늦춰요.
@@ -187,9 +190,10 @@ struct MealPlanStore {
                                       dishKey: dish.key, weekday: nil, order: order,
                                       createdAt: date.addingTimeInterval(Double(offset) / 1000))
             context.insert(entry)
+            ids.append(entry.id)
         }
         if !orders.isEmpty { try context.save() }
-        return MoveResult(inserted: orders.count, skipped: Array(dishes.dropFirst(orders.count)))
+        return MoveResult(inserted: orders.count, skipped: Array(dishes.dropFirst(orders.count)), insertedIDs: ids)
     }
 
     /// 줄 다시 쓰기 (이름 · 요일). 이름을 바꾸면 직접 쓴 요리가 돼요(카탈로그 키를 지워요). 이름을 다 지우면 빈 줄로 남아요.

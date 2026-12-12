@@ -18,10 +18,8 @@ struct TwoDigitCounterTests {
         }
     }
 
-    @Test("링: 요리 추천은 담은 수 ÷ 99, 식단표 카운터는 그은 ÷ 적은")
+    @Test("링: 식단표 카운터는 그은 ÷ 적은 (요리 추천 링은 '담은 요리' 버튼으로 바뀌어 없어요, 2026-12-13)")
     func ringRatios() {
-        #expect(DishPickerView.ringFraction(added: 88) == 88.0 / 99.0)
-        #expect(DishPickerView.ringFraction(added: 99) == 1)
         #expect(ProgressCounter.fraction(done: 88, total: 99) == 88.0 / 99.0)
     }
 }

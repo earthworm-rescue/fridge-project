@@ -25,6 +25,8 @@ public enum DSIcon: String, CaseIterable, Sendable {
     case kitchenGloves = "icon_kitchen_gloves"     // 962:4258 (식단표 `+` 툴팁)
     case pencil = "icon_pencil"                    // 962:4224 (식단표 연필 안내 토스트)
     case eraser = "icon_eraser"                    // 1648:41754 (식단표 줄 밀기 `삭제` 버튼)
+    case memo = "icon_memo"                        // 1637:38207 (추천 요리 담기 '담은 요리' 버튼 · 첫 담기 툴팁)
+    case memoMono = "icon_memo_mono"               // 1653:42804 ('담은 요리' 버튼 꺼짐)
     // 식단표 요일 태그 Badge (Figma `806:127297`, 12×12 그림) — 월 달 · 화 불 · 수 물 · 목 나무 · 금 금 · 토 흙 · 일 해
     case weekdayMon = "icon_weekday_mon"           // 806:127307
     case weekdayTue = "icon_weekday_tue"           // 806:127312
