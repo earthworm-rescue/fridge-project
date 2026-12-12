@@ -23,6 +23,13 @@ struct ToastPositionTests {
         #expect(HostedToast.bottom(tabBarHeight: 80, minBottom: 180) == 180)
     }
 
+    @Test("키보드가 탭 바를 가리면 탭 바 없음으로 봐요")
+    func keyboardCoversTabBar() {
+        #expect(HostedToast.tabBarHeight(top: 794, screenBottom: 874) == 80)
+        #expect(HostedToast.tabBarHeight(top: 794, screenBottom: 573) == nil)
+        #expect(HostedToast.tabBarHeight(top: nil, screenBottom: 874) == nil)
+    }
+
     @Test("공간 시트(탭 바 없음): 토스트만 있으면 아래에서 40")
     func sheet() {
         #expect(SpaceSheetView.toastBottomInset == Toast.bottomInset(tabBarHeight: nil))

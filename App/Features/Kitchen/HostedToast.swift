@@ -19,6 +19,12 @@ struct HostedToast: Equatable {
     }
 
     /// 토스트 아래 끝 ~ 화면 아래 끝 (순수 계산): 앱 공통 규칙 자리와 `minBottom` 중 높은 쪽.
+    /// 탭 바가 덮는 높이 — 키보드가 올라와 탭 바를 가리면(화면 아래 끝이 탭 바 위 끝보다 위) 탭 바 없음.
+    static func tabBarHeight(top: CGFloat?, screenBottom: CGFloat) -> CGFloat? {
+        guard let top, top < screenBottom else { return nil }
+        return screenBottom - top
+    }
+
     static func bottom(tabBarHeight: CGFloat?, minBottom: CGFloat?) -> CGFloat {
         max(Toast.bottomInset(tabBarHeight: tabBarHeight), minBottom ?? 0)
     }
@@ -48,7 +54,7 @@ extension View {
                     Toast(message: toast.message, icon: toast.icon,
                           actionTitle: toast.actionTitle, action: toast.action)
                         .padding(.horizontal, DSSpacing.s5)
-                        .padding(.bottom, HostedToast.bottom(tabBarHeight: tabBarTop.map { screenBottom - $0 },
+                        .padding(.bottom, HostedToast.bottom(tabBarHeight: HostedToast.tabBarHeight(top: tabBarTop, screenBottom: screenBottom),
                                                              minBottom: toast.minBottom))
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .id(toast.id)

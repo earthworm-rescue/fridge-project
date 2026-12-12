@@ -35,6 +35,7 @@ import SwiftData
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
 /// - `-dishPickerSeed <수>`: 요리 카드 고르기의 섞는 순서를 그 씨앗으로 고정해요 (화면 캡처용).
 /// - `-dishPickerPreadd <수>`: 요리 추천을 열 때 앞에서부터 그 수만큼 미리 담아 둬요 (선택한 메뉴 보기 · 줄 상한 확인용).
+/// - `-mealSwipeOpen <줄 번호>:<leading|trailing>`: 식단표를 열면 그 줄(0부터)의 밀기 버튼을 열어 둬요 (화면 캡처용, 예: `4:trailing`).
 /// - `-dishPickerCounter <수>`: 요리 추천 위 숫자(Count Only)와 링을 그 수로 보여요 — 카탈로그가 30개라 담기로는 못 닿는
 ///   두 자리 수(예: 88 · 99)가 원 안에 들어가는지 확인하는 화면 캡처용. 담기 · 누르기 동작은 그대로예요.
 /// - `-dishPickerAutoAdd <수>`: 요리 추천을 열고 2초 뒤 가운데 카드를 그 수만큼 당겨 담아요 (들썩임 화면 녹화용).
@@ -65,6 +66,11 @@ enum DebugLaunchOptions {
     static var opensDishPicker: Bool { arguments.contains("-openDishPicker") }
     static var dishPickerSeed: UInt64? { value(after: "-dishPickerSeed").flatMap(UInt64.init) }
     static var dishPickerPreadd: Int { value(after: "-dishPickerPreadd").flatMap(Int.init) ?? 0 }
+    static var mealSwipeOpen: (index: Int, leading: Bool)? {
+        guard let parts = value(after: "-mealSwipeOpen")?.split(separator: ":"), parts.count == 2,
+              let index = Int(parts[0]) else { return nil }
+        return (index, parts[1] == "leading")
+    }
     static var dishPickerCounter: Int? { value(after: "-dishPickerCounter").flatMap(Int.init) }
     static var dishPickerAutoAdd: Int { value(after: "-dishPickerAutoAdd").flatMap(Int.init) ?? 0 }
     static var dishPickerAutoAddGap: Double { value(after: "-dishPickerAutoAddGap").flatMap(Double.init) ?? 0.25 }

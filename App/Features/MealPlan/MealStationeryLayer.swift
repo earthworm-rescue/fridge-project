@@ -30,6 +30,8 @@ struct MealStationeryLayer<Card: View>: View {
     /// 지우개가 닿는 점 (`.global`).
     var onEraserMove: (CGPoint) -> Void
     var onEraserEnd: () -> Void
+    /// 연필 · 지우개를 들고 있는지 바뀌었어요 (잡음 `true` · 놓음 · 끌기가 끊김 `false`). 줄 밀기를 막는 데 써요.
+    var onToolHeldChange: (Bool) -> Void = { _ in }
     /// 가져오기 카드 자리 (연필보다 위, 끄는 도구보다는 아래).
     @ViewBuilder var card: () -> Card
 
@@ -47,6 +49,8 @@ struct MealStationeryLayer<Card: View>: View {
     @State private var doodle: [CGPoint] = []
     @State private var doodleFading = false
     @State private var dragging: StationeryTool.Kind?
+    /// 손가락이 연필 · 지우개를 끌고 있는지 — 끌기가 끊겨도(`onEnded` 없이) 저절로 `false`로 돌아와요.
+    @GestureState private var toolHeld = false
     /// 이번 연필 끌기에서 선을 그리기 시작했는지.
     @State private var pencilDrawing = false
     /// 이번 끌기에서 연필 끝이 지나간 길 전부 (선 시작 · 판정용).
@@ -76,6 +80,7 @@ struct MealStationeryLayer<Card: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { origin = $0 }
+        .onChange(of: toolHeld) { _, held in onToolHeldChange(held) }
     }
 
     private func tool(_ kind: StationeryTool.Kind, offset: Binding<CGSize>, rest: Binding<CGRect>) -> some View {
@@ -85,6 +90,7 @@ struct MealStationeryLayer<Card: View>: View {
             .offset(offset.wrappedValue)
             .gesture(
                 DragGesture(minimumDistance: DSSpacing.s0_5, coordinateSpace: .global)
+                    .updating($toolHeld) { _, held, _ in held = true }
                     .onChanged { value in
                         if dragging == nil {
                             // 돌아가는 중이면 멈춰요 — 지금 보이는 자리(offset)부터 끌어요.

@@ -79,6 +79,13 @@ struct MealPlanStore {
         return (try? context.fetch(descriptor)) ?? []
     }
 
+    /// `id`인 줄 (없으면 nil — 실행취소 때 그사이 지워진 줄).
+    func entry(id: UUID) -> MealPlanEntry? {
+        var descriptor = FetchDescriptor<MealPlanEntry>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor))?.first
+    }
+
     func counter(inWeekOf date: Date = .now) -> Counter {
         Self.counter(for: entries(inWeekOf: date))
     }
