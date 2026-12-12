@@ -237,10 +237,11 @@ struct DishPickerView: View {
         }
     }
 
-    /// 선택한 메뉴 보기 왼쪽 위 뒤로 — d041105 전과 같은 버튼 (Figma `1598:30619`: `Button/Icon` Muted + `arrow_curl_left`).
-    /// DS에 `arrow_curl_left` 그림이 없어 `arrow_curl`을 좌우로 뒤집어 써요 (모양 같음). VoiceOver로 돌아가는 길도 이 버튼이에요.
+    /// 선택한 메뉴 보기 왼쪽 위 뒤로 — 회색 `Button/Icon` Muted + Figma `Icon/stroke/arrow_curl_left` (`1598:32187`, 둥글게 도는 왼쪽 화살표).
+    /// 사용자 결정 2026-12-12 "회색 + 둥글게 도는 화살표" (`docs/decisions.md`). 분홍은 오른쪽 '다음으로 가기'에만 둬요.
+    /// VoiceOver로 돌아가는 길도 이 버튼이에요.
     private var backButton: some View {
-        IconButton(.arrowCurl, label: "뒤로", style: .muted, mirrored: true) { show(.recommend) }
+        IconButton(.arrowCurlLeft, label: "뒤로", style: .muted) { show(.recommend) }
             .accessibilityHint("추천 화면으로 돌아가요. 담은 요리는 그대로예요")
     }
 
