@@ -1,4 +1,5 @@
 import CoreGraphics
+import DesignSystem
 import Foundation
 import SwiftData
 import SwiftUI
@@ -391,6 +392,91 @@ struct DishPickerTests {
         defaults.removeObject(forKey: DishPickerIntroRecord.key)
         #expect(record.consume())
         defaults.removePersistentDomain(forName: "DishPickerIntroTests")
+    }
+
+    // MARK: 휴대폰 피드백 (사용자 결정 2026-12-12)
+
+    @Test("숫자 누르기: 1개 이상 담았을 때만 선택한 메뉴 보기로 · 0개면 반응 없음")
+    func counterTapGating() {
+        #expect(!DishPickerView.counterOpensSelected(added: 0))
+        #expect(DishPickerView.counterOpensSelected(added: 1))
+        #expect(DishPickerView.counterOpensSelected(added: 50))
+        var deck = DishPickerDeck(seed: 3)
+        #expect(!DishPickerView.counterOpensSelected(added: deck.added.count))
+        deck.addCurrent()
+        #expect(DishPickerView.counterOpensSelected(added: deck.added.count))
+        // 다 빼면 다시 반응 없음.
+        deck.remove(deck.added[0])
+        #expect(!DishPickerView.counterOpensSelected(added: deck.added.count))
+    }
+
+    @Test("첫 담기 툴팁: 설치 후 처음 한 번만 · 문구")
+    func addTooltipOnce() throws {
+        let suite = "DishPickerAddTooltipTests"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        let record = DishPickerAddTooltipRecord(defaults: defaults)
+        #expect(record.shouldShow)
+        #expect(record.consume())
+        #expect(!record.shouldShow)
+        #expect(!record.consume())
+        // 화면을 다시 열어도(새 기록 값) 다시 안 떠요.
+        #expect(!DishPickerAddTooltipRecord(defaults: defaults).consume())
+        #expect(DishPickerAddTooltipRecord.message == "담은 요리는 여기서 볼 수 있어요!")
+        #expect(DishPickerAddTooltipRecord.key != DishPickerIntroRecord.key)
+        #expect(DishPickerAddTooltipRecord.key != MealPlanTooltipRecord.key)
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    @Test("첫 담기 툴팁 자리: 꼬리 끝이 숫자 가운데 (화면 오른쪽에서 92) · 4단위")
+    func addTooltipPlacement() {
+        let trailing = DishPickerView.Layout.addTooltipTrailing
+        #expect(trailing == 60)
+        // 말풍선 오른쪽 끝 ~ 꼬리 끝 32 → 화면 오른쪽 ~ 꼬리 끝 92 = 위 바 안쪽 24 + 화살표 40 + 8 + 숫자 반 20.
+        #expect(trailing + Tooltip.arrowInset + Tooltip.arrowSize.width / 2 == 92)
+        #expect(DishPickerView.Layout.addTooltipTop == 52)
+    }
+
+    @Test("화살표: 체크와 같은 옮기기 — 담은 게 없으면 아무것도 안 넣고 토스트도 없음")
+    func arrowCommitReusesCheckPath() throws {
+        _ = try store.add(name: "라면", at: now)
+        _ = try store.add(name: "", at: now.addingTimeInterval(1))
+        // 빈 경우: 줄이 그대로예요.
+        let empty = try store.moveDishes([], at: now.addingTimeInterval(2))
+        #expect(empty == .init(inserted: 0, skipped: []))
+        #expect(names() == ["라면", ""])
+        #expect(MealPlanView.commitToastMessage(skipped: empty.skipped.count) == nil)
+        // 담은 게 있으면 체크와 같은 규칙 (마지막 적힌 줄 아래 · 담은 순서 · 빈 줄 그대로).
+        let dishes = Array(DishCatalog.bundled.dishes.prefix(3))
+        let moved = try store.moveDishes(dishes, at: now.addingTimeInterval(3))
+        #expect(moved == .init(inserted: 3, skipped: []))
+        #expect(names() == ["라면"] + dishes.map(\.name) + [""])
+        #expect(MealPlanView.commitToastMessage(skipped: 0) == nil)
+        #expect(MealPlanView.commitToastMessage(skipped: 2) == "50줄이 다 차서 2개는 못 옮겼어요")
+    }
+
+    @Test("문구: 위 안내 두 줄 · 연두색 버튼")
+    func feedbackCopy() {
+        #expect(DishPickerView.Layout.guideText == "먹고 싶은 요리를 아래로 쓱 당겨서\n이번 주 식단에 담아 보세요!")
+        #expect(DishPickerView.Layout.typeInsteadTitle == "직접 써서 추가할래요")
+    }
+
+    @Test("들썩임: 예전보다 세게 · 구간 합 1 · 되튐이 첫 높이보다 작아요")
+    func strongerBounce() {
+        #expect(abs(DishPickerDecor.Bounce.phases.reduce(0, +) - 1) < 0.0001)
+        #expect(DishPickerDecor.notebookBounce.height > 14)
+        #expect(DishPickerDecor.pencilBounce.height > 18)
+        #expect(DishPickerDecor.eraserBounce.height > 16)
+        #expect(DishPickerDecor.paperBounce.height > 10)
+        #expect(DishPickerDecor.Bounce.reboundScale < 1 && DishPickerDecor.Bounce.secondReboundScale < DishPickerDecor.Bounce.reboundScale)
+        // 화살표 낙서 튀기 높이는 4단위.
+        #expect(DishPickerDecor.DoodleBounce.height.truncatingRemainder(dividingBy: 4) == 0)
+        let bounce = DishPickerDecor.notebookBounce
+        let timeline = KeyframeTimeline(initialValue: BounceValue()) { DishPickerDecor.keyframes(bounce) }
+        #expect(abs(timeline.duration - (DishPickerDecor.Bounce.duration + 0.01)) < 0.001)
+        // 첫 꼭대기 근처는 거의 첫 높이까지 올라가요.
+        let top = DishPickerDecor.Bounce.duration * DishPickerDecor.Bounce.phases[0] + 0.01
+        #expect(timeline.value(time: top).y < -bounce.height * 0.8)
     }
 
     /// 디자인 QA: 오른쪽 모눈 종이는 화면 오른쪽 끝 기준 — 넓은 폰(430 · 440)에서도 오른쪽 틈이 없어요.
