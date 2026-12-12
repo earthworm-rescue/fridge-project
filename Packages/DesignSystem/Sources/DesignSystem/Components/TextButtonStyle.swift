@@ -1,15 +1,49 @@
 import SwiftUI
 
-/// `Button/Text` `1045:1590` — Figma variant → `Kind` × `Size`.
+/// `Button/Text` `1045:1590` — Figma 속성 Type × Radius × Style × Size × State (2026-12-13 정돈) → `ButtonType` × `Radius` × `Kind` × `Size`.
+/// - Type: Extrude(아래 테 4 · Small 2, 눌리면 내려앉음) / Flat(테 없음).
+/// - Radius: Basic(크기마다 기본 모서리 — Large·Medium `Radius/3` 12 · Small `Radius/2` 8) / Full(알약, `Radius/full`).
 /// - Tinted: 바탕 `Background.tinted` · 눌림 `tintedPressed` + 아래 테 `Shadow.tinted`, 글자 `Text.onTinted`.
 /// - Filled: 바탕 `Background.filled` · 눌림 `filledPressed` + 아래 테 `Shadow.filled`, 글자 `Text.primary`.
 /// - Plain: 바탕 없음 (눌림만 `Background.subtlePressed`), 글자 `Text.primary`.
-/// 비활성: Tinted·Filled는 바탕 `Background.disabled` + 테 `Shadow.neutral`, 글자는 모두 `Text.onDisabled`.
+/// - Info: 바탕 `Background.info`(primitive/cyan/300), 글자 `Text.onInfo`(primitive/cyan/800). Figma에 Pressed가 없어
+///   눌림은 임시로 `Background.infoStrong`(primitive/cyan/400) (`docs/decisions.md` 미정 2026-12-13).
+/// 비활성: 바탕 있는 Style(Tinted·Filled·Info)은 바탕 `Background.disabled`, Extrude 테는 `Shadow.neutral`, 글자는 모두 `Text.onDisabled`.
+///
+/// Figma에 있는 조합 (기본값이 이걸 따라요 — 지금 화면들은 그대로예요):
+/// Tinted·Filled = Extrude, Plain = Flat, 모두 Radius Basic, Info = Flat · Full · Medium (Default · Disabled).
 ///
 /// 폭: Figma는 내용에 맞춰 줄고, 넓게 쓸 땐 인스턴스를 Fill로 바꿔요.
 /// 지금 화면들이 Large를 꽉 채워 쓰므로 `fillsWidth` 기본값은 Large = 채움, Medium·Small = 내용 폭이에요.
 public struct TextButtonStyle: ButtonStyle {
-    public enum Kind: CaseIterable, Sendable { case tinted, filled, plain }
+    /// Figma `Style`.
+    public enum Kind: CaseIterable, Sendable {
+        case tinted, filled, plain, info
+
+        /// Figma에 있는 Type — Tinted·Filled Extrude, Plain·Info Flat.
+        public var defaultType: ButtonType {
+            switch self {
+            case .tinted, .filled: .extrude
+            case .plain, .info: .flat
+            }
+        }
+    }
+
+    /// Figma `Type` — 입체(아래 테) / 평면.
+    public enum ButtonType: CaseIterable, Sendable { case extrude, flat }
+
+    /// Figma `Radius` — Basic(크기마다 기본 모서리) / Full(알약).
+    public enum Radius: CaseIterable, Sendable {
+        case basic, full
+
+        /// 모서리 크기 — Basic은 `Size.cornerRadius`(12 · 12 · 8), Full은 `Radius/full`.
+        public func value(for size: Size) -> CGFloat {
+            switch self {
+            case .basic: size.cornerRadius
+            case .full: DSRadius.full
+            }
+        }
+    }
 
     public enum Size: CaseIterable, Sendable {
         case large, medium, small
@@ -23,7 +57,7 @@ public struct TextButtonStyle: ButtonStyle {
             }
         }
 
-        /// 모서리 — Large·Medium `Radius/3` 12 · Small `Radius/2` 8.
+        /// Radius Basic의 모서리 — Large·Medium `Radius/3` 12 · Small `Radius/2` 8.
         public var cornerRadius: CGFloat {
             switch self {
             case .large, .medium: DSRadius.s3
@@ -67,18 +101,29 @@ public struct TextButtonStyle: ButtonStyle {
 
     public let kind: Kind
     public let size: Size
+    public let type: ButtonType
+    public let radius: Radius
     public let fillsWidth: Bool
     @Environment(\.isEnabled) private var isEnabled
 
-    public init(_ kind: Kind, size: Size = .large, fillsWidth: Bool? = nil) {
+    /// - Parameters:
+    ///   - type: 없으면 Style 기본(`Kind.defaultType`).
+    ///   - radius: 없으면 Info는 Full, 나머지는 Basic.
+    public init(_ kind: Kind, size: Size = .large, type: ButtonType? = nil, radius: Radius? = nil, fillsWidth: Bool? = nil) {
         self.kind = kind
         self.size = size
+        self.type = type ?? kind.defaultType
+        self.radius = radius ?? (kind == .info ? .full : .basic)
         self.fillsWidth = fillsWidth ?? (size == .large)
     }
 
+    /// 아래 테 색 — Extrude이고 Style에 테 색이 있을 때만.
+    var rimColor: Color? { Self.rim(kind, type: type, isEnabled: isEnabled) }
+
     public func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
-        let shape = RoundedRectangle(cornerRadius: size.cornerRadius)
+        let shape = RoundedRectangle(cornerRadius: radius.value(for: size))
+        let rimColor = rimColor
         configuration.label
             .dsFont(size.textStyle)
             .foregroundStyle(Self.foreground(kind, isEnabled: isEnabled))
@@ -86,7 +131,7 @@ public struct TextButtonStyle: ButtonStyle {
             .padding(.vertical, size.verticalPadding)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: size.height)
             .background {
-                if let rim = Self.rim(kind, isEnabled: isEnabled) {
+                if let rim = rimColor {
                     shape.fill(rim).offset(y: pressed ? 0 : size.rimHeight)
                 }
                 if let fill = Self.background(kind, pressed: pressed, isEnabled: isEnabled) {
@@ -94,7 +139,7 @@ public struct TextButtonStyle: ButtonStyle {
                 }
             }
             // 테가 있는 버튼은 눌리면 테 쪽으로 2pt 내려가요 (Figma에는 움직임 표시가 없어 기존 동작 유지).
-            .offset(y: Self.rim(kind, isEnabled: isEnabled) != nil && pressed ? DSSpacing.s0_5 : 0)
+            .offset(y: rimColor != nil && pressed ? DSSpacing.s0_5 : 0)
             .contentShape(Rectangle())
     }
 
@@ -105,6 +150,7 @@ public struct TextButtonStyle: ButtonStyle {
         switch kind {
         case .tinted: return DSColor.Text.onTinted
         case .filled, .plain: return DSColor.Text.primary
+        case .info: return DSColor.Text.onInfo
         }
     }
 
@@ -118,13 +164,18 @@ public struct TextButtonStyle: ButtonStyle {
             return pressed ? DSColor.Background.filledPressed : DSColor.Background.filled
         case .plain:
             return isEnabled && pressed ? DSColor.Background.subtlePressed : nil
+        case .info:
+            guard isEnabled else { return DSColor.Background.disabled }
+            // Figma에 Info Pressed가 없어 임시 (미정 2026-12-13).
+            return pressed ? DSColor.Background.infoStrong : DSColor.Background.info
         }
     }
 
-    /// 아래 테 색. Plain은 테가 없어요.
-    static func rim(_ kind: Kind, isEnabled: Bool) -> Color? {
+    /// 아래 테 색. Flat · Plain · Info는 테가 없어요 (Info Extrude는 Figma에 없어요).
+    static func rim(_ kind: Kind, type: ButtonType? = nil, isEnabled: Bool) -> Color? {
+        guard (type ?? kind.defaultType) == .extrude else { return nil }
         switch kind {
-        case .plain: return nil
+        case .plain, .info: return nil
         case .tinted: return isEnabled ? DSColor.Shadow.tinted : DSColor.Shadow.neutral
         case .filled: return isEnabled ? DSColor.Shadow.filled : DSColor.Shadow.neutral
         }
@@ -149,17 +200,49 @@ public struct TextButtonStyle: ButtonStyle {
     .padding()
 }
 
-#Preview("Text Button — Style × Size × State") {
-    VStack(alignment: .leading, spacing: DSSpacing.s4) {
-        ForEach(TextButtonStyle.Kind.allCases, id: \.self) { kind in
-            ForEach(TextButtonStyle.Size.allCases, id: \.self) { size in
-                HStack(spacing: DSSpacing.s6) {
-                    Button("Label") {}.buttonStyle(TextButtonStyle(kind, size: size, fillsWidth: false))
-                    Button("Label") {}.buttonStyle(TextButtonStyle(kind, size: size, fillsWidth: false))
-                        .disabled(true)
+#Preview("Text Button — Figma에 있는 조합 (Type · Radius · Style × Size × State)") {
+    ScrollView {
+        VStack(alignment: .leading, spacing: DSSpacing.s4) {
+            ForEach([TextButtonStyle.Kind.tinted, .plain, .filled], id: \.self) { kind in
+                ForEach(TextButtonStyle.Size.allCases, id: \.self) { size in
+                    HStack(spacing: DSSpacing.s6) {
+                        Button("Label") {}.buttonStyle(TextButtonStyle(kind, size: size, fillsWidth: false))
+                        Button("Label") {}.buttonStyle(TextButtonStyle(kind, size: size, fillsWidth: false))
+                            .disabled(true)
+                    }
+                }
+            }
+            // Info = Flat · full · Medium (Default · Disabled) — 식단표 추천 요리 담기 '담은 요리' 버튼 (아이콘 24, 간격 0).
+            HStack(spacing: DSSpacing.s6) {
+                Button {} label: {
+                    HStack(spacing: 0) { DSIcon.memo.view(side: DSSize.s6); Text("담은요리・3") }
+                }
+                .buttonStyle(TextButtonStyle(.info, size: .medium))
+                Button {} label: {
+                    HStack(spacing: 0) { DSIcon.memoMono.view(side: DSSize.s6); Text("담은요리") }
+                }
+                .buttonStyle(TextButtonStyle(.info, size: .medium))
+                .disabled(true)
+            }
+        }
+        .padding()
+    }
+}
+
+#Preview("Text Button — Type × Radius 모두 (Figma에 없는 조합 포함)") {
+    ScrollView {
+        VStack(alignment: .leading, spacing: DSSpacing.s3) {
+            ForEach(TextButtonStyle.Kind.allCases, id: \.self) { kind in
+                ForEach(TextButtonStyle.ButtonType.allCases, id: \.self) { type in
+                    HStack(spacing: DSSpacing.s3) {
+                        ForEach(TextButtonStyle.Radius.allCases, id: \.self) { radius in
+                            Button("Label") {}
+                                .buttonStyle(TextButtonStyle(kind, size: .medium, type: type, radius: radius))
+                        }
+                    }
                 }
             }
         }
+        .padding()
     }
-    .padding()
 }
