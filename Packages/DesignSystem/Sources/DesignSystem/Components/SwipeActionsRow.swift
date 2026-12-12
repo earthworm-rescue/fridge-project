@@ -12,7 +12,9 @@ import SwiftUI
 ///   바깥이 줄 위에 가림막(예: 공책 왼쪽 여백 `Leftside`)을 얹어 버튼이 그 아래에서 나오게 할 때 꺼요.
 /// - 버튼 폭은 그려진 크기로 재요 (내용에 맞춰 줄어드는 버튼). 버튼은 줄 높이 가운데에 와요.
 /// - 밀기는 가로로 시작할 때만 받아요(`onHorizontalSwipe`) — 세로로 끌면 바깥 스크롤이 움직여요.
-/// - 손을 떼면 예상 거리가 여는 거리 절반을 넘었으면 열리고, 아니면 닫혀요. 더 밀면 고무줄처럼 덜 따라와요.
+/// - 닫힌 줄: 손을 뗄 때 버튼 폭 절반 넘게 밀었거나, 빠르게 튕겼으면(빠르기 + 조금 이상 민 거리) 열려요. 조금 밀고 떼면 닫힌 채로 돌아가요.
+///   버튼 폭을 넘어 더 밀면 고무줄처럼 덜 따라와요.
+/// - 열린 줄: 조금만 되밀거나(버튼 폭 15%, 손가락으로는 약 20pt) 되튕기면 닫혀요. 되밀 때 닫힌 자리(0)에서 멈춰요 — 한 번의 끌기로 반대쪽 버튼까지 열리지 않아요.
 /// - 열림 상태(`openEdge`)는 바깥이 가져요 — 한 번에 한 줄만 열리게 하려면 바깥이 줄 하나만 기억해요.
 ///   열린 줄의 내용을 누르면 닫혀요(`onOpenChange(nil)`). 다른 곳 누르기 · 스크롤로 닫기는 바깥이 해요.
 /// - `isEnabled`가 꺼져 있으면 밀어도 움직이지 않아요 (예: 연필 · 지우개를 들고 있을 때).
@@ -187,12 +189,18 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
             }
             guard case .horizontal(let base) = tracking else { return }
             dragOffset = SwipeActionsMath.dragOffset(base: base, translation: swipe.translation.width,
-                                                     leadingWidth: leadingReveal, trailingWidth: trailingReveal)
+                                                     leadingWidth: leadingReveal, trailingWidth: trailingReveal,
+                                                     clampsAtClosed: base != 0)
         case .ended:
             defer { tracking = nil }
             guard isEnabled, case .horizontal(let base) = tracking else { dragOffset = nil; return }
-            let edge = SwipeActionsMath.settle(predictedOffset: base + swipe.predicted.width,
-                                               leadingWidth: leadingReveal, trailingWidth: trailingReveal)
+            let offset = SwipeActionsMath.dragOffset(base: base, translation: swipe.translation.width,
+                                                     leadingWidth: leadingReveal, trailingWidth: trailingReveal,
+                                                     clampsAtClosed: base != 0)
+            let edge = SwipeActionsMath.settle(from: base > 0 ? .leading : base < 0 ? .trailing : nil,
+                                               offset: offset, velocity: swipe.velocity.width,
+                                               leading: leadingReveal.map { .init(button: leadingWidth, reveal: $0) },
+                                               trailing: trailingReveal.map { .init(button: trailingWidth, reveal: $0) })
             onOpenChange(edge)
             withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { dragOffset = nil }
         case .cancelled:
@@ -214,6 +222,28 @@ public enum SwipeActionsEdge: Equatable, Sendable {
 public enum SwipeActionsMath {
     /// (임시) 버튼 폭을 넘어 더 밀 때 따라오는 비율.
     public static let overshootResistance: CGFloat = 0.25
+    /// (임시) 닫힌 줄이 손을 뗄 때 열리는 거리 = 버튼 폭 × 이 비율.
+    public static let openFraction: CGFloat = 0.5
+    /// (임시) 튕겨 열기: 손을 뗄 때 이 빠르기(pt/s) 이상으로 미는 쪽으로 움직이고…
+    public static let openFlingVelocity: CGFloat = 400
+    /// …적어도 이만큼(pt)은 밀었을 때. 살짝 스친 끌기는 빨라도 안 열려요.
+    /// 거리는 팬이 받은 거리예요 — UIKit 팬은 시작 전 움직임(시뮬레이터 재기: 천천히 약 10pt, 빠르게 약 18pt)을 빼고 세요.
+    public static let openFlingMinDistance: CGFloat = 10
+    /// (임시) 열린 줄이 닫히는 되민 거리 = 버튼 폭 × 이 비율.
+    public static let closeFraction: CGFloat = 0.15
+    /// (임시) 되튕겨 닫기: 닫는 쪽으로 이 빠르기(pt/s) 이상이면 (되민 거리가 `closeFlingMinDistance` 이상일 때).
+    public static let closeFlingVelocity: CGFloat = 300
+    public static let closeFlingMinDistance: CGFloat = 4
+
+    /// 한쪽 버튼: 그린 폭과, 열렸을 때 내용이 밀리는 거리.
+    public struct Side: Equatable, Sendable {
+        public var button: CGFloat
+        public var reveal: CGFloat
+        public init(button: CGFloat, reveal: CGFloat) {
+            self.button = button
+            self.reveal = reveal
+        }
+    }
 
     /// 열린 쪽의 쉬는 자리: 왼쪽 열림 = +왼쪽 폭, 오른쪽 열림 = −오른쪽 폭, 닫힘 = 0.
     public static func restOffset(_ edge: SwipeActionsEdge?, leadingWidth: CGFloat?, trailingWidth: CGFloat?) -> CGFloat {
@@ -225,9 +255,14 @@ public enum SwipeActionsMath {
     }
 
     /// 끄는 동안 내용 자리. 막힌 쪽으로는 0에서 멈추고, 버튼 폭을 넘으면 덜 따라와요.
+    /// `clampsAtClosed`(열린 줄에서 시작한 끌기)면 닫힌 자리(0)를 넘어 반대쪽으로 가지 않아요.
     public static func dragOffset(base: CGFloat, translation: CGFloat,
-                                  leadingWidth: CGFloat?, trailingWidth: CGFloat?) -> CGFloat {
-        let raw = base + translation
+                                  leadingWidth: CGFloat?, trailingWidth: CGFloat?,
+                                  clampsAtClosed: Bool = false) -> CGFloat {
+        var raw = base + translation
+        if clampsAtClosed {
+            raw = base > 0 ? max(raw, 0) : base < 0 ? min(raw, 0) : raw
+        }
         if raw > 0 {
             guard let leadingWidth else { return 0 }
             return raw <= leadingWidth ? raw : leadingWidth + (raw - leadingWidth) * overshootResistance
@@ -236,11 +271,44 @@ public enum SwipeActionsMath {
         return -raw <= trailingWidth ? raw : -trailingWidth + (raw + trailingWidth) * overshootResistance
     }
 
-    /// 손을 뗀 뒤 열 쪽 — 예상 자리가 버튼 폭 절반을 넘으면 그쪽, 아니면 닫힘.
-    public static func settle(predictedOffset: CGFloat, leadingWidth: CGFloat?, trailingWidth: CGFloat?) -> SwipeActionsEdge? {
-        if let leadingWidth, predictedOffset > leadingWidth / 2 { return .leading }
-        if let trailingWidth, predictedOffset < -trailingWidth / 2 { return .trailing }
-        return nil
+    /// 손을 뗀 뒤 열 쪽.
+    /// - 닫힌 줄에서 시작(`from == nil`): 민 거리 ≥ 버튼 폭 × `openFraction`, 또는 미는 쪽 빠르기 ≥ `openFlingVelocity`이고
+    ///   거리 ≥ `openFlingMinDistance`면 그쪽을 열어요. 반대로 빠르게 되돌리며 떼면 닫혀요.
+    /// - 열린 줄에서 시작: 되민 거리 ≥ 버튼 폭 × `closeFraction`, 또는 닫는 쪽 빠르기 ≥ `closeFlingVelocity`
+    ///   (되민 거리 ≥ `closeFlingMinDistance`)면 닫혀요. 아니면 그대로 열려 있어요. 반대쪽은 열지 않아요.
+    /// - Parameters:
+    ///   - offset: 손을 뗀 순간 내용 자리 (`dragOffset`).
+    ///   - velocity: 손가락 가로 빠르기 (pt/s, 오른쪽 +).
+    public static func settle(from openEdge: SwipeActionsEdge?, offset: CGFloat, velocity: CGFloat,
+                              leading: Side?, trailing: Side?) -> SwipeActionsEdge? {
+        switch openEdge {
+        case nil:
+            if offset > 0, let leading {
+                if velocity <= -openFlingVelocity { return nil }
+                let far = offset >= leading.button * openFraction
+                let fling = velocity >= openFlingVelocity && offset >= openFlingMinDistance
+                return far || fling ? .leading : nil
+            }
+            if offset < 0, let trailing {
+                if velocity >= openFlingVelocity { return nil }
+                let far = -offset >= trailing.button * openFraction
+                let fling = velocity <= -openFlingVelocity && -offset >= openFlingMinDistance
+                return far || fling ? .trailing : nil
+            }
+            return nil
+        case .leading:
+            guard let leading else { return nil }
+            let back = leading.reveal - offset
+            if back >= leading.button * closeFraction { return nil }
+            if velocity <= -closeFlingVelocity && back >= closeFlingMinDistance { return nil }
+            return .leading
+        case .trailing:
+            guard let trailing else { return nil }
+            let back = trailing.reveal + offset
+            if back >= trailing.button * closeFraction { return nil }
+            if velocity >= closeFlingVelocity && back >= closeFlingMinDistance { return nil }
+            return .trailing
+        }
     }
 }
 
