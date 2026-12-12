@@ -57,8 +57,8 @@ struct DishPickerArrivalTests {
         let empty = try store.moveDishes([], at: now)
         #expect(empty.insertedIDs.isEmpty)
         #expect(MealPlanView.arrivalToast(insertedIDs: empty.insertedIDs, extra: nil) == nil)
-        let capOnly = try #require(MealPlanView.arrivalToast(insertedIDs: [], extra: "99개가 다 차서 2개는 못 옮겼어요"))
-        #expect(capOnly.message == "99개가 다 차서 2개는 못 옮겼어요")
+        let capOnly = try #require(MealPlanView.arrivalToast(insertedIDs: [], extra: "99개가 다 차서 2개는 못 옮겼어요."))
+        #expect(capOnly.message == "99개가 다 차서 2개는 못 옮겼어요.")
         #expect(capOnly.undo.isEmpty)
     }
 
@@ -70,7 +70,7 @@ struct DishPickerArrivalTests {
         #expect(moved.inserted == 2 && moved.skipped.count == 3)
         let extra = MealPlanView.commitToastMessage(skipped: moved.skipped.count)
         let toast = try #require(MealPlanView.arrivalToast(insertedIDs: moved.insertedIDs, extra: extra))
-        #expect(toast.message == "요리 2개를 담았어요. 99개가 다 차서 3개는 못 옮겼어요")
+        #expect(toast.message == "요리 2개를 담았어요. 99개가 다 차서 3개는 못 옮겼어요.")
         #expect(toast.undo.count == 2)
     }
 

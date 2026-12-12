@@ -238,8 +238,8 @@ struct DishPickerTests {
     @Test("직접 추가할래요: 옮긴 뒤 새 줄 · 다 못 옮겼으면 토스트 · 꽉 찼으면 토스트")
     func typeInsteadOutcome() throws {
         #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: false, skipped: 0) == .newRow)
-        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: 0) == .toast("한 주에 99개까지 적을 수 있어요"))
-        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: 3) == .toast("99개가 다 차서 3개는 못 옮겼어요"))
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: 0) == .toast("한 주에 99개까지 적을 수 있어요."))
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: 3) == .toast("99개가 다 차서 3개는 못 옮겼어요."))
         // 옮기는 규칙은 체크와 같은 `moveDishes` (마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로).
         _ = try store.add(name: "라면", at: now)
         _ = try store.add(name: "", at: now.addingTimeInterval(1))
@@ -420,10 +420,10 @@ struct DishPickerTests {
         #expect(last.skipped.isEmpty)
         #expect(MealPlanStore.dishCount(store.entries(inWeekOf: now)) == 99)
         #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: MealPlanStore.isFull(store.entries(inWeekOf: now)),
-                                                skipped: last.skipped.count) == .toast("한 주에 99개까지 적을 수 있어요"))
+                                                skipped: last.skipped.count) == .toast("한 주에 99개까지 적을 수 있어요."))
         let over = try store.moveDishes(Array(DishCatalog.bundled.dishes.prefix(3)), at: now.addingTimeInterval(102))
         #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: over.skipped.count)
-                == .toast("99개가 다 차서 3개는 못 옮겼어요"))
+                == .toast("99개가 다 차서 3개는 못 옮겼어요."))
     }
 
     @Test("옮기기: 마지막 적힌 줄 아래부터 담은 순서대로 · 요일 없음 · 카탈로그 키")
@@ -550,7 +550,7 @@ struct DishPickerTests {
         #expect(moved.inserted == 3 && moved.skipped.isEmpty)
         #expect(names() == ["라면"] + dishes.map(\.name) + [""])
         #expect(MealPlanView.commitToastMessage(skipped: 0) == nil)
-        #expect(MealPlanView.commitToastMessage(skipped: 2) == "99개가 다 차서 2개는 못 옮겼어요")
+        #expect(MealPlanView.commitToastMessage(skipped: 2) == "99개가 다 차서 2개는 못 옮겼어요.")
     }
 
     @Test("문구: 위 안내 두 줄 · 연두색 버튼")

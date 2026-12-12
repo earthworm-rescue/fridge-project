@@ -956,11 +956,11 @@ struct MealPlanView: View {
     // MARK: 요리 카드 고르기 (3단계, 명세 10-14 · 10-15)
 
     /// 줄이 꽉 찼을 때 (직접 써서 추가할래요). 숫자는 `MealPlanStore.maxDishesPerWeek`(99).
-    static let pageFullMessage = "한 주에 \(MealPlanStore.maxDishesPerWeek)개까지 적을 수 있어요"
+    static let pageFullMessage = "한 주에 \(MealPlanStore.maxDishesPerWeek)개까지 적을 수 있어요."
 
     /// (임시) 선택한 메뉴를 옮길 때 요리 99개가 차서 못 넣은 요리가 있을 때. (2026-12-12: 빈 줄은 안 세서 "99줄" → "99개")
     static func movePartlyFullMessage(skipped: Int) -> String {
-        "\(MealPlanStore.maxDishesPerWeek)개가 다 차서 \(skipped)개는 못 옮겼어요"
+        "\(MealPlanStore.maxDishesPerWeek)개가 다 차서 \(skipped)개는 못 옮겼어요."
     }
 
     /// 카드 고르기 체크 · `직접 써서 추가할래요 →` 뒤 도착 (사용자 결정 2026-12-13 A안): 옮긴 줄이 있으면 강조 + "요리 n개를 담았어요."
