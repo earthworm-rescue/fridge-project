@@ -499,7 +499,7 @@ struct MealPlanView: View {
 
     // MARK: 토스트 (명세 3-8 · 10-12 · 10-18)
 
-    /// 앱 틀에 올릴 토스트. 자리는 앱 공통 규칙(탭 바 위 8 — `Toast.bottomInset`)을 앱 틀이 정하고, 가져오기 카드가 있으면 카드 위 8,
+    /// 앱 틀에 올릴 토스트. 자리는 앱 공통 규칙(탭 바 영역 위 8 — `Toast.bottomInset`)을 앱 틀이 정하고, 가져오기 카드가 있으면 카드 위 8,
     /// 쓰는 중이면 요일 띠 · 체크 버튼 위 8.
     private var hostedToast: HostedToast? {
         guard let toast else { return nil }

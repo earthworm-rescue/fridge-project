@@ -11,7 +11,7 @@ struct HostedToast: Equatable {
     var actionTitle: String?
     var action: (() -> Void)?
     /// 이보다 아래로는 내려가지 않아요 (토스트 아래 끝 ~ 화면 아래 끝). 화면에 탭 바 위로 떠 있는 것(식단표 가져오기 카드)이 있을 때만.
-    /// 자리는 보통 앱 공통 규칙(`Toast.bottomInset` — 탭 바 위 8, 탭 바가 없으면 아래에서 40)을 앱 틀이 정해요.
+    /// 자리는 보통 앱 공통 규칙(`Toast.bottomInset` — 탭 바 영역(알약 위 12) 위 8, 탭 바가 없으면 아래에서 40)을 앱 틀이 정해요.
     var minBottom: CGFloat?
 
     static func == (lhs: HostedToast, rhs: HostedToast) -> Bool {

@@ -86,16 +86,19 @@ public extension Toast {
 
 public extension Toast {
     /// 토스트 자리 규칙 (앱 전체, 사용자 결정 2026-12-12 "탭 바가 있을 경우 탭 바 영역으로부터 8pt, 탭 바 없을 경우 하단에서 40pt").
-    /// 탭 바(유리 배경 위 끝) 위로 띄우는 간격.
+    /// 탭 바 영역 위로 띄우는 간격.
     static var tabBarGap: CGFloat { DSSpacing.s2 }
+    /// Figma `Tab Bar` 틀(영역) 위 끝 ~ 보이는 유리 알약 위 끝 (식단표 `663:25902` · `736:37985`: 틀 위 끝 아래에서 92, 알약 위 끝 80).
+    /// "탭 바 영역으로부터 8pt"는 틀 위 8 = 알약 위 12 + 8 → iPhone 17 아래에서 100 (Figma 토스트 y 722 · 높이 52).
+    static var tabBarAreaInset: CGFloat { DSSpacing.s3 }
     /// 탭 바가 없을 때(시트 · 탭 바를 숨긴 화면) 화면 아래 끝에서 띄우는 간격.
     static var screenBottomGap: CGFloat { DSSpacing.s10 }
 
     /// 토스트 아래 끝 ~ 화면 아래 끝.
-    /// - Parameter tabBarHeight: 화면 아래 끝 ~ 탭 바 위 끝(유리 배경 포함). 탭 바가 없으면 `nil`.
+    /// - Parameter tabBarHeight: 화면 아래 끝 ~ 보이는 탭 바(유리 알약) 위 끝. 탭 바가 없으면 `nil`.
     static func bottomInset(tabBarHeight: CGFloat?) -> CGFloat {
         guard let tabBarHeight else { return screenBottomGap }
-        return tabBarHeight + tabBarGap
+        return tabBarHeight + tabBarAreaInset + tabBarGap
     }
 }
 
