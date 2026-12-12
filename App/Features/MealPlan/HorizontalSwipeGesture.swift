@@ -10,6 +10,8 @@ struct HorizontalSwipe: Equatable {
     var translation: CGSize
     /// 손을 뗀 빠르기로 예상한 끝 거리.
     var predicted: CGSize
+    /// 손가락 빠르기 (pt/s). 손을 뗄 때 날아가기가 이 빠르기를 이어받아요.
+    var velocity: CGSize = .zero
 
     /// (임시) 예상 거리 = 지금 거리 + 빠르기 × 이 시간 (SwiftUI `predictedEndTranslation`과 비슷한 느낌).
     static let predictionTime: Double = 0.2
@@ -36,11 +38,11 @@ extension View {
                 DragGesture(minimumDistance: DishPickerGesture.tapSlop)
                     .onChanged { value in
                         action(HorizontalSwipe(phase: .changed, translation: value.translation,
-                                               predicted: value.predictedEndTranslation))
+                                               predicted: value.predictedEndTranslation, velocity: value.velocity))
                     }
                     .onEnded { value in
                         action(HorizontalSwipe(phase: .ended, translation: value.translation,
-                                               predicted: value.predictedEndTranslation))
+                                               predicted: value.predictedEndTranslation, velocity: value.velocity))
                     }
             )
         }
@@ -64,12 +66,13 @@ private struct HorizontalPanRecognizer: UIGestureRecognizerRepresentable {
         let t = recognizer.translation(in: recognizer.view)
         let v = recognizer.velocity(in: recognizer.view)
         let translation = CGSize(width: t.x, height: t.y)
-        let predicted = HorizontalSwipe.predicted(translation: translation, velocity: CGSize(width: v.x, height: v.y))
+        let velocity = CGSize(width: v.x, height: v.y)
+        let predicted = HorizontalSwipe.predicted(translation: translation, velocity: velocity)
         switch recognizer.state {
         case .began, .changed:
-            action(HorizontalSwipe(phase: .changed, translation: translation, predicted: predicted))
+            action(HorizontalSwipe(phase: .changed, translation: translation, predicted: predicted, velocity: velocity))
         case .ended:
-            action(HorizontalSwipe(phase: .ended, translation: translation, predicted: predicted))
+            action(HorizontalSwipe(phase: .ended, translation: translation, predicted: predicted, velocity: velocity))
         case .cancelled, .failed:
             action(HorizontalSwipe(phase: .cancelled, translation: translation, predicted: translation))
         default:
