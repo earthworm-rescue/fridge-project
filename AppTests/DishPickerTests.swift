@@ -90,49 +90,115 @@ struct DishPickerTests {
         #expect(deck.added.last == last)
     }
 
-    @Test("빠르게 여러 번 당기기 (QA 버그 1): 끌기를 시작할 때 가운데였던 카드를 담고, 떨어지는 중에 시작한 끌기는 무시해요")
-    func rapidPullsAddCardCenteredAtDragStart() {
-        var deck = DishPickerDeck(seed: 7)
-        let order = deck.dishes
+    /// 화면 흐름 흉내: 끌기 시작(첫 움직임)에 가운데 카드를 정하고, 손을 떼면 덱에서 바로 담고 떨어지는 카드를 띄워요.
+    /// 떨어지기 끝(0.2초 뒤)은 `land`로 따로 불러요 — 덱에는 영향이 없어요.
+    private struct PullSim {
+        var deck: DishPickerDeck
         var session = DishPickerDragSession()
-        var flying: String?
-        var visibleAtStart: [String] = []
+        var flights = DishPickerFlights()
+        var landed = 0
+        var centersAtStart: [String?] = []
 
-        /// 끌기 하나: 시작(첫 움직임) → (그 사이 일) → 손 뗌 → 담기 시작(날아감).
-        func pull(between: (inout DishPickerDeck) -> Void = { _ in }) {
-            session.begin(current: deck.current?.key, busy: flying != nil)
-            let startCenter = deck.current?.key
-            between(&deck)
+        mutating func begin() {
+            session.begin(current: deck.current?.key)
+            centersAtStart.append(deck.current?.key)
+        }
+
+        @discardableResult
+        mutating func release() -> Int? {
             let ended = session.end()
-            guard ended.started, !ended.ignored, flying == nil, let target = ended.target else { return }
-            visibleAtStart.append(startCenter!)
-            flying = target
-        }
-        /// 0.2초 뒤 떨어지기 끝 — 정해 둔 카드를 담아요.
-        func land() {
-            if let key = flying { deck.add(key: key) }
-            flying = nil
+            guard ended.started, let dish = deck.pull(lockedKey: ended.target) else { return nil }
+            return flights.launch(dish, style: 0, startPull: 130)
         }
 
-        pull(); land()                                  // order[0]
-        pull()                                          // order[1] 날아가는 중…
-        pull()                                          // 떨어지는 중에 시작 → 무시
-        land()
-        pull(between: { $0.move(by: 3) })               // 시작 뒤 덱 자리가 바뀌어도 시작 때 카드(order[2])
-        land()
-        pull(); land()
-        #expect(deck.added == Array(visibleAtStart.map { key in order.first { $0.key == key }! }))
-        #expect(deck.added.map(\.key) == [order[0], order[1], order[2]].map(\.key) + [deck.added[3].key])
-        #expect(Set(deck.added.map(\.key)).count == 4)
-        // 담기 대상을 키로 정하면, 이미 담은 요리는 다시 안 담겨요.
-        #expect(deck.add(key: order[0].key) == nil)
-        #expect(deck.added.count == 4)
+        mutating func land(_ id: Int?) {
+            if let id, flights.land(id) { landed += 1 }
+        }
+
+        @discardableResult
+        mutating func pull() -> Int? {
+            begin()
+            return release()
+        }
+    }
+
+    @Test("빠르게 여러 번 당기기 (오는 중에도 담기): 떨어지는 중에 시작한 끌기도 받아요 — N번 = N개, 덱 순서대로")
+    func rapidPullsWhileFlying() {
+        var sim = PullSim(deck: DishPickerDeck(seed: 7))
+        let order = sim.deck.dishes
+        // 5번을 떨어지기 끝을 기다리지 않고 연달아 (떨어지는 카드가 겹쳐요).
+        let ids = (0..<5).map { _ in sim.pull() }
+        #expect(ids.allSatisfy { $0 != nil })
+        #expect(sim.flights.flights.count == 5)
+        #expect(sim.deck.added.map(\.key) == order.prefix(5).map(\.key))
+        #expect(sim.centersAtStart == order.prefix(5).map { Optional($0.key) })
+        // 늦게 내려앉아도, 순서가 섞여 내려앉아도 덱은 그대로 · 각 카드는 한 번만 내려앉아요.
+        for id in ids.reversed() { sim.land(id) }
+        sim.land(ids[0])
+        #expect(sim.flights.isEmpty)
+        #expect(sim.landed == 5)
+        #expect(sim.deck.added.count == 5)
+        #expect(Set(sim.deck.added.map(\.key)).count == 5)
+    }
+
+    @Test("끌기 시작 때 정한 카드: 그 사이 덱이 움직여도 · 떨어지기가 끝나는 순간 시작해도 건너뛰기 · 두 번 담기 없음")
+    func lockedTargetAtDragStart() {
+        var sim = PullSim(deck: DishPickerDeck(seed: 7))
+        let order = sim.deck.dishes
+        // 앞 카드가 떨어지는 중에 시작 → 그 사이 앞 카드가 내려앉음 → 손 뗌: 시작 때 가운데로 오던 카드(order[1]).
+        let first = sim.pull()
+        sim.begin()
+        sim.land(first)
+        let second = sim.release()
+        #expect(second != nil)
+        #expect(sim.deck.added.map(\.key) == [order[0].key, order[1].key])
+        // 떨어지기가 끝나는 바로 그때 시작(내려앉기 먼저 · 시작 먼저 둘 다) — 다음 카드 하나씩.
+        sim.land(second)
+        sim.pull()
+        #expect(sim.deck.added.last == order[2])
+        // 시작 뒤 덱 자리가 바뀌어도(옆으로 넘김) 시작 때 카드.
+        sim.begin()
+        sim.deck.move(by: 3)
+        sim.release()
+        #expect(sim.deck.added.last == order[3])
+        #expect(Set(sim.deck.added.map(\.key)).count == 4)
+        // 정한 카드가 이미 빠졌으면 다른 카드를 대신 담지 않아요.
+        #expect(sim.deck.pull(lockedKey: order[0].key) == nil)
+        #expect(sim.deck.added.count == 4)
         // 한 끌기에서 begin이 여러 번 불려도 처음 정한 카드 그대로.
         var one = DishPickerDragSession()
-        one.begin(current: "a", busy: false)
-        one.begin(current: "b", busy: false)
+        one.begin(current: "a")
+        one.begin(current: "b")
         #expect(one.end().target == "a")
         #expect(!one.started)
+    }
+
+    @Test("마지막 카드 · 50개: 남은 카드 뒤로는 안 담고, 한도를 채우면 더 안 담아요")
+    func lastCardAndCap() {
+        // 마지막 카드: 30장을 빠르게 다 당긴 뒤 더 당겨도 아무것도 안 담겨요.
+        var sim = PullSim(deck: DishPickerDeck(seed: 3))
+        let order = sim.deck.dishes
+        for _ in 0..<order.count { sim.pull() }
+        #expect(sim.deck.isEmpty)
+        #expect(!sim.deck.canAdd)
+        #expect(sim.pull() == nil)
+        #expect(sim.centersAtStart.last == .some(nil))
+        #expect(sim.deck.added.map(\.key) == order.map(\.key))
+        #expect(sim.flights.flights.count == order.count)
+        #expect(sim.deck.pull(lockedKey: nil) == nil)
+
+        // 한도: 기본은 한 주 50줄.
+        #expect(DishPickerDeck(seed: 1).limit == MealPlanStore.maxRowsPerWeek)
+        var capped = PullSim(deck: DishPickerDeck(seed: 3, limit: 3))
+        for _ in 0..<5 { capped.pull() }
+        #expect(capped.deck.added.map(\.key) == order.prefix(3).map(\.key))
+        #expect(!capped.deck.canAdd)
+        #expect(capped.flights.flights.count == 3)
+        // 한도에서 빼면 다시 담을 수 있어요.
+        capped.deck.remove(order[0])
+        #expect(capped.deck.canAdd)
+        #expect(capped.pull() != nil)
+        #expect(capped.deck.added.count == 3)
     }
 
     @Test("카드 무늬: 옆 카드는 다른 무늬 — 끝 넘기 자리 · 담고 뺀 뒤에도 (사용자 결정 2026-12-12)")

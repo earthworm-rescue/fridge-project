@@ -29,9 +29,9 @@ struct DishPickerView: View {
     /// 끄는 거리 (가로 끌기면 `width`만, 세로면 `height`만).
     @State private var drag: CGSize = .zero
     @State private var axis: DishPickerGesture.Axis?
-    /// 밑으로 당겨 담는 중인 카드 (날아가는 동안 다른 끌기는 받지 않아요).
-    @State private var flying: String?
-    /// 담을 때마다 1씩 — 아래 노트 · 연필 · 지우개 들썩임 신호.
+    /// 밑으로 당겨 담아 떨어지는 중인 카드들 (덱에서는 이미 담았어요). 떨어지는 동안에도 다음 끌기를 받아요.
+    @State private var flights = DishPickerFlights()
+    /// 담을 때마다 1씩 (카드가 내려앉을 때) — 아래 노트 · 연필 · 지우개 들썩임 신호.
     @State private var bounce = 0
     /// 지금 끌기의 기록 — 시작할 때 가운데 카드를 정해 둬요 (QA 버그 1).
     @State private var dragSession = DishPickerDragSession()
@@ -89,8 +89,10 @@ struct DishPickerView: View {
 
     // MARK: 위 바
 
+    /// 위 숫자 · 링은 카드가 내려앉을 때 늘어요 (떨어지는 중인 카드는 아직 안 세요).
     private var counter: some View {
-        ProgressCounter(count: deck.added.count, fraction: Self.ringFraction(added: deck.added.count))
+        let landed = deck.added.count - flights.flights.count
+        return ProgressCounter(count: landed, fraction: Self.ringFraction(added: landed))
             .accessibilityLabel("담은 요리 \(deck.added.count)개")
     }
 
@@ -190,13 +192,24 @@ struct DishPickerView: View {
                 let isCenter = item.offset == 0
                 let pull = isCenter && axis == .vertical ? drag.height : 0
                 Self.card(item.dish, style: Self.style(at: styles[item.dish.key] ?? 0))
-                    .scaleEffect(isCenter && flying == item.dish.key ? 0.6 : 1 - min(pull, 300) / 3000)
+                    .scaleEffect(1 - min(pull, 300) / 3000)
                     .rotationEffect(.degrees(slot.degrees))
-                    .offset(x: slot.x, y: slot.y + pull)
-                    .opacity(flying == item.dish.key ? 0 : slot.opacity)
+                    .offset(x: slot.x, y: slot.y)
+                    // 당기기는 따로 — 가운데로 오는 중(스프링)에 시작한 끌기도 그 자리에서 이어 움직여요.
+                    .offset(y: pull)
+                    .opacity(slot.opacity)
                     .zIndex(isCenter ? 1 : 0)
+                    // 담은 카드는 목록에서 바로 빠지고(떨어지는 모습은 아래 `FlyingCard`), 바깥에서 들어오는 카드는 투명 자리(±2)라 바로 그려요.
+                    .transition(.identity)
                     .onTapGesture { if !isCenter { move(item.offset) } }
                     .accessibilityHidden(!isCenter)
+            }
+            // 떨어지는 카드들 — 가운데 카드 위에, 먼저 담은 카드가 아래.
+            ForEach(flights.flights) { flight in
+                FlyingCard(flight: flight, center: Self.carouselSlot(0))
+                    .zIndex(2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             if deck.isEmpty {
                 Text("추천할 요리를 다 담았어요")
@@ -216,7 +229,7 @@ struct DishPickerView: View {
             DispatchQueue.main.async {
                 guard dragSession.started, dragSession.token == token else { return }
                 _ = dragSession.end()
-                if flying == nil { settle() }
+                settle()
             }
         }
         .accessibilityElement(children: .ignore)
@@ -254,9 +267,8 @@ struct DishPickerView: View {
         DragGesture(minimumDistance: DishPickerGesture.tapSlop, coordinateSpace: .global)
             .updating($dragActive) { _, active, _ in active = true }
             .onChanged { value in
-                // 첫 움직임에서 가운데 카드를 정해요. 카드가 떨어지는 중에 시작한 끌기는 끝까지 무시.
-                dragSession.begin(current: deck.current?.key, busy: flying != nil)
-                guard !dragSession.ignored, flying == nil else { return }
+                // 첫 움직임에서 가운데 카드를 정해요. 앞 카드가 떨어지는 중이면 가운데로 오고 있는 카드예요 (덱에서는 이미 가운데).
+                dragSession.begin(current: deck.current?.key)
                 if axis == nil { axis = DishPickerGesture.axis(for: value.translation) }
                 switch axis {
                 case .horizontal: drag = CGSize(width: value.translation.width, height: 0)
@@ -267,7 +279,7 @@ struct DishPickerView: View {
             }
             .onEnded { value in
                 let session = dragSession.end()
-                guard session.started, !session.ignored, flying == nil else { return }
+                guard session.started else { return }
                 let outcome = DishPickerGesture.outcome(translation: value.translation,
                                                         predicted: value.predictedEndTranslation, axis: axis)
                 switch outcome {
@@ -292,7 +304,6 @@ struct DishPickerView: View {
     }
 
     private func move(_ step: Int) {
-        guard flying == nil else { return }
         withAnimation(snap) {
             deck.move(by: step)
             drag = .zero
@@ -303,31 +314,34 @@ struct DishPickerView: View {
         }
     }
 
-    /// 가운데 카드를 담아요: 아래(공책 쪽)로 떨어지며 사라지고, 목록에서 빠지고, 노트 · 연필 · 지우개가 들썩여요.
-    /// - Parameter key: 끌기를 시작할 때 가운데였던 카드 (없으면 지금 가운데 카드). 떨어지는 0.2초 뒤에도 이 카드를 담아요.
+    /// 가운데 카드를 담아요: 덱에서는 손을 뗄 때 바로 담고(오른쪽 카드가 가운데로 와요), 담은 카드는 아래(공책 쪽)로
+    /// 떨어지며 사라져요. 내려앉으면 노트 · 연필 · 지우개가 들썩이고 위 숫자가 늘어요.
+    /// 떨어지는 중에도 다음 당기기를 받아요 — 당길 때마다 한 개씩, 덱 순서대로 (사용자 결정 2026-12-12 "오는 중에도 담기").
+    /// - Parameter key: 끌기를 시작할 때 가운데였던 카드 (없으면 지금 가운데 카드). 이미 담았거나 50개를 채웠으면 담지 않아요.
     private func pullAdd(_ key: String? = nil) {
-        guard flying == nil else { return }
-        let target = key.flatMap { key in deck.remaining.first { $0.key == key } } ?? deck.current
-        guard let dish = target else { return }
-        let finish = {
-            deck.add(key: dish.key)
-            drag = .zero
-            axis = nil
-            flying = nil
-            bounce += 1
-            AccessibilityNotification.Announcement("\(dish.name) 담았어요. 담은 요리 \(deck.added.count)개").post()
-        }
-        guard !reduceMotion else {
-            finish()
+        let startPull = axis == .vertical ? max(drag.height, 0) : 0
+        let styles = deck.styleIndices
+        var next = deck
+        guard let dish = next.pull(lockedKey: key) else {
+            settle()
             return
         }
-        withAnimation(.easeIn(duration: 0.2)) {
-            flying = dish.key
-            axis = .vertical
-            drag = CGSize(width: 0, height: max(drag.height, 0) + 260)
+        AccessibilityNotification.Announcement("\(dish.name) 담았어요. 담은 요리 \(next.added.count)개").post()
+        guard !reduceMotion else {
+            deck = next
+            drag = .zero
+            axis = nil
+            bounce += 1
+            return
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            withAnimation(snap) { finish() }
+        withAnimation(snap) {
+            deck = next
+            drag = .zero
+            axis = nil
+        }
+        let id = flights.launch(dish, style: styles[dish.key] ?? 0, startPull: startPull)
+        DispatchQueue.main.asyncAfter(deadline: .now() + FlyingCard.duration) {
+            if flights.land(id) { bounce += 1 }
         }
     }
 
@@ -550,4 +564,29 @@ private extension View {
 
 #Preview("Dish Picker") {
     DishPickerView(deck: DishPickerDeck(seed: 1), onCommit: { _ in }, onTypeInstead: { _ in })
+}
+
+/// 담은 카드가 아래(공책 쪽)로 떨어지며 사라지는 모습. 손을 뗀 자리(당긴 거리)에서 시작해 `duration` 동안 떨어져요.
+/// 여러 장이 겹쳐도 각자 따로 움직여요 (`DishPickerFlights`).
+private struct FlyingCard: View {
+    static let duration: TimeInterval = 0.2
+    /// 떨어지는 거리 · 끝 크기.
+    static let fall: CGFloat = 260
+    static let endScale: CGFloat = 0.6
+
+    let flight: DishPickerFlights.Flight
+    let center: DishPickerView.CarouselSlot
+    @State private var fallen = false
+
+    var body: some View {
+        let start = flight.startPull
+        DishPickerView.card(flight.dish, style: DishPickerView.style(at: flight.style))
+            .scaleEffect(fallen ? Self.endScale : 1 - min(start, 300) / 3000)
+            .rotationEffect(.degrees(center.degrees))
+            .offset(x: center.x, y: center.y + start + (fallen ? Self.fall : 0))
+            .opacity(fallen ? 0 : center.opacity)
+            .onAppear {
+                withAnimation(.easeIn(duration: Self.duration)) { fallen = true }
+            }
+    }
 }
