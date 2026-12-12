@@ -56,6 +56,8 @@ struct MealPlanView: View {
     @State private var openSwipe: OpenSwipe?
     /// 연필 · 지우개를 들고 있으면 줄이 안 밀려요 (사용자 결정 2026-12-12).
     @State private var toolHeld = false
+    /// 목록 위 끝의 화면 y (스크롤하면 바뀌어요 — 열린 줄 밀기 닫기용).
+    @State private var listTop: CGFloat?
     /// 요리 추천 — 열려 있으면 그 카드 묶음 (열 때마다 새로 섞어요). nil이면 닫힘.
     @State private var picker: DishPickerDeck?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -231,9 +233,14 @@ struct MealPlanView: View {
                 .padding(.top, Layout.listTop)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .background(alignment: .top) { NotebookPaper(.notebook) }
+                // 스크롤하면 열린 줄 밀기를 닫아요 (iOS 기본처럼, QA 2026-12-12). 목록 위 끝의 화면 y가 움직이면 스크롤 —
+                // iOS 17 · 18 같은 길 (`onScrollPhaseChange` · `onScrollGeometryChange`는 18+라 안 써요).
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+                    if openSwipe != nil, let last = listTop, Self.scrolled(from: last, to: top) { openSwipe = nil }
+                    listTop = top
+                }
             }
             .scrollDismissesKeyboard(.interactively)
-            // 스크롤하면 열린 줄 밀기를 닫아요 (iOS 기본처럼, iOS 18+ — 17은 누르기로만 닫혀요).
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { notebookViewport = $0 }
             // 쓰는 동안 목록 아래에 요일 고르기 띠(48) + 띠 아래 8만큼 자리를 더해요 — 마지막 줄도 띠 위로 올라와요 (QA 버그 1).
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -351,6 +358,9 @@ struct MealPlanView: View {
 
     /// 오른쪽으로 밀어 완료가 되는 줄: 아직 안 그은, 이름이 있는 줄 (다 만든 줄은 삭제만 — 사용자 결정 2026-12-12).
     static func swipeCompleteAllowed(_ entry: MealPlanEntry) -> Bool { !entry.isDone && !entry.name.isEmpty }
+
+    /// 목록이 세로로 움직였는지 (스크롤) — 0.5pt 아래 떨림은 무시해요.
+    static func scrolled(from old: CGFloat, to new: CGFloat) -> Bool { abs(new - old) > 0.5 }
 
     /// 다른 줄을 밀기 시작하면 열린 줄은 닫혀요 (한 번에 한 줄).
     private func swipeBegan(_ id: UUID) {
@@ -1053,17 +1063,3 @@ struct MealToast: Equatable {
     MealPlanTab().modelContainer(Persistence.memoryContainer())
 }
 
-private extension View {
-    /// 스크롤이 세로로 움직일 때 (iOS 18+). iOS 17엔 알림이 없어 아무 일도 안 해요.
-    @ViewBuilder
-    func onScrollStart(_ action: @escaping () -> Void) -> some View {
-        if #available(iOS 18.0, *) {
-            // 세로로 실제로 움직였을 때만 (가로 밀기 중 스크롤 팬이 잠깐 잡혀도 닫히지 않게).
-            onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { old, new in
-                if abs(new - old) > 0.5 { action() }
-            }
-        } else {
-            self
-        }
-    }
-}

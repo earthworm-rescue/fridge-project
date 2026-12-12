@@ -28,6 +28,13 @@ struct MealRowSwipeTests {
         #expect(!MealPlanView.swipeCompleteAllowed(row))
     }
 
+    @Test("스크롤로 목록이 움직이면 열린 줄을 닫아요 (0.5pt 아래 떨림은 무시)")
+    func scrollCloses() {
+        #expect(MealPlanView.scrolled(from: 120, to: 100))
+        #expect(MealPlanView.scrolled(from: 100, to: 101))
+        #expect(!MealPlanView.scrolled(from: 100, to: 100.3))
+    }
+
     @Test("연필 · 지우개를 들고 있거나 쓰는 중이면 안 밀려요")
     func enabled() {
         #expect(MealPlanView.swipeEnabled(toolHeld: false, editing: false))
