@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import SwiftData
+import SwiftUI
 import Testing
 @testable import Fridge
 
@@ -87,6 +88,113 @@ struct DishPickerTests {
         deck.addCurrent()
         #expect(deck.current == deck.remaining.first)
         #expect(deck.added.last == last)
+    }
+
+    @Test("빠르게 여러 번 당기기 (QA 버그 1): 끌기를 시작할 때 가운데였던 카드를 담고, 떨어지는 중에 시작한 끌기는 무시해요")
+    func rapidPullsAddCardCenteredAtDragStart() {
+        var deck = DishPickerDeck(seed: 7)
+        let order = deck.dishes
+        var session = DishPickerDragSession()
+        var flying: String?
+        var visibleAtStart: [String] = []
+
+        /// 끌기 하나: 시작(첫 움직임) → (그 사이 일) → 손 뗌 → 담기 시작(날아감).
+        func pull(between: (inout DishPickerDeck) -> Void = { _ in }) {
+            session.begin(current: deck.current?.key, busy: flying != nil)
+            let startCenter = deck.current?.key
+            between(&deck)
+            let ended = session.end()
+            guard ended.started, !ended.ignored, flying == nil, let target = ended.target else { return }
+            visibleAtStart.append(startCenter!)
+            flying = target
+        }
+        /// 0.2초 뒤 떨어지기 끝 — 정해 둔 카드를 담아요.
+        func land() {
+            if let key = flying { deck.add(key: key) }
+            flying = nil
+        }
+
+        pull(); land()                                  // order[0]
+        pull()                                          // order[1] 날아가는 중…
+        pull()                                          // 떨어지는 중에 시작 → 무시
+        land()
+        pull(between: { $0.move(by: 3) })               // 시작 뒤 덱 자리가 바뀌어도 시작 때 카드(order[2])
+        land()
+        pull(); land()
+        #expect(deck.added == Array(visibleAtStart.map { key in order.first { $0.key == key }! }))
+        #expect(deck.added.map(\.key) == [order[0], order[1], order[2]].map(\.key) + [deck.added[3].key])
+        #expect(Set(deck.added.map(\.key)).count == 4)
+        // 담기 대상을 키로 정하면, 이미 담은 요리는 다시 안 담겨요.
+        #expect(deck.add(key: order[0].key) == nil)
+        #expect(deck.added.count == 4)
+        // 한 끌기에서 begin이 여러 번 불려도 처음 정한 카드 그대로.
+        var one = DishPickerDragSession()
+        one.begin(current: "a", busy: false)
+        one.begin(current: "b", busy: false)
+        #expect(one.end().target == "a")
+        #expect(!one.started)
+    }
+
+    @Test("카드 무늬: 옆 카드는 다른 무늬 — 끝 넘기 자리 · 담고 뺀 뒤에도 (사용자 결정 2026-12-12)")
+    func neighborStylesDiffer() {
+        func check(_ styles: [Int], _ note: Comment) {
+            guard styles.count > 1 else { return }
+            for i in styles.indices {
+                let next = styles[(i + 1) % styles.count]
+                #expect(styles[i] != next, note)
+            }
+        }
+        // 차례대로 돌리기: 0…6, 0…
+        #expect(DishPickerDeck.neighborSafeStyles(positions: Array(0..<8)) == [0, 1, 2, 3, 4, 5, 6, 1])
+        // 30장: 29번(무늬 1)과 0번(무늬 0)은 원래 다르고, 29장이면 28번(0)이 0번과 같아 다음 무늬로.
+        check(DishPickerDeck.neighborSafeStyles(positions: Array(0..<30)), "30")
+        #expect(DishPickerDeck.neighborSafeStyles(positions: Array(0..<29)).last == 1)
+        // 빠진 자리 때문에 같은 무늬가 붙으면 다음 무늬로.
+        #expect(DishPickerDeck.neighborSafeStyles(positions: [0, 7, 8]) == [0, 1, 2])
+        for count in 1...40 { check(DishPickerDeck.neighborSafeStyles(positions: Array(0..<count)), "\(count)") }
+        // 실제 덱: 하나씩 담고, 몇 개 빼면서 매번 확인.
+        var deck = DishPickerDeck(seed: 7)
+        func deckStyles() -> [Int] { deck.remaining.map { deck.styleIndices[$0.key]! } }
+        check(deckStyles(), "start")
+        for step in 0..<29 {
+            deck.move(by: step % 5)
+            deck.addCurrent()
+            check(deckStyles(), "add \(step)")
+        }
+        for dish in deck.added.prefix(10) {
+            deck.remove(dish)
+            check(deckStyles(), "remove")
+        }
+    }
+
+    @Test("직접 추가할래요: 옮긴 뒤 새 줄 · 다 못 옮겼으면 토스트 · 꽉 찼으면 토스트")
+    func typeInsteadOutcome() throws {
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 0, skipped: 0) == .newRow)
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 49, skipped: 0) == .newRow)
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 50, skipped: 0) == .toast("한 주에 50개까지 적을 수 있어요"))
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 50, skipped: 3) == .toast("50줄이 다 차서 3개는 못 옮겼어요"))
+        // 옮기는 규칙은 체크와 같은 `moveDishes` (마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로).
+        _ = try store.add(name: "라면", at: now)
+        _ = try store.add(name: "", at: now.addingTimeInterval(1))
+        let dishes = Array(DishCatalog.bundled.dishes.prefix(2))
+        let result = try store.moveDishes(dishes, at: now.addingTimeInterval(2))
+        #expect(names() == ["라면"] + dishes.map(\.name) + [""])
+        #expect(store.entries(inWeekOf: now).allSatisfy { $0.weekday == nil })
+        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: store.entries(inWeekOf: now).count,
+                                                skipped: result.skipped.count) == .newRow)
+    }
+
+    @Test("들썩임 끝: 마지막 키프레임이 정확히 0으로 돌아와요 (QA 버그 2)")
+    func bounceEndsAtRest() {
+        for bounce in [DishPickerDecor.notebookBounce, DishPickerDecor.pencilBounce, DishPickerDecor.eraserBounce, DishPickerDecor.paperBounce] {
+            let timeline = KeyframeTimeline(initialValue: BounceValue()) { DishPickerDecor.keyframes(bounce) }
+            let end = timeline.value(time: timeline.duration)
+            #expect(end.y == 0)
+            #expect(end.degrees == 0)
+            #expect(timeline.value(progress: 1) == BounceValue())
+            // 중간에는 위로 튀어요.
+            #expect(timeline.value(time: bounce.delay + 0.15).y < -1)
+        }
     }
 
     @Test("다 담으면 카드 없음 · 넘겨도 멈추지 않음")

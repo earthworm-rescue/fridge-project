@@ -11,7 +11,7 @@ import DesignSystem
 /// - 가운데 카드를 **밑으로 당기면** 이번 주에 담아요 (누르기로는 담지 않아요). 담은 카드는 목록에서 빠지고,
 ///   아래 노트 · 연필 · 지우개가 들썩여요. 위 숫자 · 링이 늘어요.
 /// - 오른쪽 위 화살표(`arrow_curl`)는 담은 게 없으면 비활성, 하나라도 담으면 "선택한 메뉴 보기"로.
-/// - `직접 추가할래요 →`: 닫고 공책으로 (담은 요리는 옮기지 않아요 — 임시).
+/// - `직접 추가할래요 →`: 담은 요리를 체크와 같은 규칙으로 공책에 옮기고, 공책 새 줄에 바로 써요 (사용자 결정 2026-12-12).
 ///
 /// 선택한 메뉴 보기
 /// - 담은 카드를 담은 순서대로 흩어 놓아요 (Figma 자리 6개를 되풀이). 카드를 누르면 빠지고 추천 목록으로 돌아가요(임시).
@@ -20,7 +20,8 @@ import DesignSystem
 struct DishPickerView: View {
     @State var deck: DishPickerDeck
     let onCommit: ([DishCatalog.Dish]) -> Void
-    let onTypeInstead: () -> Void
+    /// `직접 추가할래요 →` — 담은 요리(담은 순서)를 넘겨요. 비어 있을 수도 있어요.
+    let onTypeInstead: ([DishCatalog.Dish]) -> Void
 
     enum Page: Equatable { case recommend, selected }
 
@@ -32,6 +33,10 @@ struct DishPickerView: View {
     @State private var flying: String?
     /// 담을 때마다 1씩 — 아래 노트 · 연필 · 지우개 들썩임 신호.
     @State private var bounce = 0
+    /// 지금 끌기의 기록 — 시작할 때 가운데 카드를 정해 둬요 (QA 버그 1).
+    @State private var dragSession = DishPickerDragSession()
+    /// 손가락이 화면에 있는 동안 true (끌기가 취소돼 `onEnded`가 안 오면 정리하려고).
+    @GestureState private var dragActive = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Figma 값 (화면 402×874, 위 바 아래 끝 y 118 기준).
@@ -65,8 +70,8 @@ struct DishPickerView: View {
         Double(added) / Double(MealPlanStore.maxRowsPerWeek)
     }
 
-    /// 카드 무늬: 보이는 자리 순서대로 7가지를 돌려 써요 (사용자 결정 2026-12-12).
-    /// 추천 목록 = 섞은 순서의 자리 (담아 빠져도 다른 카드 무늬는 안 바뀌어요). 선택한 메뉴 = 담은 순서의 자리.
+    /// 카드 무늬: 보이는 자리 순서대로 7가지를 돌려 써요 (사용자 결정 2026-12-12, "옆 카드는 다른 무늬").
+    /// 추천 목록 = `DishPickerDeck.styleIndices` (섞은 자리 순서, 옆 카드 · 끝 넘기 이웃과 겹치면 다음 무늬). 선택한 메뉴 = 담은 순서의 자리.
     static func style(at position: Int) -> DishCardStyle { DishCardStyle.cycling(position) }
 
     var body: some View {
@@ -126,7 +131,7 @@ struct DishPickerView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: Layout.guideWidth)
-            Button(action: onTypeInstead) {
+            Button { onTypeInstead(deck.added) } label: {
                 HStack(spacing: DSSpacing.s1) {
                     Text("직접 추가할래요")
                     // Figma `Icon` `657:22981` (20 칸, 손그림 →). 화면 그림이라 벡터 PDF로 받았어요(틴트: 글자색).
@@ -139,7 +144,7 @@ struct DishPickerView: View {
             }
             .buttonStyle(TextButtonStyle(.filled, size: .medium))
             .accessibilityLabel("직접 추가할래요")
-            .accessibilityHint("공책으로 돌아가 새 줄에 적어요")
+            .accessibilityHint("담은 요리를 공책에 옮기고, 새 줄에 적어요")
         }
     }
 
@@ -177,13 +182,14 @@ struct DishPickerView: View {
 
     private var cards: some View {
         let dragShift = axis == .horizontal ? drag.width / Layout.cardStep : 0
+        let styles = deck.styleIndices
         return ZStack {
             // 가운데 카드가 맨 위에 오게 먼 카드부터 그려요.
             ForEach(visibleCards.sorted { abs($0.offset) > abs($1.offset) }, id: \.dish.key) { item in
                 let slot = Self.carouselSlot(CGFloat(item.offset) + dragShift)
                 let isCenter = item.offset == 0
                 let pull = isCenter && axis == .vertical ? drag.height : 0
-                card(item.dish)
+                Self.card(item.dish, style: Self.style(at: styles[item.dish.key] ?? 0))
                     .scaleEffect(isCenter && flying == item.dish.key ? 0.6 : 1 - min(pull, 300) / 3000)
                     .rotationEffect(.degrees(slot.degrees))
                     .offset(x: slot.x, y: slot.y + pull)
@@ -203,6 +209,16 @@ struct DishPickerView: View {
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
         .simultaneousGesture(dragGesture)
+        .onChange(of: dragActive) { _, active in
+            guard !active else { return }
+            // 취소된 끌기(`onEnded` 없음)만 정리해요. 보통 끝난 끌기는 `onEnded`가 이미 비웠어요.
+            let token = dragSession.token
+            DispatchQueue.main.async {
+                guard dragSession.started, dragSession.token == token else { return }
+                _ = dragSession.end()
+                if flying == nil { settle() }
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(deck.current.map { "\($0.name) 카드" } ?? "추천할 요리를 다 담았어요")
         .accessibilityHint("위아래로 쓸어 넘기고, 두 번 눌러 이번 주에 담아요")
@@ -218,11 +234,6 @@ struct DishPickerView: View {
     }
 
     /// 카드 하나: 이름 · 무늬, 그림 자리(142×142)는 요리 키와 같은 이름의 에셋이 있을 때만 채워요 (사용자 결정 B: 그림 없이 이름 · 무늬).
-    private func card(_ dish: DishCatalog.Dish) -> some View {
-        let position = deck.dishes.firstIndex(where: { $0.key == dish.key }) ?? 0
-        return Self.card(dish, style: Self.style(at: position))
-    }
-
     static func card(_ dish: DishCatalog.Dish, style: DishCardStyle) -> some View {
         DishCard(dish.name, style: style) {
             if let image = illustration(for: dish) {
@@ -241,8 +252,11 @@ struct DishPickerView: View {
 
     private var dragGesture: some Gesture {
         DragGesture(minimumDistance: DishPickerGesture.tapSlop, coordinateSpace: .global)
+            .updating($dragActive) { _, active, _ in active = true }
             .onChanged { value in
-                guard flying == nil else { return }
+                // 첫 움직임에서 가운데 카드를 정해요. 카드가 떨어지는 중에 시작한 끌기는 끝까지 무시.
+                dragSession.begin(current: deck.current?.key, busy: flying != nil)
+                guard !dragSession.ignored, flying == nil else { return }
                 if axis == nil { axis = DishPickerGesture.axis(for: value.translation) }
                 switch axis {
                 case .horizontal: drag = CGSize(width: value.translation.width, height: 0)
@@ -252,11 +266,12 @@ struct DishPickerView: View {
                 }
             }
             .onEnded { value in
-                guard flying == nil else { return }
+                let session = dragSession.end()
+                guard session.started, !session.ignored, flying == nil else { return }
                 let outcome = DishPickerGesture.outcome(translation: value.translation,
                                                         predicted: value.predictedEndTranslation, axis: axis)
                 switch outcome {
-                case .add: pullAdd()
+                case .add: pullAdd(session.target)
                 case .next: move(1)
                 case .previous: move(-1)
                 case .none: settle()
@@ -289,10 +304,13 @@ struct DishPickerView: View {
     }
 
     /// 가운데 카드를 담아요: 아래(공책 쪽)로 떨어지며 사라지고, 목록에서 빠지고, 노트 · 연필 · 지우개가 들썩여요.
-    private func pullAdd() {
-        guard flying == nil, let dish = deck.current else { return }
+    /// - Parameter key: 끌기를 시작할 때 가운데였던 카드 (없으면 지금 가운데 카드). 떨어지는 0.2초 뒤에도 이 카드를 담아요.
+    private func pullAdd(_ key: String? = nil) {
+        guard flying == nil else { return }
+        let target = key.flatMap { key in deck.remaining.first { $0.key == key } } ?? deck.current
+        guard let dish = target else { return }
         let finish = {
-            deck.addCurrent()
+            deck.add(key: dish.key)
             drag = .zero
             axis = nil
             flying = nil
@@ -358,18 +376,9 @@ struct DishPickerView: View {
     private var selected: some View {
         VStack(spacing: 0) {
             TopBar {
-                // Figma `1598:30619`: `bg/muted` 40 원 + `Icon/stroke/arrow_curl_left` 24 (= `arrow_curl` 좌우 뒤집기).
-                // 손으로 그린 위 바라 `Button/Icon`에 같은 변형이 없어서 화면에서 그려요.
-                Button { show(.recommend) } label: {
-                    DSIcon.arrowCurl.view(side: DSSize.s6)
-                        .foregroundStyle(DSColor.Icon.secondary)
-                        .scaleEffect(x: -1, y: 1)
-                        .frame(width: DSSize.s10, height: DSSize.s10)
-                        .background(Circle().fill(DSColor.Background.muted))
-                        .contentShape(Rectangle().inset(by: -IconButtonStyle.accentHitOutset))
-                }
-                .buttonStyle(PressDimStyle())
-                .accessibilityLabel("뒤로")
+                // Figma `1598:30619`: `Button/Icon` Style=Muted(`1629:23463`) + `Icon/stroke/arrow_curl_left` 24.
+                // DS에 `arrow_curl_left` 그림이 없어 `arrow_curl`을 좌우로 뒤집어 써요 (모양 같음).
+                IconButton(.arrowCurl, label: "뒤로", style: .muted, mirrored: true) { show(.recommend) }
                 .accessibilityHint("추천 화면으로 돌아가요. 담은 요리는 그대로예요")
             } trailing: {
                 counter
@@ -493,9 +502,30 @@ enum DishPickerDecor {
     static let pencilBounce = Bounce(delay: 0.05, height: 18, degrees: 6)
     static let eraserBounce = Bounce(delay: 0.1, height: 16, degrees: -8)
     static let paperBounce = Bounce(delay: 0.08, height: 10, degrees: 1.5)
+
+    /// 들썩임 키프레임. 마지막 칸은 정해진 시간 끝에 **정확히 0**에 닿는 `CubicKeyframe`이에요
+    /// (예전 `SpringKeyframe(.smooth)`는 시간 안에 다 못 가서 1–3pt 위에 멈췄어요 — QA 버그 2).
+    @KeyframesBuilder<BounceValue>
+    static func keyframes(_ bounce: Bounce) -> some Keyframes<BounceValue> {
+        let d = Bounce.duration
+        // 0초짜리 키프레임은 값이 NaN이 되어 그림이 사라져요 — 기다림은 아주 짧아도 0보다 크게.
+        KeyframeTrack(\.y) {
+            LinearKeyframe(0, duration: max(bounce.delay, 0.01))
+            SpringKeyframe(-bounce.height, duration: d * 0.3, spring: .snappy)
+            SpringKeyframe(0, duration: d * 0.25, spring: .bouncy)
+            SpringKeyframe(-bounce.height / 3, duration: d * 0.2, spring: .snappy)
+            CubicKeyframe(0, duration: d * 0.25)
+        }
+        KeyframeTrack(\.degrees) {
+            LinearKeyframe(0, duration: max(bounce.delay, 0.01))
+            SpringKeyframe(bounce.degrees, duration: d * 0.3, spring: .snappy)
+            SpringKeyframe(-bounce.degrees / 2, duration: d * 0.35, spring: .bouncy)
+            CubicKeyframe(0, duration: d * 0.35)
+        }
+    }
 }
 
-private struct BounceValue {
+struct BounceValue: Equatable {
     var y: CGFloat = 0
     var degrees: Double = 0
 }
@@ -510,21 +540,7 @@ private extension View {
                     .rotationEffect(.degrees(value.degrees))
                     .offset(y: value.y)
             } keyframes: { _ in
-                let d = DishPickerDecor.Bounce.duration
-                // 0초짜리 키프레임은 값이 NaN이 되어 그림이 사라져요 — 기다림은 아주 짧아도 0보다 크게.
-                KeyframeTrack(\.y) {
-                    LinearKeyframe(0, duration: max(bounce.delay, 0.01))
-                    SpringKeyframe(-bounce.height, duration: d * 0.3, spring: .snappy)
-                    SpringKeyframe(0, duration: d * 0.25, spring: .bouncy)
-                    SpringKeyframe(-bounce.height / 3, duration: d * 0.2, spring: .snappy)
-                    SpringKeyframe(0, duration: d * 0.25, spring: .smooth)
-                }
-                KeyframeTrack(\.degrees) {
-                    LinearKeyframe(0, duration: max(bounce.delay, 0.01))
-                    SpringKeyframe(bounce.degrees, duration: d * 0.3, spring: .snappy)
-                    SpringKeyframe(-bounce.degrees / 2, duration: d * 0.35, spring: .bouncy)
-                    SpringKeyframe(0, duration: d * 0.35, spring: .smooth)
-                }
+                DishPickerDecor.keyframes(bounce)
             }
         } else {
             self
@@ -533,5 +549,5 @@ private extension View {
 }
 
 #Preview("Dish Picker") {
-    DishPickerView(deck: DishPickerDeck(seed: 1), onCommit: { _ in }, onTypeInstead: {})
+    DishPickerView(deck: DishPickerDeck(seed: 1), onCommit: { _ in }, onTypeInstead: { _ in })
 }

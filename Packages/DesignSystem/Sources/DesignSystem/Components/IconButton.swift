@@ -7,10 +7,16 @@ import SwiftUI
 ///   바탕 `bg/accent` · 눌림 `bg/accent-pressed` · 비활성 `bg/disabled`. 식단표 `+` · 카드 고르기 체크.
 /// - Tinted (식단표 키보드 내리기 체크, 화면 `657:24954`의 `1583:25311`): 원 44pt(`Size/11`), 아이콘 20pt(`Size/5`),
 ///   색은 `Button/Text` Tinted(`TextButtonStyle(.tinted)`)와 같은 토큰 — 바탕 `Background.tinted` · 눌림 `tintedPressed`,
-///   아이콘 `Icon.onTinted`, 아래 테 4 `Shadow.tinted` (Figma `Style=Tinted` `1588:22461` · 눌림 `1588:22488` · 비활성 `1588:22496`). 비활성은 바탕 `Background.disabled` · 테 `Shadow.neutral` · 아이콘 `Text.onDisabled`.
+///   아이콘 `Icon.onTinted`, 아래 테 4 `Shadow.tinted` (Figma `Style=Tinted` `1588:22461` · 눌림 `1588:22488` · 비활성 `1588:22496`). 비활성은 바탕 `Background.disabled` · 테 `Shadow.neutral` · 아이콘 `Icon.onDisabled`.
 ///   Figma 안쪽 여백은 좌우 16 · 위아래 8이지만 크기를 44×44로 고정해 아이콘이 가운데(12, 12)에 와요 — 그 모양 그대로예요.
+/// - Muted (Figma `Style=Muted` `1629:23463`, 사용자 결정 2026-12-12): Accent와 같은 크기 — 원 40pt(`Size/10`, 안쪽 8), 아이콘 24pt(`Size/6`),
+///   바탕 `bg/muted`(gray/200), 아이콘 `icon/secondary`(gray/600). 누르는 영역 44. 카드 고르기 "선택한 메뉴 보기" 뒤로.
+///   눌림 · 비활성은 Figma에 없어서 다른 스타일 규칙을 따라요: 눌림 = 바탕 한 단계 진하게(Subtle gray/100 → gray/200, Accent rose/300 → rose/400와 같이
+///   gray/200 → `primitive/gray/300`, 이름 붙은 semantic 토큰이 없어 primitive), 비활성 = `bg/disabled` + 아이콘 `icon/on-disabled`.
+/// - 비활성 아이콘은 모든 스타일이 `icon/on-disabled`(gray/500, 사용자 결정 2026-12-12 — Figma Disabled 변형 4개와 같음).
+///   Subtle · Plain은 Figma대로 아이콘을 40% 투명도로 한 번 더 흐려요(`disabledIconOpacity`).
 public struct IconButton: View {
-    public enum Style: CaseIterable, Sendable { case subtle, plain, accent, tinted }
+    public enum Style: CaseIterable, Sendable { case subtle, plain, accent, tinted, muted }
 
     /// 그리는 원 지름 — Subtle · Plain 28 (`Size/7`).
     public static let diameter: CGFloat = DSSize.s7
@@ -20,7 +26,7 @@ public struct IconButton: View {
     /// 스타일별 원 지름 — Accent 40 (`Size/10`).
     public static func diameter(_ style: Style) -> CGFloat {
         switch style {
-        case .accent: DSSize.s10
+        case .accent, .muted: DSSize.s10
         case .tinted: DSSize.s11
         case .subtle, .plain: diameter
         }
@@ -28,8 +34,9 @@ public struct IconButton: View {
     /// Tinted 아래 테 두께 4 (`Button/Text` Large · Medium과 같음).
     public static let tintedRimHeight: CGFloat = DSSpacing.s1
     /// 스타일별 아이콘 크기 — Accent 24 (`Size/6`).
-    public static func iconSize(_ style: Style) -> CGFloat { style == .accent ? DSSize.s6 : iconSize }
+    public static func iconSize(_ style: Style) -> CGFloat { style == .accent || style == .muted ? DSSize.s6 : iconSize }
     let icon: DSIcon
+    let mirrored: Bool
     let label: String
     @Environment(\.isEnabled) private var isEnabled
     let style: Style
@@ -38,8 +45,11 @@ public struct IconButton: View {
     /// - Parameters:
     ///   - icon: Figma 아이콘 그림. 선 아이콘은 `Icon.secondary`로 칠하고, 그림 아이콘은 원래 색 그대로예요.
     ///   - label: VoiceOver 이름.
-    public init(_ icon: DSIcon, label: String, style: Style = .subtle, action: @escaping () -> Void) {
+    ///   - mirrored: 아이콘을 좌우로 뒤집어요 (예: Figma `arrow_curl_left` = `arrow_curl` 뒤집기).
+    public init(_ icon: DSIcon, label: String, style: Style = .subtle, mirrored: Bool = false,
+                action: @escaping () -> Void) {
         self.icon = icon
+        self.mirrored = mirrored
         self.label = label
         self.style = style
         self.action = action
@@ -51,6 +61,8 @@ public struct IconButton: View {
             icon.view(side: Self.iconSize(style))
                 // 선 아이콘만 칠해져요 (그림은 원래 색)
                 .foregroundStyle(IconButtonStyle.foreground(style, isEnabled: isEnabled))
+                .opacity(IconButtonStyle.iconOpacity(style, isEnabled: isEnabled))
+                .scaleEffect(x: mirrored ? -1 : 1, y: 1)
         }
         .buttonStyle(IconButtonStyle(style))
         .accessibilityLabel(label)
@@ -93,8 +105,8 @@ public struct IconButtonStyle: ButtonStyle {
         let drawn = configuration.label
             .frame(width: side, height: side)
             .background(Circle().fill(Self.background(style, pressed: configuration.isPressed, isEnabled: isEnabled)))
-        if style == .accent {
-            // Accent(40)는 자리를 그리는 원 크기 40으로만 차지하고, 누르는 영역만 사방 2씩 넓혀 44로 둬요.
+        if style == .accent || style == .muted {
+            // Accent · Muted(40)는 자리를 그리는 원 크기 40으로만 차지하고, 누르는 영역만 사방 2씩 넓혀 44로 둬요.
             // (자리까지 44면 위 바에서 `+`가 Figma보다 2pt 안쪽 · 카운터와 사이 10이 돼요 — 식단표 QA D1.)
             drawn.contentShape(Rectangle().inset(by: -Self.accentHitOutset))
         } else {
@@ -116,17 +128,34 @@ public struct IconButtonStyle: ButtonStyle {
             guard isEnabled else { return DSColor.Background.disabled }
             return pressed ? DSColor.Background.accentPressed : DSColor.Background.accent
         }
+        if style == .muted {
+            guard isEnabled else { return DSColor.Background.disabled }
+            return pressed ? mutedPressed : DSColor.Background.muted
+        }
         if pressed { return DSColor.Background.subtlePressed }
         return style == .subtle ? DSColor.Background.subtle : .clear
     }
 
-    /// 아이콘 색. Tinted는 Figma `1588:22461` `icon/on-tinted` (= `Button/Text` Tinted 글자와 같은 red500), 비활성 `text/on-disabled` (`1588:22496`).
+    /// Muted 눌림 바탕 — `bg/muted`(gray/200)보다 한 단계 진하게. Figma에 눌림 변형 · semantic 토큰이 없어 primitive (임시).
+    public static let mutedPressed = DSColor.Primitive.gray300
+
+    /// 아이콘 색. Tinted는 Figma `1588:22461` `icon/on-tinted` (= `Button/Text` Tinted 글자와 같은 red500).
+    /// 비활성은 모든 스타일 `icon/on-disabled` (Figma Disabled 변형 Subtle · Accent · Plain · Tinted, 2026-12-12).
     static func foreground(_ style: IconButton.Style, isEnabled: Bool = true) -> Color {
+        guard isEnabled else { return DSColor.Icon.onDisabled }
         switch style {
-        case .accent: DSColor.Icon.inverse
-        case .tinted: isEnabled ? DSColor.Icon.onTinted : DSColor.Text.onDisabled
-        case .subtle, .plain: DSColor.Icon.secondary
+        case .accent: return DSColor.Icon.inverse
+        case .tinted: return DSColor.Icon.onTinted
+        case .muted, .subtle, .plain: return DSColor.Icon.secondary
         }
+    }
+
+    /// Subtle · Plain 비활성 아이콘 투명도 (Figma 40%).
+    public static let disabledIconOpacity: Double = 0.4
+
+    static func iconOpacity(_ style: IconButton.Style, isEnabled: Bool) -> Double {
+        guard !isEnabled else { return 1 }
+        return style == .subtle || style == .plain ? disabledIconOpacity : 1
     }
 
     /// Tinted 아래 테 색 (`Button/Text` Tinted와 같음).
@@ -187,6 +216,7 @@ public struct PressDimStyle: ButtonStyle {
         IconButton(.plus, label: "요리 카드 고르기", style: .accent) {}
         IconButton(.plus, label: "요리 카드 고르기", style: .accent) {}.disabled(true)
         IconButton(.check, label: "키보드 내리기", style: .tinted) {}
+        IconButton(.arrowCurl, label: "뒤로", style: .muted, mirrored: true) {}
         IconPair {
             Button {} label: { IconPairLabel(.plus) }.accessibilityLabel("재료 추가")
         } trailing: {

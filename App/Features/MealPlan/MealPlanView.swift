@@ -451,11 +451,11 @@ struct MealPlanView: View {
 
     // MARK: 동작
 
-    private func startNew() {
+    private func startNew(allowsTooltip: Bool = true) {
         guard !isFull else { return }
         if editing != nil { commit() }
         guard entries.count < MealPlanStore.maxRowsPerWeek else { return }
-        if entries.isEmpty, !tooltipShown {
+        if allowsTooltip, entries.isEmpty, !tooltipShown {
             // 첫 방문 · 첫 입력 때 한 번만 (명세 10-17).
             tooltipShown = true
             showsTooltip = true
@@ -769,14 +769,37 @@ struct MealPlanView: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { picker = nil }
     }
 
-    /// `직접 추가할래요 →`: 닫고 공책 새 줄에 커서 + 키보드. 꽉 찼으면 닫고 토스트.
-    private func typeInsteadOfPicker() {
-        closePicker()
-        guard !isFull else {
-            show(MealToast(message: Self.pageFullMessage, icon: nil))
-            return
+    /// `직접 추가할래요 →` 다음에 할 일 — 순수 계산 (사용자 결정 2026-12-12).
+    enum TypeInsteadOutcome: Equatable {
+        /// 공책 맨 아래 새 줄에 커서 + 키보드.
+        case newRow
+        case toast(String)
+    }
+
+    /// - Parameters:
+    ///   - rowsAfterMove: 담은 요리를 옮긴 뒤 이번 주 줄 수 (빈 줄 포함).
+    ///   - skipped: 50줄이 차서 못 옮긴 요리 수.
+    static func typeInsteadOutcome(rowsAfterMove: Int, skipped: Int) -> TypeInsteadOutcome {
+        if skipped > 0 { return .toast(movePartlyFullMessage(skipped: skipped)) }
+        if rowsAfterMove >= MealPlanStore.maxRowsPerWeek { return .toast(pageFullMessage) }
+        return .newRow
+    }
+
+    /// `직접 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 50줄)으로 옮기고,
+    /// 닫고 공책 맨 아래 새 줄에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
+    private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
+        var skipped = 0
+        if !dishes.isEmpty {
+            skipped = ((try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)).skipped.count
         }
-        startNew()
+        closePicker()
+        // `entries`(Query)는 다음 그리기에서야 늘어나서, 줄 수는 저장소에서 바로 세요.
+        let rows = store.entries(inWeekOf: .now).count
+        switch Self.typeInsteadOutcome(rowsAfterMove: rows, skipped: skipped) {
+        case .toast(let message): show(MealToast(message: message, icon: nil))
+        // 옮긴 요리가 있으면 빈 공책이 아니라서 첫 입력 툴팁은 띄우지 않아요.
+        case .newRow: startNew(allowsTooltip: dishes.isEmpty)
+        }
     }
 
     private func importLastWeek() {

@@ -52,9 +52,19 @@ struct DishPickerDeck: Equatable {
     @discardableResult
     mutating func addCurrent() -> DishCatalog.Dish? {
         guard let dish = current else { return nil }
+        return add(key: dish.key)
+    }
+
+    /// 정한 요리를 담아요 (끌기를 시작할 때 가운데였던 카드 — QA 버그 1). 목록에서 빠지고, 그 오른쪽 카드가 가운데로 와요.
+    /// 이미 담았거나 없는 요리면 아무것도 안 해요(nil).
+    @discardableResult
+    mutating func add(key: String) -> DishCatalog.Dish? {
+        let list = remaining
+        guard let at = list.firstIndex(where: { $0.key == key }) else { return nil }
+        let dish = list[at]
         added.append(dish)
-        let count = remaining.count
-        index = count == 0 ? 0 : Self.wrap(index, count: count)
+        let count = list.count - 1
+        index = count == 0 ? 0 : Self.wrap(at, count: count)
         return dish
     }
 
@@ -70,9 +80,70 @@ struct DishPickerDeck: Equatable {
         }
     }
 
+    /// 넘기는 목록(`remaining`)의 카드 무늬 번호(0–6, `DishCardStyle.cycling`) — 요리 키별 (사용자 결정 2026-12-12 "옆 카드는 다른 무늬").
+    var styleIndices: [String: Int] {
+        let list = remaining
+        let positions = list.map { dish in dishes.firstIndex(where: { $0.key == dish.key }) ?? 0 }
+        let styles = Self.neighborSafeStyles(positions: positions)
+        return Dictionary(uniqueKeysWithValues: zip(list.map(\.key), styles))
+    }
+
+    /// 무늬 정하기 — 순수 계산. 섞은 자리 순서대로 7가지를 돌려 쓰되(담아 빠져도 다른 카드 무늬는 되도록 그대로),
+    /// 바로 옆(앞) 카드와 같으면 다음 무늬로 넘어가요. 마지막 카드는 끝 넘기로 붙는 첫 카드와도 달라야 해요.
+    /// - Parameter positions: 넘기는 목록 순서대로, 각 카드의 섞은 자리.
+    static func neighborSafeStyles(positions: [Int], styleCount: Int = 7) -> [Int] {
+        var result: [Int] = []
+        result.reserveCapacity(positions.count)
+        for (i, position) in positions.enumerated() {
+            var style = wrap(position, count: styleCount)
+            let previous = result.last
+            // 3장 이상일 때만 마지막의 오른쪽 이웃이 첫 카드 (2장이면 첫 카드 = 앞 카드).
+            let wrapNeighbor = i == positions.count - 1 && positions.count > 2 ? result.first : nil
+            var tries = 0
+            while (style == previous || style == wrapNeighbor), tries < styleCount {
+                style = (style + 1) % styleCount
+                tries += 1
+            }
+            result.append(style)
+        }
+        return result
+    }
+
     static func wrap(_ value: Int, count: Int) -> Int {
         ((value % count) + count) % count
     }
+}
+
+/// 끌기 한 번의 기록 (순수 계산 — 테스트로 확인해요, QA 버그 1 "빠르게 여러 번 당기면 다른 요리가 담김").
+/// - 끌기가 **시작될 때** 가운데 카드를 담을 대상으로 정해 두고, 손을 뗄 때 그 카드를 담아요 (그 사이 덱 자리가 바뀌어도 같은 카드).
+/// - 카드가 떨어지는 동안(약 0.2초) 시작한 끌기는 끝날 때까지 통째로 무시해요 (담지도 넘기지도 않아요).
+struct DishPickerDragSession: Equatable {
+    private(set) var started = false
+    /// 떨어지는 중에 시작한 끌기.
+    private(set) var ignored = false
+    /// 시작할 때 가운데 카드 키.
+    private(set) var target: String?
+    /// 끌기마다 다른 번호 (취소된 끌기를 늦게 정리할 때 같은 끌기인지 봐요).
+    private(set) var token = 0
+
+    /// 끌기의 첫 움직임에서 한 번만 정해요. 이미 시작했으면 그대로.
+    mutating func begin(current: String?, busy: Bool) {
+        guard !started else { return }
+        started = true
+        ignored = busy
+        target = busy ? nil : current
+        token &+= 1
+    }
+
+    /// 손을 뗐어요: 기록을 돌려주고 비워요 (번호는 이어서 써요).
+    mutating func end() -> DishPickerDragSession {
+        let ended = self
+        self = DishPickerDragSession(token: token)
+        return ended
+    }
+
+    private init(token: Int) { self.token = token }
+    init() {}
 }
 
 /// 씨앗이 같으면 같은 수를 내는 난수 (SplitMix64). 기기 · 실행이 달라도 같아요.
