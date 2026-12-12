@@ -65,7 +65,7 @@ struct MealRowSwipeTests {
         try store.setDone(c, true, at: now)
         let seed = c.strokeSeed
         let toast = try #require(MealPlanView.markDone([a, b, c], in: store))
-        #expect(toast.message == "요리 2개를 완료했어요.")
+        #expect(CountText.visible(toast.message) == "요리 2개를 완료했어요.")
         MealUndo.undoAll(toast.undo, in: store)
         #expect(!a.isDone && !b.isDone)
         #expect(c.isDone && c.strokeSeed == seed)

@@ -37,13 +37,13 @@ struct AddedElsewhereNoticeTests {
     @Test("여러 개, 한 공간: \"2개는 냉장에 넣었어요\"")
     func severalOneSpace() {
         #expect(AddedElsewhereNotice.message(addedKeys: ["milk", "egg"], currentSpace: .pantry, catalog: catalog)
-                == "2개는 냉장에 넣었어요")
+                .map(CountText.visible) == "2개는 냉장에 넣었어요")
     }
 
     @Test("두 공간 이상: \"3개는 다른 공간에 넣었어요\"")
     func severalSpaces() {
         #expect(AddedElsewhereNotice.message(addedKeys: ["milk", "egg", "frozen_strawberry"], currentSpace: .pantry,
-                                             catalog: catalog) == "3개는 다른 공간에 넣었어요")
+                                             catalog: catalog).map(CountText.visible) == "3개는 다른 공간에 넣었어요")
     }
 
     @Test("공간 이름은 표시 이름(바꾼 이름)을 써요")

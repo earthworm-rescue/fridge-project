@@ -13,9 +13,28 @@ struct HostedToast: Equatable {
     /// 이보다 아래로는 내려가지 않아요 (토스트 아래 끝 ~ 화면 아래 끝). 화면에 탭 바 위로 떠 있는 것(식단표 가져오기 카드)이 있을 때만.
     /// 자리는 보통 앱 공통 규칙(`Toast.bottomInset` — 탭 바 영역(알약 위 12) 위 8, 탭 바가 없으면 아래에서 40)을 앱 틀이 정해요.
     var minBottom: CGFloat?
+    /// 올린 화면이 탭 바를 숨기고 있지 않다고 아는지. 앱 틀의 탭 바 숨김 값(`AppTabBarHiddenKey`)은 숨겨 달라던 화면(카드 고르기)이
+    /// 사라지는 애니메이션이 끝난 다음에야 풀려요 — 그 사이에 뜬 토스트가 '탭 바 없음' 자리(아래 40)에 먼저 그려졌다가 100으로 튀지 않게,
+    /// 이 값이 true면 숨김 값을 기다리지 않고 처음부터 탭 바 규칙 자리에 그려요 (QA 2026-12-13).
+    var tabBarShown = false
+    /// 아래에서 밀려 올라오지 않고 제자리(규칙 자리)에서 나타나고 사라져요. 화면이 바뀌는 순간(카드 고르기 → 공책) 뜨는 토스트는
+    /// 밀려 올라오는 길(아래 끝 → 100)이 '아래 자리에 떴다가 위로 튐'으로 보여서, 처음 보이는 프레임부터 제자리에 둬요 (QA 2026-12-13).
+    /// 다른 토스트(삭제 · 완료 · 꽉 참 등)는 전처럼 밀려 올라와요.
+    var appearsInPlace = false
 
     static func == (lhs: HostedToast, rhs: HostedToast) -> Bool {
-        lhs.id == rhs.id && lhs.minBottom == rhs.minBottom
+        lhs.id == rhs.id && lhs.minBottom == rhs.minBottom && lhs.tabBarShown == rhs.tabBarShown
+            && lhs.appearsInPlace == rhs.appearsInPlace
+    }
+
+    /// 나타나고 사라지는 모습.
+    static func transition(appearsInPlace: Bool) -> AnyTransition {
+        appearsInPlace ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+    }
+
+    /// 토스트 자리에 쓸 탭 바 위 끝 (순수 계산): 앱 틀이 탭 바를 숨겼고 화면도 탭 바가 보인다고 하지 않으면 nil(탭 바 없음).
+    static func tabBarTop(_ top: CGFloat?, hidden: Bool, tabBarShown: Bool) -> CGFloat? {
+        hidden && !tabBarShown ? nil : top
     }
 
     /// 토스트 아래 끝 ~ 화면 아래 끝 (순수 계산): 앱 공통 규칙 자리와 `minBottom` 중 높은 쪽.
@@ -44,8 +63,10 @@ extension View {
     }
 
     /// 안쪽 화면이 올린 토스트를 이 뷰 맨 위(탭 바 위)에 그려요. 앱 틀에서 한 번만 써요.
-    /// - Parameter tabBarTop: 탭 바(유리 배경) 위 끝의 화면 y (`.global`). 탭 바가 안 보이면 `nil` → 아래에서 40.
-    func hostedToastLayer(tabBarTop: CGFloat?) -> some View {
+    /// - Parameters:
+    ///   - tabBarTop: 탭 바(유리 배경) 위 끝의 화면 y (`.global`).
+    ///   - tabBarHidden: 탭 화면이 탭 바를 숨겨 달라고 했는지 — 숨겼으면 아래에서 40 (토스트가 `tabBarShown`이면 빼고).
+    func hostedToastLayer(tabBarTop: CGFloat?, tabBarHidden: Bool) -> some View {
         overlayPreferenceValue(HostedToastKey.self) { toast in
             GeometryReader { proxy in
             let screenBottom = proxy.frame(in: .global).maxY
@@ -54,9 +75,12 @@ extension View {
                     Toast(message: toast.message, icon: toast.icon,
                           actionTitle: toast.actionTitle, action: toast.action)
                         .padding(.horizontal, DSSpacing.s5)
-                        .padding(.bottom, HostedToast.bottom(tabBarHeight: HostedToast.tabBarHeight(top: tabBarTop, screenBottom: screenBottom),
-                                                             minBottom: toast.minBottom))
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .padding(.bottom, HostedToast.bottom(
+                            tabBarHeight: HostedToast.tabBarHeight(
+                                top: HostedToast.tabBarTop(tabBarTop, hidden: tabBarHidden, tabBarShown: toast.tabBarShown),
+                                screenBottom: screenBottom),
+                            minBottom: toast.minBottom))
+                        .transition(HostedToast.transition(appearsInPlace: toast.appearsInPlace))
                         .id(toast.id)
                 }
             }

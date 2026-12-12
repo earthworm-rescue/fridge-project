@@ -535,7 +535,11 @@ struct MealPlanView: View {
         return HostedToast(id: toast.id, message: toast.message, icon: toast.icon.map { .icon($0) },
                            actionTitle: toast.undo.isEmpty ? nil : "실행취소",
                            action: toast.undo.isEmpty ? nil : { undo(toast) },
-                           minBottom: minBottom)
+                           minBottom: minBottom,
+                           // 탭 바를 숨기는 건 카드 고르기(선택한 메뉴 보기)뿐 — 닫혀 있으면 탭 바가 보여요. 고르기를 닫으며 띄운
+                           // 담았어요 토스트도 처음부터 탭 바 위 자리에 (앱 틀의 숨김 값은 고르기가 다 사라진 뒤에 풀려요, QA 2026-12-13).
+                           tabBarShown: picker == nil,
+                           appearsInPlace: toast.appearsInPlace)
     }
 
     private func show(_ new: MealToast) {
@@ -856,7 +860,7 @@ struct MealPlanView: View {
     static let deletedMessage = "요리를 삭제했어요."
     /// (임시) 완료 실행취소 토스트 — Figma에 시안이 없어 삭제 토스트 문구에 맞췄어요 (`docs/decisions.md` 미정).
     static func completedMessage(count: Int) -> String {
-        count == 1 ? "요리를 완료했어요." : "요리 \(count)개를 완료했어요."
+        count == 1 ? "요리를 완료했어요." : "요리 \(CountText.count(count, "개를")) 완료했어요."
     }
     /// 그은 줄을 눌렀을 때 (사용자가 고른 문구).
     static let doneLockedMessage = "다 만든 요리는 고칠 수 없어요"
@@ -864,7 +868,7 @@ struct MealPlanView: View {
     /// 지우개 · 삭제 실행취소 토스트 문구 (사용자 결정 2026-12-12, Figma '식단표/메인/식단추가'): 한 줄 "요리를 삭제했어요.",
     /// 여러 줄 "요리 n개를 삭제했어요." (전 "N줄을 지웠어요"). 줄 밀기 삭제도 같은 문구.
     static func erasedMessage(count: Int) -> String {
-        count == 1 ? deletedMessage : "요리 \(count)개를 삭제했어요."
+        count == 1 ? deletedMessage : "요리 \(CountText.count(count, "개를")) 삭제했어요."
     }
 
     /// 지우개가 움직였어요: 문지른 줄은 지워요 — 그은 줄도 줄째 (사용자 실기기 결정 2026-12-11 "요리 자체를 지우기", 10-11 · 12).
@@ -956,11 +960,11 @@ struct MealPlanView: View {
     // MARK: 요리 카드 고르기 (3단계, 명세 10-14 · 10-15)
 
     /// 줄이 꽉 찼을 때 (직접 써서 추가할래요). 숫자는 `MealPlanStore.maxDishesPerWeek`(99).
-    static let pageFullMessage = "한 주에 \(MealPlanStore.maxDishesPerWeek)개까지 적을 수 있어요."
+    static let pageFullMessage = "한 주에 \(CountText.count(MealPlanStore.maxDishesPerWeek, "개까지")) 적을 수 있어요."
 
     /// 선택한 메뉴를 옮길 때 요리 99개가 차서 못 넣은 요리가 있을 때. (2026-12-12: 빈 줄은 안 세서 "99줄" → "99개")
     static func movePartlyFullMessage(skipped: Int) -> String {
-        "\(MealPlanStore.maxDishesPerWeek)개가 다 차서 \(skipped)개는 못 옮겼어요."
+        "\(CountText.count(MealPlanStore.maxDishesPerWeek, "개가")) 다 차서 \(CountText.count(skipped, "개는")) 못 옮겼어요."
     }
 
     /// 카드 고르기 체크 · `직접 써서 추가할래요 →` 뒤 도착 (사용자 결정 2026-12-13 A안): 옮긴 줄이 있으면 강조 + "요리 n개를 담았어요."
@@ -978,14 +982,15 @@ struct MealPlanView: View {
 
     /// 도착 토스트 — 순수 계산. 옮긴 게 있으면 "요리 n개를 담았어요." (+ `extra`) · 체크 동그라미 · 실행취소(옮긴 줄을 한꺼번에 빼요).
     /// 옮긴 게 없으면 `extra`만 (실행취소 없음), 그것도 없으면 nil (토스트 없음).
+    /// 둘 다 고르기 화면이 사라지는 동안 뜨니 밀려 올라오지 않고 탭 바 위 제자리에서 나타나요 (`appearsInPlace`, QA 2026-12-13).
     static func arrivalToast(insertedIDs: [UUID], extra: String?) -> MealToast? {
         if !insertedIDs.isEmpty { return MealToast(moving: insertedIDs, extra: extra) }
-        return extra.map { MealToast(message: $0, icon: nil) }
+        return extra.map { MealToast(message: $0, icon: nil, appearsInPlace: true) }
     }
 
     /// (임시) 도착 토스트 문구 — 사용자 결정 2026-12-13 "요리 n개를 담았어요." + 같이 알릴 말을 한 칸 띄워 붙여요.
     static func movedMessage(count: Int, extra: String? = nil) -> String {
-        let moved = "요리 \(count)개를 담았어요."
+        let moved = "요리 \(CountText.count(count, "개를")) 담았어요."
         return extra.map { "\(moved) \($0)" } ?? moved
     }
 
@@ -1162,11 +1167,14 @@ struct MealToast: Equatable {
     let message: String
     let icon: DSIcon?
     var undo: [MealUndo] = []
+    /// 밀려 올라오지 않고 제자리에서 나타나요 — 카드 고르기에서 공책으로 넘어오며 뜨는 도착 토스트 (`HostedToast.appearsInPlace`).
+    var appearsInPlace = false
 
-    init(message: String, icon: DSIcon?, undo: [MealUndo] = []) {
+    init(message: String, icon: DSIcon?, undo: [MealUndo] = [], appearsInPlace: Bool = false) {
         self.message = message
         self.icon = icon
         self.undo = undo
+        self.appearsInPlace = appearsInPlace
     }
 
     /// 지우개 · 삭제 실행취소 토스트: 휴지통 + "요리를 삭제했어요." + 실행취소 (Figma `663:25902`).
@@ -1190,7 +1198,7 @@ struct MealToast: Equatable {
     /// "담았어요" 토스트와 같은 그림) + "요리 n개를 담았어요." + 실행취소 — 옮긴 줄을 한꺼번에 빼요.
     init(moving ids: [UUID], extra: String? = nil) {
         self.init(message: MealPlanView.movedMessage(count: ids.count, extra: extra), icon: .checkCircle,
-                  undo: ids.map { .inserted($0) })
+                  undo: ids.map { .inserted($0) }, appearsInPlace: true)
     }
 }
 

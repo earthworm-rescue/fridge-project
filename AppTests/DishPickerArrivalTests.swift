@@ -44,7 +44,7 @@ struct DishPickerArrivalTests {
         let moved = try store.moveDishes(dishes, at: now.addingTimeInterval(4))
         #expect(moved.insertedIDs.count == 4)
         let toast = try #require(MealPlanView.arrivalToast(insertedIDs: moved.insertedIDs, extra: nil))
-        #expect(toast.message == "요리 4개를 담았어요.")
+        #expect(CountText.visible(toast.message) == "요리 4개를 담았어요.")
         #expect(toast.icon == .checkCircle)
         #expect(toast.undo == moved.insertedIDs.map { .inserted($0) })
         #expect(snapshot().count == before.count + 4)
@@ -57,8 +57,8 @@ struct DishPickerArrivalTests {
         let empty = try store.moveDishes([], at: now)
         #expect(empty.insertedIDs.isEmpty)
         #expect(MealPlanView.arrivalToast(insertedIDs: empty.insertedIDs, extra: nil) == nil)
-        let capOnly = try #require(MealPlanView.arrivalToast(insertedIDs: [], extra: "99개가 다 차서 2개는 못 옮겼어요."))
-        #expect(capOnly.message == "99개가 다 차서 2개는 못 옮겼어요.")
+        let capOnly = try #require(MealPlanView.arrivalToast(insertedIDs: [], extra: MealPlanView.movePartlyFullMessage(skipped: 2)))
+        #expect(CountText.visible(capOnly.message) == "99개가 다 차서 2개는 못 옮겼어요.")
         #expect(capOnly.undo.isEmpty)
     }
 
@@ -70,7 +70,7 @@ struct DishPickerArrivalTests {
         #expect(moved.inserted == 2 && moved.skipped.count == 3)
         let extra = MealPlanView.commitToastMessage(skipped: moved.skipped.count)
         let toast = try #require(MealPlanView.arrivalToast(insertedIDs: moved.insertedIDs, extra: extra))
-        #expect(toast.message == "요리 2개를 담았어요. 99개가 다 차서 3개는 못 옮겼어요.")
+        #expect(CountText.visible(toast.message) == "요리 2개를 담았어요. 99개가 다 차서 3개는 못 옮겼어요.")
         #expect(toast.undo.count == 2)
     }
 
