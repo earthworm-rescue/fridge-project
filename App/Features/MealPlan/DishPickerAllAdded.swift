@@ -65,10 +65,10 @@ struct DishPickerAllAdded: Equatable {
     /// 종이비행기 `1638:40078` 233.299×177.546, 위 끝 = 위 바 아래 193.35, 가로 가운데(+0.65는 무시).
     static let planeSize = CGSize(width: 233.299, height: 177.546)
     static let planeTop: CGFloat = 193.35
-    /// 비행 자국 `1639:40410` — 31.06° 돌린 감싸개 78.163×104.391를 그대로 받은 PDF. 중심 = 위 바 아래 409.20, 화면 가운데 −14.6.
+    /// 비행 자국 `1639:40410` — 31.06° 돌린 감싸개 78.163×104.391를 그대로 받은 PDF. 중심 = 위 바 아래 409.20, 화면 가운데 −68.6 (Figma 화면에서 보이는 자국 x 96–167; 노드 x 147.31은 돌리기 전 모서리라 쓰지 않아요 — QA 2026-12-12 버그 A).
     static let trailSize = CGSize(width: 78.163, height: 104.391)
     static let trailCenterY: CGFloat = 409.20
-    static let trailCenterXFromMiddle: CGFloat = -14.6
+    static let trailCenterXFromMiddle: CGFloat = -68.6
 
     // MARK: (임시) 움직임 — 디자이너 명세 5장
 
