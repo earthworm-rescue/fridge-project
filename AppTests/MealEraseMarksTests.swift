@@ -68,6 +68,22 @@ struct MealEraseMarksTests {
         #expect(marks.marks.isEmpty)
     }
 
+    @Test("판정된 줄이 지워진 뒤에도 같은 끌기에선 다른 줄에 자국을 안 모으고, 손을 떼면 다시 모아요 (QA 2026-12-12)")
+    func judgedLockSurvivesRemoval() {
+        var marks = MealEraseMarks()
+        marks.add(CGPoint(x: 50, y: 150), rows: [a, b])
+        marks.judge(a.id)
+        marks.remove(a.id)
+        // 지운 줄 자리로 b가 올라왔다고 해도, 끌기가 이어지는 동안은 자국 없음.
+        let movedB = Row(id: b.id, name: a.name)
+        #expect(marks.add(CGPoint(x: 60, y: 150), rows: [movedB]).isEmpty)
+        #expect(marks.add(CGPoint(x: 70, y: 150), rows: [movedB]).isEmpty)
+        #expect(marks.marks[b.id] == nil)
+        _ = marks.end()
+        #expect(marks.judged == nil)
+        #expect(marks.add(CGPoint(x: 60, y: 150), rows: [movedB]) == [b.id])
+    }
+
     @Test("판정 없이 손을 떼면 되돌린 뒤 치우고, 그 사이 새 끌기 자국은 남겨요")
     func clearOnCancel() {
         var marks = MealEraseMarks()

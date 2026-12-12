@@ -102,9 +102,9 @@ struct MealEraseMarks {
     }
 
     /// 줄이 지워졌어요 (지우개 · VoiceOver "삭제"): 그 줄 자국을 치워요 — 아랫줄이 올라와도 자국이 남지 않게.
+    /// 판정 잠금(`judged`)은 그대로 둬요 — 같은 끌기에선 손을 뗄 때(`end()`)까지 다른 줄에 자국을 더 모으지 않아요.
     mutating func remove(_ id: UUID) {
         marks[id] = nil
-        if judged == id { judged = nil }
     }
 
     /// 실행취소: 줄 데이터만 되돌아오니 자국은 모두 치워요. 치운 줄 id.
