@@ -667,6 +667,9 @@ struct MealPlanView: View {
         case .tooShort:
             show(MealToast(message: Self.pencilShortHint, icon: .pencil))
             return false
+        case .noStroke:
+            // 들었다 놓기만 했어요 — 안내 없음 (사용자 결정 2026-12-12).
+            return false
         }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             for entry in entries where ids.contains(entry.id) {
@@ -676,7 +679,7 @@ struct MealPlanView: View {
         return true
     }
 
-    /// 빈 곳(빈 줄 · 줄 아래 빈 화면)에 그렸을 때 (Figma 문구).
+    /// 빈 곳(빈 줄 · 줄 아래 빈 화면)에 → 로 그었을 때 (Figma 문구). 들었다 놓기만 했을 때는 안 띄워요 (`PencilResult.noStroke`).
     static let pencilEmptyHint = "다 만든 음식에만 밑줄을 쫙쫙!"
     /// 요리 줄 위에 글자 폭 절반이 안 되게 그었을 때.
     static let pencilShortHint = "조금 더 길게 쓱 그어 주세요!"

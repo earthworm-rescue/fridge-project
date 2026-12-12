@@ -112,7 +112,7 @@ struct DecorPose: Equatable {
 struct DecorJiggle: Equatable {
     /// (임시) 물건 느낌 — 값은 휴대폰에서 정해요 (`docs/decisions.md` 미정).
     struct Feel: Equatable {
-        /// 담는 순간부터 이 물건이 출렁이기 시작할 때까지 (시간차).
+        /// 첫 충격(`DishPickerJiggle.lead`) 뒤 이 물건이 출렁이기 시작할 때까지 (물건끼리 시간차).
         let delay: TimeInterval
         /// 한 번 쳤을 때 위로 올라가는 높이 (pt).
         let lift: Double
@@ -152,10 +152,11 @@ struct DecorJiggle: Equatable {
                              dampingFraction: feel.dampingFraction)
     }
 
+    /// `lead` 뒤에 시간차(`feel.delay`)를 더한 때 쳐요.
     /// - Parameter strength: 치는 세기 (1 = 담을 때, 0.5 = '다 담음' 가끔 들썩임). 속도에 곱해요 — 높이 · 기울기도 그만큼.
-    mutating func kick(at now: TimeInterval, strength: Double = 1) {
-        lift.kick(Self.liftKick(feel) * strength, at: now, delay: feel.delay)
-        tilt.kick(Self.tiltKick(feel) * strength, at: now, delay: feel.delay)
+    mutating func kick(at now: TimeInterval, lead: TimeInterval = 0, strength: Double = 1) {
+        lift.kick(Self.liftKick(feel) * strength, at: now, delay: lead + feel.delay)
+        tilt.kick(Self.tiltKick(feel) * strength, at: now, delay: lead + feel.delay)
     }
 
     func pose(at time: TimeInterval) -> DecorPose {
@@ -174,15 +175,21 @@ struct DishPickerJiggle: Equatable {
     /// 친 횟수 (멈춤 시각을 다시 잡는 신호).
     private(set) var kicks = 0
 
-    /// 담을 때 한 번 쳐요. 손 움직임 줄이기면 아무것도 안 해요 (false).
-    /// - Parameter strength: 세기 (기본 1). '다 담음' 화면의 가끔 들썩임은 0.5 (`DishPickerAllAdded.repeatStrength`).
+    /// (임시) 담는 순간(손을 떼 카드가 떨어지기 시작)부터 첫 충격까지 — 떨어지는 카드(0.2초)의 절반쯤에서 들썩이기 시작해요.
+    /// 사용자 결정 2026-12-12 "들썩이는 시작 타이밍이 좀 빨랐으면" (예전: 카드가 내려앉는 0.2초에 쳤어요).
+    static let lead: TimeInterval = 0.1
+
+    /// 한 번 쳐요 — 실제 충격은 `lead` + 물건마다 시간차 뒤. 손 움직임 줄이기면 아무것도 안 해요 (false).
+    /// - Parameters:
+    ///   - lead: 담을 때는 기본 `Self.lead`. '다 담음' 화면처럼 카드가 떨어지지 않는 들썩임은 0을 넘겨요.
+    ///   - strength: 세기 (기본 1). '다 담음' 화면의 가끔 들썩임은 0.5 (`DishPickerAllAdded.repeatStrength`).
     @discardableResult
-    mutating func kick(at now: TimeInterval, reduceMotion: Bool, strength: Double = 1) -> Bool {
+    mutating func kick(at now: TimeInterval, reduceMotion: Bool, lead: TimeInterval = Self.lead, strength: Double = 1) -> Bool {
         guard !reduceMotion, strength > 0 else { return false }
-        notebook.kick(at: now, strength: strength)
-        pencil.kick(at: now, strength: strength)
-        eraser.kick(at: now, strength: strength)
-        paper.kick(at: now, strength: strength)
+        notebook.kick(at: now, lead: lead, strength: strength)
+        pencil.kick(at: now, lead: lead, strength: strength)
+        eraser.kick(at: now, lead: lead, strength: strength)
+        paper.kick(at: now, lead: lead, strength: strength)
         kicks += 1
         return true
     }

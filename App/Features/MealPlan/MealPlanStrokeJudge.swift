@@ -57,9 +57,12 @@ enum MealStrokeJudge {
     enum PencilResult: Equatable {
         /// 다 그은 줄들 — 다 만든 걸로.
         case struck([UUID])
-        /// 요리 글자 위를 오른쪽으로 긋지 않았어요 (빈 줄 · 줄 오른쪽 · 줄 아래 빈 화면 · 끌어가기만 · 오른쪽 → 왼쪽만)
+        /// 요리 글자 위는 아니지만 어딘가(빈 줄 · 줄 오른쪽 · 줄 사이 · 줄 아래 빈 화면)를 오른쪽으로 거의 가로로 20pt 넘게 그었어요
         /// → "다 만든 음식에만 밑줄을 쫙쫙!"
         case missedEmpty
+        /// 긋지 않았어요 — 연필을 들었다 놓기만 · 끌어가기만 · 오른쪽 → 왼쪽만 (어디서도 → 긋기 규칙 1 · 2 · 3을 못 넘음). 토스트 없음
+        /// (사용자 결정 2026-12-12 "연필을 들었다 놓기만 하면 … 그 토스트 뜨는데 그건 안떴으면").
+        case noStroke
         /// 요리 글자 위를 오른쪽으로 긋긴 했지만 어느 줄도 다 긋지 못했어요 → "조금 더 길게 쓱 그어 주세요!"
         case tooShort
     }
@@ -68,7 +71,19 @@ enum MealStrokeJudge {
         let named = rows.filter { !$0.isBlank }
         let struck = struckRows(stroke: stroke, rows: named)
         if !struck.isEmpty { return .struck(struck) }
-        return named.contains { coverage(of: stroke, over: $0) > 0 } ? .tooShort : .missedEmpty
+        if named.contains(where: { coverage(of: stroke, over: $0) > 0 }) { return .tooShort }
+        return madeStroke(stroke) ? .missedEmpty : .noStroke
+    }
+
+    /// 화면 어디서든 줄 하나를 긋기 시작할 만한 → 움직임(규칙 1 · 2 · 3: 오른쪽으로 거의 가로 `startRightward` 이상)이 있었는지.
+    /// 요리 글자 위였다면 연필 선이 나타났을 움직임이에요. 없으면 연필을 들었다 놓거나 끌어가기만 한 거예요.
+    static func madeStroke(_ stroke: [CGPoint]) -> Bool {
+        guard let first = stroke.first else { return false }
+        let ys = stroke.map(\.y)
+        let minY = ys.min() ?? first.y, maxY = ys.max() ?? first.y
+        // 길 전체를 덮는 띠 하나 — 띠에서 끊기는 일 없이 길 전체에서 → 구간을 찾아요.
+        let everywhere = CGRect(x: first.x, y: minY - 1, width: 0, height: maxY - minY + 2)
+        return !rightwardSpans(stroke, in: everywhere, minLength: startRightward).isEmpty
     }
 
     /// 오른쪽 구간들이 그 줄 이름 글자 가로 범위를 덮은 비율 (0–1). 겹쳐 지나간 곳은 한 번만 세요.
