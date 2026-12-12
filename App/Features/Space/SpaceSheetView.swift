@@ -530,7 +530,7 @@ struct SpaceSheetView: View {
     private func showElsewhereToast() {
         guard let message = elsewhereToast.take(holding: guide?.holdsToasts ?? false) else { return }
         toast = SheetToast(message: message)
-        AccessibilityNotification.Announcement(message).post()
+        Toast.announce(message)
     }
 
     private func undo(_ current: SheetToast) {

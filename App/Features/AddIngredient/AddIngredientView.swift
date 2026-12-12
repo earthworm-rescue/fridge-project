@@ -153,7 +153,7 @@ struct AddIngredientView: View {
         guard !addedKeys.contains(key) else {
             // 이미 있는 재료는 고르지 않고 알려만 줘요.
             addedToastID = UUID()
-            AccessibilityNotification.Announcement(Self.addedToastMessage).post()
+            Toast.announce(Self.addedToastMessage)
             return
         }
         picked.toggle(key)

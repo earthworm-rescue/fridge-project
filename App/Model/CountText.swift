@@ -1,4 +1,5 @@
 import Foundation
+import DesignSystem
 
 /// 토스트 문구 속 "n개"를 한 덩이로 묶어요 (QA 2026-12-13 "3 / 개는"으로 갈라짐).
 /// 한글은 음절 사이 어디서나 줄이 바뀌어서, 띄어 쓰지 않은 "3개는"도 숫자와 '개' 사이에서 갈라질 수 있어요.
@@ -12,8 +13,8 @@ enum CountText {
         suffix.reduce(String(number)) { $0 + joiner + String($1) }
     }
 
-    /// 화면에 보이는 글자 (이음표를 뺀) — 테스트에서 문구를 비교할 때.
+    /// 화면에 보이는 · VoiceOver가 읽는 글자 (이음표를 뺀). 토스트 라벨 · 알림은 DS `Toast.spokenText` · `Toast.announce`가 같은 일을 해요.
     static func visible(_ text: String) -> String {
-        text.replacingOccurrences(of: joiner, with: "")
+        Toast.spokenText(text)
     }
 }

@@ -48,6 +48,8 @@ public struct Toast: View {
                         .fixedSize(horizontal: false, vertical: true)
                         // 한 줄일 때도 Body Large 줄 높이 28 → 토스트 높이 52 (Figma, 디자인 QA 2026-12-07)
                         .frame(minHeight: DSSize.s7)
+                        // 줄 바꿈용 단어 이음표(U+2060)는 VoiceOver에 넘기지 않아요 (QA 2026-12-13).
+                        .accessibilityLabel(Self.spokenText(message))
                 }
             }
             ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
@@ -74,6 +76,18 @@ public struct Toast: View {
 }
 
 public extension Toast {
+    /// VoiceOver가 읽을 토스트 문구 — 줄 바꿈을 막으려고 넣은 단어 이음표(U+2060, 앱 `CountText`)를 뺀 글자.
+    /// 토스트 라벨과 알림(`announce`)이 같이 써요.
+    nonisolated static func spokenText(_ message: String) -> String {
+        message.replacingOccurrences(of: "\u{2060}", with: "")
+    }
+
+    /// 토스트를 띄울 때 VoiceOver로 문구를 바로 읽어 줘요 (이음표를 뺀 글자로). 앱의 모든 토스트 알림이 이 길을 써요.
+    @MainActor
+    static func announce(_ message: String) {
+        AccessibilityNotification.Announcement(spokenText(message)).post()
+    }
+
     /// 토스트를 보여 주는 시간 — 앱의 모든 토스트가 이 값을 써요 (공간 시트 · 재료 추가 · 식단표).
     /// 글자만 있으면 3초, 버튼(`실행취소` · `보러가기`)이 있으면 6초, VoiceOver가 켜져 있으면 버튼 토스트 10초.
     /// 글자만 4초 → 3초: 사용자 실기기 "떠 있는 시간이 조금 긴 듯, 살짝 짧게" (2026-12-11, 임시 값 — `docs/decisions.md`).

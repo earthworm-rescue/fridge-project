@@ -544,7 +544,7 @@ struct MealPlanView: View {
 
     private func show(_ new: MealToast) {
         withAnimation(.snappy(duration: 0.25)) { toast = new }
-        AccessibilityNotification.Announcement(new.message).post()
+        Toast.announce(new.message)
     }
 
     /// 지난주 요리 가져오기 카드 (Figma `1573:22976` 카드 `1574:24265`: 요정 · 문구 · 가져오기 · × 한 줄).
@@ -1087,9 +1087,15 @@ struct MealPlanView: View {
         return .newRow
     }
 
+    /// `직접 써서 추가할래요 →` 뒤 첫 새 줄까지 스크롤할지 — 순수 계산. 새로 쓰는 줄(키보드)이 열리면 그 줄로 스크롤하니 안 하고,
+    /// 99개가 차서 새 줄이 안 열리면 체크와 똑같이 첫 새 줄까지 (QA 2026-12-13: 공책이 맨 위에 남아 새 줄 · 강조가 안 보였어요).
+    static func typeInsteadScrollsToArrival(_ outcome: TypeInsteadOutcome) -> Bool {
+        outcome != .newRow
+    }
+
     /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 요리 99개)으로 옮기고,
     /// 닫고 공책 맨 아래 새 줄에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
-    /// 도착은 체크와 같아요 — 옮긴 줄 강조 · 담았어요 실행취소 토스트 (사용자 결정 2026-12-13 A안). 스크롤만 새로 쓰는 줄 쪽이에요.
+    /// 도착은 체크와 같아요 — 옮긴 줄 강조 · 담았어요 실행취소 토스트 (사용자 결정 2026-12-13 A안). 스크롤은 새 줄이 열리면 새로 쓰는 줄 쪽, 99개가 차서 안 열리면 체크처럼 첫 새 줄로 (`typeInsteadScrollsToArrival`).
     private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
         var result = MealPlanStore.MoveResult(inserted: 0, skipped: [])
         if !dishes.isEmpty {
@@ -1101,7 +1107,7 @@ struct MealPlanView: View {
         let outcome = Self.typeInsteadOutcome(fullAfterMove: full, skipped: result.skipped.count)
         var extra: String?
         if case .toast(let message) = outcome { extra = message }
-        arrive(result, extra: extra, scrolls: false)
+        arrive(result, extra: extra, scrolls: Self.typeInsteadScrollsToArrival(outcome))
         // 옮긴 요리가 있으면 빈 공책이 아니라서 첫 입력 툴팁은 띄우지 않아요.
         if outcome == .newRow { startNew(allowsTooltip: dishes.isEmpty) }
     }
