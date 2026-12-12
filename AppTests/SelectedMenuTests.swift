@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import DesignSystem
 @testable import Fridge
 
 /// 선택한 메뉴 보기 — 밀어서 빼기 · 왼쪽 끝 밀어 돌아가기 · 위 바 · 요정 세 문구 (사용자 결정 2026-12-12).
@@ -97,6 +98,62 @@ struct SelectedMenuTests {
         deck.remove(added[1])
         #expect(DishPickerView.pageAfterRemoval(remaining: deck.added.count) == .recommend)
         #expect(deck.remaining.count == deck.dishes.count)
+    }
+
+    @Test("무늬는 요리를 따라가요: 앞 카드를 빼서 한 칸씩 당겨져도 처음 받은 무늬 그대로 (사용자 결정 2026-12-12)")
+    func patternStaysWithDish() {
+        #expect(DishPickerDeck.styleCount == DishCardStyle.allCases.count)
+        var deck = DishPickerDeck(seed: 5)
+        for _ in 0..<9 { deck.addCurrent() }
+        let first = deck.added
+        // 처음엔 담은 자리 순서대로 돌려 써요 (7개 넘으면 처음으로).
+        for (index, dish) in first.enumerated() {
+            #expect(deck.selectedStyle(for: dish.key) == index % 7)
+        }
+        let before = Dictionary(uniqueKeysWithValues: first.map { ($0.key, deck.selectedStyle(for: $0.key)) })
+        deck.remove(first[0])
+        deck.remove(first[4])
+        for dish in deck.added {
+            #expect(deck.selectedStyle(for: dish.key) == before[dish.key] ?? nil, "\(dish.key) 무늬가 바뀌었어요")
+        }
+        #expect(deck.selectedStyle(for: first[0].key) == nil, "뺀 요리는 무늬를 잊어요")
+        // 뺀 요리를 다시 담으면 새로 놓이는 자리로 새 무늬.
+        deck.add(key: first[0].key)
+        #expect(deck.added.last == first[0])
+        #expect(deck.selectedStyle(for: first[0].key) == (deck.added.count - 1) % 7)
+    }
+
+    @Test("열 · 빼는 방향은 새 자리를 따라요: 앞 카드를 빼면 남은 카드의 열이 바뀌어요")
+    func columnFollowsNewSlot() {
+        var deck = DishPickerDeck(seed: 5)
+        for _ in 0..<3 { deck.addCurrent() }
+        let first = deck.added
+        #expect(SelectedDishSwipe.column(at: deck.added.firstIndex(of: first[1])!) == .right)
+        let style1 = deck.selectedStyle(for: first[1].key)
+        deck.remove(first[0])
+        // 두 번째 카드가 첫 자리(왼쪽 열)로 — 이제 왼쪽으로 밀어야 빠져요. 무늬는 그대로.
+        let slot = deck.added.firstIndex(of: first[1])!
+        #expect(slot == 0)
+        let column = SelectedDishSwipe.column(at: slot)
+        #expect(column == .left)
+        let far = CGSize(width: SelectedDishSwipe.removeDistance + 1, height: 0)
+        #expect(SelectedDishSwipe.outcome(column: column, translation: CGSize(width: -far.width, height: 0)) == .remove)
+        #expect(SelectedDishSwipe.outcome(column: column, translation: far) == .springBack)
+        #expect(deck.selectedStyle(for: first[1].key) == style1)
+        #expect(SelectedDishSwipe.column(at: deck.added.firstIndex(of: first[2])!) == .right)
+    }
+
+    @Test("(확인용) 빼고 다시 담으면 옆 카드끼리 같은 무늬가 될 수 있어요 — 고치지 않고 기록만 (PM 질문거리)")
+    func neighbourSamePatternCanHappen() {
+        var deck = DishPickerDeck(seed: 5)
+        deck.addCurrent()   // A: 자리 0 → 무늬 0
+        deck.addCurrent()   // B: 자리 1 → 무늬 1
+        let a = deck.added[0], b = deck.added[1]
+        deck.remove(a)      // B가 자리 0으로 (무늬 1 그대로)
+        deck.addCurrent()   // C: 자리 1 → 무늬 1
+        let c = deck.added[1]
+        #expect(deck.added == [b, c])
+        #expect(deck.selectedStyle(for: b.key) == deck.selectedStyle(for: c.key), "B와 C가 바로 옆인데 무늬가 같아요")
     }
 
     @Test("위 바: 두 화면 모두 왼쪽 비어 있음 · 오른쪽 숫자 + 같은 화살표(같은 옮기기 길) · 숫자는 추천에서만 눌러요")

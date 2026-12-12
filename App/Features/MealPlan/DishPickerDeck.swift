@@ -11,6 +11,9 @@ struct DishPickerDeck: Equatable {
     let dishes: [DishCatalog.Dish]
     /// 담은 요리, 담은 순서.
     private(set) var added: [DishCatalog.Dish] = []
+    /// "선택한 메뉴 보기" 카드 무늬 번호(0–6, `DishCardStyle.cycling`) — 요리 키별. 담을 때 그 카드가 처음 놓이는 자리(`added` 안 순서)로
+    /// 한 번 정하고, 다른 카드를 빼서 자리가 당겨져도 그대로예요 (사용자 결정 2026-12-12 "무늬는 그대로, 열만 바뀜"). 빼면 지워요.
+    private(set) var selectedStyles: [String: Int] = [:]
     /// `remaining` 안의 가운데 카드 자리.
     private(set) var index = 0
     /// 담을 수 있는 최대 수 — 한 주 50줄 (`MealPlanStore.maxRowsPerWeek`). 다 차면 더 담지 않아요.
@@ -73,6 +76,7 @@ struct DishPickerDeck: Equatable {
         guard let at = list.firstIndex(where: { $0.key == key }) else { return nil }
         let dish = list[at]
         added.append(dish)
+        selectedStyles[dish.key] = Self.wrap(added.count - 1, count: Self.styleCount)
         let count = list.count - 1
         index = count == 0 ? 0 : Self.wrap(at, count: count)
         return dish
@@ -91,12 +95,19 @@ struct DishPickerDeck: Equatable {
         guard let at = added.firstIndex(where: { $0.key == dish.key }) else { return }
         let center = current
         added.remove(at: at)
+        selectedStyles[dish.key] = nil
         if let center, let newIndex = remaining.firstIndex(where: { $0.key == center.key }) {
             index = newIndex
         } else {
             index = 0
         }
     }
+
+    /// 무늬 가짓수 (`DishCardStyle.allCases.count` — 테스트로 확인).
+    static let styleCount = 7
+
+    /// "선택한 메뉴 보기"에서 이 요리 카드의 무늬 번호 — 처음 받은 무늬 그대로. 담지 않은 요리면 nil.
+    func selectedStyle(for key: String) -> Int? { selectedStyles[key] }
 
     /// 넘기는 목록(`remaining`)의 카드 무늬 번호(0–6, `DishCardStyle.cycling`) — 요리 키별 (사용자 결정 2026-12-12 "옆 카드는 다른 무늬").
     var styleIndices: [String: Int] {

@@ -107,7 +107,7 @@ struct DishPickerView: View {
     }
 
     /// 카드 무늬: 보이는 자리 순서대로 7가지를 돌려 써요 (사용자 결정 2026-12-12, "옆 카드는 다른 무늬").
-    /// 추천 목록 = `DishPickerDeck.styleIndices` (섞은 자리 순서, 옆 카드 · 끝 넘기 이웃과 겹치면 다음 무늬). 선택한 메뉴 = 담은 순서의 자리.
+    /// 추천 목록 = `DishPickerDeck.styleIndices` (섞은 자리 순서, 옆 카드 · 끝 넘기 이웃과 겹치면 다음 무늬). 선택한 메뉴 = 담을 때 놓인 자리로 정한 무늬를 계속 가져가요(`DishPickerDeck.selectedStyles`, 빼서 당겨져도 그대로).
     static func style(at position: Int) -> DishCardStyle { DishCardStyle.cycling(position) }
 
     /// 위 숫자를 누르면 "선택한 메뉴 보기"로 가요 — 1개 이상 담았을 때만 (0개면 반응 없음).
@@ -597,7 +597,8 @@ struct DishPickerView: View {
                 let spot = DishPickerScatter.spot(index)
                 let column = SelectedDishSwipe.column(for: spot)
                 let dx = cardOffset(dish.key, column: column, width: width)
-                Self.card(dish, style: Self.style(at: index))
+                // 무늬는 요리를 따라가요(처음 받은 무늬), 열 · 빼는 방향은 지금 자리를 따라요.
+                Self.card(dish, style: Self.style(at: deck.selectedStyle(for: dish.key) ?? index))
                     .rotationEffect(.degrees(spot.degrees + SelectedDishSwipe.tilt(offset: dx)))
                     .offset(x: dx)
                     // Figma 402폭 가운데 기준으로 잰 자리라 화면 가운데에서 옮겨요.
