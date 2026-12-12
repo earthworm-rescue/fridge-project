@@ -12,8 +12,9 @@ import DesignSystem
 ///   아래 공책 · 연필 · 지우개 그림 **뒤로** 떨어지며, 그림들이 들썩여요. 위 숫자 · 링이 늘어요.
 /// - 위 숫자(Progress Counter): 1개 이상 담았으면 누르면 "선택한 메뉴 보기"로, 0개면 반응 없음 (사용자 결정 2026-12-12 휴대폰 피드백).
 ///   설치 후 처음 담으면 숫자 아래에 툴팁 "담은 요리는 여기서 볼 수 있어요!"가 한 번 떠요 (사용자 동작으로만 사라져요).
-/// - 오른쪽 위 화살표(`arrow_curl`)는 언제나 켜져 있어요: 담은 요리를 체크와 같은 길(`onCommit`)로 공책에 옮기고 바로 공책으로.
-///   하나도 안 담았으면 그냥 공책으로 (사용자 결정 2026-12-12 "공책에 옮기고 이동").
+/// - 오른쪽 위 체크(`Icon/stroke/check`, 식단표 메인 체크와 같은 아이콘 — 사용자 결정 2026-12-13, 전 `arrow_curl`)는 언제나 켜져 있어요:
+///   담은 요리를 `onCommit`으로 공책에 옮기고 바로 공책으로. 하나도 안 담았으면 그냥 공책으로 (사용자 결정 2026-12-12 "공책에 옮기고 이동").
+///   도착하면 공책이 새 줄 강조 · "요리 n개를 담았어요." 실행취소 토스트를 맡아요 (`MealPlanView.arrive`, 사용자 결정 2026-12-13 A안).
 /// - 아래로 당기라는 화살표 낙서는 위아래로 계속 튀어요(임시). 손 움직임 줄이기면 멈춰 있어요.
 /// - `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙으로 공책에 옮기고, 공책 새 줄에 바로 써요 (사용자 결정 2026-12-12).
 ///
@@ -22,12 +23,12 @@ import DesignSystem
 /// - 빼기: 왼쪽 열 카드는 왼쪽으로, 오른쪽 열 카드는 오른쪽으로 밀어요 (`SelectedDishSwipe`). 빠진 요리는 추천 목록으로 돌아가요.
 ///   반대로 밀거나 짧게 밀면 제자리로 튕겨 와요. 누르기로는 빼지 않아요. VoiceOver는 카드마다 "빼기" 동작. 다 빼면 추천 화면으로.
 /// - 위 바 (사용자 결정 2026-12-12 "결정 고침", Figma와 달라요): 왼쪽 위 뒤로 = 추천 화면으로 (담은 요리는 그대로, VoiceOver도 이 버튼).
-///   오른쪽 위 숫자를 눌러도 추천 화면으로 돌아가요. 화살표는 추천 화면 화살표와 같은 버튼 · 같은 길(`onCommit`).
+///   오른쪽 위 숫자를 눌러도 추천 화면으로 돌아가요. 체크는 추천 화면 체크와 같은 버튼 · 같은 길(`onCommit`).
 ///   화면 왼쪽 끝 밀어 돌아가기는 없어요 (왼쪽 열 카드 밀기와 겹쳐서).
 /// - 요정 카드: 세 문구를 부엌 탭처럼 5초마다 돌려 한 글자씩 (`FairyLineCycle`).
 struct DishPickerView: View {
     @State var deck: DishPickerDeck
-    /// 담은 요리(담은 순서, 비어 있을 수도 있어요)를 공책에 옮기고 공책으로 — 추천 화면 · 선택한 메뉴 보기의 화살표가 같이 써요.
+    /// 담은 요리(담은 순서, 비어 있을 수도 있어요)를 공책에 옮기고 공책으로 — 추천 화면 · 선택한 메뉴 보기의 체크가 같이 써요.
     let onCommit: ([DishCatalog.Dish]) -> Void
     /// `직접 써서 추가할래요 →` — 담은 요리(담은 순서)를 넘겨요. 비어 있을 수도 있어요.
     let onTypeInstead: ([DishCatalog.Dish]) -> Void
@@ -95,14 +96,15 @@ struct DishPickerView: View {
         /// 첫 담기 툴팁: 위 끝은 숫자 아래 끝에서 4 (식단표 `+` 툴팁과 같은 틈).
         static let addTooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1
         /// 첫 담기 툴팁 오른쪽 끝 ~ 화면 오른쪽: 꼬리 끝(오른쪽 꼬리)이 숫자 가운데를 가리키게 —
-        /// 화면 오른쪽 ~ 숫자 가운데(위 바 안쪽 24 + 화살표 40 + 간격 8 + 숫자 반 20 = 92) − 말풍선 오른쪽 ~ 꼬리 끝(24 + 8) = 60.
+        /// 화면 오른쪽 ~ 숫자 가운데(위 바 안쪽 24 + 체크 40 + 간격 8 + 숫자 반 20 = 92) − 말풍선 오른쪽 ~ 꼬리 끝(24 + 8) = 60.
         @MainActor static var addTooltipTrailing: CGFloat { DSSpacing.s6 + DSSize.s10 + DSSpacing.s2 + DSSize.s10 / 2
             - Tooltip.arrowInset - Tooltip.arrowSize.width / 2 }
         /// 선택한 메뉴 보기 요정 카드 문구 — 5초마다 차례로 (사용자 결정 2026-12-12 "세 문구 돌리기", ①은 Figma `1598:27304`).
         static let selectedLines = [
             "와, 맛있겠는데요!\n이 메뉴를 이제 식단표에 옮길게요.",
             "빼고 싶은 요리는\n바깥쪽으로 쓱 밀어 주세요!",
-            "다 골랐으면\n오른쪽 위 화살표를 눌러 주세요!",
+            // ③은 버튼이 체크로 바뀌어 "화살표" → "체크" (사용자 결정 2026-12-13).
+            "다 골랐으면\n오른쪽 위 체크를 눌러 주세요!",
         ]
         /// 요정 카드: 화면 좌우 · 아래 20.
         static let fairyInset: CGFloat = DSSpacing.s5
@@ -130,12 +132,12 @@ struct DishPickerView: View {
     }
 
     /// 위 바에 놓는 것 (Figma `241:11788` · `1598:27304`, 선택한 메뉴 보기 뒤로 버튼은 사용자 결정 2026-12-12 "결정 고침" — Figma와 달라요).
-    /// 추천: 왼쪽 비고, 오른쪽 숫자 + 화살표. 선택한 메뉴 보기: 왼쪽 뒤로(추천 화면으로), 오른쪽 숫자 + 화살표.
-    /// 화살표는 두 화면이 같은 버튼 · 같은 길(`onCommit`)이에요. 숫자는 두 화면 모두 눌러요(`counterTarget`).
-    enum TopBarItem: Hashable { case back, counter, commitArrow }
+    /// 추천: 왼쪽 비고, 오른쪽 숫자 + 체크. 선택한 메뉴 보기: 왼쪽 뒤로(추천 화면으로), 오른쪽 숫자 + 체크.
+    /// 체크는 두 화면이 같은 버튼 · 같은 길(`onCommit`)이에요. 숫자는 두 화면 모두 눌러요(`counterTarget`).
+    enum TopBarItem: Hashable { case back, counter, commitCheck }
 
     static func topBarLeading(_ page: Page) -> [TopBarItem] { page == .selected ? [.back] : [] }
-    static func topBarTrailing(_ page: Page) -> [TopBarItem] { [.counter, .commitArrow] }
+    static func topBarTrailing(_ page: Page) -> [TopBarItem] { [.counter, .commitCheck] }
 
     /// 선택한 메뉴 보기에서 하나를 뺀 뒤 있을 화면 — 다 빼면 추천 화면으로.
     static func pageAfterRemoval(remaining: Int) -> Page { remaining == 0 ? .recommend : .selected }
@@ -233,7 +235,7 @@ struct DishPickerView: View {
         switch item {
         case .back: backButton
         case .counter: counter
-        case .commitArrow: commitArrow
+        case .commitCheck: commitCheck
         }
     }
 
@@ -245,14 +247,23 @@ struct DishPickerView: View {
             .accessibilityHint("추천 화면으로 돌아가요. 담은 요리는 그대로예요")
     }
 
-    /// Figma `Done Button`(추천) · `Add Button` `1598:27576`(선택한 메뉴) = `Button/Icon` Accent + `Icon/stroke/arrow_curl` (사용자 결정 8641953).
-    /// 언제나 켜져 있어요 — 담은 요리를 공책에 옮기고 바로 공책으로 (사용자 결정 2026-12-12 휴대폰 피드백 · "체크 대신 화살표").
-    private var commitArrow: some View {
-        IconButton(.arrowCurl, label: "식단표로 가기", style: .accent) {
+    /// Figma `Done Button`(카드 고르기 세 화면) = `Button/Icon` Accent + `Icon/stroke/check` (`962:4249`) — `Top Bar` Dish Picker variant 기본과 같아요.
+    /// 식단표 메인 체크 버튼과 같은 아이콘 (사용자 결정 2026-12-13 "화살표가 아니라 체크로", 전 `arrow_curl`).
+    /// 언제나 켜져 있어요 — 담은 요리를 공책에 옮기고 바로 공책으로 (사용자 결정 2026-12-12 휴대폰 피드백).
+    private var commitCheck: some View {
+        IconButton(.check, label: Self.commitLabel, style: .accent) {
             showsAddTooltip = false
             onCommit(deck.added)
         }
-        .accessibilityHint(deck.added.isEmpty ? "식단표 공책으로 가요" : "담은 요리를 공책에 옮기고 식단표로 가요")
+        .accessibilityHint(Self.commitHint(added: deck.added.count))
+    }
+
+    /// 체크 버튼 VoiceOver 이름.
+    static let commitLabel = "담기 완료"
+
+    /// 체크 버튼 VoiceOver 힌트 — 담은 게 있으면 옮긴다고, 없으면 돌아간다고.
+    static func commitHint(added: Int) -> String {
+        added == 0 ? "식단표로 돌아가요" : "담은 요리 \(added)개를 식단표에 옮겨요"
     }
 
     /// 위 숫자 · 링은 카드가 내려앉을 때 늘어요 (떨어지는 중인 카드는 아직 안 세요).

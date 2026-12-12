@@ -439,7 +439,7 @@ struct DishPickerTests {
         _ = try store.add(name: "", at: now.addingTimeInterval(4))
         let dishes = Array(DishCatalog.bundled.dishes.prefix(3))
         let result = try store.moveDishes(dishes, at: now.addingTimeInterval(10))
-        #expect(result == .init(inserted: 3, skipped: []))
+        #expect(result.inserted == 3 && result.skipped.isEmpty && result.insertedIDs.count == 3)
         #expect(names() == ["A", "", "B"] + dishes.map(\.name) + ["", ""])
         let moved = store.entries(inWeekOf: now).filter { $0.dishKey != nil }
         #expect(moved.map(\.dishKey) == dishes.map(\.key))
@@ -475,7 +475,7 @@ struct DishPickerTests {
         #expect(Array(names().suffix(7)) == dishes.prefix(4).map(\.name) + ["", "", ""])
         #expect(MealPlanStore.isFull(store.entries(inWeekOf: now)))
         let full = try store.moveDishes(dishes, at: now.addingTimeInterval(200))
-        #expect(full == .init(inserted: 0, skipped: dishes))
+        #expect(full.inserted == 0 && full.skipped == dishes && full.insertedIDs.isEmpty)
         #expect(MealPlanStore.insertionOrders(rows: [], count: 0).isEmpty)
         #expect(MealPlanStore.insertionOrders(rows: [(0, true), (1, false)], count: 2) == [1.0 / 3.0, 2.0 / 3.0])
     }
@@ -546,13 +546,13 @@ struct DishPickerTests {
         _ = try store.add(name: "", at: now.addingTimeInterval(1))
         // 빈 경우: 줄이 그대로예요.
         let empty = try store.moveDishes([], at: now.addingTimeInterval(2))
-        #expect(empty == .init(inserted: 0, skipped: []))
+        #expect(empty.inserted == 0 && empty.skipped.isEmpty && empty.insertedIDs.isEmpty)
         #expect(names() == ["라면", ""])
         #expect(MealPlanView.commitToastMessage(skipped: empty.skipped.count) == nil)
         // 담은 게 있으면 체크와 같은 규칙 (마지막 적힌 줄 아래 · 담은 순서 · 빈 줄 그대로).
         let dishes = Array(DishCatalog.bundled.dishes.prefix(3))
         let moved = try store.moveDishes(dishes, at: now.addingTimeInterval(3))
-        #expect(moved == .init(inserted: 3, skipped: []))
+        #expect(moved.inserted == 3 && moved.skipped.isEmpty)
         #expect(names() == ["라면"] + dishes.map(\.name) + [""])
         #expect(MealPlanView.commitToastMessage(skipped: 0) == nil)
         #expect(MealPlanView.commitToastMessage(skipped: 2) == "99개가 다 차서 2개는 못 옮겼어요")
