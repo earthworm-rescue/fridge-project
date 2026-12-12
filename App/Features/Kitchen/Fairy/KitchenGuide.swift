@@ -74,15 +74,16 @@ final class KitchenGuide {
     @ObservationIgnored private var lightReplyTask: Task<Void, Never>?
 
     /// 돌려 쓰기 멘트 간격 (초). 글자가 다 나온 뒤부터 세요 (기능 명세 10-2, 2026-12-08 사용자 결정).
-    static let rotationInterval: Double = 8
+    static let rotationInterval: Double = FairyRotationTimer.interval
     /// 공간 시트가 열려 있는지. 열려 있으면 8초를 세지 않아요.
     private(set) var isSheetOpen = false
     /// 다른 탭 · 백그라운드에 가 있는지. 가 있으면 8초를 세지 않아요.
     private(set) var isAway = false
     /// 8초 시계가 돌고 있는지 (테스트 · 확인용).
-    var isRotationTimerRunning: Bool { rotationTask != nil }
+    var isRotationTimerRunning: Bool { rotationTimer.isRunning }
     @ObservationIgnored private var rotationAnimated = true
-    @ObservationIgnored private var rotationTask: Task<Void, Never>?
+    /// 8초 시계 (선택한 메뉴 보기 요정과 같이 쓰는 `FairyRotationTimer`).
+    @ObservationIgnored private let rotationTimer: FairyRotationTimer
 
     /// 첫 방문이 아직 안 끝났는지 (1~8번 어디든).
     var isFirstVisit: Bool { progress != .done }
@@ -99,6 +100,7 @@ final class KitchenGuide {
         self.store = store
         self.sleep = sleep
         self.isVoiceOverRunning = isVoiceOverRunning
+        self.rotationTimer = FairyRotationTimer(sleep: sleep)
         self.progress = store.firstVisitProgress
         speech.onFinished = { [weak self] in self?.typingFinished() }
         self.sheet.onItemsAdded = { [weak self] in self?.finishFirstVisit() }
@@ -252,17 +254,13 @@ final class KitchenGuide {
         cancelRotationTimer()
         guard canRotate, !speech.isTyping else { return }
         let animated = rotationAnimated
-        rotationTask = Task { [weak self, sleep] in
-            do { try await sleep(Self.rotationInterval) } catch { return }
-            guard let self, !Task.isCancelled, self.canRotate else { return }
-            self.rotationTask = nil
-            self.sayNextRotationLine(animated: animated)
+        rotationTimer.start(after: Self.rotationInterval, canFire: { [weak self] in self?.canRotate ?? false }) { [weak self] in
+            self?.sayNextRotationLine(animated: animated)
         }
     }
 
     private func cancelRotationTimer() {
-        rotationTask?.cancel()
-        rotationTask = nil
+        rotationTimer.cancel()
     }
 
     private func cancelFirstVisitTimers() {
