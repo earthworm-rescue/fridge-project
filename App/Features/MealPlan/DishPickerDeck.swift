@@ -13,11 +13,20 @@ struct DishPickerDeck: Equatable {
     private(set) var added: [DishCatalog.Dish] = []
     /// `remaining` 안의 가운데 카드 자리.
     private(set) var index = 0
+    /// 담을 수 있는 최대 수 — 한 주 50줄 (`MealPlanStore.maxRowsPerWeek`). 다 차면 더 담지 않아요.
+    let limit: Int
 
-    init(catalog: DishCatalog = .bundled, seed: UInt64) {
+    /// 기본 한도 — `MealPlanStore.maxRowsPerWeek`(50)와 같아요 (테스트로 확인).
+    static let defaultLimit = 50
+
+    init(catalog: DishCatalog = .bundled, seed: UInt64, limit: Int = DishPickerDeck.defaultLimit) {
         var generator = SeededGenerator(seed: seed)
         dishes = catalog.dishes.shuffled(using: &generator)
+        self.limit = limit
     }
+
+    /// 더 담을 수 있어요 (남은 카드가 있고, 50개를 안 채웠어요).
+    var canAdd: Bool { added.count < limit && !isEmpty }
 
     /// 화면을 열 때 쓰는 새 묶음 (무작위 씨앗).
     static func random(catalog: DishCatalog = .bundled) -> DishPickerDeck {
@@ -56,9 +65,10 @@ struct DishPickerDeck: Equatable {
     }
 
     /// 정한 요리를 담아요 (끌기를 시작할 때 가운데였던 카드 — QA 버그 1). 목록에서 빠지고, 그 오른쪽 카드가 가운데로 와요.
-    /// 이미 담았거나 없는 요리면 아무것도 안 해요(nil).
+    /// 이미 담았거나 없는 요리, 또는 50개를 다 채웠으면 아무것도 안 해요(nil).
     @discardableResult
     mutating func add(key: String) -> DishCatalog.Dish? {
+        guard added.count < limit else { return nil }
         let list = remaining
         guard let at = list.firstIndex(where: { $0.key == key }) else { return nil }
         let dish = list[at]
@@ -66,6 +76,14 @@ struct DishPickerDeck: Equatable {
         let count = list.count - 1
         index = count == 0 ? 0 : Self.wrap(at, count: count)
         return dish
+    }
+
+    /// 당기기 한 번 (손을 뗄 때): 끌기를 시작할 때 정한 카드(`lockedKey`)를 담아요. 정한 카드가 없으면(접근성 동작) 지금 가운데 카드.
+    /// 정한 카드가 이미 빠졌으면 다른 카드를 대신 담지 않아요 (건너뛰기 · 두 번 담기 없음). 마지막 카드 뒤 · 50개를 채운 뒤엔 nil.
+    @discardableResult
+    mutating func pull(lockedKey: String?) -> DishCatalog.Dish? {
+        guard let key = lockedKey ?? current?.key else { return nil }
+        return add(key: key)
     }
 
     /// 담은 요리를 빼서 목록으로 돌려보내요 ("선택한 메뉴 보기"에서 카드 누르기). 가운데 카드는 그대로 둬요.
@@ -116,22 +134,20 @@ struct DishPickerDeck: Equatable {
 
 /// 끌기 한 번의 기록 (순수 계산 — 테스트로 확인해요, QA 버그 1 "빠르게 여러 번 당기면 다른 요리가 담김").
 /// - 끌기가 **시작될 때** 가운데 카드를 담을 대상으로 정해 두고, 손을 뗄 때 그 카드를 담아요 (그 사이 덱 자리가 바뀌어도 같은 카드).
-/// - 카드가 떨어지는 동안(약 0.2초) 시작한 끌기는 끝날 때까지 통째로 무시해요 (담지도 넘기지도 않아요).
+/// - 앞 카드가 떨어지는 중(다음 카드가 가운데로 오는 중)에 시작한 끌기도 받아요 (사용자 결정 2026-12-12 "오는 중에도 담기").
+///   손을 떼면 바로 덱에서 담기 때문에, 그때 가운데 카드 = 가운데로 오고 있는 카드예요. 당길 때마다 한 개씩, 덱 순서대로.
 struct DishPickerDragSession: Equatable {
     private(set) var started = false
-    /// 떨어지는 중에 시작한 끌기.
-    private(set) var ignored = false
     /// 시작할 때 가운데 카드 키.
     private(set) var target: String?
     /// 끌기마다 다른 번호 (취소된 끌기를 늦게 정리할 때 같은 끌기인지 봐요).
     private(set) var token = 0
 
     /// 끌기의 첫 움직임에서 한 번만 정해요. 이미 시작했으면 그대로.
-    mutating func begin(current: String?, busy: Bool) {
+    mutating func begin(current: String?) {
         guard !started else { return }
         started = true
-        ignored = busy
-        target = busy ? nil : current
+        target = current
         token &+= 1
     }
 
@@ -144,6 +160,40 @@ struct DishPickerDragSession: Equatable {
 
     private init(token: Int) { self.token = token }
     init() {}
+}
+
+/// 떨어지는 카드들 (순수 계산 — 테스트로 확인해요). 담기는 손을 뗄 때 덱에 바로 하고, 떨어지는 모습은 여기 따로 그려요.
+/// 빠르게 여러 번 당기면 떨어지는 카드가 여럿 겹칠 수 있어요 — 각자 끝까지 떨어지고 따로 사라져요.
+struct DishPickerFlights: Equatable {
+    struct Flight: Equatable, Identifiable {
+        let id: Int
+        let dish: DishCatalog.Dish
+        /// 카드 무늬 번호 (담기 전 넘기는 목록의 무늬 그대로).
+        let style: Int
+        /// 손을 뗄 때 당긴 거리 — 여기서부터 떨어져요.
+        let startPull: CGFloat
+    }
+
+    private(set) var flights: [Flight] = []
+    private var nextID = 0
+
+    var isEmpty: Bool { flights.isEmpty }
+
+    /// 떨어지기 시작. 번호를 돌려줘요 (내려앉을 때 써요).
+    mutating func launch(_ dish: DishCatalog.Dish, style: Int, startPull: CGFloat) -> Int {
+        let id = nextID
+        nextID &+= 1
+        flights.append(Flight(id: id, dish: dish, style: style, startPull: startPull))
+        return id
+    }
+
+    /// 내려앉았어요 — 목록에서 빼요. 이미 뺐으면 false.
+    @discardableResult
+    mutating func land(_ id: Int) -> Bool {
+        guard let at = flights.firstIndex(where: { $0.id == id }) else { return false }
+        flights.remove(at: at)
+        return true
+    }
 }
 
 /// 씨앗이 같으면 같은 수를 내는 난수 (SplitMix64). 기기 · 실행이 달라도 같아요.
