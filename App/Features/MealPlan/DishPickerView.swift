@@ -108,7 +108,7 @@ struct DishPickerView: View {
         static let fairyInset: CGFloat = DSSpacing.s5
     }
 
-    /// (임시) 위 링 — 담은 수 ÷ 한 장 50줄. 담을수록 늘어요 (Figma 선택한 메뉴 보기 "12" 링과 비슷한 양).
+    /// 위 링 — 담은 수 ÷ 한 장 최대 줄 수 99 (사용자 결정 2026-12-12 "담은 개수 ÷ 99"). 담을수록 늘어요 (Figma 선택한 메뉴 보기 "12" 링과 비슷한 양).
     static func ringFraction(added: Int) -> Double {
         Double(added) / Double(MealPlanStore.maxRowsPerWeek)
     }
@@ -260,7 +260,7 @@ struct DishPickerView: View {
     /// 누르는 영역은 그리는 원(40) 사방 2씩 넓혀 44.
     @ViewBuilder
     private var counter: some View {
-        let landed = deck.added.count - flights.flights.count
+        let landed = shownCount(deck.added.count - flights.flights.count)
         let display = ProgressCounter(count: landed, fraction: Self.ringFraction(added: landed))
         let target = Self.counterTarget(from: page, added: deck.added.count)
         Button { if let target { show(target) } } label: { display }
@@ -269,6 +269,14 @@ struct DishPickerView: View {
             .disabled(target == nil)
             .accessibilityLabel("담은 요리 \(deck.added.count)개")
             .accessibilityHint(Self.counterHint(target))
+    }
+
+    /// 위 숫자로 보일 수 — 화면 캡처용 `-dishPickerCounter`가 있으면 그 수 (DEBUG만).
+    private func shownCount(_ landed: Int) -> Int {
+        #if DEBUG
+        if let shown = DebugLaunchOptions.dishPickerCounter { return shown }
+        #endif
+        return landed
     }
 
     static func counterHint(_ target: Page?) -> String {
@@ -579,7 +587,7 @@ struct DishPickerView: View {
     /// 가운데 카드를 담아요: 덱에서는 손을 뗄 때 바로 담고(오른쪽 카드가 가운데로 와요), 담은 카드는 아래(공책 쪽)로
     /// 떨어지며 사라져요. 떨어지는 중간쯤 노트 · 연필 · 지우개가 들썩이고, 내려앉으면 위 숫자가 늘어요.
     /// 떨어지는 중에도 다음 당기기를 받아요 — 당길 때마다 한 개씩, 덱 순서대로 (사용자 결정 2026-12-12 "오는 중에도 담기").
-    /// - Parameter key: 끌기를 시작할 때 가운데였던 카드 (없으면 지금 가운데 카드). 이미 담았거나 50개를 채웠으면 담지 않아요.
+    /// - Parameter key: 끌기를 시작할 때 가운데였던 카드 (없으면 지금 가운데 카드). 이미 담았거나 한도(99)를 채웠으면 담지 않아요.
     private func pullAdd(_ key: String? = nil) {
         let startPull = axis == .vertical ? max(drag.height, 0) : 0
         let styles = deck.styleIndices

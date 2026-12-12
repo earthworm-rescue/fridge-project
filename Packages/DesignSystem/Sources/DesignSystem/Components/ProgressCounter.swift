@@ -125,7 +125,8 @@ private struct ProgressRing: View {
         ProgressCounter(done: 0, total: 20)
         ProgressCounter(done: 1, total: 13)
         ProgressCounter(done: 3, total: 7)
-        ProgressCounter(done: 50, total: 50)
+        ProgressCounter(done: 88, total: 99)
+        ProgressCounter(done: 99, total: 99)
     }
     .padding()
 }
@@ -135,7 +136,8 @@ private struct ProgressRing: View {
         ProgressCounter(count: 0, fraction: 0)
         ProgressCounter(count: 3, fraction: 1.0 / 3.0)
         ProgressCounter(count: 12, fraction: 0.75)
-        ProgressCounter(count: 100, fraction: 1)
+        ProgressCounter(count: 88, fraction: 88.0 / 99.0)
+        ProgressCounter(count: 99, fraction: 1)
     }
     .padding()
 }

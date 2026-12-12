@@ -20,7 +20,7 @@ struct MealPlanTab: View {
 /// 공책 화면 (Figma 빈 화면 `657:25264` · 키보드 `657:24662` · 툴팁 `657:23199` · 입력 중 `657:24954` · 목록 `175:9366`
 /// · 새 주 가져오기 `1573:22976`).
 ///
-/// 1단계: 줄 쓰기 · 고쳐 쓰기 · 요일 고르기 · 카운터 · 스크롤 · 50줄 상한 · 첫 툴팁 · 지난주 가져오기 카드.
+/// 1단계: 줄 쓰기 · 고쳐 쓰기 · 요일 고르기 · 카운터 · 스크롤 · 99줄 상한(`MealPlanStore.maxRowsPerWeek`) · 첫 툴팁 · 지난주 가져오기 카드.
 /// 2단계: 연필 긋기 · 지우개 문지르기 · 실행취소 토스트 · VoiceOver 동작 (Figma `657:25540` · `736:37985` · `657:22242` · `657:22603` · `663:25902`).
 /// 3단계: `+` → 요리 추천(`DishPickerView`, Figma `241:11788`) — 밑으로 당겨 담기 → 화살표 → 선택한 메뉴 보기(`1598:27304`)
 /// → 화살표로 공책에 옮기기 · `직접 써서 추가할래요` → 새 줄. 설치 후 식단표 탭에 처음 들어가면 공책 대신 요리 추천부터 (한 번만).
@@ -52,11 +52,22 @@ struct MealPlanView: View {
     /// 지우개 자국 (문지른 자리가 지워져 보여요, 사용자 결정 2026-12-12). 줄마다 따로 관찰해 문지르는 줄만 다시 그려요.
     @State private var eraseBoard = MealEraseBoard()
     @State private var toast: MealToast?
+    /// 밀어서 버튼이 열린 줄 — 한 번에 한 줄만 (사용자 결정 2026-12-12 줄 밀기).
+    @State private var openSwipe: OpenSwipe?
+    /// 연필 · 지우개를 들고 있으면 줄이 안 밀려요 (사용자 결정 2026-12-12).
+    @State private var toolHeld = false
+    /// 목록 위 끝의 화면 y (스크롤하면 바뀌어요 — 열린 줄 밀기 닫기용).
+    @State private var listTop: CGFloat?
     /// 요리 추천 — 열려 있으면 그 카드 묶음 (열 때마다 새로 섞어요). nil이면 닫힘.
     @State private var picker: DishPickerDeck?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.scenePhase) private var scenePhase
+
+    struct OpenSwipe: Equatable {
+        let id: UUID
+        let edge: SwipeActionsEdge
+    }
 
     enum EditTarget: Equatable {
         case new
@@ -102,12 +113,13 @@ struct MealPlanView: View {
         static let pencilBottom: CGFloat = 93
         static let eraserBottom: CGFloat = 193
         static let importCardBottom: CGFloat = 100
-        /// 토스트 아래 끝 ~ 화면 아래 끝 (Figma `736:37985` 연필 손뗌 토스트 y 719, 높이 52 → 874 − 771 = 103).
-        /// (식단추가 `663:25902`의 삭제 토스트는 y 709 → 113이라 Figma끼리 10 달라요. 디자인 QA 추천 · 사용자 결정대로 103 하나로.)
-        static let toastBottom: CGFloat = 103
         /// Figma 툴팁 위 끝은 `+` 아래 끝에서 4, 오른쪽 끝은 화면 오른쪽에서 12.
         static let tooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1 // 위 바 안쪽 8 + `+` 40 + 4
         static let tooltipTrailing: CGFloat = DSSpacing.s3
+        /// 줄 밀기 (Figma `1647:40597` 삭제): 왼쪽으로 밀면 글자가 38 왼쪽으로 (이름 x 32 → −6). 임시 값 — `docs/decisions.md` 미정.
+        static let swipeDeleteShift: CGFloat = 38
+        /// 왼쪽으로 밀린 글자는 공책 여백선(화면 x 24)에서 잘려요 — 목록 왼쪽 안쪽 32 − 24.
+        static let swipeLeadingOverflow: CGFloat = listLeading - DSSpacing.s6
         static let placeholder = "이번주에 할 요리가 떠올랐나요?"
         static let weekdayNames = ["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"]
     }
@@ -151,6 +163,9 @@ struct MealPlanView: View {
             }
             #if DEBUG
             if DebugLaunchOptions.opensDishPicker { openPicker(animated: false) }
+            if let open = DebugLaunchOptions.mealSwipeOpen, entries.indices.contains(open.index) {
+                openSwipe = OpenSwipe(id: entries[open.index].id, edge: open.leading ? .leading : .trailing)
+            }
             #endif
         }
         // 토스트 시간 (DS `Toast.displayDuration`: 실행취소 6초 · 글자만 3초 · VoiceOver 실행취소 10초).
@@ -218,6 +233,12 @@ struct MealPlanView: View {
                 .padding(.top, Layout.listTop)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .background(alignment: .top) { NotebookPaper(.notebook) }
+                // 스크롤하면 열린 줄 밀기를 닫아요 (iOS 기본처럼, QA 2026-12-12). 목록 위 끝의 화면 y가 움직이면 스크롤 —
+                // iOS 17 · 18 같은 길 (`onScrollPhaseChange` · `onScrollGeometryChange`는 18+라 안 써요).
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+                    if openSwipe != nil, let last = listTop, Self.scrolled(from: last, to: top) { openSwipe = nil }
+                    listTop = top
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { notebookViewport = $0 }
@@ -268,13 +289,35 @@ struct MealPlanView: View {
     private func row(_ entry: MealPlanEntry) -> some View {
         let id = entry.id
         let frames = rowFrames
-        return MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
-            MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
-                    onNameFrame: { frames.frames[id] = $0 }, erasure: erasure) {
-                if let weekday = entry.weekday {
-                    weekdayTag(weekday)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frames.tagWidths[id] = $0 }
+        // 줄 밀기 (사용자 결정 2026-12-12, Figma `1648:41484` 완료 · `1647:40597` 삭제): 오른쪽 → 완료, 왼쪽 → 삭제.
+        // 연필 · 지우개를 들고 있거나 쓰는 중(키보드)이면 안 밀려요. 다 만든 줄 · 빈 줄은 완료 쪽이 막혀요.
+        return SwipeActionsRow(
+            openEdge: openSwipe?.id == id ? openSwipe?.edge : nil,
+            onOpenChange: { edge in openSwipe = edge.map { OpenSwipe(id: id, edge: $0) } },
+            onSwipeBegan: { swipeBegan(id) },
+            isEnabled: Self.swipeEnabled(toolHeld: toolHeld, editing: editing != nil),
+            allowsLeading: Self.swipeCompleteAllowed(entry),
+            trailingShift: Layout.swipeDeleteShift,
+            leadingOverflow: Layout.swipeLeadingOverflow
+        ) {
+            MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
+                MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
+                        onNameFrame: { frames.frames[id] = $0 }, erasure: erasure) {
+                    if let weekday = entry.weekday {
+                        weekdayTag(weekday)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frames.tagWidths[id] = $0 }
+                    }
                 }
+            }
+        } leading: {
+            swipeButton("완료", icon: .pencil, kind: .filled) {
+                openSwipe = nil
+                complete([id])
+            }
+        } trailing: {
+            swipeButton("삭제", icon: .eraser, kind: .tinted) {
+                openSwipe = nil
+                delete(entry)
             }
         }
         .contentShape(Rectangle())
@@ -288,9 +331,48 @@ struct MealPlanView: View {
         // VoiceOver 두 번 탭은 누른 자리와 상관없이 고쳐 쓰기 (그은 줄은 안내 토스트).
         .accessibilityAction { startEditing(entry) }
         .accessibilityHint(entry.isDone ? "다 만든 요리는 고칠 수 없어요" : "두 번 탭하면 고쳐 써요")
-        // 연필 · 지우개 끌기의 대신 길 (명세 6장).
-        .accessibilityAction(named: entry.isDone ? "안 만든 걸로" : "다 만들었어요") { toggleDone(entry) }
+        // 연필 · 지우개 · 줄 밀기의 대신 길 (명세 6장): 안 그은 줄은 "완료"(줄 밀기 완료와 같은 길 · 실행취소 토스트),
+        // 그은 줄은 "안 만든 걸로". "삭제"는 모든 줄 (줄 밀기 삭제와 같은 길).
+        .accessibilityAction(named: entry.isDone ? "안 만든 걸로" : "완료") {
+            if entry.isDone { toggleDone(entry) } else { complete([id]) }
+        }
         .accessibilityAction(named: "삭제") { delete(entry) }
+    }
+
+    /// 줄 밀기 버튼 (Figma `Button/Text` Small: 아이콘 16 + 4 + 글자, 완료 = Filled + 연필, 삭제 = Tinted + 지우개).
+    /// 그리는 높이 28(줄과 같음), 누르는 영역은 위아래로 넓혀 44.
+    private func swipeButton(_ title: String, icon: DSIcon, kind: TextButtonStyle.Kind,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: DSSpacing.s1) {
+                icon.view(side: DSSize.s4)
+                Text(title)
+            }
+        }
+        .buttonStyle(TextButtonStyle(kind, size: .small))
+        .contentShape(Rectangle().inset(by: -(DSSize.s11 - DSSize.s7) / 2))
+    }
+
+    /// 줄 밀기가 되는지: 연필 · 지우개를 들고 있지 않고, 쓰는 중(키보드)이 아닐 때 (사용자 결정 2026-12-12 · 쓰는 중은 임시).
+    static func swipeEnabled(toolHeld: Bool, editing: Bool) -> Bool { !toolHeld && !editing }
+
+    /// 오른쪽으로 밀어 완료가 되는 줄: 아직 안 그은, 이름이 있는 줄 (다 만든 줄은 삭제만 — 사용자 결정 2026-12-12).
+    static func swipeCompleteAllowed(_ entry: MealPlanEntry) -> Bool { !entry.isDone && !entry.name.isEmpty }
+
+    /// 목록이 세로로 움직였는지 (스크롤) — 0.5pt 아래 떨림은 무시해요.
+    static func scrolled(from old: CGFloat, to new: CGFloat) -> Bool { abs(new - old) > 0.5 }
+
+    /// 다른 줄을 밀기 시작하면 열린 줄은 닫혀요 (한 번에 한 줄).
+    private func swipeBegan(_ id: UUID) {
+        showsTooltip = false
+        if openSwipe?.id != id { openSwipe = nil }
+    }
+
+    /// 열린 줄을 닫았으면 `true` (그 누르기는 닫기만 해요 — iOS 기본처럼).
+    private func closeSwipe() -> Bool {
+        guard openSwipe != nil else { return false }
+        openSwipe = nil
+        return true
     }
 
     /// 요일 태그 (Figma `806:127297` Badge: Neutral 태그 + 요일 그림 12).
@@ -402,13 +484,18 @@ struct MealPlanView: View {
             eraserBottom: eraserBottom,
             onToolStart: {
                 showsTooltip = false
+                openSwipe = nil
                 // 끌기가 끝났다는 알림 없이 끊긴 지우개 끌기가 남아 있으면 먼저 마무리해요 (흐려진 줄이 남지 않게).
                 if !eraseBoard.model.judged.isEmpty { eraserEnded() }
             },
             pencilStart: { MealStrokeJudge.pencilStart(path: $0, rows: judgeRows) },
             onPencilEnd: pencilEnded,
             onEraserMove: eraserMoved,
-            onEraserEnd: eraserEnded
+            onEraserEnd: eraserEnded,
+            onToolHeldChange: { held in
+                toolHeld = held
+                if held { openSwipe = nil }
+            }
         ) {
             if cardShown {
                 importCard
@@ -422,16 +509,20 @@ struct MealPlanView: View {
 
     // MARK: 토스트 (명세 3-8 · 10-12 · 10-18)
 
-    /// 앱 틀에 올릴 토스트 (아래 끝 자리는 Figma `736:37985` 103, 가져오기 카드가 있으면 카드 위 8).
+    /// 앱 틀에 올릴 토스트. 자리는 앱 공통 규칙(탭 바 영역 위 8 — `Toast.bottomInset`)을 앱 틀이 정하고, 가져오기 카드가 있으면 카드 위 8,
+    /// 쓰는 중이면 요일 띠 · 체크 버튼 위 8.
     private var hostedToast: HostedToast? {
         guard let toast else { return nil }
-        let bottom = showsImportCard && editing == nil && picker == nil
+        // 쓰는 중(키보드 위)엔 요일 띠 · 체크 버튼 위 8 — 키보드가 탭 바를 가려 탭 바 규칙 대신 이 자리.
+        let minBottom: CGFloat? = editing != nil
+            ? Layout.dayPickerInset + DSSpacing.s2
+            : showsImportCard && picker == nil
             ? Layout.importCardBottom + importCardHeight + DSSpacing.s2
-            : Layout.toastBottom
+            : nil
         return HostedToast(id: toast.id, message: toast.message, icon: toast.icon.map { .icon($0) },
                            actionTitle: toast.undo.isEmpty ? nil : "실행취소",
                            action: toast.undo.isEmpty ? nil : { undo(toast) },
-                           bottom: bottom)
+                           minBottom: minBottom)
     }
 
     private func show(_ new: MealToast) {
@@ -458,6 +549,7 @@ struct MealPlanView: View {
     // MARK: 동작
 
     private func startNew(allowsTooltip: Bool = true) {
+        openSwipe = nil
         guard !isFull else { return }
         if editing != nil { commit() }
         guard entries.count < MealPlanStore.maxRowsPerWeek else { return }
@@ -470,6 +562,7 @@ struct MealPlanView: View {
     }
 
     private func rowTapped(_ entry: MealPlanEntry, x: CGFloat) {
+        if closeSwipe() { return }
         let action = MealStrokeJudge.rowTap(x: x, nameWidth: rowFrames.frames[entry.id]?.width ?? 0,
                                             tagWidth: entry.weekday == nil ? nil : rowFrames.tagWidths[entry.id],
                                             isBlank: entry.name.isEmpty, keyboardUp: editing != nil)
@@ -508,6 +601,7 @@ struct MealPlanView: View {
 
     private func tapBlank() {
         showsTooltip = false
+        if closeSwipe() { return }
         if editing != nil {
             endEditing()
         } else {
@@ -540,9 +634,9 @@ struct MealPlanView: View {
     }
 
     /// return: 요일을 골랐든 안 골랐든 **항상 줄바꿈** — 지금 줄을 저장하고(빈 줄도) 바로 아래 새 줄로. 키보드는 그대로예요
-    /// (2026-12-11 사용자 결정). 50줄이 차면 줄은 더 생기지 않고 지금 줄에 남아요.
+    /// (2026-12-11 사용자 결정). 99줄이 차면 줄은 더 생기지 않고 지금 줄에 남아요.
     /// 글자 가운데 · 맨 앞에서 누르면 메모장처럼 두 줄로 나눠요 (사용자 결정 2026-12-11 "두 줄로 나누기", `MealLineEditing.returnPressed`):
-    /// 커서 앞 글자는 이 줄(요일 태그도 이 줄), 커서 뒤 글자는 바로 아래 새 줄, 커서는 아랫줄 맨 앞. 나누면 50줄을 넘으면 안 나눠요(임시).
+    /// 커서 앞 글자는 이 줄(요일 태그도 이 줄), 커서 뒤 글자는 바로 아래 새 줄, 커서는 아랫줄 맨 앞. 나누면 99줄을 넘으면 안 나눠요(임시).
     /// 입력 칸에 넣을 새 글자를 돌려줘요 (그대로면 nil).
     private func submit(selection: Range<Int>) -> MealEditorReset? {
         showsTooltip = false
@@ -572,7 +666,7 @@ struct MealPlanView: View {
             guard let inserted = try? store.add(name: lower, after: entry) else { return nil }
             return edit(.entry(inserted.id), name: inserted.name, weekday: nil, cursor: 0)
         case (_, .keep):
-            // 50줄이 차서 안 나눠요(임시): 지금 줄을 그 자리에서 저장만 하고 커서도 그 자리.
+            // 99줄이 차서 안 나눠요(임시): 지금 줄을 그 자리에서 저장만 하고 커서도 그 자리.
             saveDraftInPlace()
             return nil
         case (nil, _):
@@ -675,12 +769,29 @@ struct MealPlanView: View {
             // 들었다 놓기만 했어요 — 안내 없음 (사용자 결정 2026-12-12).
             return false
         }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-            for entry in entries where ids.contains(entry.id) {
-                try? store.setDone(entry, true)
-            }
-        }
+        complete(ids)
         return true
+    }
+
+    /// 다 만든 걸로 — 연필 밑줄 · 줄 밀기 `완료` · VoiceOver "완료"가 모두 이 길 하나예요 (사용자 결정 2026-12-12 "연필 밑줄과 같게").
+    /// 0.2초에 긋기 선이 생기고, 실행취소 토스트(삭제 토스트와 같은 틀)를 띄워요.
+    private func complete(_ ids: Set<UUID>) {
+        var completed: MealToast?
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            completed = Self.markDone(entries.filter { ids.contains($0.id) }, in: store)
+        }
+        guard let completed else { return }
+        show(completed)
+    }
+
+    /// 줄들을 다 만든 걸로 바꾸고 실행취소 토스트를 돌려줘요 (이미 그은 줄 · 빈 줄은 건너뜀 — 바꾼 게 없으면 nil). 연필 · 줄 밀기 공통.
+    static func markDone(_ targets: [MealPlanEntry], in store: MealPlanStore) -> MealToast? {
+        var done: [UUID] = []
+        for entry in targets where !entry.isDone && !entry.name.isEmpty {
+            guard (try? store.setDone(entry, true)) != nil else { continue }
+            done.append(entry.id)
+        }
+        return done.isEmpty ? nil : MealToast(completing: done)
     }
 
     /// 빈 곳(빈 줄 · 줄 아래 빈 화면)에 → 로 그었을 때 (Figma 문구). 들었다 놓기만 했을 때는 안 띄워요 (`PencilResult.noStroke`).
@@ -688,12 +799,17 @@ struct MealPlanView: View {
     /// 요리 줄 위에 글자 폭 절반이 안 되게 그었을 때.
     static let pencilShortHint = "조금 더 길게 쓱 그어 주세요!"
     static let deletedMessage = "요리를 삭제했어요."
+    /// (임시) 완료 실행취소 토스트 — Figma에 시안이 없어 삭제 토스트 문구에 맞췄어요 (`docs/decisions.md` 미정).
+    static func completedMessage(count: Int) -> String {
+        count == 1 ? "요리를 완료했어요." : "요리 \(count)개를 완료했어요."
+    }
     /// 그은 줄을 눌렀을 때 (사용자가 고른 문구).
     static let doneLockedMessage = "다 만든 요리는 고칠 수 없어요"
 
-    /// 지우개 "N줄" 실행취소 토스트 문구 (사용자 결정 2026-12-12). 한 줄은 `deletedMessage` 그대로.
+    /// 지우개 · 삭제 실행취소 토스트 문구 (사용자 결정 2026-12-12, Figma '식단표/메인/식단추가'): 한 줄 "요리를 삭제했어요.",
+    /// 여러 줄 "요리 n개를 삭제했어요." (전 "N줄을 지웠어요"). 줄 밀기 삭제도 같은 문구.
     static func erasedMessage(count: Int) -> String {
-        count == 1 ? deletedMessage : "\(count)줄을 지웠어요"
+        count == 1 ? deletedMessage : "요리 \(count)개를 삭제했어요."
     }
 
     /// 지우개가 움직였어요: 문지른 줄은 지워요 — 그은 줄도 줄째 (사용자 실기기 결정 2026-12-11 "요리 자체를 지우기", 10-11 · 12).
@@ -718,7 +834,7 @@ struct MealPlanView: View {
     }
 
     /// 지우개를 뗐어요: 이번 끌기에 판정된 줄을 한 번에 지우고 실행취소 토스트 하나를 띄워요 (한 줄 = "요리를 삭제했어요.",
-    /// 여러 줄 = "N줄을 지웠어요"). 판정이 안 된 자국은 0.2초에 되돌려요 (줄 데이터는 그대로). 다음 끌기는 새로 세요.
+    /// 여러 줄 = "요리 n개를 삭제했어요."). 판정이 안 된 자국은 0.2초에 되돌려요 (줄 데이터는 그대로). 다음 끌기는 새로 세요.
     private func eraserEnded() {
         eraserTracker = MealStrokeJudge.EraserTracker()
         var ended = (drag: 0, judged: [UUID]())
@@ -779,17 +895,18 @@ struct MealPlanView: View {
 
     // MARK: 요리 카드 고르기 (3단계, 명세 10-14 · 10-15)
 
-    /// 50줄이 꽉 찼을 때 (직접 써서 추가할래요).
-    static let pageFullMessage = "한 주에 50개까지 적을 수 있어요"
+    /// 줄이 꽉 찼을 때 (직접 써서 추가할래요). 숫자는 `MealPlanStore.maxRowsPerWeek`(99).
+    static let pageFullMessage = "한 주에 \(MealPlanStore.maxRowsPerWeek)개까지 적을 수 있어요"
 
-    /// (임시) 선택한 메뉴를 옮길 때 50줄이 차서 못 넣은 요리가 있을 때.
+    /// (임시) 선택한 메뉴를 옮길 때 99줄이 차서 못 넣은 요리가 있을 때.
     static func movePartlyFullMessage(skipped: Int) -> String {
-        "50줄이 다 차서 \(skipped)개는 못 옮겼어요"
+        "\(MealPlanStore.maxRowsPerWeek)줄이 다 차서 \(skipped)개는 못 옮겼어요"
     }
 
     /// `+`(또는 첫 방문): 쓰던 줄을 저장하고 요리 추천을 열어요. 열 때마다 새로 섞고, 담은 요리는 0부터.
     private func openPicker(animated: Bool = true) {
         showsTooltip = false
+        openSwipe = nil
         if editing != nil { endEditing() }
         var deck = DishPickerDeck.random()
         #if DEBUG
@@ -800,7 +917,7 @@ struct MealPlanView: View {
     }
 
     /// 선택한 메뉴 보기 체크 · 추천 화면 오른쪽 위 화살표 (같은 길, 사용자 결정 2026-12-12): 담은 요리를 마지막 적힌 줄 아래부터
-    /// 담은 순서대로 넣고 공책으로. 50줄을 넘는 건 넣지 않고 토스트. 담은 게 없으면 아무것도 안 넣고 공책으로만.
+    /// 담은 순서대로 넣고 공책으로. 99줄을 넘는 건 넣지 않고 토스트. 담은 게 없으면 아무것도 안 넣고 공책으로만.
     private func commitPicked(_ dishes: [DishCatalog.Dish]) {
         let result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         closePicker()
@@ -809,7 +926,7 @@ struct MealPlanView: View {
         }
     }
 
-    /// 체크 · 화살표로 옮긴 뒤 토스트 문구 — 50줄이 차서 못 옮긴 게 있을 때만 (순수 계산).
+    /// 체크 · 화살표로 옮긴 뒤 토스트 문구 — 99줄이 차서 못 옮긴 게 있을 때만 (순수 계산).
     static func commitToastMessage(skipped: Int) -> String? {
         skipped > 0 ? movePartlyFullMessage(skipped: skipped) : nil
     }
@@ -827,14 +944,14 @@ struct MealPlanView: View {
 
     /// - Parameters:
     ///   - rowsAfterMove: 담은 요리를 옮긴 뒤 이번 주 줄 수 (빈 줄 포함).
-    ///   - skipped: 50줄이 차서 못 옮긴 요리 수.
+    ///   - skipped: 99줄이 차서 못 옮긴 요리 수.
     static func typeInsteadOutcome(rowsAfterMove: Int, skipped: Int) -> TypeInsteadOutcome {
         if skipped > 0 { return .toast(movePartlyFullMessage(skipped: skipped)) }
         if rowsAfterMove >= MealPlanStore.maxRowsPerWeek { return .toast(pageFullMessage) }
         return .newRow
     }
 
-    /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 50줄)으로 옮기고,
+    /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 99줄)으로 옮기고,
     /// 닫고 공책 맨 아래 새 줄에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
     private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
         var skipped = 0
@@ -882,9 +999,11 @@ final class RowFrameBox {
     var tagWidths: [UUID: CGFloat] = [:]
 }
 
-/// 지우개 · 삭제로 바꾼 것 하나 (실행취소로 되돌려요).
+/// 지우개 · 삭제 · 완료로 바꾼 것 하나 (실행취소로 되돌려요).
 enum MealUndo: Equatable {
     case deleted(MealPlanStore.RemovedEntry)
+    /// 연필 · 줄 밀기로 다 만든 걸로 바꾼 줄 — 실행취소하면 안 그은 줄로 (선 모양 · 그은 시각도 지워져 전과 같아요).
+    case completed(UUID)
 
     /// 토스트 하나의 실행취소: 바꾼 것을 모두 한 번에, 거꾸로 되돌려요 (지우개 한 번 끌기로 지운 여러 줄도 같은 자리 · 같은 값으로).
     @MainActor
@@ -893,6 +1012,8 @@ enum MealUndo: Equatable {
             switch change {
             case .deleted(let removed):
                 _ = try? store.restore(removed)
+            case .completed(let id):
+                if let entry = store.entry(id: id) { try? store.setDone(entry, false) }
             }
         }
     }
@@ -916,7 +1037,13 @@ struct MealToast: Equatable {
         self.init(message: MealPlanView.deletedMessage, icon: .trash, undo: changes)
     }
 
-    /// 지우개 한 번 끌기의 토스트 (사용자 결정 2026-12-12): 한 줄이면 위와 똑같고, 여러 줄이면 "N줄을 지웠어요" + 실행취소 —
+    /// 완료 실행취소 토스트 (사용자 결정 2026-12-12): 삭제 토스트와 같은 틀 · 연필 그림 + "요리를 완료했어요." + 실행취소.
+    /// 연필로 여러 줄을 한 번에 그으면 "요리 n개를 완료했어요." — 실행취소는 모두 한 번에.
+    init(completing ids: [UUID]) {
+        self.init(message: MealPlanView.completedMessage(count: ids.count), icon: .pencil, undo: ids.map { .completed($0) })
+    }
+
+    /// 지우개 한 번 끌기의 토스트 (사용자 결정 2026-12-12): 한 줄이면 위와 똑같고, 여러 줄이면 "요리 n개를 삭제했어요." + 실행취소 —
     /// 같은 틀 · 같은 휴지통. 실행취소는 지운 줄을 모두 한 번에 되돌려요.
     init(erasing changes: [MealUndo]) {
         self.init(message: MealPlanView.erasedMessage(count: changes.count), icon: .trash, undo: changes)
@@ -935,3 +1062,4 @@ struct MealToast: Equatable {
 #Preview("Meal Plan — 빈 장") {
     MealPlanTab().modelContainer(Persistence.memoryContainer())
 }
+

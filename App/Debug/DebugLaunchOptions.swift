@@ -29,12 +29,15 @@ import SwiftData
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
 /// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
 /// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
-/// - `-mealSeed <list|lastWeek|full|long>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
-///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 50줄, `long` = 30자 이름 한 줄.
+/// - `-mealSeed <list|lastWeek|full|fullDone|long>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
+///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 99줄(`maxRowsPerWeek`), `fullDone` = 99줄 중 앞 88줄은 그은 줄(카운터 두 자리 수 확인용), `long` = 30자 이름 한 줄.
 /// - `-resetMealTips`: 식단표 첫 툴팁 · 가져오기 카드 닫음 기록을 지워요.
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
 /// - `-dishPickerSeed <수>`: 요리 카드 고르기의 섞는 순서를 그 씨앗으로 고정해요 (화면 캡처용).
-/// - `-dishPickerPreadd <수>`: 요리 추천을 열 때 앞에서부터 그 수만큼 미리 담아 둬요 (선택한 메뉴 보기 · 50줄 확인용).
+/// - `-dishPickerPreadd <수>`: 요리 추천을 열 때 앞에서부터 그 수만큼 미리 담아 둬요 (선택한 메뉴 보기 · 줄 상한 확인용).
+/// - `-mealSwipeOpen <줄 번호>:<leading|trailing>`: 식단표를 열면 그 줄(0부터)의 밀기 버튼을 열어 둬요 (화면 캡처용, 예: `4:trailing`).
+/// - `-dishPickerCounter <수>`: 요리 추천 위 숫자(Count Only)와 링을 그 수로 보여요 — 카탈로그가 30개라 담기로는 못 닿는
+///   두 자리 수(예: 88 · 99)가 원 안에 들어가는지 확인하는 화면 캡처용. 담기 · 누르기 동작은 그대로예요.
 /// - `-dishPickerAutoAdd <수>`: 요리 추천을 열고 2초 뒤 가운데 카드를 그 수만큼 당겨 담아요 (들썩임 화면 녹화용).
 ///   `-dishPickerAutoAddGap <초>`로 담는 사이 간격을 정해요 (없으면 0.25초 — 빠르게 연달아 담기).
 /// - `-resetMealTips`는 "설치 후 처음엔 요리 추천부터" 기록도 지워요 — 다음에 식단표 탭을 열면 다시 요리 추천부터.
@@ -63,6 +66,12 @@ enum DebugLaunchOptions {
     static var opensDishPicker: Bool { arguments.contains("-openDishPicker") }
     static var dishPickerSeed: UInt64? { value(after: "-dishPickerSeed").flatMap(UInt64.init) }
     static var dishPickerPreadd: Int { value(after: "-dishPickerPreadd").flatMap(Int.init) ?? 0 }
+    static var mealSwipeOpen: (index: Int, leading: Bool)? {
+        guard let parts = value(after: "-mealSwipeOpen")?.split(separator: ":"), parts.count == 2,
+              let index = Int(parts[0]) else { return nil }
+        return (index, parts[1] == "leading")
+    }
+    static var dishPickerCounter: Int? { value(after: "-dishPickerCounter").flatMap(Int.init) }
     static var dishPickerAutoAdd: Int { value(after: "-dishPickerAutoAdd").flatMap(Int.init) ?? 0 }
     static var dishPickerAutoAddGap: Double { value(after: "-dishPickerAutoAddGap").flatMap(Double.init) ?? 0.25 }
 
@@ -125,6 +134,11 @@ enum DebugLaunchOptions {
         case "full":
             for index in 0..<MealPlanStore.maxRowsPerWeek {
                 _ = try? store.add(name: "요리 \(index + 1)", at: now.addingTimeInterval(Double(index)))
+            }
+        case "fullDone":
+            for index in 0..<MealPlanStore.maxRowsPerWeek {
+                let entry = try? store.add(name: "요리 \(index + 1)", at: now.addingTimeInterval(Double(index)))
+                if index < 88, let entry { try? store.setDone(entry, true) }
             }
         case "long":
             _ = try? store.add(name: "할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식", weekday: 7, at: now)

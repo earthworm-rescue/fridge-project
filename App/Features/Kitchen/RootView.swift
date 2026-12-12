@@ -91,7 +91,8 @@ struct RootView: View {
                 }
             }
             // 탭 화면이 올린 토스트(식단표)는 탭 바 위 층에 (`HostedToast`).
-            .hostedToastLayer()
+            // 자리는 앱 공통 규칙: 탭 바가 보이면 탭 바 영역(알약 위 12) 위 8, 숨겼으면(선택한 메뉴 보기) 아래에서 40 (사용자 결정 2026-12-12).
+            .hostedToastLayer(tabBarTop: tab == .mealPlan && tabBarHidden ? nil : tabBarMinY)
             // 밤엔 상태 바 글자를 희게 하려고 이 화면만 다크로 둬요 (색은 모두 고정 토큰이라 모습은 같아요).
             // 시트가 열려 있으면 라이트 (결정 2026-12-07, 앱 설정 `UIUserInterfaceStyle: Light`는 그대로).
             // 첫 방문 밤 다가가기에선 밝아지는 가운데(0.3초)에 낮 글자색으로 (2026-12-09 사용자 결정).

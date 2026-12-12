@@ -465,7 +465,7 @@ struct SpaceSheetView: View {
 
     /// 아래 띄움 (토스트 · 정보 바 묶음 아래 끝 ~ 화면 아래 끝). 토스트만 40 (Figma "삭제 토스트"),
     /// 정보 바가 있으면 20 (Figma `Floating Sheet`).
-    static let toastBottomInset: CGFloat = DSSpacing.s10
+    static let toastBottomInset: CGFloat = Toast.bottomInset(tabBarHeight: nil) // 앱 공통 규칙: 탭 바 없음 → 아래에서 40
     static let infoBarBottomInset: CGFloat = DSSpacing.s5
     static func bottomInset(hasToast: Bool, hasInfoBar: Bool) -> CGFloat {
         hasToast && !hasInfoBar ? toastBottomInset : infoBarBottomInset
