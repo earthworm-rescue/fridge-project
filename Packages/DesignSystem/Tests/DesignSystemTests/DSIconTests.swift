@@ -16,6 +16,16 @@ struct DSIconTests {
         #expect(image.renderingMode == (icon.isTemplate ? .alwaysTemplate : .alwaysOriginal))
     }
 
+    @Test("선택한 메뉴 보기 뒤로: Figma `Icon/stroke/arrow_curl_left` 그림이 따로 있어요 (arrow_curl 뒤집기 아님)")
+    func arrowCurlLeft() throws {
+        #expect(DSIcon.arrowCurlLeft.assetName == "icon_arrow_curl_left")
+        #expect(DSIcon.arrowCurlLeft.isTemplate)
+        #expect(DSIcon.arrowCurlLeft.nativeSide == DSSize.s6)
+        let left = try #require(UIImage(named: DSIcon.arrowCurlLeft.assetName, in: .module, with: nil))
+        let right = try #require(UIImage(named: DSIcon.arrowCurl.assetName, in: .module, with: nil))
+        #expect(left.pngData() != right.pngData())
+    }
+
     @Test("Status Tag 톤 → Figma positive · caution · warning 그림")
     func statusTagIcons() {
         #expect(StatusTag.Tone.success.icon == .statusPositive)

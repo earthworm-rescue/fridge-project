@@ -47,7 +47,7 @@ public struct IconButton: View {
     /// - Parameters:
     ///   - icon: Figma 아이콘 그림. 선 아이콘은 `Icon.secondary`로 칠하고, 그림 아이콘은 원래 색 그대로예요.
     ///   - label: VoiceOver 이름.
-    ///   - mirrored: 아이콘을 좌우로 뒤집어요 (예: Figma `arrow_curl_left` = `arrow_curl` 뒤집기).
+    ///   - mirrored: 아이콘을 좌우로 뒤집어요. Figma에 왼쪽 그림이 따로 있으면 그 그림을 써요 (예: `arrow_curl_left` → `.arrowCurlLeft`).
     public init(_ icon: DSIcon, label: String, style: Style = .subtle, mirrored: Bool = false,
                 action: @escaping () -> Void) {
         self.icon = icon
@@ -214,7 +214,7 @@ public struct PressDimStyle: ButtonStyle {
         IconButton(.plus, label: "요리 카드 고르기", style: .accent) {}
         IconButton(.plus, label: "요리 카드 고르기", style: .accent) {}.disabled(true)
         IconButton(.check, label: "키보드 내리기", style: .tinted) {}
-        IconButton(.arrowCurl, label: "뒤로", style: .muted, mirrored: true) {}
+        IconButton(.arrowCurlLeft, label: "뒤로", style: .muted) {}
         IconPair {
             Button {} label: { IconPairLabel(.plus) }.accessibilityLabel("재료 추가")
         } trailing: {
