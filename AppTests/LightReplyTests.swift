@@ -35,7 +35,7 @@ struct LightReplyTests {
         guide.toggleLight(animated: true)
         #expect(guide.speech.message == FairyLines.lightsOff)
         #expect(guide.speech.hopCount == 1)
-        // 글자가 다 나오기 전에는 3초를 세지 않고, 8초 돌려 쓰기 시계도 멈춰요.
+        // 글자가 다 나오기 전에는 3초를 세지 않고, 5초 돌려 쓰기 시계도 멈춰요.
         #expect(!(await sleeper.pending.contains(3)))
         await settle { !guide.speech.isTyping }
         await waitFor(sleeper, [3])
@@ -53,9 +53,9 @@ struct LightReplyTests {
         #expect(guide.lineBeforeLightReply == nil)
         #expect(guide.isNight, "멘트만 돌아가고 밤은 그대로예요")
         #expect(store.rotation == rotation, "돌려 쓰기 순서는 넘어가지 않아요")
-        // 원래 멘트가 다 나온 뒤에는 3초는 더 세지 않고, 돌려 쓰기 8초를 처음부터 세요.
+        // 원래 멘트가 다 나온 뒤에는 3초는 더 세지 않고, 돌려 쓰기 5초를 처음부터 세요.
         await waitFor(sleeper, [KitchenGuide.rotationInterval])
-        #expect(await sleeper.pending == [8])
+        #expect(await sleeper.pending == [5])
     }
 
     @Test("3초 안에 다시 누르면 새 대답으로 바뀌고 3초를 다시 세요. 돌아갈 멘트는 처음 것이에요")

@@ -198,25 +198,25 @@ struct SelectedMenuTests {
         for _ in 0..<5000 where await sleeper.pending.sorted() != expected.sorted() { await Task.yield() }
     }
 
-    @Test("요정 돌려 쓰기: 부엌과 같은 8초 · 폴짝 없음 · 차례로 ①→②→③→① · 떠나면 멈춤")
+    @Test("요정 돌려 쓰기: 부엌과 같은 5초 · 폴짝 없음 · 차례로 ①→②→③→① · 떠나면 멈춤")
     func fairyRotation() async {
         let sleeper = ManualSleeper()
         let lines = DishPickerView.Layout.selectedLines
         let cycle = FairyLineCycle(lines: lines, speech: FairySpeech(sleep: { _ in await Task.yield() }),
                                    sleep: { try await sleeper.sleep($0) })
         #expect(FairyRotationTimer.interval == KitchenGuide.rotationInterval)
-        // 동작 줄이기: 글자는 한 번에, 바로 8초를 세요.
+        // 동작 줄이기: 글자는 한 번에, 바로 5초를 세요.
         cycle.start(animated: false)
         #expect(cycle.speech.message == lines[0])
         #expect(cycle.speech.revealed == lines[0].count)
-        await waitFor(sleeper, [8])
-        #expect(await sleeper.pending == [8])
+        await waitFor(sleeper, [5])
+        #expect(await sleeper.pending == [5])
         for expected in [1, 2, 0] {
-            await sleeper.fire(8)
+            await sleeper.fire(5)
             await settle { cycle.speech.message == lines[expected] }
             #expect(cycle.speech.message == lines[expected])
             #expect(cycle.speech.hopCount == 0)
-            await waitFor(sleeper, [8])
+            await waitFor(sleeper, [5])
         }
         cycle.stop()
         await waitFor(sleeper, [])
@@ -228,7 +228,7 @@ struct SelectedMenuTests {
         cycle.stop()
     }
 
-    @Test("요정 돌려 쓰기: 한 글자씩 나오는 동안은 8초를 안 세고, 다 나온 뒤부터 세요")
+    @Test("요정 돌려 쓰기: 한 글자씩 나오는 동안은 5초를 안 세고, 다 나온 뒤부터 세요")
     func fairyWaitsForTyping() async {
         let sleeper = ManualSleeper()
         let typing = ManualSleeper()
@@ -239,11 +239,11 @@ struct SelectedMenuTests {
         #expect(cycle.speech.isTyping)
         #expect(cycle.speech.revealed == 0)
         #expect(!cycle.isTimerRunning)
-        // 카드를 누르면 남은 글자가 다 나오고 8초를 세요.
+        // 카드를 누르면 남은 글자가 다 나오고 5초를 세요.
         cycle.speech.skip()
         cycle.cardTapped()
-        await waitFor(sleeper, [8])
-        #expect(await sleeper.pending == [8])
+        await waitFor(sleeper, [5])
+        #expect(await sleeper.pending == [5])
         #expect(cycle.speech.revealed == cycle.speech.message.count)
         cycle.stop()
     }

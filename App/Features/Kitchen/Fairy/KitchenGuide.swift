@@ -6,9 +6,9 @@ import Observation
 /// 부엌 안내 — 요정이 언제 무슨 말을 할지, 첫 방문 안내를 어디까지 보여 줄지 정해요 (기능 명세 10-2 · 10-3).
 /// 1단계(첫 방문 E안): 1~4번은 부엌 메인(`FirstVisitFlow`), 5~8번은 공간 시트 안(`SheetGuide`).
 ///   재료를 1개 이상 넣으면 끝 (`FirstVisitProgress`, 기기에 저장).
-/// 2단계(돌려 쓰기): 그다음 새로 들어올 때마다, 그리고 부엌 메인에 가만히 있으면 8초마다 `FairyRotation` 순서로 한 줄씩.
+/// 2단계(돌려 쓰기): 그다음 새로 들어올 때마다, 그리고 부엌 메인에 가만히 있으면 5초마다 `FairyRotation` 순서로 한 줄씩.
 ///   "5번부터 다시 시작" 상태의 부엌 메인도 돌려 쓰기예요.
-/// 요정은 사용자가 무언가 했을 때만 폴짝해요 (조명 · 첫 방문 중 누름 등). 앱 열기 · 돌아오기 · 8초 · 재촉 3초 · 조명 대답 뒤 돌아가기는 말만 해요.
+/// 요정은 사용자가 무언가 했을 때만 폴짝해요 (조명 · 첫 방문 중 누름 등). 앱 열기 · 돌아오기 · 5초 · 재촉 3초 · 조명 대답 뒤 돌아가기는 말만 해요.
 @MainActor
 @Observable
 final class KitchenGuide {
@@ -75,14 +75,14 @@ final class KitchenGuide {
 
     /// 돌려 쓰기 멘트 간격 (초). 글자가 다 나온 뒤부터 세요 (기능 명세 10-2, 2026-12-08 사용자 결정).
     static let rotationInterval: Double = FairyRotationTimer.interval
-    /// 공간 시트가 열려 있는지. 열려 있으면 8초를 세지 않아요.
+    /// 공간 시트가 열려 있는지. 열려 있으면 5초를 세지 않아요.
     private(set) var isSheetOpen = false
-    /// 다른 탭 · 백그라운드에 가 있는지. 가 있으면 8초를 세지 않아요.
+    /// 다른 탭 · 백그라운드에 가 있는지. 가 있으면 5초를 세지 않아요.
     private(set) var isAway = false
-    /// 8초 시계가 돌고 있는지 (테스트 · 확인용).
+    /// 5초 시계가 돌고 있는지 (테스트 · 확인용).
     var isRotationTimerRunning: Bool { rotationTimer.isRunning }
     @ObservationIgnored private var rotationAnimated = true
-    /// 8초 시계 (선택한 메뉴 보기 요정과 같이 쓰는 `FairyRotationTimer`).
+    /// 5초 시계 (선택한 메뉴 보기 요정과 같이 쓰는 `FairyRotationTimer`).
     @ObservationIgnored private let rotationTimer: FairyRotationTimer
 
     /// 첫 방문이 아직 안 끝났는지 (1~8번 어디든).
@@ -130,7 +130,7 @@ final class KitchenGuide {
     }
 
     /// 부엌 화면에 들어왔어요. 새로 들어온 것이면 멘트를 정해 말해요.
-    /// 공간 시트를 닫고 돌아오면 멘트는 그대로 두고 8초를 처음부터 다시 세요 — 단, 카드에 첫 방문 멘트가 남아 있으면
+    /// 공간 시트를 닫고 돌아오면 멘트는 그대로 두고 5초를 처음부터 다시 세요 — 단, 카드에 첫 방문 멘트가 남아 있으면
     /// 바로 돌려 쓰기 다음 멘트로 (명세 10-2).
     func enter(_ entry: KitchenEntry, animated: Bool) {
         rotationAnimated = animated
@@ -222,7 +222,7 @@ final class KitchenGuide {
         }
     }
 
-    /// 다른 탭으로 갔거나 앱이 백그라운드로 갔어요. 8초를 멈춰요 (돌아오면 새로 들어온 것이라 새 멘트).
+    /// 다른 탭으로 갔거나 앱이 백그라운드로 갔어요. 5초를 멈춰요 (돌아오면 새로 들어온 것이라 새 멘트).
     /// 1~4번이었으면 끊긴 것이라 돌아오면 1번부터예요.
     func leave() {
         isAway = true
@@ -231,7 +231,7 @@ final class KitchenGuide {
         endDoorScene()
     }
 
-    /// 안내 카드를 눌렀어요 (남은 글자는 `FairySpeech.skip`이 보여 줘요). 8초를 처음부터 다시 세요.
+    /// 안내 카드를 눌렀어요 (남은 글자는 `FairySpeech.skip`이 보여 줘요). 5초를 처음부터 다시 세요.
     func cardTapped() {
         restartRotationTimer()
     }
@@ -244,12 +244,12 @@ final class KitchenGuide {
         speech.say(FairyLines.rotation[line], animated: animated, hop: false)
     }
 
-    /// 지금 8초를 셀 수 있는지: 부엌 메인에 있고(시트 · 다른 탭 아님), 1~4번 · 조명 대답 중이 아니에요.
+    /// 지금 5초를 셀 수 있는지: 부엌 메인에 있고(시트 · 다른 탭 아님), 1~4번 · 조명 대답 중이 아니에요.
     private var canRotate: Bool {
         firstVisit == nil && !isSheetOpen && !isAway && lineBeforeLightReply == nil
     }
 
-    /// 8초를 처음부터 다시 세요. 글자가 아직 나오는 중이면 다 나온 뒤(`typingFinished`)에 세기 시작해요.
+    /// 5초를 처음부터 다시 세요. 글자가 아직 나오는 중이면 다 나온 뒤(`typingFinished`)에 세기 시작해요.
     private func restartRotationTimer() {
         cancelRotationTimer()
         guard canRotate, !speech.isTyping else { return }
@@ -391,7 +391,7 @@ final class KitchenGuide {
         guard firstVisit == nil else { return }
         lightReplyTask?.cancel()
         lightReplyTask = nil
-        // 조명 대답이 나와 있는 동안은 8초를 세지 않아요.
+        // 조명 대답이 나와 있는 동안은 5초를 세지 않아요.
         cancelRotationTimer()
         // 대답이 보이는 중에 다시 누르면 돌아갈 멘트는 처음 것 그대로예요.
         if lineBeforeLightReply == nil { lineBeforeLightReply = speech.message }
@@ -483,7 +483,7 @@ final class KitchenGuide {
         rotationDueOnSheetClose = true
     }
 
-    /// 멘트 글자가 다 나왔어요 → 조명 대답이면 잠시 뒤 원래 멘트로, 돌려 쓰기면 8초 뒤 다음 멘트로,
+    /// 멘트 글자가 다 나왔어요 → 조명 대답이면 잠시 뒤 원래 멘트로, 돌려 쓰기면 5초 뒤 다음 멘트로,
     /// 첫 방문 1번이면 3초 뒤 재촉.
     private func typingFinished() {
         if lineBeforeLightReply != nil,

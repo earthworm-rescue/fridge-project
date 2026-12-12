@@ -46,7 +46,7 @@ struct FirstVisitGuideTests {
         #expect(guide.speech.hopCount == 0)
         await settle { !guide.speech.isTyping }
         await waitFor(sleeper, [])
-        #expect(await sleeper.pending.isEmpty, "재촉은 한 번뿐, 8초 돌려 쓰기도 없어요")
+        #expect(await sleeper.pending.isEmpty, "재촉은 한 번뿐, 5초 돌려 쓰기도 없어요")
     }
 
     @Test("1번에서 다른 곳을 누르면 바로 2번(폴짝), 2번에서 또 누르면 폴짝만. 열리지 않아요")
@@ -579,8 +579,8 @@ struct FirstVisitGuideTests {
         #expect(guide.sheet.speech.hopCount == hops + 1, "8번은 한 번만")
         guide.enter(.sheetClosed, animated: false)
         #expect(guide.speech.message == FairyLines.rotation[0])
-        await waitFor(sleeper, [8])
-        #expect(await sleeper.pending == [8])
+        await waitFor(sleeper, [5])
+        #expect(await sleeper.pending == [5])
     }
 
     @Test("5 → 6번은 글자 끝 + 1.5초 (예전 3초)")
@@ -775,8 +775,8 @@ struct FirstVisitGuideTests {
         #expect(!guide.locksKitchen)
         #expect(guide.overlay == nil)
         #expect(!guide.tap(.space(space), instant: false), "평소처럼 바깥이 열어요")
-        await waitFor(sleeper, [8])
-        #expect(await sleeper.pending == [8], "돌려 쓰기 8초")
+        await waitFor(sleeper, [5])
+        #expect(await sleeper.pending == [5], "돌려 쓰기 5초")
         guide.spaceSheetOpened(hasItems: false)
         #expect(guide.sheet.mode == .firstVisit)
         #expect(guide.sheet.firstVisitStep == .card, "처음 흐름과 같이 5번 카드부터")
