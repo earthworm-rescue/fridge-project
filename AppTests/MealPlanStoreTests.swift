@@ -38,7 +38,7 @@ struct MealPlanStoreTests {
         #expect(store.entries(inWeekOf: now).count == 2)
     }
 
-    @Test("빈 줄은 카운터에서 빼요 · 99줄 상한에는 세요")
+    @Test("빈 줄은 카운터에서도 · 요리 99개 상한에서도 빼요")
     func blankRowsCounterAndCap() throws {
         _ = try store.add(name: "", at: now)
         #expect(store.counter(inWeekOf: now) == .init(done: 0, total: 0))
@@ -47,8 +47,64 @@ struct MealPlanStoreTests {
         try store.setDone(a, true, at: now)
         #expect(store.counter(inWeekOf: now) == .init(done: 1, total: 1))
         #expect(store.counter(inWeekOf: now).isAllDone)
-        for _ in 0..<(MealPlanStore.maxRowsPerWeek - 3) { try store.add(name: "", at: now) }
+        // 빈 줄이 아무리 많아도 요리는 99개까지 들어가요 (2026-12-12 휴대폰 버그: 빈 줄 7개 때문에 92개에서 멈춤).
+        for _ in 0..<10 { try store.add(name: "", at: now) }
+        for i in 0..<98 { try store.add(name: "요리\(i)", at: now) }
+        #expect(store.counter(inWeekOf: now).total == 99)
+        #expect(MealPlanStore.isFull(store.entries(inWeekOf: now)))
         #expect(throws: MealPlanStore.MealPlanError.pageFull) { try store.add(name: "하나 더", at: now) }
+        #expect(store.counter(inWeekOf: now).total == 99)
+    }
+
+    @Test("요리 99개면 빈 줄에 이름을 써도 안 들어가요 · 빈 줄 그대로 · 이름 바꾸기는 돼요")
+    func blankRowCannotBecome100th() throws {
+        let blank = try store.add(name: "", at: now)
+        var named: [MealPlanEntry] = []
+        for i in 0..<99 { named.append(try store.add(name: "요리\(i)", at: now)) }
+        #expect(throws: MealPlanStore.MealPlanError.pageFull) { try store.update(blank, name: "백번째", weekday: nil, at: now) }
+        #expect(blank.name == "")
+        try store.update(named[0], name: "바꾼 이름", weekday: 2, at: now)
+        #expect(store.counter(inWeekOf: now).total == 99)
+    }
+
+    @Test("쓰기 + return으로 요리 정확히 99개 (사이사이 빈 줄 return 포함) · 99번째에서 멈춰요")
+    func typingReturnReaches99() throws {
+        // 휴대폰 녹화(2026-12-12): 글자 한두 개 + return을 빠르게 — 가끔 빈 줄에서 return이 눌려 빈 줄이 생겨요.
+        var dishes = 0
+        var step = 0
+        var stayed: MealPlanEntry?
+        while stayed == nil {
+            step += 1
+            #expect(step < 300)
+            let typed = step % 8 == 0 ? "" : "r\(step)"
+            // 글자 끝 return (현재 줄이 맨 아래 새 줄) — 화면 `submit`과 같은 규칙.
+            let action = MealLineEditing.returnPressed(current: .init(name: typed, weekday: nil), selection: typed.count..<typed.count,
+                                                       dishCount: dishes + (typed.isEmpty ? 0 : 1))
+            #expect(action == .newLineBelow)
+            switch MealPlanView.returnOnNewLine(name: typed, weekday: nil, in: store, at: now) {
+            case .nextLine: if !typed.isEmpty { dishes += 1 }
+            case .stay(let saved): stayed = saved; dishes += 1
+            case nil: Issue.record("저장 안 됨 \(step)"); return
+            }
+        }
+        let list = store.entries(inWeekOf: now)
+        #expect(MealPlanStore.dishCount(list) == 99)
+        #expect(list.count > 99)  // 빈 줄도 있어요.
+        #expect(stayed?.name == list.last?.name)
+        // 꽉 찬 뒤: 새 줄 없음 · 나누기 없음 · 빈 줄 고쳐 쓰기 막힘.
+        #expect(MealPlanView.returnOnNewLine(name: "100", weekday: nil, in: store, at: now) == nil)
+        #expect(MealLineEditing.returnPressed(current: .init(name: "찜닭샐러드"), selection: 2..<2, dishCount: 99) == .keep)
+        #expect(MealPlanView.blocksBlankRow(list))
+        #expect(!MealPlanView.blocksBlankRow(Array(list.dropLast())))
+    }
+
+    @Test("빈 줄까지 센 안전 상한 198줄")
+    func lineSafetyCap() throws {
+        #expect(MealPlanStore.maxLinesPerWeek == 198)
+        for _ in 0..<198 { try store.add(name: "", at: now) }
+        #expect(MealPlanStore.isFull(store.entries(inWeekOf: now)))
+        #expect(throws: MealPlanStore.MealPlanError.pageFull) { try store.add(name: "", at: now) }
+        #expect(throws: MealPlanStore.MealPlanError.pageFull) { try store.add(name: "카레", at: now) }
     }
 
     @Test("return: 고쳐 쓰던 줄 바로 아래에 새 줄을 끼워요")
@@ -146,8 +202,8 @@ struct MealPlanStoreTests {
 
     @Test("99줄 안전 상한")
     func cap() throws {
-        #expect(MealPlanStore.maxRowsPerWeek == 99)
-        for i in 0..<MealPlanStore.maxRowsPerWeek { try store.add(name: "요리\(i)", at: now) }
+        #expect(MealPlanStore.maxDishesPerWeek == 99)
+        for i in 0..<MealPlanStore.maxDishesPerWeek { try store.add(name: "요리\(i)", at: now) }
         #expect(throws: MealPlanStore.MealPlanError.pageFull) { try store.add(name: "하나 더", at: now) }
         // 다음 주 장은 따로
         _ = try store.add(name: "다음주", at: now.addingTimeInterval(7 * 86_400))
@@ -274,13 +330,16 @@ struct MealPlanStoreTests {
         defaults.removePersistentDomain(forName: "MealImportCardDismissalTests")
     }
 
-    @Test("가져오기도 99줄을 넘지 않아요")
+    @Test("가져오기도 요리 99개를 넘지 않아요")
     func importRespectsCap() throws {
         for i in 0..<3 { _ = try store.add(name: "지난\(i)", at: lastWeek) }
-        for i in 0..<(MealPlanStore.maxRowsPerWeek - 1) { _ = try store.add(name: "이번\(i)", at: now) }
+        for i in 0..<(MealPlanStore.maxDishesPerWeek - 1) { _ = try store.add(name: "이번\(i)", at: now) }
         #expect(try store.importLastWeek(now: now).map(\.name) == ["지난0"])
-        #expect(store.entries(inWeekOf: now).count == MealPlanStore.maxRowsPerWeek)
+        #expect(store.entries(inWeekOf: now).count == MealPlanStore.maxDishesPerWeek)
         #expect(!store.canImportLastWeek(now: now))
+        // 빈 줄은 자리를 먹지 않아요.
+        _ = try store.add(name: "", at: now)
+        #expect(MealPlanStore.dishCount(store.entries(inWeekOf: now)) == 99)
     }
 
     @Test("요리 카탈로그 30개: 키는 겹치지 않고 이름은 30자 이하")

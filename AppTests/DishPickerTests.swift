@@ -189,7 +189,7 @@ struct DishPickerTests {
         #expect(sim.deck.pull(lockedKey: nil) == nil)
 
         // 한도: 기본은 한 주 99줄 (사용자 결정 2026-12-12 50 → 99).
-        #expect(MealPlanStore.maxRowsPerWeek == 99)
+        #expect(MealPlanStore.maxDishesPerWeek == 99)
         #expect(DishPickerDeck(seed: 1).limit == 99)
         var capped = PullSim(deck: DishPickerDeck(seed: 3, limit: 3))
         for _ in 0..<5 { capped.pull() }
@@ -237,10 +237,9 @@ struct DishPickerTests {
 
     @Test("직접 추가할래요: 옮긴 뒤 새 줄 · 다 못 옮겼으면 토스트 · 꽉 찼으면 토스트")
     func typeInsteadOutcome() throws {
-        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 0, skipped: 0) == .newRow)
-        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 98, skipped: 0) == .newRow)
-        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 99, skipped: 0) == .toast("한 주에 99개까지 적을 수 있어요"))
-        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: 99, skipped: 3) == .toast("99줄이 다 차서 3개는 못 옮겼어요"))
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: false, skipped: 0) == .newRow)
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: 0) == .toast("한 주에 99개까지 적을 수 있어요"))
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: 3) == .toast("99개가 다 차서 3개는 못 옮겼어요"))
         // 옮기는 규칙은 체크와 같은 `moveDishes` (마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로).
         _ = try store.add(name: "라면", at: now)
         _ = try store.add(name: "", at: now.addingTimeInterval(1))
@@ -248,7 +247,7 @@ struct DishPickerTests {
         let result = try store.moveDishes(dishes, at: now.addingTimeInterval(2))
         #expect(names() == ["라면"] + dishes.map(\.name) + [""])
         #expect(store.entries(inWeekOf: now).allSatisfy { $0.weekday == nil })
-        #expect(MealPlanView.typeInsteadOutcome(rowsAfterMove: store.entries(inWeekOf: now).count,
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: MealPlanStore.isFull(store.entries(inWeekOf: now)),
                                                 skipped: result.skipped.count) == .newRow)
     }
 
@@ -389,6 +388,48 @@ struct DishPickerTests {
 
     private func names() -> [String] { store.entries(inWeekOf: now).map(\.name) }
 
+    @Test("요리 추천으로 정확히 99개까지 채워요 (빈 줄이 있어도) · 100번째는 안 들어가요")
+    func pickerFillsTo99() throws {
+        // 손으로 쓴 요리 10개 + 빈 줄 7개 (휴대폰 녹화처럼 return으로 생긴 빈 줄).
+        for index in 0..<17 {
+            _ = try store.add(name: index % 2 == 1 && index < 15 ? "" : "손\(index)", at: now.addingTimeInterval(Double(index)))
+        }
+        #expect(MealPlanStore.dishCount(store.entries(inWeekOf: now)) == 10)
+        // 담기 한도는 한 번에 99 — 30장 카탈로그를 여러 번 옮겨 채워요.
+        var moved = 0
+        var round = 0
+        while !MealPlanStore.isFull(store.entries(inWeekOf: now)) {
+            let result = try store.moveDishes(DishCatalog.bundled.dishes, at: now.addingTimeInterval(Double(100 + round)))
+            moved += result.inserted
+            round += 1
+            #expect(round < 10)
+        }
+        #expect(moved == 89)
+        #expect(MealPlanStore.dishCount(store.entries(inWeekOf: now)) == 99)
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: 0) == .toast(MealPlanView.pageFullMessage))
+        let more = try store.moveDishes(Array(DishCatalog.bundled.dishes.prefix(1)), at: now.addingTimeInterval(500))
+        #expect(more.inserted == 0)
+        #expect(MealPlanStore.dishCount(store.entries(inWeekOf: now)) == 99)
+    }
+
+    @Test("직접 써서 추가할래요 →: 담은 요리로 정확히 99개 · 넘치면 토스트 · 딱 차면 꽉 참 토스트")
+    func typeInsteadFillsTo99() throws {
+        for index in 0..<75 {
+            _ = try store.add(name: index % 5 == 4 ? "" : "손\(index)", at: now.addingTimeInterval(Double(index)))
+        }
+        #expect(MealPlanStore.dishCount(store.entries(inWeekOf: now)) == 60)
+        // 30 + 9 = 39개를 옮겨 딱 99개 → 새 줄 대신 꽉 참 토스트.
+        _ = try store.moveDishes(DishCatalog.bundled.dishes, at: now.addingTimeInterval(100))
+        let last = try store.moveDishes(Array(DishCatalog.bundled.dishes.prefix(9)), at: now.addingTimeInterval(101))
+        #expect(last.skipped.isEmpty)
+        #expect(MealPlanStore.dishCount(store.entries(inWeekOf: now)) == 99)
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: MealPlanStore.isFull(store.entries(inWeekOf: now)),
+                                                skipped: last.skipped.count) == .toast("한 주에 99개까지 적을 수 있어요"))
+        let over = try store.moveDishes(Array(DishCatalog.bundled.dishes.prefix(3)), at: now.addingTimeInterval(102))
+        #expect(MealPlanView.typeInsteadOutcome(fullAfterMove: true, skipped: over.skipped.count)
+                == .toast("99개가 다 차서 3개는 못 옮겼어요"))
+    }
+
     @Test("옮기기: 마지막 적힌 줄 아래부터 담은 순서대로 · 요일 없음 · 카탈로그 키")
     func moveBelowLastWritten() throws {
         _ = try store.add(name: "A", weekday: 2, at: now)
@@ -419,17 +460,20 @@ struct DishPickerTests {
         #expect(names() == dishes.map(\.name) + [""])
     }
 
-    @Test("옮기기 99줄 상한: 빈 줄도 한 줄로 세고, 넘치는 요리는 넣지 않고 돌려줘요")
+    @Test("옮기기 상한 = 요리 99개: 빈 줄은 안 세고, 넘치는 요리는 넣지 않고 돌려줘요")
     func moveCapAt99() throws {
-        for index in 0..<96 {
-            _ = try store.add(name: index == 95 ? "" : "요리 \(index)", at: now.addingTimeInterval(Double(index)))
+        // 요리 95개 + 빈 줄 3개 (빈 줄이 자리를 먹지 않아요 — 2026-12-12 휴대폰 버그 "92개에서 멈춤").
+        for index in 0..<98 {
+            _ = try store.add(name: index >= 95 ? "" : "요리 \(index)", at: now.addingTimeInterval(Double(index)))
         }
-        let dishes = Array(DishCatalog.bundled.dishes.prefix(5))
+        let dishes = Array(DishCatalog.bundled.dishes.prefix(6))
         let result = try store.moveDishes(dishes, at: now.addingTimeInterval(100))
-        #expect(result.inserted == 3)
+        #expect(result.inserted == 4)
         #expect(result.skipped == Array(dishes.suffix(2)))
-        #expect(store.entries(inWeekOf: now).count == 99)
-        #expect(Array(names().suffix(4)) == dishes.prefix(3).map(\.name) + [""])
+        #expect(MealPlanStore.dishCount(store.entries(inWeekOf: now)) == 99)
+        #expect(store.entries(inWeekOf: now).count == 102)
+        #expect(Array(names().suffix(7)) == dishes.prefix(4).map(\.name) + ["", "", ""])
+        #expect(MealPlanStore.isFull(store.entries(inWeekOf: now)))
         let full = try store.moveDishes(dishes, at: now.addingTimeInterval(200))
         #expect(full == .init(inserted: 0, skipped: dishes))
         #expect(MealPlanStore.insertionOrders(rows: [], count: 0).isEmpty)
@@ -511,7 +555,7 @@ struct DishPickerTests {
         #expect(moved == .init(inserted: 3, skipped: []))
         #expect(names() == ["라면"] + dishes.map(\.name) + [""])
         #expect(MealPlanView.commitToastMessage(skipped: 0) == nil)
-        #expect(MealPlanView.commitToastMessage(skipped: 2) == "99줄이 다 차서 2개는 못 옮겼어요")
+        #expect(MealPlanView.commitToastMessage(skipped: 2) == "99개가 다 차서 2개는 못 옮겼어요")
     }
 
     @Test("문구: 위 안내 두 줄 · 연두색 버튼")

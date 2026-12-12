@@ -5,15 +5,20 @@ import SwiftData
 /// - 한 장 = 한 주(월요일 시작). 지난 장은 지우지 않고 데이터로 남겨요.
 /// - 이름: 앞뒤 공백을 자르고 30자까지(넘으면 잘라요 — 화면 입력 칸은 31번째 글자부터 막아요).
 ///   이름 없는 빈 줄도 남겨요 — 메모장처럼 (2026-12-11 사용자 실기기 결정). 빈 줄은 카운터에서 빼요.
-/// - 한 장에 99줄까지 (`maxRowsPerWeek`, 사용자 결정 2026-12-12 50 → 99). 빈 줄도 한 줄로 세요.
+/// - 한 장에 요리(이름 있는 줄) 99개까지 (`maxDishesPerWeek`, 사용자 결정 2026-12-12 50 → 99). 카운터와 같은 기준이라
+///   빈 줄은 세지 않아요 (2026-12-12 휴대폰 버그 "요리 99개를 못 넣음" — 빈 줄 7개가 자리를 먹어 92개에서 멈췄어요).
+///   빈 줄까지 센 줄 수는 따로 안전 상한 `maxLinesPerWeek`(198, 임시)만 둬요.
 @MainActor
 struct MealPlanStore {
     let context: ModelContext
     var calendar: Calendar = MealWeek.calendar()
 
     static let maxNameLength = 30
-    /// 한 주(한 장) 최대 줄 수 — 앱에서 이 값 하나만 써요 (요리 추천 담기 한도 · 링 · 토스트 문구 · return 나누기).
-    nonisolated static let maxRowsPerWeek = 99
+    /// 한 주(한 장)에 적을 수 있는 요리 수 = 이름 있는 줄 수 (카운터 "적은 요리"와 같아요). 빈 줄은 안 세요.
+    /// 앱에서 이 값 하나만 써요 (저장 · 요리 추천 담기 한도 · 링 · 토스트 문구 · return 나누기).
+    nonisolated static let maxDishesPerWeek = 99
+    /// 빈 줄까지 센 한 장의 줄 수 안전 상한 (임시, 2026-12-12) — 빈 줄만 끝없이 생기지 않게. 요리 99개 + 빈 줄 99개.
+    nonisolated static let maxLinesPerWeek = maxDishesPerWeek * 2
 
     enum MealPlanError: Error, Equatable {
         case pageFull
@@ -58,6 +63,14 @@ struct MealPlanStore {
         return Counter(done: named.filter(\.isDone).count, total: named.count)
     }
 
+    /// 이름 있는 줄(요리) 수 — 99개 상한에 세는 수.
+    static func dishCount(_ list: [MealPlanEntry]) -> Int { list.filter(counts).count }
+
+    /// 더 적을 수 없는 장: 요리 99개, 또는 빈 줄까지 198줄.
+    static func isFull(_ list: [MealPlanEntry]) -> Bool {
+        dishCount(list) >= maxDishesPerWeek || list.count >= maxLinesPerWeek
+    }
+
     /// 요일 1(월)–7(일)만 남겨요. 그 밖은 nil.
     static func validWeekday(_ weekday: Int?) -> Int? {
         guard let weekday, (1...7).contains(weekday) else { return nil }
@@ -93,12 +106,13 @@ struct MealPlanStore {
     // MARK: 쓰기
 
     /// 이번 주 장에 한 줄 넣어요. `after`가 있으면 그 줄 바로 아래, 없으면 맨 아래.
-    /// 이름이 비어도 넣어요(빈 줄). 꽉 차면(`maxRowsPerWeek`) 에러.
+    /// 이름이 비어도 넣어요(빈 줄). 이름 있는 줄은 요리가 99개면, 빈 줄은 줄이 198개면 에러.
     @discardableResult
     func add(name: String, weekday: Int? = nil, dishKey: String? = nil, after: MealPlanEntry? = nil,
              at date: Date = .now) throws -> MealPlanEntry {
         let list = entries(inWeekOf: date)
-        guard list.count < Self.maxRowsPerWeek else { throw MealPlanError.pageFull }
+        guard list.count < Self.maxLinesPerWeek else { throw MealPlanError.pageFull }
+        if !Self.normalizedName(name).isEmpty, Self.dishCount(list) >= Self.maxDishesPerWeek { throw MealPlanError.pageFull }
         let order: Double
         if let after, let index = list.firstIndex(where: { $0.id == after.id }) {
             // 바로 아랫줄과의 가운데 (아랫줄이 없으면 +1).
@@ -121,7 +135,7 @@ struct MealPlanStore {
     struct MoveResult: Equatable {
         /// 넣은 요리 수.
         let inserted: Int
-        /// 줄이 다 차서(`maxRowsPerWeek`) 넣지 못한 요리 (담은 순서).
+        /// 요리가 다 차서(`maxDishesPerWeek`) 넣지 못한 요리 (담은 순서).
         let skipped: [DishCatalog.Dish]
     }
 
@@ -129,11 +143,13 @@ struct MealPlanStore {
     /// - 마지막으로 **이름이 적힌 줄** 바로 아래부터, 담은 순서대로 한 줄에 하나씩.
     /// - 적힌 줄 사이 · 아래의 빈 줄은 건너뛰거나 채우지 않고 그대로 둬요 (아래 빈 줄은 새 줄 밑으로 밀려요) — 임시.
     /// - 적힌 줄이 없으면 맨 위부터.
-    /// - 장 전체(빈 줄 포함)가 `maxRows`를 넘지 않게, 넘치는 요리는 자리를 주지 않아요 (돌려주는 수가 `count`보다 적어요).
+    /// - 요리(이름 있는 줄)가 `maxDishes`를, 빈 줄까지 센 줄이 `maxLines`를 넘지 않게, 넘치는 요리는 자리를 주지 않아요
+    ///   (돌려주는 수가 `count`보다 적어요). 빈 줄은 요리 수에 안 세요.
     /// - Parameter rows: 지금 줄들 (위에서 아래 순서) — `order`와 이름이 있는지.
     static func insertionOrders(rows: [(order: Double, named: Bool)], count: Int,
-                                maxRows: Int = maxRowsPerWeek) -> [Double] {
-        let fits = max(0, min(count, maxRows - rows.count))
+                                maxDishes: Int = maxDishesPerWeek, maxLines: Int = maxLinesPerWeek) -> [Double] {
+        let named = rows.filter(\.named).count
+        let fits = max(0, min(count, maxDishes - named, maxLines - rows.count))
         guard fits > 0 else { return [] }
         let lastNamed = rows.lastIndex(where: { $0.named })
         let lower: Double
@@ -157,7 +173,7 @@ struct MealPlanStore {
     }
 
     /// 담은 요리를 이번 주 장에 옮겨요 ("선택한 메뉴 보기" 체크). 요일 없이, 카탈로그 키와 함께.
-    /// 자리는 `insertionOrders` — 마지막 적힌 줄 아래부터 담은 순서대로. `maxRowsPerWeek`줄을 넘는 요리는 넣지 않고 `skipped`로 돌려줘요.
+    /// 자리는 `insertionOrders` — 마지막 적힌 줄 아래부터 담은 순서대로. `maxDishesPerWeek`줄을 넘는 요리는 넣지 않고 `skipped`로 돌려줘요.
     @discardableResult
     func moveDishes(_ dishes: [DishCatalog.Dish], at date: Date = .now) throws -> MoveResult {
         let list = entries(inWeekOf: date)
@@ -177,8 +193,13 @@ struct MealPlanStore {
     }
 
     /// 줄 다시 쓰기 (이름 · 요일). 이름을 바꾸면 직접 쓴 요리가 돼요(카탈로그 키를 지워요). 이름을 다 지우면 빈 줄로 남아요.
+    /// 빈 줄에 이름을 쓰면 요리가 하나 늘어서, 이미 99개면 에러 (화면은 꽉 찬 장의 빈 줄을 고쳐 쓰지 못하게 막아요).
     func update(_ entry: MealPlanEntry, name: String, weekday: Int?, at date: Date = .now) throws {
         let name = Self.normalizedName(name)
+        if entry.name.isEmpty, !name.isEmpty,
+           Self.dishCount(entries(weekKey: entry.weekKey)) >= Self.maxDishesPerWeek {
+            throw MealPlanError.pageFull
+        }
         if name != entry.name { entry.dishKey = nil }
         entry.name = name
         entry.weekday = Self.validWeekday(weekday)
@@ -273,13 +294,13 @@ struct MealPlanStore {
     }
 
     /// 지난주의 안 그은 줄을 이번 주 장 맨 아래로 복사해요 (순서 · 이름 · 요일 · 카탈로그 키 유지, 안 그은 상태).
-    /// 이미 가져온 줄은 건너뛰어서 두 번 눌러도 겹치지 않아요. `maxRowsPerWeek`줄을 넘는 줄은 넣지 않아요.
+    /// 이미 가져온 줄은 건너뛰어서 두 번 눌러도 겹치지 않아요. 요리 `maxDishesPerWeek`개(빈 줄까지 `maxLinesPerWeek`줄)를 넘는 줄은 넣지 않아요.
     /// 지난주 장은 그대로 둬요. 넣은 줄을 돌려줘요.
     @discardableResult
     func importLastWeek(now: Date = .now) throws -> [MealPlanEntry] {
         let pending = pendingLastWeekEntries(now: now)
         let current = entries(inWeekOf: now)
-        let room = max(0, Self.maxRowsPerWeek - current.count)
+        let room = max(0, min(Self.maxDishesPerWeek - Self.dishCount(current), Self.maxLinesPerWeek - current.count))
         guard !pending.isEmpty, room > 0 else { return [] }
         let weekKey = MealWeek.key(for: now, calendar: calendar)
         let weekStart = MealWeek.start(of: now, calendar: calendar)
