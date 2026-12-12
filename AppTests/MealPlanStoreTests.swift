@@ -164,6 +164,41 @@ struct MealPlanStoreTests {
         #expect(store.entries(inWeekOf: now)[1].weekday == 3)
     }
 
+    @Test("지우개 한 번 끌기로 지운 여러 줄: 토스트 하나, 실행취소는 모두 같은 자리 · 같은 값으로 (사용자 결정 2026-12-12)")
+    func eraseManyUndoAll() throws {
+        _ = try store.add(name: "a", at: now)
+        let b = try store.add(name: "b", weekday: 3, at: now)
+        _ = try store.add(name: "c", at: now)
+        let d = try store.add(name: "d", at: now)
+        try store.setDone(d, true, at: now)
+        let seed = d.strokeSeed
+        let e = try store.add(name: "e", at: now)
+        // 판정 순서대로 지워요 (아래 줄을 먼저 지운 경우 포함).
+        var changes: [MealUndo] = []
+        for entry in [d, b, e] { changes.append(.deleted(try store.delete(entry))) }
+        #expect(store.entries(inWeekOf: now).map(\.name) == ["a", "c"])
+        let toast = MealToast(erasing: changes)
+        #expect(toast.message == "3줄을 지웠어요")
+        #expect(toast.icon == .trash)
+        MealUndo.undoAll(toast.undo, in: store)
+        let back = store.entries(inWeekOf: now)
+        #expect(back.map(\.name) == ["a", "b", "c", "d", "e"])
+        #expect(back[1].weekday == 3)
+        #expect(back[3].isDone)
+        #expect(back[3].strokeSeed == seed)
+    }
+
+    @Test("지우개 토스트 문구: 한 줄은 지금 문구 그대로, 여러 줄은 \"N줄을 지웠어요\"")
+    func eraseToastCopy() throws {
+        #expect(MealPlanView.erasedMessage(count: 1) == "요리를 삭제했어요.")
+        #expect(MealPlanView.erasedMessage(count: 2) == "2줄을 지웠어요")
+        let one = MealToast(erasing: [.deleted(try store.delete(try store.add(name: "a", at: now)))])
+        let single = MealToast(undoing: one.undo)
+        #expect(one.message == single.message)
+        #expect(one.icon == single.icon)
+        #expect(one.undo == single.undo)
+    }
+
     @Test("지난주 요리 가져오기: 안 그은 줄만, 순서 · 요일 유지, 지난 장은 그대로")
     func importLastWeek() throws {
         _ = try store.add(name: "카레", weekday: 1, at: lastWeek)

@@ -284,7 +284,7 @@ enum MealStrokeJudge {
         init() {}
 
         /// 지우개가 닿는 점이 `point`로 옮겨졌어요. 이번에 새로 문지름이 끝난 줄을 돌려줘요.
-        /// 한 번 끌기에 한 줄만 지우는 규칙은 `EraserTracker`가 맡아요.
+        /// 같은 줄을 한 끌기에 한 번만 알리는 규칙은 `EraserTracker`가 맡아요.
         mutating func move(to point: CGPoint, rows: [RowFrame]) -> [UUID] {
             var finished: [UUID] = []
             for row in rows where Self.isRubbable(row) && !rubbed.contains(row.id) {
@@ -352,26 +352,29 @@ enum MealStrokeJudge {
         }
     }
 
-    /// 지우개 한 번 끌기 (사용자 결정 2026-12-11 "한 번 끌기에 한 줄만"): 좌우 문지르기(`RubTracker`)나
-    /// 왼쪽 → 오른쪽 한 번 긋기(`PassTracker`)로 **한 줄**을 지우면, 손을 뗄 때까지 아무것도 더 안 지워요 —
-    /// 문지르기 · → 긋기 · 지운 줄 자리로 올라온 아랫줄 모두. 손을 떼면 새 `EraserTracker`로 다시 세요.
-    /// (옛 규칙 "지운 뒤 위아래 22pt 움직이면 다시 셈"은 손이 아래로 24pt 흘렀다 돌아오면 두 줄을 지웠어요 — QA 2026-12-11.)
+    /// 지우개 한 번 끌기 — 연속 지우기 (사용자 결정 2026-12-12, '한 번 끌기에 한 줄만'(2026-12-11)을 바꿈):
+    /// 지우개를 떼지 않고 여러 줄을 지울 수 있어요. 줄마다 따로 판정해요 — 그 줄 글자 위를 좌우로 문지르거나(`RubTracker`)
+    /// 왼쪽 → 오른쪽으로 한 번 그어(`PassTracker`) 넘은 줄만 지워요. 위아래로 스쳐 지나가기만 하면 어느 줄도 안 지워요
+    /// (문지르기 셈은 띠를 벗어나면 처음부터, 한 번 긋기는 띠 안에서 거의 가로여야 해요).
+    /// 같은 줄은 한 끌기에 한 번만 알려요. 지운 줄은 손을 뗄 때까지 자리를 지켜서(화면이 흐리게만 해요) 아랫줄이 지우개 밑으로 올라오지 않아요.
     struct EraserTracker {
         private var rub = RubTracker()
         private var pass = PassTracker()
-        /// 이번 끌기에 지운 줄 (있으면 끌기가 끝날 때까지 쉬어요).
-        private(set) var erased: UUID?
+        /// 이번 끌기에 지운 줄들 (판정 순서).
+        private(set) var erased: [UUID] = []
 
         init() {}
 
-        /// 지우개가 닿는 점이 `point`로 옮겨졌어요. 이번에 지울 줄이 있으면 돌려줘요 (끌기마다 많아야 한 번).
-        mutating func move(to point: CGPoint, rows: [RowFrame]) -> UUID? {
-            guard erased == nil else { return nil }
+        /// 지우개가 닿는 점이 `point`로 옮겨졌어요. 이번에 새로 지울 줄들을 돌려줘요 (줄마다 한 끌기에 한 번).
+        mutating func move(to point: CGPoint, rows: [RowFrame]) -> [UUID] {
             let rubbed = rub.move(to: point, rows: rows)
             let passed = pass.move(to: point, rows: rows)
-            guard let id = rubbed.first ?? passed.first else { return nil }
-            erased = id
-            return id
+            var new: [UUID] = []
+            for id in rubbed + passed where !erased.contains(id) && !new.contains(id) {
+                new.append(id)
+            }
+            erased += new
+            return new
         }
     }
 
