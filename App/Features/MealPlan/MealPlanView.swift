@@ -944,11 +944,11 @@ struct MealPlanView: View {
     // MARK: 요리 카드 고르기 (3단계, 명세 10-14 · 10-15)
 
     /// 줄이 꽉 찼을 때 (직접 써서 추가할래요). 숫자는 `MealPlanStore.maxDishesPerWeek`(99).
-    static let pageFullMessage = "한 주에 \(MealPlanStore.maxDishesPerWeek)개까지 적을 수 있어요"
+    static let pageFullMessage = "한 주에 \(MealPlanStore.maxDishesPerWeek)개까지 적을 수 있어요."
 
-    /// (임시) 선택한 메뉴를 옮길 때 요리 99개가 차서 못 넣은 요리가 있을 때. (2026-12-12: 빈 줄은 안 세서 "99줄" → "99개")
+    /// 선택한 메뉴를 옮길 때 요리 99개가 차서 못 넣은 요리가 있을 때. (2026-12-12: 빈 줄은 안 세서 "99줄" → "99개")
     static func movePartlyFullMessage(skipped: Int) -> String {
-        "\(MealPlanStore.maxDishesPerWeek)개가 다 차서 \(skipped)개는 못 옮겼어요"
+        "\(MealPlanStore.maxDishesPerWeek)개가 다 차서 \(skipped)개는 못 옮겼어요."
     }
 
     /// `+`(또는 첫 방문): 쓰던 줄을 저장하고 요리 추천을 열어요. 열 때마다 새로 섞고, 담은 요리는 0부터.
