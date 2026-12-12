@@ -35,6 +35,8 @@ import SwiftData
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
 /// - `-dishPickerSeed <수>`: 요리 카드 고르기의 섞는 순서를 그 씨앗으로 고정해요 (화면 캡처용).
 /// - `-dishPickerPreadd <수>`: 요리 추천을 열 때 앞에서부터 그 수만큼 미리 담아 둬요 (선택한 메뉴 보기 · 50줄 확인용).
+/// - `-dishPickerAutoAdd <수>`: 요리 추천을 열고 2초 뒤 가운데 카드를 그 수만큼 당겨 담아요 (들썩임 화면 녹화용).
+///   `-dishPickerAutoAddGap <초>`로 담는 사이 간격을 정해요 (없으면 0.25초 — 빠르게 연달아 담기).
 /// - `-resetMealTips`는 "설치 후 처음엔 요리 추천부터" 기록도 지워요 — 다음에 식단표 탭을 열면 다시 요리 추천부터.
 /// - `-fairyLine <문구>`: 켜자마자 안내 카드 문구를 그 글자로 바꿔요 (`\n`은 줄바꿈). 8초 뒤엔 돌려 쓰는 멘트로 넘어가요 (화면 캡처용).
 enum DebugLaunchOptions {
@@ -61,6 +63,8 @@ enum DebugLaunchOptions {
     static var opensDishPicker: Bool { arguments.contains("-openDishPicker") }
     static var dishPickerSeed: UInt64? { value(after: "-dishPickerSeed").flatMap(UInt64.init) }
     static var dishPickerPreadd: Int { value(after: "-dishPickerPreadd").flatMap(Int.init) ?? 0 }
+    static var dishPickerAutoAdd: Int { value(after: "-dishPickerAutoAdd").flatMap(Int.init) ?? 0 }
+    static var dishPickerAutoAddGap: Double { value(after: "-dishPickerAutoAddGap").flatMap(Double.init) ?? 0.25 }
 
     /// 앱 실행마다 한 번만 적용해요 (`RootView`가 다시 만들어져도 지우지 않게).
     @MainActor private static var appliedKitchenGuide = false

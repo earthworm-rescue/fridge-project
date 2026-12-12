@@ -36,8 +36,10 @@ struct DishPickerView: View {
     @State private var axis: DishPickerGesture.Axis?
     /// 밑으로 당겨 담아 떨어지는 중인 카드들 (덱에서는 이미 담았어요). 떨어지는 동안에도 다음 끌기를 받아요.
     @State private var flights = DishPickerFlights()
-    /// 담을 때마다 1씩 (카드가 내려앉을 때) — 아래 노트 · 연필 · 지우개 들썩임 신호.
-    @State private var bounce = 0
+    /// 담을 때마다(카드가 내려앉을 때) 아래 공책 · 연필 · 지우개 · 모눈 종이를 툭 치는 물리 스프링 (`DishPickerJiggle`).
+    @State private var jiggle = DishPickerJiggle()
+    /// 출렁이는 동안만 화면을 매 프레임 다시 그려요. 다 멈추면 false.
+    @State private var jiggleRunning = false
     /// 지금 끌기의 기록 — 시작할 때 가운데 카드를 정해 둬요 (QA 버그 1).
     @State private var dragSession = DishPickerDragSession()
     /// 처음 담았을 때 숫자 아래 툴팁 (설치 후 한 번, `DishPickerAddTooltipRecord`).
@@ -163,6 +165,17 @@ struct DishPickerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         .overlay(alignment: .topTrailing) { addTooltip }
+        #if DEBUG
+        .task {
+            let count = DebugLaunchOptions.dishPickerAutoAdd
+            guard count > 0 else { return }
+            try? await Task.sleep(for: .seconds(2))
+            for _ in 0..<count {
+                pullAdd()
+                try? await Task.sleep(for: .seconds(DebugLaunchOptions.dishPickerAutoAddGap))
+            }
+        }
+        #endif
     }
 
     /// 처음 담았을 때 숫자 아래 툴팁 — 공통 규칙: 시간으로 안 사라지고 사용자 동작(누르기 · 끌기 · 화면 바꾸기)으로만.
@@ -393,7 +406,6 @@ struct DishPickerView: View {
             deck = next
             drag = .zero
             axis = nil
-            bounce += 1
             if firstAdd { showsAddTooltip = true }
             return
         }
@@ -406,13 +418,19 @@ struct DishPickerView: View {
         if firstAdd { tooltipFlight = id }
         DispatchQueue.main.asyncAfter(deadline: .now() + FlyingCard.duration) {
             guard flights.land(id) else { return }
-            bounce += 1
+            kickDecor()
             if tooltipFlight == id {
                 tooltipFlight = nil
                 // 그 사이 다른 동작(넘기기 · 화면 바꾸기)을 했어도 한 번은 보여 줘요 — 다음 동작에 사라져요.
                 if page == .recommend { withAnimation(tooltipFade) { showsAddTooltip = true } }
             }
         }
+    }
+
+    /// 아래 그림을 툭 쳐요 — 지금 위치 · 속도에서 이어 출렁여요. 손 움직임 줄이기면 안 움직여요.
+    private func kickDecor() {
+        guard jiggle.kick(at: Date.now.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion) else { return }
+        jiggleRunning = true
     }
 
     private var tooltipFade: Animation? { reduceMotion ? nil : .easeOut(duration: 0.2) }
@@ -427,35 +445,48 @@ struct DishPickerView: View {
     private var bottomDecor: some View {
         // 화면 아래 끝 기준 자리 (Figma 화면 874 기준, 아래 끝에서 잰 값). 탭 바가 위에 덮어요.
         // 값은 `get_design_context`의 돌린 감싸개(bbox) 중심 — 메타데이터 x · y는 돌린 꼭짓점이라 쓰지 않아요. 겹침 순서도 Figma대로.
-        GeometryReader { proxy in
-            let bottom = proxy.size.height
-            // 오른쪽 분홍 모눈 종이 `241:12242` (시계 9°): 종이 전체(돌린 감싸개 286.25×299.55)를 벡터 PDF로 받음.
-            let paper = DishPickerDecor.gridPaperFrame(width: proxy.size.width, bottom: bottom)
-            Image("meal_picker_paper_grid")
-                .resizable()
-                .frame(width: paper.width, height: paper.height)
-                .bounce(bounce, DishPickerDecor.paperBounce, enabled: !reduceMotion)
-                .position(x: paper.midX, y: paper.midY)
-            // 왼쪽 종이 `241:12196` = `NotebookPaper` Binder, 반시계 15°.
-            NotebookPaper(.binder)
-                .rotationEffect(.degrees(-15))
-                .bounce(bounce, DishPickerDecor.notebookBounce, enabled: !reduceMotion)
-                .position(x: 127.94, y: bottom - 26.40)
-            // 연필 + 낙서 줄 `241:12091` (시계 150°).
-            Image("meal_picker_pencil_doodle")
-                .resizable()
-                .frame(width: 117.856, height: 156.997)
-                .bounce(bounce, DishPickerDecor.pencilBounce, enabled: !reduceMotion)
-                .position(x: 81.93, y: bottom - 151.50)
-            // 지우개 `241:12101` (반시계 45°).
-            StationeryTool(.eraser)
-                .rotationEffect(.degrees(-60))
-                .bounce(bounce, DishPickerDecor.eraserBounce, enabled: !reduceMotion)
-                .position(x: 313.04, y: bottom - 201.87)
+        // 출렁이는 동안만 매 프레임 스프링 값을 읽어요 (`DishPickerJiggle`). 멈추면 정확히 제자리.
+        TimelineView(.animation(paused: !jiggleRunning)) { context in
+            let now = context.date.timeIntervalSinceReferenceDate
+            let running = jiggleRunning
+            GeometryReader { proxy in
+                let bottom = proxy.size.height
+                // 오른쪽 분홍 모눈 종이 `241:12242` (시계 9°): 종이 전체(돌린 감싸개 286.25×299.55)를 벡터 PDF로 받음.
+                let paper = DishPickerDecor.gridPaperFrame(width: proxy.size.width, bottom: bottom)
+                Image("meal_picker_paper_grid")
+                    .resizable()
+                    .frame(width: paper.width, height: paper.height)
+                    .decorPose(running ? jiggle.paper.pose(at: now) : DecorPose())
+                    .position(x: paper.midX, y: paper.midY)
+                // 왼쪽 종이 `241:12196` = `NotebookPaper` Binder, 반시계 15°.
+                NotebookPaper(.binder)
+                    .rotationEffect(.degrees(-15))
+                    .decorPose(running ? jiggle.notebook.pose(at: now) : DecorPose())
+                    .position(x: 127.94, y: bottom - 26.40)
+                // 연필 + 낙서 줄 `241:12091` (시계 150°).
+                Image("meal_picker_pencil_doodle")
+                    .resizable()
+                    .frame(width: 117.856, height: 156.997)
+                    .decorPose(running ? jiggle.pencil.pose(at: now) : DecorPose())
+                    .position(x: 81.93, y: bottom - 151.50)
+                // 지우개 `241:12101` (반시계 45°).
+                StationeryTool(.eraser)
+                    .rotationEffect(.degrees(-60))
+                    .decorPose(running ? jiggle.eraser.pose(at: now) : DecorPose())
+                    .position(x: 313.04, y: bottom - 201.87)
+            }
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        // 마지막으로 친 뒤 다 멈추는 시각에 다시 그리기를 멈춰요 (다시 치면 이 작업은 취소되고 새로 잡아요).
+        .task(id: jiggle.kicks) {
+            guard jiggleRunning else { return }
+            let wait = jiggle.restTime - Date.now.timeIntervalSinceReferenceDate
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard !Task.isCancelled else { return }
+            jiggleRunning = false
+        }
     }
 
     // MARK: 선택한 메뉴 보기
@@ -575,27 +606,13 @@ enum DishPickerDecor {
         )
     }
 
-    /// (임시) 들썩임 한 번: `delay` 뒤 `height`만큼 위로 튀었다가(빠르게 올라가 꼭대기에서 느려짐), 떨어지고(점점 빨라짐),
-    /// `reboundScale` · `secondReboundScale`만큼 두 번 더 작게 튀고 멈춰요. 기울기도 같이 흔들려요.
-    /// 사용자 결정 2026-12-12 "더 세게, 바운싱 + 이징" — 값은 휴대폰에서 정해요 (`docs/decisions.md` 미정).
-    struct Bounce: Equatable {
-        let delay: Double
-        let height: CGFloat
-        let degrees: Double
-        /// 한 번 들썩이는 전체 시간 (예전 0.5).
-        static let duration: Double = 0.7
-        /// 첫 번째 · 두 번째 되튐 높이 (첫 높이에 곱해요).
-        static let reboundScale: CGFloat = 0.35
-        static let secondReboundScale: CGFloat = 0.1
-        /// 구간 시간 비율 (합 1): 올라감 · 떨어짐 · 되튐 위 · 되튐 아래 · 두 번째 되튐 위 · 멈춤.
-        static let phases: [Double] = [0.22, 0.18, 0.16, 0.14, 0.14, 0.16]
-    }
-
-    /// 담은 카드가 떨어지는 쪽부터: 노트 → 연필 → 지우개 → 오른쪽 종이. (예전 14 · −2° / 18 · 6° / 16 · −8° / 10 · 1.5°)
-    static let notebookBounce = Bounce(delay: 0, height: 24, degrees: -4)
-    static let pencilBounce = Bounce(delay: 0.05, height: 32, degrees: 10)
-    static let eraserBounce = Bounce(delay: 0.1, height: 28, degrees: -14)
-    static let paperBounce = Bounce(delay: 0.08, height: 16, degrees: 3)
+    /// (임시) "말랑하게 출렁" — 물건마다 시간차 · 높이 · 기울기 · 무게(주기 · 감쇠). 사용자 결정 2026-12-12 "하단 그림 들썩이는거 너무 딱딱해."
+    /// 담은 카드가 떨어지는 쪽부터: 공책(무거움: 작게 · 느리게 · 덜 출렁) → 연필 · 지우개(가벼움: 크게 · 통통) → 오른쪽 종이.
+    /// 값은 휴대폰에서 정해요 (`docs/decisions.md` 미정). 물리는 `DecorJiggle`.
+    static let notebookFeel = DecorJiggle.Feel(delay: 0, lift: 12, tilt: -3, response: 0.62, dampingFraction: 0.5)
+    static let pencilFeel = DecorJiggle.Feel(delay: 0.04, lift: 30, tilt: 12, response: 0.42, dampingFraction: 0.3)
+    static let eraserFeel = DecorJiggle.Feel(delay: 0.08, lift: 26, tilt: -16, response: 0.38, dampingFraction: 0.28)
+    static let paperFeel = DecorJiggle.Feel(delay: 0.06, lift: 10, tilt: 2.5, response: 0.56, dampingFraction: 0.45)
 
     /// (임시) 아래로 당기라는 화살표 낙서의 위아래 튀기 — 계속 되풀이 (사용자 결정 2026-12-12). 손 움직임 줄이기면 멈춤.
     enum DoodleBounce {
@@ -604,38 +621,6 @@ enum DishPickerDecor {
         /// 내려갔다 올라오는 한 번의 반(한쪽 방향) 시간.
         static let halfPeriod: Double = 0.55
     }
-
-    /// 들썩임 키프레임. 높이는 `CubicKeyframe`으로 꼭대기에서 속도 0 — 빠르게 올라가 꼭대기에서 느려지고, 떨어질 땐 점점 빨라져요
-    /// (중력 느낌). 스프링 키프레임은 짧은 구간 안에 꼭대기까지 다 못 가서 쓰지 않아요. 마지막 칸은 정해진 시간 끝에 **정확히 0**에 닿는 `CubicKeyframe`이에요
-    /// (예전 `SpringKeyframe(.smooth)`는 시간 안에 다 못 가서 1–3pt 위에 멈췄어요 — QA 버그 2).
-    @KeyframesBuilder<BounceValue>
-    static func keyframes(_ bounce: Bounce) -> some Keyframes<BounceValue> {
-        let d = Bounce.duration
-        let p = Bounce.phases
-        let h = bounce.height
-        // 0초짜리 키프레임은 값이 NaN이 되어 그림이 사라져요 — 기다림은 아주 짧아도 0보다 크게.
-        KeyframeTrack(\.y) {
-            LinearKeyframe(0, duration: max(bounce.delay, 0.01))
-            // 꼭대기는 속도 0(올라가며 느려지고, 떨어질 땐 0에서 빨라져요). 바닥 속도는 곡선이 정해요(튕기는 느낌).
-            CubicKeyframe(-h, duration: d * p[0], endVelocity: 0)
-            CubicKeyframe(0, duration: d * p[1], startVelocity: 0)
-            CubicKeyframe(-h * Bounce.reboundScale, duration: d * p[2], endVelocity: 0)
-            CubicKeyframe(0, duration: d * p[3], startVelocity: 0)
-            CubicKeyframe(-h * Bounce.secondReboundScale, duration: d * p[4], endVelocity: 0)
-            CubicKeyframe(0, duration: d * p[5], startVelocity: 0, endVelocity: 0)
-        }
-        KeyframeTrack(\.degrees) {
-            LinearKeyframe(0, duration: max(bounce.delay, 0.01))
-            SpringKeyframe(bounce.degrees, duration: d * (p[0] + p[1]), spring: .snappy)
-            SpringKeyframe(-bounce.degrees * Double(Bounce.reboundScale), duration: d * (p[2] + p[3]), spring: .bouncy)
-            CubicKeyframe(0, duration: d * (p[4] + p[5]))
-        }
-    }
-}
-
-struct BounceValue: Equatable {
-    var y: CGFloat = 0
-    var degrees: Double = 0
 }
 
 private extension View {
@@ -653,20 +638,9 @@ private extension View {
         }
     }
 
-    /// 담을 때(`trigger`가 바뀔 때)마다 한 번 들썩여요. 손 움직임 줄이기면 안 움직여요.
-    @ViewBuilder
-    func bounce(_ trigger: Int, _ bounce: DishPickerDecor.Bounce, enabled: Bool) -> some View {
-        if enabled {
-            keyframeAnimator(initialValue: BounceValue(), trigger: trigger) { content, value in
-                content
-                    .rotationEffect(.degrees(value.degrees))
-                    .offset(y: value.y)
-            } keyframes: { _ in
-                DishPickerDecor.keyframes(bounce)
-            }
-        } else {
-            self
-        }
+    /// 아래 그림 출렁임 모양 (`DecorJiggle.pose`) — 기울인 뒤 위아래로 옮겨요.
+    func decorPose(_ pose: DecorPose) -> some View {
+        rotationEffect(.degrees(pose.degrees)).offset(y: pose.y)
     }
 }
 

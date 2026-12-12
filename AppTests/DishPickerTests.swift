@@ -251,17 +251,72 @@ struct DishPickerTests {
                                                 skipped: result.skipped.count) == .newRow)
     }
 
-    @Test("들썩임 끝: 마지막 키프레임이 정확히 0으로 돌아와요 (QA 버그 2)")
-    func bounceEndsAtRest() {
-        for bounce in [DishPickerDecor.notebookBounce, DishPickerDecor.pencilBounce, DishPickerDecor.eraserBounce, DishPickerDecor.paperBounce] {
-            let timeline = KeyframeTimeline(initialValue: BounceValue()) { DishPickerDecor.keyframes(bounce) }
-            let end = timeline.value(time: timeline.duration)
-            #expect(end.y == 0)
-            #expect(end.degrees == 0)
-            #expect(timeline.value(progress: 1) == BounceValue())
-            // 중간에는 위로 튀어요.
-            #expect(timeline.value(time: bounce.delay + 0.15).y < -1)
+    @Test("출렁임 끝: 스프링이 정확히 제자리(0 · 0°)에 멈춰요")
+    func jiggleSettlesAtRest() {
+        var jiggle = DishPickerJiggle()
+        let start: TimeInterval = 1000
+        let started = jiggle.kick(at: start, reduceMotion: false)
+        #expect(started)
+        for item in [jiggle.notebook, jiggle.pencil, jiggle.eraser, jiggle.paper] {
+            // 시간차 전에는 가만히, 그 뒤엔 위로 튀어요 (거의 정한 높이까지).
+            #expect(item.pose(at: start + item.feel.delay - 0.001) == DecorPose())
+            let samples = stride(from: 0.0, through: 1.0, by: 0.002).map { item.pose(at: start + item.feel.delay + $0) }
+            let top = samples.map(\.y).min() ?? 0
+            #expect(abs(Double(top) + item.feel.lift) < item.feel.lift * 0.05)
+            // 기울기도 흔들려요 (양쪽으로).
+            #expect(samples.contains { $0.degrees * item.feel.tilt > 0 })
+            #expect(samples.contains { $0.degrees * item.feel.tilt < 0 })
+            // 다 멈추는 시각부터는 정확히 0.
+            #expect(item.pose(at: item.restTime) == DecorPose())
+            #expect(item.pose(at: item.restTime + 5) == DecorPose())
+            #expect(item.restTime < start + 3)
         }
+        #expect(jiggle.restTime == [jiggle.notebook, jiggle.pencil, jiggle.eraser, jiggle.paper].map(\.restTime).max())
+    }
+
+    @Test("출렁임: 움직이는 중에 또 쳐도 지금 위치 · 속도에서 이어 가요 (처음부터 다시 · 튐 없음)")
+    func jiggleRapidKicksContinue() {
+        let feel = DishPickerDecor.pencilFeel
+        var item = DecorJiggle(feel)
+        let start: TimeInterval = 50
+        item.kick(at: start)
+        let second = start + feel.delay + 0.12
+        let before = item.lift.state(at: second)
+        #expect(before.value < -1)
+        var kicked = item
+        kicked.kick(at: second)
+        // 치는 순간: 위치 · 속도 그대로 (새 충격은 시간차 뒤에 속도에 더해져요).
+        let after = kicked.lift.state(at: second)
+        #expect(abs(after.value - before.value) < 0.000_1)
+        #expect(abs(after.velocity - before.velocity) < 0.000_1)
+        #expect(kicked.pose(at: second) == item.pose(at: second))
+        // 충격이 들어가는 순간에도 위치는 이어져요 (속도만 더해져요).
+        let hit = second + feel.delay
+        let justBefore = kicked.lift.state(at: hit - 0.000_01)
+        let justAfter = kicked.lift.state(at: hit + 0.000_01)
+        #expect(abs(justAfter.value - justBefore.value) < 0.01)
+        #expect(abs(justAfter.velocity - (justBefore.velocity + DecorJiggle.liftKick(feel))) < abs(DecorJiggle.liftKick(feel)) * 0.7)
+        // 프레임마다 크게 튀지 않아요 (1/120초 동안 움직임이 쌓기 한도 속도의 2배 이하 — 처음부터 다시 하면 수십 pt를 뛰어요).
+        let maxStep = abs(DecorJiggle.liftKick(feel)) * DecorJiggle.maxStack * 2 / 120
+        var previous = kicked.lift.state(at: start).value
+        for frame in stride(from: start, through: start + 3, by: 1.0 / 120) {
+            let value = kicked.lift.state(at: frame).value
+            #expect(abs(value - previous) <= maxStep)
+            previous = value
+        }
+        // 여러 번 쳐도 결국 정확히 제자리.
+        kicked.kick(at: hit + 0.05)
+        #expect(kicked.pose(at: kicked.restTime) == DecorPose())
+        #expect(kicked.restTime > item.restTime)
+    }
+
+    @Test("출렁임: 손 움직임 줄이기면 치지 않아요")
+    func jiggleReduceMotion() {
+        var jiggle = DishPickerJiggle()
+        let started = jiggle.kick(at: 10, reduceMotion: true)
+        #expect(!started)
+        #expect(jiggle == DishPickerJiggle())
+        #expect(jiggle.pencil.pose(at: 10.2) == DecorPose())
     }
 
     @Test("다 담으면 카드 없음 · 넘겨도 멈추지 않음")
@@ -461,22 +516,25 @@ struct DishPickerTests {
         #expect(DishPickerView.Layout.typeInsteadTitle == "직접 써서 추가할래요")
     }
 
-    @Test("들썩임: 예전보다 세게 · 구간 합 1 · 되튐이 첫 높이보다 작아요")
-    func strongerBounce() {
-        #expect(abs(DishPickerDecor.Bounce.phases.reduce(0, +) - 1) < 0.0001)
-        #expect(DishPickerDecor.notebookBounce.height > 14)
-        #expect(DishPickerDecor.pencilBounce.height > 18)
-        #expect(DishPickerDecor.eraserBounce.height > 16)
-        #expect(DishPickerDecor.paperBounce.height > 10)
-        #expect(DishPickerDecor.Bounce.reboundScale < 1 && DishPickerDecor.Bounce.secondReboundScale < DishPickerDecor.Bounce.reboundScale)
+    @Test("출렁임 값: 가벼운 연필 · 지우개는 크고 통통, 무거운 공책은 작고 느리고 덜 출렁")
+    func jiggleFeel() {
+        let notebook = DishPickerDecor.notebookFeel
+        for light in [DishPickerDecor.pencilFeel, DishPickerDecor.eraserFeel] {
+            #expect(light.lift > notebook.lift)
+            #expect(abs(light.tilt) > abs(notebook.tilt))
+            #expect(light.response < notebook.response)
+            #expect(light.dampingFraction < notebook.dampingFraction)
+            #expect(light.delay > notebook.delay)
+        }
+        for feel in [notebook, DishPickerDecor.pencilFeel, DishPickerDecor.eraserFeel, DishPickerDecor.paperFeel] {
+            #expect(feel.dampingFraction > 0 && feel.dampingFraction < 1)
+            #expect(feel.delay <= 0.1)
+        }
+        // 시간차는 30–60ms씩.
+        #expect(DishPickerDecor.pencilFeel.delay - notebook.delay >= 0.03)
+        #expect(DishPickerDecor.eraserFeel.delay - DishPickerDecor.pencilFeel.delay >= 0.03)
         // 화살표 낙서 튀기 높이는 4단위.
         #expect(DishPickerDecor.DoodleBounce.height.truncatingRemainder(dividingBy: 4) == 0)
-        let bounce = DishPickerDecor.notebookBounce
-        let timeline = KeyframeTimeline(initialValue: BounceValue()) { DishPickerDecor.keyframes(bounce) }
-        #expect(abs(timeline.duration - (DishPickerDecor.Bounce.duration + 0.01)) < 0.001)
-        // 첫 꼭대기 근처는 거의 첫 높이까지 올라가요.
-        let top = DishPickerDecor.Bounce.duration * DishPickerDecor.Bounce.phases[0] + 0.01
-        #expect(timeline.value(time: top).y < -bounce.height * 0.8)
     }
 
     /// 디자인 QA: 오른쪽 모눈 종이는 화면 오른쪽 끝 기준 — 넓은 폰(430 · 440)에서도 오른쪽 틈이 없어요.
