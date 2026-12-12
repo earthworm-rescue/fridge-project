@@ -667,3 +667,6 @@
   - A안: 누르면 지금처럼 담은 요리를 공책에 옮기고 바로 식단표로 가요. 도착하면 새로 들어간 첫 줄까지 스크롤하고, 새 줄을 1초쯤 형광펜처럼 강조한 뒤 사라지게 해요. 토스트 "요리 n개를 담았어요." + 실행취소(담은 줄을 한꺼번에 빼요). 담은 게 0개면 토스트·강조 없이 이동해요. 강조·토스트 모양은 Figma 시안이 없어 임시로 만들고, 휴대폰에서 보고 다듬어요.
   - 위 바 오른쪽 버튼 아이콘은 화살표(arrow_curl) 대신 **체크**예요 (2026-12-12 "버튼은 화살표로" 결정을 바꿔요). 식단표 메인의 체크 버튼과 같은 모양이에요.
   - 다른 결정(0cf02de 바로 이동)은 그대로예요. A안은 그 위에 확인만 더해요.
+- **결정 (2026-12-13, 사용자) — 추천 요리 담기: 숫자(Progress Counter) 대신 '담은 요리' 버튼 · Button/Text 속성 정돈.** 사용자: 추천 요리를 세는 숫자는 뜻이 없지만 "내가 선택한 요리를 볼 수 있어야" 하니 그걸 보여 주는 버튼으로. 사용자가 Figma 식단표/재료추가 · /1개 이상에 그림.
+  - 버튼: 왼쪽 그림 아이콘(Icon/illust/memo, 꺼짐은 memo_mono) + "담은요리・3"(0개면 "담은요리", 꺼짐). 누르면 지금처럼 선택한 메뉴 보기. 첫 담기 툴팁 문구 "담은 요리는 여기서 볼 수 있어요!"(Figma 1개 이상 화면). 문구 띄어쓰기는 Figma 그대로(바꾸려면 사용자 확인).
+  - Button/Text 속성(사용자 지시 "type = 입체/평면, border-radius = 사용한 숫자/full, style, size, state"): **Type=Extrude/Flat**("Extrude (추천)"), **Radius=Radius 변수 이름**("있는 변수 다 표기" → 지금 3 · 2 · full), Style에 **Info** 추가("Info (추천)" — 바탕 semantic/bg/info, 글자 새 토큰 **semantic/text/on-info → primitive/cyan/800**), Size, State. **있는 조합만 만들기**("일단 있는 것들만 만들자"): 기존 27개는 Tinted·Filled=Extrude, Plain=Flat, Large·Medium=3, Small=2. 새 것은 Flat·full·Info·Medium의 Default · Disabled 2개(Pressed 없음). 화면의 손으로 만든 버튼 2개는 이 인스턴스로 바꾸고 원본은 숨겨 둠((old) 이름, 지우지 않음).
