@@ -21,3 +21,24 @@ struct MealImportCardDismissal {
 enum MealPlanTooltipRecord {
     static let key = "mealPlan.addTooltipShown"
 }
+
+/// 앱 설치 후 식단표 탭에 처음 들어갈 때 한 번만, 공책 대신 요리 추천 화면을 먼저 보여 줘요 (사용자 결정 2026-12-12 "앱 설치 후 딱 한 번").
+/// 보여 준 순간 기록해요 — 그 뒤로는 공책부터 보여요 (카드 고르기는 공책 `+`로).
+struct DishPickerIntroRecord {
+    var defaults: UserDefaults = .standard
+
+    static let key = "mealPlan.dishPickerIntroShown"
+
+    /// 아직 한 번도 안 보여 줬으면 true.
+    var shouldShow: Bool { !defaults.bool(forKey: Self.key) }
+
+    /// 보여 줬다고 기록해요.
+    func markShown() { defaults.set(true, forKey: Self.key) }
+
+    /// 처음 들어가는 순간 부르기: 보여 줄 차례면 기록하고 true, 아니면 false (두 번째부터는 늘 false).
+    func consume() -> Bool {
+        guard shouldShow else { return false }
+        markShown()
+        return true
+    }
+}

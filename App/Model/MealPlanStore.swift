@@ -109,11 +109,63 @@ struct MealPlanStore {
         return entry
     }
 
-    /// 요리 카드 고르기에서 카드 하나를 넣어요 (명세 10-15, 3단계): 맨 아래에 요일 없이, 카탈로그 키와 함께.
-    /// 같은 요리를 또 넣어도 돼요 (10-9). 50줄이면 `pageFull`.
+    /// "선택한 메뉴 보기"에서 체크로 옮긴 결과.
+    struct MoveResult: Equatable {
+        /// 넣은 요리 수.
+        let inserted: Int
+        /// 50줄이 차서 넣지 못한 요리 (담은 순서).
+        let skipped: [DishCatalog.Dish]
+    }
+
+    /// 담은 요리를 넣을 자리(`order`)를 정해요 — 순수 계산 (사용자 결정 2026-12-12 "적힌 줄 아래 이어서").
+    /// - 마지막으로 **이름이 적힌 줄** 바로 아래부터, 담은 순서대로 한 줄에 하나씩.
+    /// - 적힌 줄 사이 · 아래의 빈 줄은 건너뛰거나 채우지 않고 그대로 둬요 (아래 빈 줄은 새 줄 밑으로 밀려요) — 임시.
+    /// - 적힌 줄이 없으면 맨 위부터.
+    /// - 장 전체(빈 줄 포함)가 `maxRows`를 넘지 않게, 넘치는 요리는 자리를 주지 않아요 (돌려주는 수가 `count`보다 적어요).
+    /// - Parameter rows: 지금 줄들 (위에서 아래 순서) — `order`와 이름이 있는지.
+    static func insertionOrders(rows: [(order: Double, named: Bool)], count: Int,
+                                maxRows: Int = maxRowsPerWeek) -> [Double] {
+        let fits = max(0, min(count, maxRows - rows.count))
+        guard fits > 0 else { return [] }
+        let lastNamed = rows.lastIndex(where: { $0.named })
+        let lower: Double
+        let upper: Double?
+        if let lastNamed {
+            lower = rows[lastNamed].order
+            upper = rows.indices.contains(lastNamed + 1) ? rows[lastNamed + 1].order : nil
+        } else if let first = rows.first {
+            // 적힌 줄이 없으면 맨 위(첫 빈 줄 위)부터.
+            lower = first.order - Double(fits + 1)
+            upper = first.order
+        } else {
+            lower = -1
+            upper = nil
+        }
+        guard let upper, upper > lower else {
+            return (1...fits).map { lower + Double($0) }
+        }
+        let step = (upper - lower) / Double(fits + 1)
+        return (1...fits).map { lower + step * Double($0) }
+    }
+
+    /// 담은 요리를 이번 주 장에 옮겨요 ("선택한 메뉴 보기" 체크). 요일 없이, 카탈로그 키와 함께.
+    /// 자리는 `insertionOrders` — 마지막 적힌 줄 아래부터 담은 순서대로. 50줄을 넘는 요리는 넣지 않고 `skipped`로 돌려줘요.
     @discardableResult
-    func addDish(_ dish: DishCatalog.Dish, at date: Date = .now) throws -> MealPlanEntry {
-        try add(name: dish.name, weekday: nil, dishKey: dish.key, at: date)
+    func moveDishes(_ dishes: [DishCatalog.Dish], at date: Date = .now) throws -> MoveResult {
+        let list = entries(inWeekOf: date)
+        let orders = Self.insertionOrders(rows: list.map { (order: $0.order, named: Self.counts($0)) }, count: dishes.count)
+        let weekKey = MealWeek.key(for: date, calendar: calendar)
+        let weekStart = MealWeek.start(of: date, calendar: calendar)
+        for (offset, order) in orders.enumerated() {
+            let dish = dishes[offset]
+            // 같은 시각이면 `order`로만 줄이 서요. 담은 순서가 흔들리지 않게 1ms씩 늦춰요.
+            let entry = MealPlanEntry(weekKey: weekKey, weekStart: weekStart, name: Self.normalizedName(dish.name),
+                                      dishKey: dish.key, weekday: nil, order: order,
+                                      createdAt: date.addingTimeInterval(Double(offset) / 1000))
+            context.insert(entry)
+        }
+        if !orders.isEmpty { try context.save() }
+        return MoveResult(inserted: orders.count, skipped: Array(dishes.dropFirst(orders.count)))
     }
 
     /// 줄 다시 쓰기 (이름 · 요일). 이름을 바꾸면 직접 쓴 요리가 돼요(카탈로그 키를 지워요). 이름을 다 지우면 빈 줄로 남아요.

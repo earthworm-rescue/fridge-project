@@ -17,8 +17,6 @@ struct DishCatalog: Sendable {
         /// 요리 일러스트 에셋 이름. 그림이 오기 전엔 nil.
         let illustrationAsset: String?
         var id: String { key }
-        /// 카드 색 — 요리마다 무작위지만 늘 같아요 (`CardColor.stable(forKey:)`).
-        var cardColor: CardColor { CardColor.stable(forKey: key) }
     }
 
     /// 요리 분류 (`docs/meal-dishes.md` 표의 "분류").
@@ -39,31 +37,13 @@ struct DishCatalog: Sendable {
         }
     }
 
-    /// 카드 색 (Figma 요리 카드 세 가지 — 분홍 `semantic/bg/accent`, 노랑 `primitive/yellow/200`, 하늘 `primitive/cyan/100`).
-    /// 실제 색은 화면에서 DesignSystem 토큰으로 바꿔요.
-    enum CardColor: String, Sendable, CaseIterable {
-        case pink
-        case yellow
-        case cyan
-
-        /// 요리 키로 고른 색 (사용자 결정 2026-12-11: 무작위지만 카드가 보일 때마다 바뀌지 않음).
-        /// 키 글자를 FNV-1a 해시(앱을 다시 켜도 · 기기가 달라도 같은 값 — Swift `hashValue`는 실행마다 바뀌어서 안 써요)로
-        /// 섞어 세 색 중 하나를 골라요. 키는 한 번 정하면 안 바뀌니 색도 그대로예요.
-        static func stable(forKey key: String) -> CardColor {
-            var hash: UInt64 = 0xcbf29ce484222325
-            for byte in key.utf8 {
-                hash ^= UInt64(byte)
-                hash &*= 0x100000001b3
-            }
-            return allCases[Int(hash % UInt64(allCases.count))]
-        }
-    }
+    // 카드 무늬는 요리마다 정하지 않아요 — 보이는 자리 순서대로 7가지를 돌려 써요
+    // (사용자 결정 2026-12-12, DS `DishCardStyle.cycling`). 예전 요리별 고정 3색은 지웠어요.
 
     func dish(forKey key: String) -> Dish? { dishes.first { $0.key == key } }
 
     /// 원본: `docs/meal-dishes.md` 표 (사용자 확정 2026-12-11). 표를 바꾸면 여기도 같이 바꿔요 —
     /// `MealPlanStoreTests.dishCatalogMatchesDoc`가 둘이 같은지 확인해요.
-    /// 카드 색은 표에 없어서 요리 키로 고른 고정 무작위 색이에요 (`CardColor.stable(forKey:)`).
     static let bundled = DishCatalog(dishes: [
         Dish(key: "kimchi_jjigae", name: "김치찌개", category: .soupStew, illustrationAsset: nil),
         Dish(key: "doenjang_jjigae", name: "된장찌개", category: .soupStew, illustrationAsset: nil),

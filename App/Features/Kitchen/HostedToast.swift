@@ -50,3 +50,11 @@ extension View {
         }
     }
 }
+
+/// 탭 화면이 앱 틀의 탭 바를 잠깐 숨겨 달라고 올리는 값 (식단표 "선택한 메뉴 보기" — Figma `1598:27304`에 탭 바가 없어요).
+struct AppTabBarHiddenKey: PreferenceKey {
+    static var defaultValue: Bool { false }
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
