@@ -13,8 +13,10 @@ import SwiftUI
 ///   바탕 `bg/muted`(gray/200), 아이콘 `icon/secondary`(gray/600). 누르는 영역 44. 카드 고르기 "선택한 메뉴 보기" 뒤로.
 ///   눌림 · 비활성은 Figma에 없어서 다른 스타일 규칙을 따라요: 눌림 = 바탕 한 단계 진하게(Subtle gray/100 → gray/200, Accent rose/300 → rose/400와 같이
 ///   gray/200 → `primitive/gray/300`, 이름 붙은 semantic 토큰이 없어 primitive), 비활성 = `bg/disabled` + 아이콘 `icon/on-disabled`.
-/// - 비활성 아이콘은 모든 스타일이 `icon/on-disabled`(gray/500, 사용자 결정 2026-12-12 — Figma Disabled 변형 4개와 같음).
-///   Subtle · Plain은 Figma대로 아이콘을 40% 투명도로 한 번 더 흐려요(`disabledIconOpacity`).
+/// - 비활성 아이콘: Accent · Tinted · Muted는 `icon/on-disabled`(gray/500, 사용자 결정 2026-12-12).
+///   Subtle · Plain은 `primitive/gray/300`(#CECECE)을 투명도 없이(100%) 써요 — 옛 모양(gray/600 40%가 흰 바탕 #CBCBCB ·
+///   gray/100 바탕 #C5C5C5)과 가장 가까운 primitive gray (사용자 결정 2026-12-12, Figma `1035:1463` · `1061:1809`).
+///   Muted는 Figma에 Disabled 변형이 없어 지금처럼 `icon/on-disabled` 그대로예요.
 public struct IconButton: View {
     public enum Style: CaseIterable, Sendable { case subtle, plain, accent, tinted, muted }
 
@@ -61,7 +63,6 @@ public struct IconButton: View {
             icon.view(side: Self.iconSize(style))
                 // 선 아이콘만 칠해져요 (그림은 원래 색)
                 .foregroundStyle(IconButtonStyle.foreground(style, isEnabled: isEnabled))
-                .opacity(IconButtonStyle.iconOpacity(style, isEnabled: isEnabled))
                 .scaleEffect(x: mirrored ? -1 : 1, y: 1)
         }
         .buttonStyle(IconButtonStyle(style))
@@ -140,9 +141,11 @@ public struct IconButtonStyle: ButtonStyle {
     public static let mutedPressed = DSColor.Primitive.gray300
 
     /// 아이콘 색. Tinted는 Figma `1588:22461` `icon/on-tinted` (= `Button/Text` Tinted 글자와 같은 red500).
-    /// 비활성은 모든 스타일 `icon/on-disabled` (Figma Disabled 변형 Subtle · Accent · Plain · Tinted, 2026-12-12).
+    /// 비활성: Subtle · Plain은 `primitive/gray/300`(투명도 100%), Accent · Tinted · Muted는 `icon/on-disabled` (2026-12-12).
     static func foreground(_ style: IconButton.Style, isEnabled: Bool = true) -> Color {
-        guard isEnabled else { return DSColor.Icon.onDisabled }
+        guard isEnabled else {
+            return style == .subtle || style == .plain ? subtleDisabledIcon : DSColor.Icon.onDisabled
+        }
         switch style {
         case .accent: return DSColor.Icon.inverse
         case .tinted: return DSColor.Icon.onTinted
@@ -150,13 +153,8 @@ public struct IconButtonStyle: ButtonStyle {
         }
     }
 
-    /// Subtle · Plain 비활성 아이콘 투명도 (Figma 40%).
-    public static let disabledIconOpacity: Double = 0.4
-
-    static func iconOpacity(_ style: IconButton.Style, isEnabled: Bool) -> Double {
-        guard !isEnabled else { return 1 }
-        return style == .subtle || style == .plain ? disabledIconOpacity : 1
-    }
+    /// Subtle · Plain 비활성 아이콘 색 — Figma가 primitive 변수에 바로 묶여 있어 primitive (semantic 토큰 없음, 사용자 결정 2026-12-12).
+    public static let subtleDisabledIcon = DSColor.Primitive.gray300
 
     /// Tinted 아래 테 색 (`Button/Text` Tinted와 같음).
     static func rim(isEnabled: Bool = true) -> Color {
