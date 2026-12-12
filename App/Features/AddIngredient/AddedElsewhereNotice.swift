@@ -19,10 +19,10 @@ enum AddedElsewhereNotice {
         }
         guard let first = elsewhere.first else { return nil }
         let spaces = Set(elsewhere.map(\.space))
-        if spaces.count > 1 { return "\(elsewhere.count)개는 다른 공간에 넣었어요" }
+        if spaces.count > 1 { return "\(CountText.count(elsewhere.count, "개는")) 다른 공간에 넣었어요" }
         let place = spaceName(first.space)
         if elsewhere.count == 1 { return "\(first.name)\(topicParticle(after: first.name)) \(place)에 넣었어요" }
-        return "\(elsewhere.count)개는 \(place)에 넣었어요"
+        return "\(CountText.count(elsewhere.count, "개는")) \(place)에 넣었어요"
     }
 
     /// 은/는: 마지막 글자에 받침이 있으면 "은", 없으면 "는". 한글이 아니면 "은(는)".
