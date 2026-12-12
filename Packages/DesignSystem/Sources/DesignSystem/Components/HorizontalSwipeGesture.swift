@@ -102,3 +102,23 @@ private struct HorizontalPanRecognizer: UIGestureRecognizerRepresentable {
         }
     }
 }
+
+#Preview("Horizontal Swipe") {
+    @Previewable @State var dx: CGFloat = 0
+    ScrollView {
+        VStack(spacing: DSSpacing.s4) {
+            ForEach(0..<12, id: \.self) { index in
+                Text(index == 0 ? "가로로 밀어 보세요 (세로는 스크롤)" : "줄 \(index)")
+                    .dsFont(DSFont.bodyLarge)
+                    .frame(maxWidth: .infinity, minHeight: DSSize.s11)
+                    .background(DSColor.Background.subtle)
+                    .offset(x: index == 0 ? dx : 0)
+                    .onHorizontalSwipe { swipe in
+                        guard index == 0 else { return }
+                        withAnimation(.snappy) { dx = swipe.phase == .changed ? swipe.translation.width : 0 }
+                    }
+            }
+        }
+        .padding()
+    }
+}
