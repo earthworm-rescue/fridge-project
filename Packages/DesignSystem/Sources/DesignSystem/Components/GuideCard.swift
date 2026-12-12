@@ -37,7 +37,7 @@ public enum GuideCardMode: Sendable, CaseIterable {
 /// - `Show close`: 오른쪽 끝 × 닫기 (`Button/Icon` Plain 28 + `Icon/stroke/close` 20, `IconButton(.close, style: .plain)`).
 ///   `onClose`가 있으면 보여요. 그리는 원은 28이지만 터치는 44 — 넓힌 만큼 바깥으로 내어 Figma 자리에 원이 오게 해요.
 ///
-/// 2026-12-12: `leadingSpacing` — 그림 ~ 문구 간격 (기본 12, 컴포넌트 기본). 선택한 메뉴 보기(Figma `1598:27304`)만 8 (사용자 결정 "8pt").
+/// 2026-12-12: 그림 ~ 문구 간격 8 (`DSSpacing.s2`) — 사용자 결정 "모두 8로 통일" (예전 12). Figma 컴포넌트 설명 · 부엌 시안은 아직 12 — 사용자 확인 중.
 public struct GuideCard<Leading: View, Message: View, Action: View>: View {
     /// 버튼 자리.
     public enum ActionPlacement: Sendable { case below, trailing }
@@ -52,15 +52,15 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
     let actionPlacement: ActionPlacement
     let closeLabel: String
     let onClose: (() -> Void)?
-    let leadingSpacing: CGFloat
+
+    /// 그림 ~ 문구 간격.
+    public static var leadingSpacing: CGFloat { DSSpacing.s2 }
 
     /// - Parameters:
     ///   - action: 문구 아래 버튼 (`Show button`).
     ///   - closeLabel: 닫기 버튼 VoiceOver 이름.
     ///   - onClose: 있으면 오른쪽에 닫기 ×를 보여요 (`Show close`).
-    ///   - leadingSpacing: 그림 ~ 문구 간격 (기본 12 = `DSSpacing.s3`).
     public init(mode: GuideCardMode = .day,
-                leadingSpacing: CGFloat = DSSpacing.s3,
                 actionPlacement: ActionPlacement = .below,
                 closeLabel: String = "닫기",
                 onClose: (() -> Void)? = nil,
@@ -74,11 +74,10 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
         self.actionPlacement = actionPlacement
         self.closeLabel = closeLabel
         self.onClose = onClose
-        self.leadingSpacing = leadingSpacing
     }
 
     public var body: some View {
-        HStack(alignment: .center, spacing: leadingSpacing) {
+        HStack(alignment: .center, spacing: Self.leadingSpacing) {
             leading
             HStack(alignment: .center, spacing: DSSpacing.s3) { content }
         }
@@ -138,12 +137,11 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
 public extension GuideCard where Action == EmptyView {
     /// 버튼 없는 카드 (기존 모양). `onClose`를 주면 닫기 ×만 보여요.
     init(mode: GuideCardMode = .day,
-         leadingSpacing: CGFloat = DSSpacing.s3,
          closeLabel: String = "닫기",
          onClose: (() -> Void)? = nil,
          @ViewBuilder leading: () -> Leading,
          @ViewBuilder message: () -> Message) {
-        self.init(mode: mode, leadingSpacing: leadingSpacing, closeLabel: closeLabel, onClose: onClose,
+        self.init(mode: mode, closeLabel: closeLabel, onClose: onClose,
                   leading: leading, message: message, action: { EmptyView() })
     }
 }

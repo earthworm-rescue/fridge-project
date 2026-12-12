@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 import DesignSystem
 @testable import Fridge
@@ -174,10 +175,9 @@ struct SelectedMenuTests {
         #expect(DishPickerView.counterHint(nil).isEmpty)
     }
 
-    @Test("요정 카드 그림 ~ 글자: 선택한 메뉴 보기만 8, 다른 카드(부엌)는 기본 12")
+    @Test("가이드 카드 그림 ~ 글자: 모두 8 (사용자 결정 \"모두 8로 통일\")")
     func fairyGap() {
-        #expect(DishPickerView.Layout.fairyTextGap == 8)
-        #expect(FairyGuideCard(speech: FairySpeech()).leadingSpacing == 12)
+        #expect(GuideCard<EmptyView, EmptyView, EmptyView>.leadingSpacing == 8)
     }
 
     @Test("요정 문구: 세 줄 · 줄바꿈 한 번씩 · 첫 줄은 Figma 문구")

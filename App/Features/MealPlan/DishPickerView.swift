@@ -104,8 +104,6 @@ struct DishPickerView: View {
             "빼고 싶은 요리는\n바깥쪽으로 쓱 밀어 주세요!",
             "다 골랐으면\n오른쪽 위 화살표를 눌러 주세요!",
         ]
-        /// 요정 카드 그림 ~ 글자 8 (Figma `1598:27304`, 사용자 결정 2026-12-12 "8pt" — 부엌 등 다른 카드는 컴포넌트 기본 12).
-        static let fairyTextGap: CGFloat = DSSpacing.s2
         /// 요정 카드: 화면 좌우 · 아래 20.
         static let fairyInset: CGFloat = DSSpacing.s5
     }
@@ -696,7 +694,7 @@ struct DishPickerView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            FairyGuideCard(speech: fairy.speech, leadingSpacing: Layout.fairyTextGap, onTap: { fairy.cardTapped() })
+            FairyGuideCard(speech: fairy.speech, onTap: { fairy.cardTapped() })
                 .padding(.horizontal, Layout.fairyInset)
                 .padding(.bottom, Layout.fairyInset)
                 .ignoresSafeArea(.container, edges: .bottom)

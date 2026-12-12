@@ -199,8 +199,6 @@ struct KitchenAccessibilityItem {
 struct FairyGuideCard: View {
     let speech: FairySpeech
     var mode: GuideCardMode = .day
-    /// 그림 ~ 문구 간격 — 기본 12(부엌 · 첫 방문 · 공간 시트), 선택한 메뉴 보기만 8 (사용자 결정 2026-12-12 "8pt").
-    var leadingSpacing: CGFloat = DSSpacing.s3
     /// 카드를 눌렀어요 (남은 글자를 다 보여 준 뒤). 돌려 쓰기 8초를 다시 세요.
     var onTap: (() -> Void)?
 
@@ -208,7 +206,7 @@ struct FairyGuideCard: View {
     static var height: CGFloat { GuideCard<EmptyView, EmptyView, EmptyView>.minHeight }
 
     var body: some View {
-        GuideCard(mode: mode, leadingSpacing: leadingSpacing) {
+        GuideCard(mode: mode) {
             FairyView(mouth: speech.mouth, hopCount: speech.hopCount, isHopping: speech.isHopping)
         } message: {
             Text(Self.typedText(speech.message, revealed: speech.revealed, color: mode.textColor))
