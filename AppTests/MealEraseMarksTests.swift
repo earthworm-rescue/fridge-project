@@ -102,7 +102,13 @@ struct MealEraseMarksTests {
         #expect(slotA.mark != nil)
         #expect(slotB.mark == nil)
         slotA.fading = true
+        // 줄이 지워져도 사라지는 동안은 모습을 그대로 둬요 (글자가 다시 보이지 않게).
         board.remove(a.id)
+        #expect(board.model.marks[a.id] == nil)
+        #expect(slotA.mark != nil)
+        #expect(slotA.fading)
+        // 실행취소로 돌아오면 깨끗하게.
+        board.removeAll()
         #expect(slotA.mark == nil)
         #expect(!slotA.fading)
     }

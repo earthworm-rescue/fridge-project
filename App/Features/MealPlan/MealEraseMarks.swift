@@ -164,15 +164,19 @@ final class MealEraseBoard {
         return ended
     }
 
-    /// 줄이 지워졌어요: 자국 · 흐림을 치워요 (실행취소로 같은 id가 돌아와도 깨끗하게).
+    /// 줄이 지워졌어요: 자국을 셈에서 빼요 (아랫줄이 올라와도 자국이 남지 않게).
+    /// 칸의 모습(지운 자국 · 흐림)은 그대로 둬요 — 줄이 사라지는 0.2초 동안 글자가 다시 보이지 않게.
+    /// 같은 id가 실행취소로 돌아오면 `removeAll()`이 칸을 깨끗하게 해요.
     func remove(_ id: UUID) {
         model.remove(id)
-        slots[id]?.mark = nil
-        slots[id]?.fading = false
     }
 
+    /// 실행취소: 자국 · 흐림을 모두 치워요 (되돌아온 줄이 깨끗하게 보이게).
     func removeAll() {
-        update { $0.removeAll() }
-        for slot in slots.values { slot.fading = false }
+        model.removeAll()
+        for slot in slots.values {
+            slot.mark = nil
+            slot.fading = false
+        }
     }
 }
