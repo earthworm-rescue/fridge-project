@@ -50,7 +50,7 @@ struct ReduceMotionMouthTests {
         #expect(speech.hopCount == 0)
         #expect(!speech.isHopping)
         #expect(!speech.isTyping, "입만 움직여도 글자는 다 나온 상태")
-        #expect(finished == 1, "8초 · 3초 시계가 바로 시작하게")
+        #expect(finished == 1, "5초 · 3초 시계가 바로 시작하게")
         #expect(speech.isMouthWiggling)
         #expect(speech.mouth == .closed)
 
@@ -96,7 +96,7 @@ struct ReduceMotionMouthTests {
                             sleep: { try await guideSleeper.sleep($0) })
     }
 
-    @Test("8초 바뀜: 글자는 한 번에, 폴짝 없이, 입만 오물오물")
+    @Test("5초 바뀜: 글자는 한 번에, 폴짝 없이, 입만 오물오물")
     func eightSecondChangeWiggles() async throws {
         let clock = ManualSleeper()
         let mouth = ManualSleeper()
@@ -105,15 +105,15 @@ struct ReduceMotionMouthTests {
         #expect(guide.speech.isMouthWiggling, "앱을 열 때 멘트도 입만 움직여요")
         #expect(await collectMouths(guide.speech, mouth) == FairyTyping.mouthWiggle())
 
-        await waitFor(clock, [8])
-        await clock.fire(8)
+        await waitFor(clock, [5])
+        await clock.fire(5)
         await settle { guide.speech.message == FairyLines.rotation[1] }
         #expect(guide.speech.revealed == FairyLines.rotation[1].count)
         #expect(guide.speech.hopCount == 0)
         #expect(guide.speech.isMouthWiggling)
         #expect(await collectMouths(guide.speech, mouth) == FairyTyping.mouthWiggle())
-        await waitFor(clock, [8])
-        #expect(await clock.pending == [8], "간격은 그대로 8초")
+        await waitFor(clock, [5])
+        #expect(await clock.pending == [5], "간격은 그대로 5초")
     }
 
     @Test("조명 대답과 원래 멘트로 돌아갈 때도 입만 오물오물")

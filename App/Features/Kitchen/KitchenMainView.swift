@@ -13,7 +13,7 @@ struct KitchenMainView: View {
     /// 탭 바(유리 알약 배경) 위 끝의 화면 y. 바깥(`RootView`)이 실제 탭 바 자리를 재서 넘겨요.
     /// `nil`이면 Figma 자리(화면 아래 끝에서 `tabBarClearance`)로 셈해요.
     var tabBarMinY: CGFloat?
-    /// 안내 카드를 눌렀어요 (돌려 쓰기 8초를 다시 세요).
+    /// 안내 카드를 눌렀어요 (돌려 쓰기 5초를 다시 세요).
     var onCardTap: (() -> Void)?
     /// 첫 방문 다가가기 진행 (ease-in-out을 거친 0~1, `FirstVisitDoorTimeline`). 0이면 평소 크기.
     /// 부엌 그림이 냉장고 쪽으로 커져, 1이면 부엌 오른쪽 문이 4번 클로즈업의 닫힌 문 자리에 와요 (`FirstVisitPushIn`).
@@ -199,7 +199,7 @@ struct KitchenAccessibilityItem {
 struct FairyGuideCard: View {
     let speech: FairySpeech
     var mode: GuideCardMode = .day
-    /// 카드를 눌렀어요 (남은 글자를 다 보여 준 뒤). 돌려 쓰기 8초를 다시 세요.
+    /// 카드를 눌렀어요 (남은 글자를 다 보여 준 뒤). 돌려 쓰기 5초를 다시 세요.
     var onTap: (() -> Void)?
 
     /// 카드 기본 높이 (두 줄 멘트까지).

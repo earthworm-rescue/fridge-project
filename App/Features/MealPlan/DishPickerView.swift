@@ -24,7 +24,7 @@ import DesignSystem
 /// - 위 바 (사용자 결정 2026-12-12 "결정 고침", Figma와 달라요): 왼쪽 위 뒤로 = 추천 화면으로 (담은 요리는 그대로, VoiceOver도 이 버튼).
 ///   오른쪽 위 숫자를 눌러도 추천 화면으로 돌아가요. 화살표는 추천 화면 화살표와 같은 버튼 · 같은 길(`onCommit`).
 ///   화면 왼쪽 끝 밀어 돌아가기는 없어요 (왼쪽 열 카드 밀기와 겹쳐서).
-/// - 요정 카드: 세 문구를 부엌 탭처럼 8초마다 돌려 한 글자씩 (`FairyLineCycle`).
+/// - 요정 카드: 세 문구를 부엌 탭처럼 5초마다 돌려 한 글자씩 (`FairyLineCycle`).
 struct DishPickerView: View {
     @State var deck: DishPickerDeck
     /// 담은 요리(담은 순서, 비어 있을 수도 있어요)를 공책에 옮기고 공책으로 — 추천 화면 · 선택한 메뉴 보기의 화살표가 같이 써요.
@@ -98,7 +98,7 @@ struct DishPickerView: View {
         /// 화면 오른쪽 ~ 숫자 가운데(위 바 안쪽 24 + 화살표 40 + 간격 8 + 숫자 반 20 = 92) − 말풍선 오른쪽 ~ 꼬리 끝(24 + 8) = 60.
         @MainActor static var addTooltipTrailing: CGFloat { DSSpacing.s6 + DSSize.s10 + DSSpacing.s2 + DSSize.s10 / 2
             - Tooltip.arrowInset - Tooltip.arrowSize.width / 2 }
-        /// 선택한 메뉴 보기 요정 카드 문구 — 8초마다 차례로 (사용자 결정 2026-12-12 "세 문구 돌리기", ①은 Figma `1598:27304`).
+        /// 선택한 메뉴 보기 요정 카드 문구 — 5초마다 차례로 (사용자 결정 2026-12-12 "세 문구 돌리기", ①은 Figma `1598:27304`).
         static let selectedLines = [
             "와, 맛있겠는데요!\n이 메뉴를 이제 식단표에 옮길게요.",
             "빼고 싶은 요리는\n바깥쪽으로 쓱 밀어 주세요!",
