@@ -10,8 +10,10 @@ import DesignSystem
 /// - 좌우로 밀면 카드가 한 장씩 스냅이 걸려 가운데로 와요. 양옆 카드를 눌러도 넘어가요. 끝에서 처음으로 돌아가요.
 /// - 가운데 카드를 **밑으로 당기면** 이번 주에 담아요 (누르기로는 담지 않아요). 담은 카드는 목록에서 빠지고
 ///   아래 공책 · 연필 · 지우개 그림 **뒤로** 떨어지며, 그림들이 들썩여요. 위 숫자 · 링이 늘어요.
-/// - 위 숫자(Progress Counter): 1개 이상 담았으면 누르면 "선택한 메뉴 보기"로, 0개면 반응 없음 (사용자 결정 2026-12-12 휴대폰 피드백).
-///   설치 후 처음 담으면 숫자 아래에 툴팁 "담은 요리는 여기서 볼 수 있어요!"가 한 번 떠요 (사용자 동작으로만 사라져요).
+/// - 위 '담은 요리' 버튼 (사용자 결정 2026-12-13, 전 숫자 Progress Counter · 링 ÷ 99): Figma `Picked Dishes Button` = `Button/Text`
+///   Info · Flat · Full · Medium (`식단표/재료추가` `1659:24706` 꺼짐 · `/1개 이상` `1659:24642` 켜짐). 1개 이상이면 "담은요리・n" + memo 그림,
+///   누르면 "선택한 메뉴 보기"로. 0개면 "담은요리" + memo_mono, 꺼짐. 담을 때마다 숫자가 늘며 살짝 통 튀어요 (`DishPickerJiggle.button`).
+///   설치 후 처음 담으면 버튼 아래에 툴팁 "담은 요리는 여기서 볼 수 있어요!"가 한 번 떠요 (사용자 동작으로만 사라져요).
 /// - 오른쪽 위 체크(`Icon/stroke/check`, 식단표 메인 체크와 같은 아이콘 — 사용자 결정 2026-12-13, 전 `arrow_curl`)는 언제나 켜져 있어요:
 ///   담은 요리를 `onCommit`으로 공책에 옮기고 바로 공책으로. 하나도 안 담았으면 그냥 공책으로 (사용자 결정 2026-12-12 "공책에 옮기고 이동").
 ///   도착하면 공책이 새 줄 강조 · "요리 n개를 담았어요." 실행취소 토스트를 맡아요 (`MealPlanView.arrive`, 사용자 결정 2026-12-13 A안).
@@ -23,7 +25,7 @@ import DesignSystem
 /// - 빼기: 왼쪽 열 카드는 왼쪽으로, 오른쪽 열 카드는 오른쪽으로 밀어요 (`SelectedDishSwipe`). 빠진 요리는 추천 목록으로 돌아가요.
 ///   반대로 밀거나 짧게 밀면 제자리로 튕겨 와요. 누르기로는 빼지 않아요. VoiceOver는 카드마다 "빼기" 동작. 다 빼면 추천 화면으로.
 /// - 위 바 (사용자 결정 2026-12-12 "결정 고침", Figma와 달라요): 왼쪽 위 뒤로 = 추천 화면으로 (담은 요리는 그대로, VoiceOver도 이 버튼).
-///   오른쪽 위 숫자를 눌러도 추천 화면으로 돌아가요. 체크는 추천 화면 체크와 같은 버튼 · 같은 길(`onCommit`).
+///   오른쪽 위 '담은 요리' 버튼을 눌러도 추천 화면으로 돌아가요. 체크는 추천 화면 체크와 같은 버튼 · 같은 길(`onCommit`).
 ///   화면 왼쪽 끝 밀어 돌아가기는 없어요 (왼쪽 열 카드 밀기와 겹쳐서).
 /// - 요정 카드: 세 문구를 부엌 탭처럼 5초마다 돌려 한 글자씩 (`FairyLineCycle`).
 struct DishPickerView: View {
@@ -47,7 +49,7 @@ struct DishPickerView: View {
     @State private var jiggleRunning = false
     /// 지금 끌기의 기록 — 시작할 때 가운데 카드를 정해 둬요 (QA 버그 1).
     @State private var dragSession = DishPickerDragSession()
-    /// 처음 담았을 때 숫자 아래 툴팁 (설치 후 한 번, `DishPickerAddTooltipRecord`).
+    /// 처음 담았을 때 '담은 요리' 버튼 아래 툴팁 (설치 후 한 번, `DishPickerAddTooltipRecord`).
     @State private var showsAddTooltip = false
     /// 처음 담은 카드가 내려앉을 때 툴팁을 띄우려고 기억해 둔 떨어지는 카드 번호.
     @State private var tooltipFlight: Int?
@@ -93,12 +95,13 @@ struct DishPickerView: View {
         static let guideText = "먹고 싶은 요리를 아래로 쓱 당겨서\n이번 주 식단에 담아 보세요!"
         /// 연두색 버튼 (사용자 결정 2026-12-12 휴대폰 피드백).
         static let typeInsteadTitle = "직접 써서 추가할래요"
-        /// 첫 담기 툴팁: 위 끝은 숫자 아래 끝에서 4 (식단표 `+` 툴팁과 같은 틈).
+        /// 첫 담기 툴팁: 위 끝은 버튼 아래 끝에서 4 (Figma `1637:37918` y 114 = 위 바 62 + 8 + 40 + 4).
         static let addTooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1
-        /// 첫 담기 툴팁 오른쪽 끝 ~ 화면 오른쪽: 꼬리 끝(오른쪽 꼬리)이 숫자 가운데를 가리키게 —
-        /// 화면 오른쪽 ~ 숫자 가운데(위 바 안쪽 24 + 체크 40 + 간격 8 + 숫자 반 20 = 92) − 말풍선 오른쪽 ~ 꼬리 끝(24 + 8) = 60.
-        @MainActor static var addTooltipTrailing: CGFloat { DSSpacing.s6 + DSSize.s10 + DSSpacing.s2 + DSSize.s10 / 2
-            - Tooltip.arrowInset - Tooltip.arrowSize.width / 2 }
+        /// 첫 담기 툴팁 오른쪽 끝 ~ 화면 오른쪽 72 = 위 바 안쪽 24 + 체크 40 + 간격 8 — 말풍선 오른쪽 끝이 '담은 요리' 버튼 오른쪽 끝과 맞아요
+        /// (Figma `1637:37918` x 76 + 254 = 330 → 402 − 330). 꼬리는 버튼 오른쪽 끝에서 32 안쪽.
+        static let addTooltipTrailing: CGFloat = DSSpacing.s6 + DSSize.s10 + DSSpacing.s2
+        /// '담은 요리' 버튼 문구 (Figma 그대로 — 띄어쓰기 없음, 가운뎃점 U+30FB). 0개면 숫자 없이.
+        static func pickedTitle(count: Int) -> String { count > 0 ? "담은요리・\(count)" : "담은요리" }
         /// 선택한 메뉴 보기 요정 카드 문구 — 5초마다 차례로 (사용자 결정 2026-12-12 "세 문구 돌리기", ①은 Figma `1598:27304`).
         static let selectedLines = [
             "와, 맛있겠는데요!\n이 메뉴를 이제 식단표에 옮길게요.",
@@ -110,19 +113,14 @@ struct DishPickerView: View {
         static let fairyInset: CGFloat = DSSpacing.s5
     }
 
-    /// 위 링 — 담은 수 ÷ 한 장 최대 줄 수 99 (사용자 결정 2026-12-12 "담은 개수 ÷ 99"). 담을수록 늘어요 (Figma 선택한 메뉴 보기 "12" 링과 비슷한 양).
-    static func ringFraction(added: Int) -> Double {
-        Double(added) / Double(MealPlanStore.maxDishesPerWeek)
-    }
-
     /// 카드 무늬: 보이는 자리 순서대로 7가지를 돌려 써요 (사용자 결정 2026-12-12, "옆 카드는 다른 무늬").
     /// 추천 목록 = `DishPickerDeck.styleIndices` (섞은 자리 순서, 옆 카드 · 끝 넘기 이웃과 겹치면 다음 무늬). 선택한 메뉴 = 담을 때 놓인 자리로 정한 무늬를 계속 가져가요(`DishPickerDeck.selectedStyles`, 빼서 당겨져도 그대로).
     static func style(at position: Int) -> DishCardStyle { DishCardStyle.cycling(position) }
 
-    /// 위 숫자를 누르면 "선택한 메뉴 보기"로 가요 — 1개 이상 담았을 때만 (0개면 반응 없음).
+    /// '담은 요리' 버튼을 누르면 "선택한 메뉴 보기"로 가요 — 1개 이상 담았을 때만 (0개면 꺼짐).
     static func counterOpensSelected(added: Int) -> Bool { added > 0 }
 
-    /// 숫자를 눌렀을 때 갈 화면 — 추천 화면: 1개 이상이면 선택한 메뉴 보기(0개면 nil, 반응 없음).
+    /// '담은 요리' 버튼을 눌렀을 때 갈 화면 — 추천 화면: 1개 이상이면 선택한 메뉴 보기(0개면 nil, 반응 없음).
     /// 선택한 메뉴 보기: 추천 화면(카드 고르기)으로 돌아가요, 담은 건 그대로 (사용자 결정 2026-12-12 "결정 고침").
     static func counterTarget(from page: Page, added: Int) -> Page? {
         switch page {
@@ -133,11 +131,11 @@ struct DishPickerView: View {
 
     /// 위 바에 놓는 것 (Figma `241:11788` · `1598:27304`, 선택한 메뉴 보기 뒤로 버튼은 사용자 결정 2026-12-12 "결정 고침" — Figma와 달라요).
     /// 추천: 왼쪽 비고, 오른쪽 숫자 + 체크. 선택한 메뉴 보기: 왼쪽 뒤로(추천 화면으로), 오른쪽 숫자 + 체크.
-    /// 체크는 두 화면이 같은 버튼 · 같은 길(`onCommit`)이에요. 숫자는 두 화면 모두 눌러요(`counterTarget`).
-    enum TopBarItem: Hashable { case back, counter, commitCheck }
+    /// 체크는 두 화면이 같은 버튼 · 같은 길(`onCommit`)이에요. '담은 요리' 버튼은 두 화면 모두 눌러요(`counterTarget`).
+    enum TopBarItem: Hashable { case back, picked, commitCheck }
 
     static func topBarLeading(_ page: Page) -> [TopBarItem] { page == .selected ? [.back] : [] }
-    static func topBarTrailing(_ page: Page) -> [TopBarItem] { [.counter, .commitCheck] }
+    static func topBarTrailing(_ page: Page) -> [TopBarItem] { [.picked, .commitCheck] }
 
     /// 선택한 메뉴 보기에서 하나를 뺀 뒤 있을 화면 — 다 빼면 추천 화면으로.
     static func pageAfterRemoval(remaining: Int) -> Page { remaining == 0 ? .recommend : .selected }
@@ -177,7 +175,7 @@ struct DishPickerView: View {
             let next = allAdded.nextKick()
             try? await Task.sleep(for: .seconds(next.delay))
             guard !Task.isCancelled else { return }
-            kickDecor(lead: 0, strength: next.strength)
+            kickDecor(lead: 0, strength: next.strength, button: false)
             allAdded.didKick()
         }
     }
@@ -234,7 +232,7 @@ struct DishPickerView: View {
     private func topBarItem(_ item: TopBarItem) -> some View {
         switch item {
         case .back: backButton
-        case .counter: counter
+        case .picked: pickedButton
         case .commitCheck: commitCheck
         }
     }
@@ -266,21 +264,33 @@ struct DishPickerView: View {
         added == 0 ? "식단표로 돌아가요" : "담은 요리 \(added)개를 식단표에 옮겨요"
     }
 
-    /// 위 숫자 · 링은 카드가 내려앉을 때 늘어요 (떨어지는 중인 카드는 아직 안 세요).
-    /// 추천 화면: 눌러서 "선택한 메뉴 보기"로 (1개 이상일 때). 선택한 메뉴 보기: 눌러서 추천 화면으로 (`counterTarget`).
-    /// 누르는 영역은 그리는 원(40) 사방 2씩 넓혀 44.
-    @ViewBuilder
-    private var counter: some View {
+    /// '담은 요리' 버튼 (Figma `Picked Dishes Button`, DS `TextButtonStyle(.info, size: .medium)` = Flat · Full · 높이 40 · 안쪽 8/16,
+    /// 아이콘 24 + 간격 0). 숫자는 카드가 내려앉을 때 늘고(떨어지는 중인 카드는 아직 안 세요), 그때 살짝 통 튀어요 (`jiggle.button`).
+    /// 두 자리면 폭이 늘어요. 추천 화면: 눌러서 "선택한 메뉴 보기"로 (1개 이상). 선택한 메뉴 보기: 눌러서 추천 화면으로 (`counterTarget`).
+    /// 누르는 영역은 그리는 높이(40) 위아래 2씩 넓혀 44.
+    private var pickedButton: some View {
         let landed = shownCount(deck.added.count - flights.flights.count)
-        let display = ProgressCounter(count: landed, fraction: Self.ringFraction(added: landed))
-        let target = Self.counterTarget(from: page, added: deck.added.count)
-        Button { if let target { show(target) } } label: { display }
-            .buttonStyle(PressDimStyle())
+        let target = Self.counterTarget(from: page, added: landed)
+        return TimelineView(.animation(paused: !jiggleRunning)) { context in
+            let pose = jiggleRunning ? jiggle.button.pose(at: context.date.timeIntervalSinceReferenceDate) : DecorPose()
+            Button { if let target { show(target) } } label: {
+                HStack(spacing: 0) {
+                    (landed > 0 ? DSIcon.memo : DSIcon.memoMono).view(side: DSSize.s6)
+                    Text(Layout.pickedTitle(count: landed))
+                }
+            }
+            .buttonStyle(TextButtonStyle(.info, size: .medium))
             .contentShape(Rectangle().inset(by: -IconButtonStyle.accentHitOutset))
             .disabled(target == nil)
-            .accessibilityLabel("담은 요리 \(deck.added.count)개")
-            .accessibilityHint(Self.counterHint(target))
+            .decorPose(pose)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Self.pickedLabel(count: landed))
+        .accessibilityHint(Self.counterHint(target))
     }
+
+    /// '담은 요리' 버튼 VoiceOver 이름.
+    static func pickedLabel(count: Int) -> String { "담은 요리 \(count)개" }
 
     /// 위 숫자로 보일 수 — 화면 캡처용 `-dishPickerCounter`가 있으면 그 수 (DEBUG만).
     private func shownCount(_ landed: Int) -> Int {
@@ -292,7 +302,7 @@ struct DishPickerView: View {
 
     static func counterHint(_ target: Page?) -> String {
         switch target {
-        case .selected: "눌러서 담은 요리를 모아 봐요"
+        case .selected: "담은 요리를 보고 뺄 수 있어요"
         case .recommend: "눌러서 요리 고르기로 돌아가요. 담은 요리는 그대로예요"
         case nil: ""
         }
@@ -346,11 +356,11 @@ struct DishPickerView: View {
         #endif
     }
 
-    /// 처음 담았을 때 숫자 아래 툴팁 — 공통 규칙: 시간으로 안 사라지고 사용자 동작(누르기 · 끌기 · 화면 바꾸기)으로만.
+    /// 처음 담았을 때 '담은 요리' 버튼 아래 툴팁 (Figma `1637:37918`, 그림 Icon/illust/memo) — 공통 규칙: 시간으로 안 사라지고 사용자 동작(누르기 · 끌기 · 화면 바꾸기)으로만.
     @ViewBuilder
     private var addTooltip: some View {
         if showsAddTooltip {
-            Tooltip(DishPickerAddTooltipRecord.message, icon: DSIcon.kitchenGloves.image,
+            Tooltip(DishPickerAddTooltipRecord.message, icon: DSIcon.memo.image,
                     arrowEdge: .top, arrowPosition: .trailing)
                 .fixedSize()
                 .padding(.top, Layout.addTooltipTop)
@@ -639,8 +649,10 @@ struct DishPickerView: View {
 
     /// 아래 그림을 툭 쳐요 — 지금 위치 · 속도에서 이어 출렁여요. 손 움직임 줄이기면 안 움직여요.
     /// - Parameter lead: 담을 때는 `DishPickerJiggle.lead`(카드가 떨어지는 중간), '다 담음' 들썩임은 0.
-    private func kickDecor(lead: TimeInterval = DishPickerJiggle.lead, strength: Double = 1) {
-        guard jiggle.kick(at: Date.now.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion, lead: lead, strength: strength) else { return }
+    /// - Parameter button: '담은 요리' 버튼도 같이 통 튀길지 (담을 때만, '다 담음' 들썩임은 안 튀어요).
+    private func kickDecor(lead: TimeInterval = DishPickerJiggle.lead, strength: Double = 1, button: Bool = true) {
+        guard jiggle.kick(at: Date.now.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion, lead: lead,
+                          strength: strength, button: button) else { return }
         jiggleRunning = true
     }
 
@@ -961,6 +973,8 @@ enum DishPickerDecor {
     static let pencilFeel = DecorJiggle.Feel(delay: 0.02, lift: 30, tilt: 12, response: 0.5, dampingFraction: 0.3)
     static let eraserFeel = DecorJiggle.Feel(delay: 0.04, lift: 26, tilt: -16, response: 0.46, dampingFraction: 0.28)
     static let paperFeel = DecorJiggle.Feel(delay: 0.03, lift: 10, tilt: 2.5, response: 0.67, dampingFraction: 0.45)
+    /// (임시) 위 '담은 요리' 버튼의 작은 통 — 숫자가 느는 때(카드가 내려앉는 0.2초 = `lead` 0.1 + 0.1)에 위로 3 · 3° (사용자 결정 2026-12-13 "살짝").
+    static let pickedButtonFeel = DecorJiggle.Feel(delay: 0.1, lift: 3, tilt: 3, response: 0.35, dampingFraction: 0.4)
 
     /// (임시) 아래로 당기라는 화살표 낙서의 위아래 튀기 — 계속 되풀이 (사용자 결정 2026-12-12). 손 움직임 줄이기면 멈춤.
     enum DoodleBounce {

@@ -28,7 +28,7 @@ struct DishPickerArrivalTests {
         #expect(DishPickerView.commitLabel == "담기 완료")
         #expect(DishPickerView.commitHint(added: 0) == "식단표로 돌아가요")
         #expect(DishPickerView.commitHint(added: 3) == "담은 요리 3개를 식단표에 옮겨요")
-        #expect(DishPickerView.topBarTrailing(.recommend) == [.counter, .commitCheck])
+        #expect(DishPickerView.topBarTrailing(.recommend) == [.picked, .commitCheck])
     }
 
     @Test("실행취소: 옮긴 줄을 한꺼번에 빼서 전과 똑같아요 (적힌 줄 · 빈 줄 · 그은 줄 · 요일 · 순서)")

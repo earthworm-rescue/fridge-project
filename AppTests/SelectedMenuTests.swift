@@ -161,8 +161,8 @@ struct SelectedMenuTests {
     func topBar() {
         #expect(DishPickerView.topBarLeading(.selected) == [.back])
         #expect(DishPickerView.topBarLeading(.recommend).isEmpty)
-        #expect(DishPickerView.topBarTrailing(.selected) == [.counter, .commitCheck])
-        #expect(DishPickerView.topBarTrailing(.recommend) == [.counter, .commitCheck])
+        #expect(DishPickerView.topBarTrailing(.selected) == [.picked, .commitCheck])
+        #expect(DishPickerView.topBarTrailing(.recommend) == [.picked, .commitCheck])
     }
 
     @Test("숫자 누르기: 선택한 메뉴 보기에선 추천 화면으로(담은 건 그대로) · 추천에선 1개 이상일 때 선택한 메뉴 보기로")

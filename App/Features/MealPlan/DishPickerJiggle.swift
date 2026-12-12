@@ -172,6 +172,8 @@ struct DishPickerJiggle: Equatable {
     var pencil = DecorJiggle(DishPickerDecor.pencilFeel)
     var eraser = DecorJiggle(DishPickerDecor.eraserFeel)
     var paper = DecorJiggle(DishPickerDecor.paperFeel)
+    /// 위 '담은 요리' 버튼 (사용자 결정 2026-12-13 — 숫자가 늘 때 살짝 통).
+    var button = DecorJiggle(DishPickerDecor.pickedButtonFeel)
     /// 친 횟수 (멈춤 시각을 다시 잡는 신호).
     private(set) var kicks = 0
 
@@ -184,8 +186,11 @@ struct DishPickerJiggle: Equatable {
     ///   - lead: 담을 때는 기본 `Self.lead`. '다 담음' 화면처럼 카드가 떨어지지 않는 들썩임은 0을 넘겨요.
     ///   - strength: 세기 (기본 1). '다 담음' 화면의 가끔 들썩임은 0.5 (`DishPickerAllAdded.repeatStrength`).
     @discardableResult
-    mutating func kick(at now: TimeInterval, reduceMotion: Bool, lead: TimeInterval = Self.lead, strength: Double = 1) -> Bool {
+    ///   - button: '담은 요리' 버튼도 칠지 (담을 때만 — '다 담음' 들썩임은 false).
+    mutating func kick(at now: TimeInterval, reduceMotion: Bool, lead: TimeInterval = Self.lead, strength: Double = 1,
+                       button includesButton: Bool = true) -> Bool {
         guard !reduceMotion, strength > 0 else { return false }
+        if includesButton { button.kick(at: now, lead: lead, strength: strength) }
         notebook.kick(at: now, lead: lead, strength: strength)
         pencil.kick(at: now, lead: lead, strength: strength)
         eraser.kick(at: now, lead: lead, strength: strength)
@@ -196,6 +201,6 @@ struct DishPickerJiggle: Equatable {
 
     /// 네 그림이 모두 정확히 제자리에 멈추는 시각.
     var restTime: TimeInterval {
-        [notebook, pencil, eraser, paper].map(\.restTime).max() ?? 0
+        [notebook, pencil, eraser, paper, button].map(\.restTime).max() ?? 0
     }
 }
