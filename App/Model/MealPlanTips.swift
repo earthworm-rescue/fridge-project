@@ -42,3 +42,23 @@ struct DishPickerIntroRecord {
         return true
     }
 }
+
+/// 카드 고르기에서 앱 설치 후 처음 요리를 담으면 숫자(Progress Counter) 아래에 한 번 뜨는 툴팁 "담은 요리는 여기서 볼 수 있어요!"
+/// (사용자 결정 2026-12-12). 뜨는 순간 기록해요 — 그 뒤로는 다시 안 떠요. 사라지는 건 공통 규칙대로 사용자 동작으로만(시간 없음).
+/// (임시) 기기 `UserDefaults`.
+struct DishPickerAddTooltipRecord {
+    var defaults: UserDefaults = .standard
+
+    static let key = "mealPlan.dishPickerAddTooltipShown"
+    static let message = "담은 요리는 여기서 볼 수 있어요!"
+
+    /// 아직 한 번도 안 보여 줬으면 true.
+    var shouldShow: Bool { !defaults.bool(forKey: Self.key) }
+
+    /// 담을 때 부르기: 보여 줄 차례면 기록하고 true, 아니면 false (두 번째부터는 늘 false).
+    func consume() -> Bool {
+        guard shouldShow else { return false }
+        defaults.set(true, forKey: Self.key)
+        return true
+    }
+}

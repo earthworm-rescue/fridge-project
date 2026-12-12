@@ -23,7 +23,7 @@ struct MealPlanTab: View {
 /// 1단계: 줄 쓰기 · 고쳐 쓰기 · 요일 고르기 · 카운터 · 스크롤 · 50줄 상한 · 첫 툴팁 · 지난주 가져오기 카드.
 /// 2단계: 연필 긋기 · 지우개 문지르기 · 실행취소 토스트 · VoiceOver 동작 (Figma `657:25540` · `736:37985` · `657:22242` · `657:22603` · `663:25902`).
 /// 3단계: `+` → 요리 추천(`DishPickerView`, Figma `241:11788`) — 밑으로 당겨 담기 → 화살표 → 선택한 메뉴 보기(`1598:27304`)
-/// → 체크로 공책에 옮기기 · `직접 추가할래요` → 새 줄. 설치 후 식단표 탭에 처음 들어가면 공책 대신 요리 추천부터 (한 번만).
+/// → 체크로 공책에 옮기기 · `직접 써서 추가할래요` → 새 줄. 설치 후 식단표 탭에 처음 들어가면 공책 대신 요리 추천부터 (한 번만).
 /// 하지 않는 것: 모두 완료 축하(안내 카드가 오면).
 struct MealPlanView: View {
     let now: Date
@@ -736,7 +736,7 @@ struct MealPlanView: View {
 
     // MARK: 요리 카드 고르기 (3단계, 명세 10-14 · 10-15)
 
-    /// 50줄이 꽉 찼을 때 (직접 추가할래요).
+    /// 50줄이 꽉 찼을 때 (직접 써서 추가할래요).
     static let pageFullMessage = "한 주에 50개까지 적을 수 있어요"
 
     /// (임시) 선택한 메뉴를 옮길 때 50줄이 차서 못 넣은 요리가 있을 때.
@@ -756,20 +756,26 @@ struct MealPlanView: View {
         withAnimation(animated && !reduceMotion ? .easeOut(duration: 0.2) : nil) { picker = deck }
     }
 
-    /// 선택한 메뉴 보기 체크: 담은 요리를 마지막 적힌 줄 아래부터 담은 순서대로 넣고 공책으로. 50줄을 넘는 건 넣지 않고 토스트.
+    /// 선택한 메뉴 보기 체크 · 추천 화면 오른쪽 위 화살표 (같은 길, 사용자 결정 2026-12-12): 담은 요리를 마지막 적힌 줄 아래부터
+    /// 담은 순서대로 넣고 공책으로. 50줄을 넘는 건 넣지 않고 토스트. 담은 게 없으면 아무것도 안 넣고 공책으로만.
     private func commitPicked(_ dishes: [DishCatalog.Dish]) {
         let result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         closePicker()
-        if !result.skipped.isEmpty {
-            show(MealToast(message: Self.movePartlyFullMessage(skipped: result.skipped.count), icon: nil))
+        if let message = Self.commitToastMessage(skipped: result.skipped.count) {
+            show(MealToast(message: message, icon: nil))
         }
+    }
+
+    /// 체크 · 화살표로 옮긴 뒤 토스트 문구 — 50줄이 차서 못 옮긴 게 있을 때만 (순수 계산).
+    static func commitToastMessage(skipped: Int) -> String? {
+        skipped > 0 ? movePartlyFullMessage(skipped: skipped) : nil
     }
 
     private func closePicker() {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { picker = nil }
     }
 
-    /// `직접 추가할래요 →` 다음에 할 일 — 순수 계산 (사용자 결정 2026-12-12).
+    /// `직접 써서 추가할래요 →` 다음에 할 일 — 순수 계산 (사용자 결정 2026-12-12).
     enum TypeInsteadOutcome: Equatable {
         /// 공책 맨 아래 새 줄에 커서 + 키보드.
         case newRow
@@ -785,7 +791,7 @@ struct MealPlanView: View {
         return .newRow
     }
 
-    /// `직접 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 50줄)으로 옮기고,
+    /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 50줄)으로 옮기고,
     /// 닫고 공책 맨 아래 새 줄에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
     private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
         var skipped = 0
