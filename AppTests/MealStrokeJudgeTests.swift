@@ -166,50 +166,56 @@ struct MealStrokeJudgeTests {
         #expect(rub(&tracker, xs: [40, 60, 80], y: 152, rows: [a]).isEmpty)
     }
 
-    @Test("한 끌기에 두 줄을 차례로 문질러도 첫 줄만 지워요 (사용자 결정: 한 번 끌기에 한 줄만)")
-    func rubTwoRowsErasesOne() {
+    @Test("연속 지우기: 한 끌기에 두 줄을 차례로 문지르면 두 줄 다 지워요 (사용자 결정 2026-12-12)")
+    func rubTwoRowsErasesBoth() {
         var tracker = MealStrokeJudge.EraserTracker()
         let xs: [CGFloat] = [40, 60, 80, 60, 40, 60, 80]
-        let first = xs.compactMap { tracker.move(to: CGPoint(x: $0, y: 152), rows: [a, b]) }
-        let second = xs.compactMap { tracker.move(to: CGPoint(x: $0, y: 196), rows: [a, b]) }
+        let first = xs.flatMap { tracker.move(to: CGPoint(x: $0, y: 152), rows: [a, b]) }
+        let second = xs.flatMap { tracker.move(to: CGPoint(x: $0, y: 196), rows: [a, b]) }
         #expect(first == [a.id])
-        #expect(second.isEmpty)
-        #expect(tracker.erased == a.id)
+        #expect(second == [b.id])
+        #expect(tracker.erased == [a.id, b.id])
     }
 
-    @Test("QA 재현: 문지르며 손이 아래로 24pt 흘렀다 돌아와도 두 번째 줄은 안 지워요")
-    func driftDownAfterRubErasesOnlyOne() {
+    @Test("줄마다 따로 판정: 한 줄을 문지른 뒤 위아래로 지나가기만 한 줄은 안 지워요")
+    func verticalPassAfterRubErasesOnlyRubbed() {
         var tracker = MealStrokeJudge.EraserTracker()
         var hits: [UUID] = []
-        // a를 → ← → 로 지워요.
         for x: CGFloat in [40, 60, 80, 60, 40, 60, 80] {
-            if let id = tracker.move(to: CGPoint(x: x, y: 152), rows: [a, b, c]) { hits.append(id) }
+            hits += tracker.move(to: CGPoint(x: x, y: 152), rows: [a, b, c])
         }
         #expect(hits == [a.id])
-        // b · c가 한 칸씩 올라왔어요.
-        let bUp = Row(id: b.id, name: a.name)
-        let cUp = Row(id: c.id, name: b.name)
-        // 계속 문지르며 손이 152 → 176 → 152로 흘렀다 돌아와요 (옛 22pt 규칙은 여기서 b를 지웠어요).
-        let ys: [CGFloat] = [152, 158, 164, 170, 176, 176, 170, 164, 158, 152, 152, 152, 152, 152]
-        let xs: [CGFloat] = [100, 60, 120, 60, 120, 60, 120, 60, 120, 60, 120, 60, 120, 60]
-        for (x, y) in zip(xs, ys) {
-            if let id = tracker.move(to: CGPoint(x: x, y: y), rows: [bUp, cUp]) { hits.append(id) }
+        // 지운 줄은 손을 뗄 때까지 자리를 지켜요 — 그대로 아래로 b · c를 지나 내려가요 (손 떨림 ±3 섞어서).
+        for (i, y) in stride(from: CGFloat(152), through: 300, by: 4).enumerated() {
+            hits += tracker.move(to: CGPoint(x: 80 + (i.isMultiple(of: 2) ? 3 : -3), y: y), rows: [a, b, c])
         }
-        // 더 내려가 c 높이에서 문질러도 안 지워요.
-        for x: CGFloat in [40, 60, 80, 60, 40, 60, 80] {
-            if let id = tracker.move(to: CGPoint(x: x, y: 196), rows: [bUp, cUp]) { hits.append(id) }
+        // 다시 위로 올라와요.
+        for y in stride(from: CGFloat(300), through: 120, by: -6) {
+            hits += tracker.move(to: CGPoint(x: 70, y: y), rows: [a, b, c])
         }
         #expect(hits == [a.id])
+    }
+
+    @Test("위아래로 스쳐 지나가기만 하면 (비스듬히 · 여러 번이어도) 어느 줄도 안 지워요")
+    func verticalPassErasesNothing() {
+        var tracker = MealStrokeJudge.EraserTracker()
+        var hits: [UUID] = []
+        // 위 → 아래, 아래 → 위, 비스듬히 (60° 넘게 기울어 가로 긋기가 아님).
+        hits += straight(CGPoint(x: 60, y: 110), CGPoint(x: 60, y: 300)).flatMap { tracker.move(to: $0, rows: [a, b, c]) }
+        hits += straight(CGPoint(x: 60, y: 300), CGPoint(x: 100, y: 110)).flatMap { tracker.move(to: $0, rows: [a, b, c]) }
+        hits += straight(CGPoint(x: 100, y: 110), CGPoint(x: 50, y: 300)).flatMap { tracker.move(to: $0, rows: [a, b, c]) }
+        #expect(hits.isEmpty)
+        #expect(tracker.erased.isEmpty)
     }
 
     @Test("손을 떼고 새로 끌면 다시 지워요")
     func newDragErasesAgain() {
         var first = MealStrokeJudge.EraserTracker()
         let xs: [CGFloat] = [40, 60, 80, 60, 40, 60, 80]
-        #expect(xs.compactMap { first.move(to: CGPoint(x: $0, y: 152), rows: [a, b]) } == [a.id])
+        #expect(xs.flatMap { first.move(to: CGPoint(x: $0, y: 152), rows: [a, b]) } == [a.id])
         var second = MealStrokeJudge.EraserTracker()
         let bUp = Row(id: b.id, name: a.name)
-        #expect(xs.compactMap { second.move(to: CGPoint(x: $0, y: 152), rows: [bUp]) } == [b.id])
+        #expect(xs.flatMap { second.move(to: CGPoint(x: $0, y: 152), rows: [bUp]) } == [b.id])
     }
 
     @Test("줄이 움직이면(셈 도중 위 줄이 사라짐) 그 줄 셈은 처음부터")
@@ -477,22 +483,18 @@ extension MealStrokeJudgeTests {
         #expect(pass(&travel, straight(CGPoint(x: 330, y: 400), CGPoint(x: 20, y: 150)), rows: [a, b, c]).isEmpty)
     }
 
-    @Test("지우개 → 로 한 줄 지운 뒤엔 같은 끌기의 → · 문지르기 · 올라온 아랫줄 모두 안 지워요")
-    func eraserPassThenRubErasesOnlyOne() {
+    @Test("연속 지우기: → 로 한 줄 지운 뒤 같은 줄을 더 문질러도 다시 안 알리고, 아랫줄을 → 로 그으면 그 줄도 지워요")
+    func eraserPassThenNextRow() {
         var tracker = MealStrokeJudge.EraserTracker()
-        var hits = line(20, 90, y: 152, steps: 35).compactMap { tracker.move(to: $0, rows: [a, b, c]) }
+        var hits = line(20, 90, y: 152, steps: 35).flatMap { tracker.move(to: $0, rows: [a, b, c]) }
         #expect(hits == [a.id])
-        // b가 a 자리로, c가 b 자리로 올라왔어요.
-        let movedB = Row(id: b.id, name: a.name)
-        let movedC = Row(id: c.id, name: b.name)
-        // 같은 줄에서 계속 → (올라온 b 위).
-        hits += line(90, 200, y: 152, steps: 55).compactMap { tracker.move(to: $0, rows: [movedB, movedC]) }
-        // 좌우로 문지르기.
-        hits += [60, 100, 60, 100, 60, 100].compactMap { tracker.move(to: CGPoint(x: $0, y: 152), rows: [movedB, movedC]) }
-        // 아래 줄로 내려가 다시 → 와 문지르기.
-        hits += ([CGPoint(x: 20, y: 196)] + line(20, 100, y: 196, steps: 40)).compactMap { tracker.move(to: $0, rows: [movedB, movedC]) }
-        hits += [40, 80, 40, 80, 40, 80].compactMap { tracker.move(to: CGPoint(x: $0, y: 196), rows: [movedB, movedC]) }
+        // 같은 줄에서 계속 → 와 좌우 문지르기 (지운 줄은 손을 뗄 때까지 그 자리에 있어요).
+        hits += line(90, 200, y: 152, steps: 55).flatMap { tracker.move(to: $0, rows: [a, b, c]) }
+        hits += [60, 100, 60, 100, 60, 100].flatMap { tracker.move(to: CGPoint(x: $0, y: 152), rows: [a, b, c]) }
         #expect(hits == [a.id])
+        // 아래 줄로 내려가 → 로 그어요.
+        hits += ([CGPoint(x: 20, y: 196)] + line(20, 100, y: 196, steps: 40)).flatMap { tracker.move(to: $0, rows: [a, b, c]) }
+        #expect(hits == [a.id, b.id])
     }
 
     @Test("지우개 아래위로 문지르기(쓱싹)는 그대로 지워요")

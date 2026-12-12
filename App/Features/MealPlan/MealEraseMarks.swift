@@ -5,10 +5,14 @@ import Observation
 /// 지우개 자국 (사용자 결정 2026-12-12): 지우개가 글자에 닿는 순간부터 문지른 자리가 지워져 보여요.
 /// 줄마다 지우개가 지나간 길을 **줄 id**로 모아요 (좌표는 그 줄 이름 글자 왼쪽 위 = 0 기준).
 /// 보이는 것만 바꿔요 — 줄 데이터는 그대로고, 지우기 판정(`MealStrokeJudge.EraserTracker`)도 그대로예요.
+/// 자국은 지우개가 **그 줄 판정 띠 안**에 있을 때만 그 줄에 모여요 — 윗줄 · 아랫줄로 번지지 않아요 (사용자 결정 2026-12-12 "범위 더 줄여").
+/// 연속 지우기 (사용자 결정 2026-12-12): 한 번 끌기에 여러 줄을 지울 수 있어요. 판정된 줄마다 자국을 두고, 판정 안 된 줄은
+/// 지우개가 그 줄 띠를 벗어나면 자국을 되돌려요 (위아래로 스쳐 지나가기만 한 줄은 자국이 남지 않게).
 /// 화면과 떨어진 순수 계산이라 테스트로 확인해요.
 struct MealEraseMarks {
-    /// 지우개가 지우는 폭 (임시 — 사용자가 기기에서 맞춰요).
-    static let eraseWidth: CGFloat = 22
+    /// 지우개가 지우는 폭 (임시 2026-12-12 — 22 → 16, 사용자가 기기에서 맞춰요). 자국이 모이는 자리는 판정 띠(글자 위아래 6)로
+    /// 잘라서, 폭과 상관없이 자국이 줄 밖(윗줄 · 아랫줄)으로 번지지 않아요.
+    static let eraseWidth: CGFloat = 16
     /// 점 줄이기: 앞 점에서 이만큼 안 움직였으면 점을 더하지 않아요 (끄는 동안 다시 그리는 양 줄이기).
     static let minStep: CGFloat = 2
     /// 판정이 끝난 줄의 남은 글자가 흐려지는 시간.
@@ -31,24 +35,30 @@ struct MealEraseMarks {
     private(set) var marks: [UUID: Mark] = [:]
     /// 지금 끌기 번호 (손을 뗄 때마다 하나씩).
     private(set) var drag = 0
-    /// 이번 끌기에서 판정이 끝나 지우는 줄. 있으면 손을 뗄 때까지 자국을 더 모으지 않아요.
-    private(set) var judged: UUID?
+    /// 이번 끌기에서 판정이 끝나 지우는 줄들 (판정된 순서). 그 줄에는 손을 뗄 때까지 자국을 더 모으지 않고 지운 모습 그대로 둬요.
+    /// 다른 줄은 계속 자국을 모아요 (연속 지우기).
+    private(set) var judged: [UUID] = []
 
     init() {}
 
-    /// 지우개가 닿는 점 `point`(화면 좌표)가 닿는 줄들 — 이름 글자 자리를 지우개 폭 절반만큼 넓혀서 봐요.
+    /// 지우개가 닿는 점 `point`(화면 좌표)가 이 줄에 자국을 남기는지 — 가로는 이름 글자 자리를 지우개 폭 절반만큼 넓히고,
+    /// 세로는 그 줄 판정 띠(글자 위아래 `MealStrokeJudge.bandOutset`)만 봐요. 띠끼리는 4pt 떨어져 있어서 한 점은 많아야 한 줄에만 닿아요.
     /// 빈 줄은 글자가 없어서 빼요.
     static func touches(_ point: CGPoint, _ row: MealStrokeJudge.RowFrame) -> Bool {
-        guard MealStrokeJudge.RubTracker.isRubbable(row) else { return false }
-        return row.name.insetBy(dx: -eraseWidth / 2, dy: -eraseWidth / 2).contains(point)
+        touchArea(of: row).contains(point)
+    }
+
+    /// 자국이 모이는 자리 (화면 좌표). 빈 줄은 빈 네모.
+    static func touchArea(of row: MealStrokeJudge.RowFrame) -> CGRect {
+        guard MealStrokeJudge.RubTracker.isRubbable(row) else { return .null }
+        return row.name.insetBy(dx: -eraseWidth / 2, dy: -MealStrokeJudge.bandOutset)
     }
 
     /// 지우개가 `point`(화면 좌표)로 움직였어요. 자국이 바뀐 줄 id를 돌려줘요 (그 줄만 다시 그려요).
     @discardableResult
     mutating func add(_ point: CGPoint, rows: [MealStrokeJudge.RowFrame]) -> Set<UUID> {
-        guard judged == nil else { return [] }
         var changed: Set<UUID> = []
-        for row in rows {
+        for row in rows where !judged.contains(row.id) {
             let touching = Self.touches(point, row)
             var mark = marks[row.id]
             // 되돌아가는 중인 지난 끌기 자국은 새로 시작해요.
@@ -75,22 +85,39 @@ struct MealEraseMarks {
         return changed
     }
 
-    /// 판정이 끝나 `id` 줄을 지워요: 그 줄 자국은 흐려질 때까지 두고, 다른 줄 자국은 되돌려요.
-    /// 되돌리기 시작한 줄 id를 돌려줘요.
+    /// 지우개가 `point`로 옮겨졌어요: 판정 안 된 줄 중 이번 끌기 자국이 있는데 지우개가 그 줄 띠를 벗어난 줄은 자국을 되돌려요
+    /// (strength 0, 되돌리는 애니메이션은 화면이). 그 줄 문지르기 셈도 띠를 벗어나면 처음부터라서 자국도 같이 없애요.
+    /// 위아래로 스쳐 지나가기만 한 줄은 그래서 지우개가 지나가면 바로 제 모습으로 돌아와요. 되돌리기 시작한 줄 id.
     @discardableResult
-    mutating func judge(_ id: UUID) -> Set<UUID> {
-        judged = id
-        return restoreAll(except: id)
+    mutating func leave(_ point: CGPoint, rows: [MealStrokeJudge.RowFrame]) -> Set<UUID> {
+        let frames = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var ids: Set<UUID> = []
+        for (id, mark) in marks where !judged.contains(id) && mark.drag == drag && mark.strength > 0 {
+            if let row = frames[id], Self.touches(point, row) { continue }
+            marks[id]?.strength = 0
+            marks[id]?.touching = false
+            ids.insert(id)
+        }
+        return ids
     }
 
-    /// 손을 뗐어요: 판정이 안 된 자국은 모두 되돌려요 (strength 0으로). 되돌리기 시작한 줄 id와 그 끌기 번호를 돌려줘요.
+    /// 판정이 끝나 `id` 줄을 지워요: 그 줄 자국은 흐려질 때까지 두고 더 모으지 않아요. 다른 줄은 그대로예요 (연속 지우기).
+    @discardableResult
+    mutating func judge(_ id: UUID) -> Set<UUID> {
+        if !judged.contains(id) { judged.append(id) }
+        return []
+    }
+
+    /// 손을 뗐어요: 판정이 안 된 자국은 모두 되돌려요 (strength 0으로). 되돌리기 시작한 줄 id, 그 끌기 번호,
+    /// 이번 끌기에 판정된 줄들(판정 순서 — 화면이 이 줄들을 한 번에 지우고 토스트 하나를 띄워요)을 돌려줘요.
     /// 되돌리기가 끝나면 `finishRestore(drag:)`로 지워요. 다음 끌기는 새 번호예요.
-    mutating func end() -> (restoring: Set<UUID>, drag: Int) {
+    mutating func end() -> (restoring: Set<UUID>, drag: Int, judged: [UUID]) {
         let ended = drag
-        let restoring = restoreAll(except: judged)
+        let erased = judged
+        let restoring = restoreAll(except: Set(erased))
         drag += 1
-        judged = nil
-        return (restoring, ended)
+        judged = []
+        return (restoring, ended, erased)
     }
 
     /// 되돌리기가 끝났어요: 그 끌기에서 되돌린 자국을 치워요 (그 사이 새로 문지른 자국은 그대로). 치운 줄 id.
@@ -102,22 +129,21 @@ struct MealEraseMarks {
     }
 
     /// 줄이 지워졌어요 (지우개 · VoiceOver "삭제"): 그 줄 자국을 치워요 — 아랫줄이 올라와도 자국이 남지 않게.
-    /// 판정 잠금(`judged`)은 그대로 둬요 — 같은 끌기에선 손을 뗄 때(`end()`)까지 다른 줄에 자국을 더 모으지 않아요.
     mutating func remove(_ id: UUID) {
         marks[id] = nil
     }
 
-    /// 실행취소: 줄 데이터만 되돌아오니 자국은 모두 치워요. 치운 줄 id.
+    /// 실행취소: 줄 데이터만 되돌아오니 자국은 모두 치워요 — 지금 끌기에서 판정된 줄(아직 안 지운 줄)의 자국은 빼고. 치운 줄 id.
     @discardableResult
     mutating func removeAll() -> Set<UUID> {
-        let ids = Set(marks.keys)
-        marks = [:]
+        let ids = Set(marks.keys).subtracting(judged)
+        for id in ids { marks[id] = nil }
         return ids
     }
 
-    private mutating func restoreAll(except kept: UUID?) -> Set<UUID> {
+    private mutating func restoreAll(except kept: Set<UUID>) -> Set<UUID> {
         var ids: Set<UUID> = []
-        for (id, mark) in marks where id != kept && mark.strength > 0 {
+        for (id, mark) in marks where !kept.contains(id) && mark.strength > 0 {
             marks[id]?.strength = 0
             marks[id]?.touching = false
             ids.insert(id)
@@ -153,12 +179,12 @@ final class MealEraseBoard {
         for id in ids { slots[id]?.mark = model.marks[id] }
     }
 
-    /// 판정 없이 손을 뗐을 때 / 판정이 끝났을 때의 되돌리기 뒤 치우기.
-    func end() -> Int {
-        var ended = 0
+    /// 손을 뗐어요: 판정 안 된 자국을 되돌려요. 끌기 번호(되돌리기 뒤 치우기용)와 이번 끌기에 판정된 줄들(판정 순서).
+    func end() -> (drag: Int, judged: [UUID]) {
+        var ended = (drag: 0, judged: [UUID]())
         update { model in
             let result = model.end()
-            ended = result.drag
+            ended = (result.drag, result.judged)
             return result.restoring
         }
         return ended
@@ -171,10 +197,11 @@ final class MealEraseBoard {
         model.remove(id)
     }
 
-    /// 실행취소: 자국 · 흐림을 모두 치워요 (되돌아온 줄이 깨끗하게 보이게).
+    /// 실행취소: 자국 · 흐림을 모두 치워요 (되돌아온 줄이 깨끗하게 보이게). 지금 끌기에서 판정된 줄(손을 떼면 지울 줄)은 그대로.
     func removeAll() {
         model.removeAll()
-        for slot in slots.values {
+        let kept = Set(model.judged)
+        for (id, slot) in slots where !kept.contains(id) {
             slot.mark = nil
             slot.fading = false
         }

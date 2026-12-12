@@ -12,9 +12,9 @@ struct MealEraseMarksTests {
     let b = Row(id: UUID(), name: CGRect(x: 32, y: 182, width: 100, height: 28))
     let blank = Row(id: UUID(), name: CGRect(x: 32, y: 226, width: 0, height: 28), isBlank: true)
 
-    @Test("지우는 폭은 22 (상수 하나)")
+    @Test("지우는 폭은 16 (임시 2026-12-12, 상수 하나)")
     func width() {
-        #expect(MealEraseMarks.eraseWidth == 22)
+        #expect(MealEraseMarks.eraseWidth == 16)
     }
 
     @Test("자국은 줄 id로, 줄 안 좌표로 모아요")
@@ -31,12 +31,38 @@ struct MealEraseMarksTests {
         #expect(marks.marks[a.id]?.strokes.count == 2)
     }
 
-    @Test("지우개 폭 절반(11) 안이면 글자 밖에서도 닿아요, 빈 줄은 안 닿아요")
+    @Test("가로는 지우개 폭 절반(8)까지, 세로는 그 줄 띠(글자 위아래 6)까지만 닿아요, 빈 줄은 안 닿아요")
     func touchArea() {
-        #expect(MealEraseMarks.touches(CGPoint(x: 142, y: 150), a))
-        #expect(!MealEraseMarks.touches(CGPoint(x: 144, y: 150), a))
-        #expect(MealEraseMarks.touches(CGPoint(x: 60, y: 128), a))
+        #expect(MealEraseMarks.touches(CGPoint(x: 139, y: 150), a))
+        #expect(!MealEraseMarks.touches(CGPoint(x: 141, y: 150), a))
+        #expect(MealEraseMarks.touches(CGPoint(x: 60, y: 132), a))
+        #expect(!MealEraseMarks.touches(CGPoint(x: 60, y: 131), a))
+        #expect(MealEraseMarks.touches(CGPoint(x: 60, y: 171), a))
+        // 두 줄 띠 사이 4pt는 어느 줄도 아니에요.
+        #expect(!MealEraseMarks.touches(CGPoint(x: 60, y: 174), a))
+        #expect(!MealEraseMarks.touches(CGPoint(x: 60, y: 174), b))
         #expect(!MealEraseMarks.touches(CGPoint(x: 32, y: 240), blank))
+    }
+
+    @Test("자국은 그 줄 띠 밖으로 번지지 않아요: 한 점은 한 줄에만, 모인 점은 모두 그 줄 띠 안 (사용자 결정 2026-12-12)")
+    func marksClippedToRowBand() {
+        var marks = MealEraseMarks()
+        // 윗줄 a 글자 아래 끝 근처를 좌우로 문질러요 (옛 22pt 규칙에선 아랫줄 b에도 자국이 생겼어요).
+        for (i, x) in stride(from: CGFloat(30), through: 140, by: 5).enumerated() {
+            marks.add(CGPoint(x: x, y: i.isMultiple(of: 2) ? 168 : 171.5), rows: [a, b])
+        }
+        #expect(marks.marks[b.id] == nil)
+        // 띠 사이로 내려가도 b에는 아무것도 안 생겨요.
+        marks.add(CGPoint(x: 60, y: 174), rows: [a, b])
+        #expect(marks.marks[b.id] == nil)
+        let band = MealStrokeJudge.band(of: a)
+        let local = CGRect(x: -MealEraseMarks.eraseWidth / 2, y: band.minY - a.name.minY,
+                           width: a.name.width + MealEraseMarks.eraseWidth, height: band.height)
+        let points = marks.marks[a.id]?.strokes.flatMap { $0 } ?? []
+        #expect(!points.isEmpty)
+        #expect(points.allSatisfy { local.contains($0) })
+        // 그리는 폭 절반 + 띠 바깥 = 8 + 6 = 14 < 줄 사이 16: 지운 모양도 아랫줄 글자에 닿지 않아요.
+        #expect(MealEraseMarks.eraseWidth / 2 + MealStrokeJudge.bandOutset < 16)
     }
 
     @Test("점 줄이기: 2pt 안 움직인 점은 더하지 않아요")
@@ -49,39 +75,59 @@ struct MealEraseMarksTests {
         #expect(marks.marks[a.id]?.strokes == [[CGPoint(x: 18, y: 12), CGPoint(x: 21, y: 12)]])
     }
 
-    @Test("판정이 끝나면 그 줄 자국은 두고 다른 줄은 되돌리고, 더 모으지 않아요")
-    func clearOnJudge() {
+    @Test("연속 지우기: 판정된 줄은 자국을 그대로 두고 더 모으지 않고, 다른 줄은 계속 모아요")
+    func judgeKeepsCollectingOtherRows() {
         var marks = MealEraseMarks()
         marks.add(CGPoint(x: 50, y: 150), rows: [a, b])
-        marks.add(CGPoint(x: 50, y: 190), rows: [a, b])
-        let restoring = marks.judge(a.id)
-        #expect(restoring == [b.id])
+        #expect(marks.judge(a.id).isEmpty)
         #expect(marks.marks[a.id]?.strength == 1)
-        #expect(marks.marks[b.id]?.strength == 0)
         #expect(marks.add(CGPoint(x: 80, y: 150), rows: [a, b]).isEmpty)
-        // 줄이 지워지면 그 줄 자국도 치워요 (아랫줄이 올라와도 남지 않게).
-        marks.remove(a.id)
-        #expect(marks.marks[a.id] == nil)
+        #expect(marks.add(CGPoint(x: 50, y: 194), rows: [a, b]) == [b.id])
+        marks.judge(b.id)
+        #expect(marks.judged == [a.id, b.id])
+        // 지우개가 a · b를 벗어나도 판정된 줄 자국은 되돌리지 않아요.
+        #expect(marks.leave(CGPoint(x: 50, y: 300), rows: [a, b]).isEmpty)
         let end = marks.end()
         #expect(end.restoring.isEmpty)
+        #expect(end.judged == [a.id, b.id])
+        #expect(marks.judged.isEmpty)
+        // 화면이 줄을 지우면 자국도 치워요.
+        marks.remove(a.id); marks.remove(b.id)
         marks.finishRestore(drag: end.drag)
         #expect(marks.marks.isEmpty)
     }
 
-    @Test("판정된 줄이 지워진 뒤에도 같은 끌기에선 다른 줄에 자국을 안 모으고, 손을 떼면 다시 모아요 (QA 2026-12-12)")
-    func judgedLockSurvivesRemoval() {
+    @Test("판정 안 된 줄은 지우개가 그 줄 띠를 벗어나면 자국을 되돌리고, 다시 들어오면 새로 모아요")
+    func leavingRestoresUnjudged() {
         var marks = MealEraseMarks()
         marks.add(CGPoint(x: 50, y: 150), rows: [a, b])
+        // 아직 a 안: 되돌리지 않아요.
+        #expect(marks.leave(CGPoint(x: 60, y: 152), rows: [a, b]).isEmpty)
+        // b로 내려갔어요 (위아래로 지나가기만): a 자국을 되돌려요.
+        #expect(marks.leave(CGPoint(x: 60, y: 194), rows: [a, b]) == [a.id])
+        #expect(marks.marks[a.id]?.strength == 0)
+        marks.add(CGPoint(x: 60, y: 194), rows: [a, b])
+        // 줄 사이 / 화면 밖으로 가면 b도 되돌려요.
+        #expect(marks.leave(CGPoint(x: 60, y: 300), rows: [a, b]) == [b.id])
+        // a로 돌아와 문지르면 새 자국.
+        marks.add(CGPoint(x: 70, y: 150), rows: [a, b])
+        #expect(marks.marks[a.id]?.strength == 1)
+        #expect(marks.marks[a.id]?.strokes == [[CGPoint(x: 38, y: 12)]])
+        // 손을 떼면 되돌린 자국은 치워요.
+        let end = marks.end()
+        #expect(end.judged.isEmpty)
+        marks.finishRestore(drag: end.drag)
+        #expect(marks.marks.isEmpty)
+    }
+
+    @Test("실행취소는 지금 끌기에서 판정된 줄 자국은 남겨요 (손을 떼면 지울 줄)")
+    func undoKeepsCurrentJudged() {
+        var marks = MealEraseMarks()
+        marks.add(CGPoint(x: 50, y: 150), rows: [a, b])
+        marks.add(CGPoint(x: 50, y: 194), rows: [a, b])
         marks.judge(a.id)
-        marks.remove(a.id)
-        // 지운 줄 자리로 b가 올라왔다고 해도, 끌기가 이어지는 동안은 자국 없음.
-        let movedB = Row(id: b.id, name: a.name)
-        #expect(marks.add(CGPoint(x: 60, y: 150), rows: [movedB]).isEmpty)
-        #expect(marks.add(CGPoint(x: 70, y: 150), rows: [movedB]).isEmpty)
-        #expect(marks.marks[b.id] == nil)
-        _ = marks.end()
-        #expect(marks.judged == nil)
-        #expect(marks.add(CGPoint(x: 60, y: 150), rows: [movedB]) == [b.id])
+        #expect(marks.removeAll() == [b.id])
+        #expect(marks.marks[a.id] != nil)
     }
 
     @Test("판정 없이 손을 떼면 되돌린 뒤 치우고, 그 사이 새 끌기 자국은 남겨요")
