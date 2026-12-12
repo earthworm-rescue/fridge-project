@@ -38,7 +38,7 @@ struct MealPlanStoreTests {
         #expect(store.entries(inWeekOf: now).count == 2)
     }
 
-    @Test("빈 줄은 카운터에서 빼요 · 50줄 상한에는 세요")
+    @Test("빈 줄은 카운터에서 빼요 · 99줄 상한에는 세요")
     func blankRowsCounterAndCap() throws {
         _ = try store.add(name: "", at: now)
         #expect(store.counter(inWeekOf: now) == .init(done: 0, total: 0))
@@ -144,8 +144,9 @@ struct MealPlanStoreTests {
         #expect(store.counter(inWeekOf: now) == .init(done: 1, total: 1))
     }
 
-    @Test("50줄 안전 상한")
+    @Test("99줄 안전 상한")
     func cap() throws {
+        #expect(MealPlanStore.maxRowsPerWeek == 99)
         for i in 0..<MealPlanStore.maxRowsPerWeek { try store.add(name: "요리\(i)", at: now) }
         #expect(throws: MealPlanStore.MealPlanError.pageFull) { try store.add(name: "하나 더", at: now) }
         // 다음 주 장은 따로
@@ -273,7 +274,7 @@ struct MealPlanStoreTests {
         defaults.removePersistentDomain(forName: "MealImportCardDismissalTests")
     }
 
-    @Test("가져오기도 50줄을 넘지 않아요")
+    @Test("가져오기도 99줄을 넘지 않아요")
     func importRespectsCap() throws {
         for i in 0..<3 { _ = try store.add(name: "지난\(i)", at: lastWeek) }
         for i in 0..<(MealPlanStore.maxRowsPerWeek - 1) { _ = try store.add(name: "이번\(i)", at: now) }

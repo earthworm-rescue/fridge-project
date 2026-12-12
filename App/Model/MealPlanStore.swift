@@ -5,14 +5,15 @@ import SwiftData
 /// - 한 장 = 한 주(월요일 시작). 지난 장은 지우지 않고 데이터로 남겨요.
 /// - 이름: 앞뒤 공백을 자르고 30자까지(넘으면 잘라요 — 화면 입력 칸은 31번째 글자부터 막아요).
 ///   이름 없는 빈 줄도 남겨요 — 메모장처럼 (2026-12-11 사용자 실기기 결정). 빈 줄은 카운터에서 빼요.
-/// - 한 장에 50줄까지 (안전 상한). 빈 줄도 한 줄로 세요.
+/// - 한 장에 99줄까지 (`maxRowsPerWeek`, 사용자 결정 2026-12-12 50 → 99). 빈 줄도 한 줄로 세요.
 @MainActor
 struct MealPlanStore {
     let context: ModelContext
     var calendar: Calendar = MealWeek.calendar()
 
     static let maxNameLength = 30
-    static let maxRowsPerWeek = 50
+    /// 한 주(한 장) 최대 줄 수 — 앱에서 이 값 하나만 써요 (요리 추천 담기 한도 · 링 · 토스트 문구 · return 나누기).
+    nonisolated static let maxRowsPerWeek = 99
 
     enum MealPlanError: Error, Equatable {
         case pageFull
@@ -85,7 +86,7 @@ struct MealPlanStore {
     // MARK: 쓰기
 
     /// 이번 주 장에 한 줄 넣어요. `after`가 있으면 그 줄 바로 아래, 없으면 맨 아래.
-    /// 이름이 비어도 넣어요(빈 줄). 50줄이면 에러.
+    /// 이름이 비어도 넣어요(빈 줄). 꽉 차면(`maxRowsPerWeek`) 에러.
     @discardableResult
     func add(name: String, weekday: Int? = nil, dishKey: String? = nil, after: MealPlanEntry? = nil,
              at date: Date = .now) throws -> MealPlanEntry {
@@ -113,7 +114,7 @@ struct MealPlanStore {
     struct MoveResult: Equatable {
         /// 넣은 요리 수.
         let inserted: Int
-        /// 50줄이 차서 넣지 못한 요리 (담은 순서).
+        /// 줄이 다 차서(`maxRowsPerWeek`) 넣지 못한 요리 (담은 순서).
         let skipped: [DishCatalog.Dish]
     }
 
@@ -149,7 +150,7 @@ struct MealPlanStore {
     }
 
     /// 담은 요리를 이번 주 장에 옮겨요 ("선택한 메뉴 보기" 체크). 요일 없이, 카탈로그 키와 함께.
-    /// 자리는 `insertionOrders` — 마지막 적힌 줄 아래부터 담은 순서대로. 50줄을 넘는 요리는 넣지 않고 `skipped`로 돌려줘요.
+    /// 자리는 `insertionOrders` — 마지막 적힌 줄 아래부터 담은 순서대로. `maxRowsPerWeek`줄을 넘는 요리는 넣지 않고 `skipped`로 돌려줘요.
     @discardableResult
     func moveDishes(_ dishes: [DishCatalog.Dish], at date: Date = .now) throws -> MoveResult {
         let list = entries(inWeekOf: date)
@@ -265,7 +266,7 @@ struct MealPlanStore {
     }
 
     /// 지난주의 안 그은 줄을 이번 주 장 맨 아래로 복사해요 (순서 · 이름 · 요일 · 카탈로그 키 유지, 안 그은 상태).
-    /// 이미 가져온 줄은 건너뛰어서 두 번 눌러도 겹치지 않아요. 50줄을 넘는 줄은 넣지 않아요.
+    /// 이미 가져온 줄은 건너뛰어서 두 번 눌러도 겹치지 않아요. `maxRowsPerWeek`줄을 넘는 줄은 넣지 않아요.
     /// 지난주 장은 그대로 둬요. 넣은 줄을 돌려줘요.
     @discardableResult
     func importLastWeek(now: Date = .now) throws -> [MealPlanEntry] {

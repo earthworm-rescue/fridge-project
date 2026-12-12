@@ -20,7 +20,7 @@ struct MealPlanTab: View {
 /// 공책 화면 (Figma 빈 화면 `657:25264` · 키보드 `657:24662` · 툴팁 `657:23199` · 입력 중 `657:24954` · 목록 `175:9366`
 /// · 새 주 가져오기 `1573:22976`).
 ///
-/// 1단계: 줄 쓰기 · 고쳐 쓰기 · 요일 고르기 · 카운터 · 스크롤 · 50줄 상한 · 첫 툴팁 · 지난주 가져오기 카드.
+/// 1단계: 줄 쓰기 · 고쳐 쓰기 · 요일 고르기 · 카운터 · 스크롤 · 99줄 상한(`MealPlanStore.maxRowsPerWeek`) · 첫 툴팁 · 지난주 가져오기 카드.
 /// 2단계: 연필 긋기 · 지우개 문지르기 · 실행취소 토스트 · VoiceOver 동작 (Figma `657:25540` · `736:37985` · `657:22242` · `657:22603` · `663:25902`).
 /// 3단계: `+` → 요리 추천(`DishPickerView`, Figma `241:11788`) — 밑으로 당겨 담기 → 화살표 → 선택한 메뉴 보기(`1598:27304`)
 /// → 화살표로 공책에 옮기기 · `직접 써서 추가할래요` → 새 줄. 설치 후 식단표 탭에 처음 들어가면 공책 대신 요리 추천부터 (한 번만).
@@ -540,9 +540,9 @@ struct MealPlanView: View {
     }
 
     /// return: 요일을 골랐든 안 골랐든 **항상 줄바꿈** — 지금 줄을 저장하고(빈 줄도) 바로 아래 새 줄로. 키보드는 그대로예요
-    /// (2026-12-11 사용자 결정). 50줄이 차면 줄은 더 생기지 않고 지금 줄에 남아요.
+    /// (2026-12-11 사용자 결정). 99줄이 차면 줄은 더 생기지 않고 지금 줄에 남아요.
     /// 글자 가운데 · 맨 앞에서 누르면 메모장처럼 두 줄로 나눠요 (사용자 결정 2026-12-11 "두 줄로 나누기", `MealLineEditing.returnPressed`):
-    /// 커서 앞 글자는 이 줄(요일 태그도 이 줄), 커서 뒤 글자는 바로 아래 새 줄, 커서는 아랫줄 맨 앞. 나누면 50줄을 넘으면 안 나눠요(임시).
+    /// 커서 앞 글자는 이 줄(요일 태그도 이 줄), 커서 뒤 글자는 바로 아래 새 줄, 커서는 아랫줄 맨 앞. 나누면 99줄을 넘으면 안 나눠요(임시).
     /// 입력 칸에 넣을 새 글자를 돌려줘요 (그대로면 nil).
     private func submit(selection: Range<Int>) -> MealEditorReset? {
         showsTooltip = false
@@ -572,7 +572,7 @@ struct MealPlanView: View {
             guard let inserted = try? store.add(name: lower, after: entry) else { return nil }
             return edit(.entry(inserted.id), name: inserted.name, weekday: nil, cursor: 0)
         case (_, .keep):
-            // 50줄이 차서 안 나눠요(임시): 지금 줄을 그 자리에서 저장만 하고 커서도 그 자리.
+            // 99줄이 차서 안 나눠요(임시): 지금 줄을 그 자리에서 저장만 하고 커서도 그 자리.
             saveDraftInPlace()
             return nil
         case (nil, _):
@@ -779,12 +779,12 @@ struct MealPlanView: View {
 
     // MARK: 요리 카드 고르기 (3단계, 명세 10-14 · 10-15)
 
-    /// 50줄이 꽉 찼을 때 (직접 써서 추가할래요).
-    static let pageFullMessage = "한 주에 50개까지 적을 수 있어요"
+    /// 줄이 꽉 찼을 때 (직접 써서 추가할래요). 숫자는 `MealPlanStore.maxRowsPerWeek`(99).
+    static let pageFullMessage = "한 주에 \(MealPlanStore.maxRowsPerWeek)개까지 적을 수 있어요"
 
-    /// (임시) 선택한 메뉴를 옮길 때 50줄이 차서 못 넣은 요리가 있을 때.
+    /// (임시) 선택한 메뉴를 옮길 때 99줄이 차서 못 넣은 요리가 있을 때.
     static func movePartlyFullMessage(skipped: Int) -> String {
-        "50줄이 다 차서 \(skipped)개는 못 옮겼어요"
+        "\(MealPlanStore.maxRowsPerWeek)줄이 다 차서 \(skipped)개는 못 옮겼어요"
     }
 
     /// `+`(또는 첫 방문): 쓰던 줄을 저장하고 요리 추천을 열어요. 열 때마다 새로 섞고, 담은 요리는 0부터.
@@ -800,7 +800,7 @@ struct MealPlanView: View {
     }
 
     /// 선택한 메뉴 보기 체크 · 추천 화면 오른쪽 위 화살표 (같은 길, 사용자 결정 2026-12-12): 담은 요리를 마지막 적힌 줄 아래부터
-    /// 담은 순서대로 넣고 공책으로. 50줄을 넘는 건 넣지 않고 토스트. 담은 게 없으면 아무것도 안 넣고 공책으로만.
+    /// 담은 순서대로 넣고 공책으로. 99줄을 넘는 건 넣지 않고 토스트. 담은 게 없으면 아무것도 안 넣고 공책으로만.
     private func commitPicked(_ dishes: [DishCatalog.Dish]) {
         let result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         closePicker()
@@ -809,7 +809,7 @@ struct MealPlanView: View {
         }
     }
 
-    /// 체크 · 화살표로 옮긴 뒤 토스트 문구 — 50줄이 차서 못 옮긴 게 있을 때만 (순수 계산).
+    /// 체크 · 화살표로 옮긴 뒤 토스트 문구 — 99줄이 차서 못 옮긴 게 있을 때만 (순수 계산).
     static func commitToastMessage(skipped: Int) -> String? {
         skipped > 0 ? movePartlyFullMessage(skipped: skipped) : nil
     }
@@ -827,14 +827,14 @@ struct MealPlanView: View {
 
     /// - Parameters:
     ///   - rowsAfterMove: 담은 요리를 옮긴 뒤 이번 주 줄 수 (빈 줄 포함).
-    ///   - skipped: 50줄이 차서 못 옮긴 요리 수.
+    ///   - skipped: 99줄이 차서 못 옮긴 요리 수.
     static func typeInsteadOutcome(rowsAfterMove: Int, skipped: Int) -> TypeInsteadOutcome {
         if skipped > 0 { return .toast(movePartlyFullMessage(skipped: skipped)) }
         if rowsAfterMove >= MealPlanStore.maxRowsPerWeek { return .toast(pageFullMessage) }
         return .newRow
     }
 
-    /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 50줄)으로 옮기고,
+    /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 99줄)으로 옮기고,
     /// 닫고 공책 맨 아래 새 줄에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
     private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
         var skipped = 0

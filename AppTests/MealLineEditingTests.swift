@@ -98,8 +98,8 @@ struct MealLineEditingTests {
         #expect(MealLineEditing.returnPressed(current: Line(name: "카레"), selection: 2..<2, rowCount: 3) == .newLineBelow)
         #expect(MealLineEditing.returnPressed(current: Line(name: "카레 "), selection: 2..<2, rowCount: 3) == .newLineBelow)
         #expect(MealLineEditing.returnPressed(current: Line(name: ""), selection: 0..<0, rowCount: 3) == .newLineBelow)
-        // 50줄이어도 끝 return은 전과 같아요 (화면이 지금 줄에 남겨요).
-        #expect(MealLineEditing.returnPressed(current: Line(name: "카레"), selection: 2..<2, rowCount: 50) == .newLineBelow)
+        // 99줄이어도 끝 return은 전과 같아요 (화면이 지금 줄에 남겨요).
+        #expect(MealLineEditing.returnPressed(current: Line(name: "카레"), selection: 2..<2, rowCount: 99) == .newLineBelow)
     }
 
     @Test("요일 태그가 있어도 나눠요 (태그는 윗줄 — 화면이 윗줄에 그대로 둬요)")
@@ -108,11 +108,11 @@ struct MealLineEditingTests {
                 == .split(upper: "찜닭", lower: "샐러드"))
     }
 
-    @Test("50줄이 차 있으면 나누지 않아요 (임시)")
+    @Test("99줄이 차 있으면 나누지 않아요 (임시)")
     func noSplitAtCap() {
         let line = Line(name: "찜닭샐러드")
-        #expect(MealLineEditing.returnPressed(current: line, selection: 2..<2, rowCount: 50) == .keep)
-        #expect(MealLineEditing.returnPressed(current: line, selection: 2..<2, rowCount: 49) == .split(upper: "찜닭", lower: "샐러드"))
+        #expect(MealLineEditing.returnPressed(current: line, selection: 2..<2, rowCount: 99) == .keep)
+        #expect(MealLineEditing.returnPressed(current: line, selection: 2..<2, rowCount: 98) == .split(upper: "찜닭", lower: "샐러드"))
     }
 }
 

@@ -16,19 +16,18 @@ struct DishPickerDeck: Equatable {
     private(set) var selectedStyles: [String: Int] = [:]
     /// `remaining` 안의 가운데 카드 자리.
     private(set) var index = 0
-    /// 담을 수 있는 최대 수 — 한 주 50줄 (`MealPlanStore.maxRowsPerWeek`). 다 차면 더 담지 않아요.
+    /// 담을 수 있는 최대 수 — 한 주 99줄 (`MealPlanStore.maxRowsPerWeek`). 다 차면 더 담지 않아요.
     let limit: Int
 
-    /// 기본 한도 — `MealPlanStore.maxRowsPerWeek`(50)와 같아요 (테스트로 확인).
-    static let defaultLimit = 50
+    /// 기본 한도 — `MealPlanStore.maxRowsPerWeek`(99).
 
-    init(catalog: DishCatalog = .bundled, seed: UInt64, limit: Int = DishPickerDeck.defaultLimit) {
+    init(catalog: DishCatalog = .bundled, seed: UInt64, limit: Int = MealPlanStore.maxRowsPerWeek) {
         var generator = SeededGenerator(seed: seed)
         dishes = catalog.dishes.shuffled(using: &generator)
         self.limit = limit
     }
 
-    /// 더 담을 수 있어요 (남은 카드가 있고, 50개를 안 채웠어요).
+    /// 더 담을 수 있어요 (남은 카드가 있고, 한도(99)를 안 채웠어요).
     var canAdd: Bool { added.count < limit && !isEmpty }
 
     /// 화면을 열 때 쓰는 새 묶음 (무작위 씨앗).
@@ -68,7 +67,7 @@ struct DishPickerDeck: Equatable {
     }
 
     /// 정한 요리를 담아요 (끌기를 시작할 때 가운데였던 카드 — QA 버그 1). 목록에서 빠지고, 그 오른쪽 카드가 가운데로 와요.
-    /// 이미 담았거나 없는 요리, 또는 50개를 다 채웠으면 아무것도 안 해요(nil).
+    /// 이미 담았거나 없는 요리, 또는 한도(99)를 다 채웠으면 아무것도 안 해요(nil).
     @discardableResult
     mutating func add(key: String) -> DishCatalog.Dish? {
         guard added.count < limit else { return nil }
@@ -83,7 +82,7 @@ struct DishPickerDeck: Equatable {
     }
 
     /// 당기기 한 번 (손을 뗄 때): 끌기를 시작할 때 정한 카드(`lockedKey`)를 담아요. 정한 카드가 없으면(접근성 동작) 지금 가운데 카드.
-    /// 정한 카드가 이미 빠졌으면 다른 카드를 대신 담지 않아요 (건너뛰기 · 두 번 담기 없음). 마지막 카드 뒤 · 50개를 채운 뒤엔 nil.
+    /// 정한 카드가 이미 빠졌으면 다른 카드를 대신 담지 않아요 (건너뛰기 · 두 번 담기 없음). 마지막 카드 뒤 · 한도를 채운 뒤엔 nil.
     @discardableResult
     mutating func pull(lockedKey: String?) -> DishCatalog.Dish? {
         guard let key = lockedKey ?? current?.key else { return nil }

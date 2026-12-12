@@ -48,11 +48,11 @@ enum MealLineEditing {
     // MARK: return (사용자 결정 2026-12-11 "두 줄로 나누기")
 
     enum ReturnAction: Equatable {
-        /// 커서가 글자 끝: 지금 줄을 저장하고 아래에 빈 줄 (전과 같아요 — 50줄이면 화면이 지금 줄에 남겨요).
+        /// 커서가 글자 끝: 지금 줄을 저장하고 아래에 빈 줄 (전과 같아요 — 꽉 차면 화면이 지금 줄에 남겨요).
         case newLineBelow
         /// 글자 가운데 · 맨 앞: 윗줄 = `upper`(요일 태그는 윗줄에 남음), 바로 아래 새 줄 = `lower`, 커서는 아랫줄 맨 앞.
         case split(upper: String, lower: String)
-        /// 나누면 50줄을 넘어요: 나누지 않고 지금 줄을 저장만 해요 (임시).
+        /// 나누면 최대 줄 수(99)를 넘어요: 나누지 않고 지금 줄을 저장만 해요 (임시).
         case keep
     }
 
@@ -60,7 +60,7 @@ enum MealLineEditing {
     /// 고른 글자가 있으면 메모장처럼 그 글자는 빠져요. 나눈 자리 앞뒤 빈칸은 정리해요(윗줄 끝 · 아랫줄 앞).
     /// `rowCount`는 지금 줄을 포함한 이번 주 줄 수 (아직 저장 안 한 새 줄도 셈).
     static func returnPressed(current: Line, selection: Range<Int>, rowCount: Int,
-                              maxRows: Int = 50) -> ReturnAction {
+                              maxRows: Int = MealPlanStore.maxRowsPerWeek) -> ReturnAction {
         let name = current.name
         let start = min(max(selection.lowerBound, 0), name.count)
         let end = min(max(selection.upperBound, start), name.count)
