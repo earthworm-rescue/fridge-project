@@ -75,7 +75,7 @@
 | 컴포넌트 | 노드 | 설명 · 앱 상태 |
 |---|---|---|
 | `Top Bar` `Screen=Shopping` | `814:1306` | 시안과 같음 (결정 12-13): 왼쪽 날짜 칸(`Date.` + `26.10 / 2주차`, 식단표와 같음) · 오른쪽 `Tidy Button`(기본 글자 `정리`) · `Add Button`(`+`). DS `TopBar`에 Shopping 모양 추가 |
-| `Button/Text` (알약) | 세트 `1045:1590`, `Type=Flat, Radius=Full, Style=Inverse, Size=Medium` `State=Default` `1696:32863` · `State=Disabled` `1696:32869` | 위 바 `정리` 버튼: 1개 이상 검정 `Style=Inverse` `정리・n`, 0이면 회색 Disabled `정리` (3-3). DS `TextButton`에 `.inverse` 추가. 줄 밀기 `삭제` · `완료` 알약도 `Button/Text` |
+| `Button/Text` (알약) | 세트 `1045:1590`, `Type=Flat, Radius=Full, Style=Inverse, Size=Medium` `State=Default` `1696:32863`(바탕 `semantic/bg/inverse`) · 눌림 `1707:33477`(바탕 `semantic/bg/inverse-strong`, 사용자가 12-14 추가 — Figma 이름이 아직 `State=Default`) · `State=Disabled` `1696:32869` | 위 바 `정리` 버튼: 1개 이상 검정 `Style=Inverse` `정리・n`, 0이면 회색 Disabled `정리` (3-3). DS `TextButton`에 `.inverse` 추가. 줄 밀기 `삭제` · `완료` 알약도 `Button/Text` |
 | `Button/Icon` `Style=Accent` | (세트 `1032:1331`) | 분홍 40 `+`. 이미 DS `IconButton(.accent)` |
 | `List Row/Shopping` | 세트 `1059:1923`: `State=Default` `1059:1909` · `Checked` `1059:1916` · `Stored` `1690:32709` · `Placeholder` `1678:38727` · `Focus` `1678:38754` · `Typing` `1678:39110` · `ButtonDelete` `1680:30538` · `ButtonComplete` `1680:30722` | 장보기 목록 한 줄. Default `[  ]` / Checked `[●]` + 선 / Stored = 넣은 줄(회색 `넣음`) / 빈 줄 안내 · 커서 · 쓰는 중 / 줄 밀기 두 모양. → DS 새 `ShoppingRow` |
 | `List Header` | `1696:33818` (Lists) | 목록 머리 `[  ] · ITEM ⇕ · CATEGORY` (세 글자 속성 + 정렬 버튼 보이기). DS 새 컴포넌트 |
