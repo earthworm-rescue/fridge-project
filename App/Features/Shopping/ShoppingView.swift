@@ -452,8 +452,7 @@ struct ShoppingView: View {
                     .fixedSize()
                 }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { tapBlank() }
+        // contentShape를 두지 않아요 — 줄 밖으로 뜬 추천 목록도 눌려야 해요. 줄의 빈 곳은 영수증 빈 곳 탭(`tapBlank`)이 받아요.
         // 추천 목록이 아랫줄 위에 그려지게 (결정 12-13 "쓰는 줄 바로 아래 떠 있는 목록").
         .zIndex(3)
     }
