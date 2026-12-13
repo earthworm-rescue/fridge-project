@@ -970,7 +970,7 @@ struct MealPlanView: View {
     /// 카드 고르기 체크 · `직접 써서 추가할래요 →` 뒤 도착 (사용자 결정 2026-12-13 A안): 옮긴 줄이 있으면 강조 + "요리 n개를 담았어요."
     /// 실행취소 토스트, 없으면 강조 · 토스트 없이 (못 옮긴 안내 `extra`만 있으면 그 토스트만).
     /// - Parameters:
-    ///   - extra: 같이 알릴 말 (99개가 차서 못 옮김 · 꽉 참). 옮긴 게 있으면 담았어요 토스트 뒤에 붙여 한 토스트로 (임시, `docs/decisions.md` 미정).
+    ///   - extra: 같이 알릴 말 (99개가 차서 못 옮김 · 꽉 참). 옮긴 게 있으면 담았어요 토스트 다음 줄에 붙여 한 토스트로 (문장 끝 줄 바꿈, 사용자 결정 2026-12-13).
     ///   - scrolls: 첫 새 줄까지 스크롤할지 — `직접 써서 추가할래요 →`는 새로 쓰는 줄로 스크롤하니 안 해요.
     private func arrive(_ result: MealPlanStore.MoveResult, extra: String?, scrolls: Bool) {
         if !result.insertedIDs.isEmpty {
@@ -988,10 +988,11 @@ struct MealPlanView: View {
         return extra.map { MealToast(message: $0, icon: nil, appearsInPlace: true) }
     }
 
-    /// (임시) 도착 토스트 문구 — 사용자 결정 2026-12-13 "요리 n개를 담았어요." + 같이 알릴 말을 한 칸 띄워 붙여요.
+    /// 도착 토스트 문구 — 사용자 결정 2026-12-13 "요리 n개를 담았어요." + 같이 알릴 말(99개 꽉 참)은 다음 줄에.
+    /// 두 문장이면 첫 문장 끝에서 줄을 바꿔요 (사용자 결정 2026-12-13 "문장 끝에서 바꾸기", `Toast.sentences`).
+    /// VoiceOver는 줄 바꿈 대신 띄어쓰기로 이어 읽어요 (`Toast.spokenText`).
     static func movedMessage(count: Int, extra: String? = nil) -> String {
-        let moved = "요리 \(CountText.count(count, "개를")) 담았어요."
-        return extra.map { "\(moved) \($0)" } ?? moved
+        Toast.sentences(["요리 \(CountText.count(count, "개를")) 담았어요.", extra ?? ""])
     }
 
     /// 도착 뒤 스크롤할 줄 — 새로 들어간 줄 중 공책에서 가장 위 줄 (순수 계산). 공책에 없으면 nil.

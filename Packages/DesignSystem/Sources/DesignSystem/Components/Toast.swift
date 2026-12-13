@@ -3,7 +3,7 @@ import SwiftUI
 /// `Toast` (Figma `814:1173`) — 화면 아래 짧은 알림 + 선택 동작.
 /// 어두운 둥근 네모(`Background.inverse`, 테두리 1pt `Border.strong`, 모서리 16, 안쪽 여백 12)에
 /// 아이콘 20 + 문구 18pt, 오른쪽에 분홍 알약 버튼(`Toast Action`, 높이 28).
-/// 폭은 내용에 맞추고 최소 160 · 최대 362, 넘치면 문구가 줄바꿈돼요.
+/// 폭은 내용에 맞추고 최소 160 · 최대 362, 넘치면 문구가 줄바꿈돼요. 두 문장이면 `Toast.sentences`로 문장 끝에서 줄을 바꿔요.
 /// 동작은 0~2개 — 예: `보러가기`, `실행취소` (실행취소를 남길지는 기획이 정해요).
 public struct Toast: View {
     /// 토스트 오른쪽 알약 버튼 하나.
@@ -76,10 +76,22 @@ public struct Toast: View {
 }
 
 public extension Toast {
-    /// VoiceOver가 읽을 토스트 문구 — 줄 바꿈을 막으려고 넣은 단어 이음표(U+2060, 앱 `CountText`)를 뺀 글자.
+    /// 문장 사이 줄 바꿈 — 두 문장 토스트는 첫 문장 끝에서 줄을 바꿔요 (사용자 결정 2026-12-13 "문장 끝에서 바꾸기").
+    nonisolated static let sentenceBreak = "\n"
+
+    /// 여러 문장을 한 토스트 문구로 — 문장마다 한 줄 (`sentenceBreak`). 빈 문장은 빼요.
+    /// 예: `sentences(["요리 3개를 담았어요.", "99개가 다 차서 2개는 못 옮겼어요."])` → 두 줄.
+    /// VoiceOver(`spokenText`)는 줄 바꿈 대신 띄어쓰기로 이어 읽어요.
+    nonisolated static func sentences(_ sentences: [String]) -> String {
+        sentences.filter { !$0.isEmpty }.joined(separator: sentenceBreak)
+    }
+
+    /// VoiceOver가 읽을 토스트 문구 — 줄 바꿈을 막으려고 넣은 단어 이음표(U+2060, 앱 `CountText`)를 빼고,
+    /// 문장 사이 줄 바꿈(`sentenceBreak`)은 띄어쓰기로 바꾼 글자 (한 문장씩 이어 읽게).
     /// 토스트 라벨과 알림(`announce`)이 같이 써요.
     nonisolated static func spokenText(_ message: String) -> String {
         message.replacingOccurrences(of: "\u{2060}", with: "")
+            .replacingOccurrences(of: sentenceBreak, with: " ")
     }
 
     /// 토스트를 띄울 때 VoiceOver로 문구를 바로 읽어 줘요 (이음표를 뺀 글자로). 앱의 모든 토스트 알림이 이 길을 써요.
@@ -168,6 +180,9 @@ private struct ToastActionStyle: ButtonStyle {
               actions: [.init("보러가기") {}, .init("실행취소") {}])
         Toast(message: "이미 추가한 재료예요.", icon: .icon(.checkCircle)) // Figma 1116:27737
         Toast(message: "토스트 메시지가 아주 길면 최대 폭 362에서 줄바꿈돼요. 이렇게요.", actionTitle: "실행취소") {}
+        // 두 문장: 첫 문장 끝에서 줄 바꿈 (식단표 담았어요 + 99개 꽉 참)
+        Toast(message: Toast.sentences(["요리 9개를 담았어요.", "99개가 다 차서 3개는 못 옮겼어요."]),
+              icon: .icon(.checkCircle), actionTitle: "실행취소") {}
     }
     .padding()
 }
