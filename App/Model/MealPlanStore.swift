@@ -63,6 +63,17 @@ struct MealPlanStore {
         return Counter(done: named.filter(\.isDone).count, total: named.count)
     }
 
+    /// 쓰는 중 카운터 — 쓰는 줄은 저장된 이름 대신 **입력 칸 글자**로 세요 (사용자 결정 2026-12-14 "글자를 다 지운 줄은 카운터에서 바로 뺌").
+    /// - `editingID`: 고쳐 쓰는 줄 id (새 줄이면 nil). `draft`: 입력 칸 글자. `includesNewLine`: 아직 저장 안 한 새 줄을 쓰는 중.
+    /// 그은 줄은 고쳐 쓸 수 없어서 쓰는 줄은 늘 안 그은 줄로 세요.
+    static func counter(for list: [MealPlanEntry], editingID: UUID?, draft: String, includesNewLine: Bool) -> Counter {
+        let others = list.filter { $0.id != editingID }
+        let base = counter(for: others)
+        let writing = (editingID != nil && list.contains { $0.id == editingID }) || includesNewLine
+        let named = writing && !normalizedName(draft).isEmpty ? 1 : 0
+        return Counter(done: base.done, total: base.total + named)
+    }
+
     /// 이름 있는 줄(요리) 수 — 99개 상한에 세는 수.
     static func dishCount(_ list: [MealPlanEntry]) -> Int { list.filter(counts).count }
 
@@ -297,12 +308,28 @@ struct MealPlanStore {
         !list.contains(where: counts)
     }
 
+    /// 요리(이름 있는 줄)가 하나도 없는 장이면 남은 빈 줄을 모두 지워 처음처럼 완전히 빈 장으로 돌려요
+    /// (사용자 결정 2026-12-14 "요리를 다 지워 빈 줄만 남은 장은 처음처럼"). 요리가 하나라도 있으면 아무것도 안 해요.
+    /// 지운 줄 수를 돌려줘요.
+    @discardableResult
+    func clearBlankPage(inWeekOf date: Date = .now) throws -> Int {
+        let list = entries(inWeekOf: date)
+        guard !list.isEmpty, Self.isBlankPage(list) else { return 0 }
+        for entry in list { context.delete(entry) }
+        try context.save()
+        return list.count
+    }
+
     /// 지난주의 안 그은 줄을 이번 주 장 맨 아래로 복사해요 (순서 · 이름 · 요일 · 카탈로그 키 유지, 안 그은 상태).
+    /// 이번 주 장에 요리 없이 빈 줄만 있으면 빈 줄은 먼저 지워요(`clearBlankPage`).
     /// 이미 가져온 줄은 건너뛰어서 두 번 눌러도 겹치지 않아요. 요리 `maxDishesPerWeek`개(빈 줄까지 `maxLinesPerWeek`줄)를 넘는 줄은 넣지 않아요.
     /// 지난주 장은 그대로 둬요. 넣은 줄을 돌려줘요.
     @discardableResult
     func importLastWeek(now: Date = .now) throws -> [MealPlanEntry] {
         let pending = pendingLastWeekEntries(now: now)
+        guard !pending.isEmpty else { return [] }
+        // 빈 장에 남은 빈 줄은 먼저 지워요 — 가져온 요리 위에 빈 줄이 남지 않게 (사용자 결정 2026-12-14).
+        try clearBlankPage(inWeekOf: now)
         let current = entries(inWeekOf: now)
         let room = max(0, min(Self.maxDishesPerWeek - Self.dishCount(current), Self.maxLinesPerWeek - current.count))
         guard !pending.isEmpty, room > 0 else { return [] }
