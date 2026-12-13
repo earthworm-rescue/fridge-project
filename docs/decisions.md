@@ -759,7 +759,7 @@
   - 체크 VoiceOver: 이름 "담기 완료", 힌트 "담은 요리 n개를 식단표에 옮겨요" / 0개 "식단표로 돌아가요".
   - 선택한 메뉴 보기 요정 문구 ③ "오른쪽 위 화살표를 눌러 주세요!" → "오른쪽 위 **체크**를 눌러 주세요!" (버튼이 바뀌어서).
 - [ ] 2026-12-13 · **'담은 요리' 버튼 · Button/Text Info — 개발이 정한 임시 값 (브랜치 `dish-picker-done`)**
-  - Info Pressed는 Figma에 없어 임시로 바탕 `semantic/bg/info-strong`(primitive/cyan/400), 글자 그대로.
+  - ~~Info Pressed는 Figma에 없어 임시로 바탕 `semantic/bg/info-strong`(primitive/cyan/400), 글자 그대로.~~ → **결정 (2026-12-14, 사용자 Figma)**: Info 눌림 `semantic/bg/info-strong` 그대로 (위 "`Button/Text` 눌림 색" 결정). Inverse는 기본 `semantic/bg/inverse` · 눌림 `semantic/bg/inverse-strong`.
   - ~~Figma 화면 인스턴스(`1659:24642`)와 Info 컴포넌트 글자가 검정(변수 안 붙음)~~ → **해결 (2026-12-13, PM)**: Info Default(`1659:24498`) 글자를 `semantic/text/on-info`에 묶어 화면도 primitive/cyan/800. 앱과 같음.
   - ~~담을 때 버튼 통: 아래 그림 출렁임과 같은 스프링(`DecorJiggle`)…~~ → **결정 (2026-12-13, 사용자): 담은 요리 버튼은 출렁이지 않아요.** 휴대폰 확인 "요리 담을 때 담은요리 버튼도 출렁임" — 요리를 담을 때 아래 그림들은 지금처럼 들썩이고, 버튼은 가만히 있어요(숫자만 바뀜). 코드에서 버튼 스프링(`pickedButtonFeel` · `jiggle.button`)을 뺐어요 (브랜치 `no-button-jiggle`).
   - 선택한 메뉴 보기 위 바도 숫자 대신 같은 버튼(눌러서 추천 화면으로, 힌트는 그대로).
