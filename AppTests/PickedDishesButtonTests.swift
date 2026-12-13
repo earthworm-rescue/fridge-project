@@ -35,21 +35,13 @@ struct PickedDishesButtonTests {
         #expect(abs(16 + 24 + width(3) + 16 - 117) < 2)
     }
 
-    @Test("담을 때 버튼도 살짝 통 (작게) · '다 담음' 들썩임 · 손 움직임 줄이기면 안 튀어요")
-    func jolt() {
+    @Test("담을 때 버튼은 출렁이지 않아요 (사용자 결정 2026-12-13) — 아래 그림 네 개만 들썩여요")
+    func noJolt() {
         var jiggle = DishPickerJiggle()
         let kicked = jiggle.kick(at: 0, reduceMotion: false)
         #expect(kicked)
-        #expect(jiggle.button.restTime > 0)
-        let peak = (0..<60).map { abs(jiggle.button.pose(at: Double($0) / 60).y) }.max() ?? 0
-        #expect(peak > 1 && peak <= 4)
-        var quiet = DishPickerJiggle()
-        let quietKicked = quiet.kick(at: 0, reduceMotion: false, lead: 0, strength: 0.5, button: false)
-        #expect(quietKicked)
-        #expect(quiet.button.pose(at: 0.3) == DecorPose())
-        var reduced = DishPickerJiggle()
-        let reducedKicked = reduced.kick(at: 0, reduceMotion: true)
-        #expect(!reducedKicked)
-        #expect(reduced.button.pose(at: 0.3) == DecorPose())
+        let springs = Mirror(reflecting: jiggle).children.filter { $0.value is DecorJiggle }.compactMap(\.label)
+        #expect(springs == ["notebook", "pencil", "eraser", "paper"])
+        #expect(jiggle.restTime == [jiggle.notebook, jiggle.pencil, jiggle.eraser, jiggle.paper].map(\.restTime).max())
     }
 }

@@ -12,7 +12,7 @@ import DesignSystem
 ///   아래 공책 · 연필 · 지우개 그림 **뒤로** 떨어지며, 그림들이 들썩여요. 위 숫자 · 링이 늘어요.
 /// - 위 '담은 요리' 버튼 (사용자 결정 2026-12-13, 전 숫자 Progress Counter · 링 ÷ 99): Figma `Picked Dishes Button` = `Button/Text`
 ///   Info · Flat · Full · Medium (`식단표/재료추가` `1659:24706` 꺼짐 · `/1개 이상` `1659:24642` 켜짐). 1개 이상이면 "담은요리・n" + memo 그림,
-///   누르면 "선택한 메뉴 보기"로. 0개면 "담은요리" + memo_mono, 꺼짐. 담을 때마다 숫자가 늘며 살짝 통 튀어요 (`DishPickerJiggle.button`).
+///   누르면 "선택한 메뉴 보기"로. 0개면 "담은요리" + memo_mono, 꺼짐. 담을 때마다 숫자만 늘고 버튼은 출렁이지 않아요 (사용자 결정 2026-12-13).
 ///   설치 후 처음 담으면 버튼 아래에 툴팁 "담은 요리는 여기서 볼 수 있어요!"가 한 번 떠요 (사용자 동작으로만 사라져요).
 /// - 오른쪽 위 체크(`Icon/stroke/check`, 식단표 메인 체크와 같은 아이콘 — 사용자 결정 2026-12-13, 전 `arrow_curl`)는 언제나 켜져 있어요:
 ///   담은 요리를 `onCommit`으로 공책에 옮기고 바로 공책으로. 하나도 안 담았으면 그냥 공책으로 (사용자 결정 2026-12-12 "공책에 옮기고 이동").
@@ -175,7 +175,7 @@ struct DishPickerView: View {
             let next = allAdded.nextKick()
             try? await Task.sleep(for: .seconds(next.delay))
             guard !Task.isCancelled else { return }
-            kickDecor(lead: 0, strength: next.strength, button: false)
+            kickDecor(lead: 0, strength: next.strength)
             allAdded.didKick()
         }
     }
@@ -265,25 +265,22 @@ struct DishPickerView: View {
     }
 
     /// '담은 요리' 버튼 (Figma `Picked Dishes Button`, DS `TextButtonStyle(.info, size: .medium)` = Flat · Full · 높이 40 · 안쪽 8/16,
-    /// 아이콘 24 + 간격 0). 숫자는 카드가 내려앉을 때 늘고(떨어지는 중인 카드는 아직 안 세요), 그때 살짝 통 튀어요 (`jiggle.button`).
+    /// 아이콘 24 + 간격 0). 숫자는 카드가 내려앉을 때 늘고(떨어지는 중인 카드는 아직 안 세요),
+    /// 버튼은 출렁이지 않아요 (사용자 결정 2026-12-13 "요리 담을 때 담은요리 버튼도 출렁임").
     /// 두 자리면 폭이 늘어요. 추천 화면: 눌러서 "선택한 메뉴 보기"로 (1개 이상). 선택한 메뉴 보기: 눌러서 추천 화면으로 (`counterTarget`).
     /// 누르는 영역은 그리는 높이(40) 위아래 2씩 넓혀 44.
     private var pickedButton: some View {
         let landed = shownCount(deck.added.count - flights.flights.count)
         let target = Self.counterTarget(from: page, added: landed)
-        return TimelineView(.animation(paused: !jiggleRunning)) { context in
-            let pose = jiggleRunning ? jiggle.button.pose(at: context.date.timeIntervalSinceReferenceDate) : DecorPose()
-            Button { if let target { show(target) } } label: {
-                HStack(spacing: 0) {
-                    (landed > 0 ? DSIcon.memo : DSIcon.memoMono).view(side: DSSize.s6)
-                    Text(Layout.pickedTitle(count: landed))
-                }
+        return Button { if let target { show(target) } } label: {
+            HStack(spacing: 0) {
+                (landed > 0 ? DSIcon.memo : DSIcon.memoMono).view(side: DSSize.s6)
+                Text(Layout.pickedTitle(count: landed))
             }
-            .buttonStyle(TextButtonStyle(.info, size: .medium))
-            .contentShape(Rectangle().inset(by: -IconButtonStyle.accentHitOutset))
-            .disabled(target == nil)
-            .decorPose(pose)
         }
+        .buttonStyle(TextButtonStyle(.info, size: .medium))
+        .contentShape(Rectangle().inset(by: -IconButtonStyle.accentHitOutset))
+        .disabled(target == nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Self.pickedLabel(count: landed))
         .accessibilityHint(Self.counterHint(target))
@@ -649,10 +646,9 @@ struct DishPickerView: View {
 
     /// 아래 그림을 툭 쳐요 — 지금 위치 · 속도에서 이어 출렁여요. 손 움직임 줄이기면 안 움직여요.
     /// - Parameter lead: 담을 때는 `DishPickerJiggle.lead`(카드가 떨어지는 중간), '다 담음' 들썩임은 0.
-    /// - Parameter button: '담은 요리' 버튼도 같이 통 튀길지 (담을 때만, '다 담음' 들썩임은 안 튀어요).
-    private func kickDecor(lead: TimeInterval = DishPickerJiggle.lead, strength: Double = 1, button: Bool = true) {
+    private func kickDecor(lead: TimeInterval = DishPickerJiggle.lead, strength: Double = 1) {
         guard jiggle.kick(at: Date.now.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion, lead: lead,
-                          strength: strength, button: button) else { return }
+                          strength: strength) else { return }
         jiggleRunning = true
     }
 
@@ -973,8 +969,6 @@ enum DishPickerDecor {
     static let pencilFeel = DecorJiggle.Feel(delay: 0.02, lift: 30, tilt: 12, response: 0.5, dampingFraction: 0.3)
     static let eraserFeel = DecorJiggle.Feel(delay: 0.04, lift: 26, tilt: -16, response: 0.46, dampingFraction: 0.28)
     static let paperFeel = DecorJiggle.Feel(delay: 0.03, lift: 10, tilt: 2.5, response: 0.67, dampingFraction: 0.45)
-    /// (임시) 위 '담은 요리' 버튼의 작은 통 — 숫자가 느는 때(카드가 내려앉는 0.2초 = `lead` 0.1 + 0.1)에 위로 3 · 3° (사용자 결정 2026-12-13 "살짝").
-    static let pickedButtonFeel = DecorJiggle.Feel(delay: 0.1, lift: 3, tilt: 3, response: 0.35, dampingFraction: 0.4)
 
     /// (임시) 아래로 당기라는 화살표 낙서의 위아래 튀기 — 계속 되풀이 (사용자 결정 2026-12-12). 손 움직임 줄이기면 멈춤.
     enum DoodleBounce {
