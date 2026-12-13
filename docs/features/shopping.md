@@ -88,6 +88,7 @@
 | `Keyboard` `Type=Default` | `657:24392` | 시스템 키보드 그림 |
 
 Figma에 컴포넌트로 **없는** 것 (화면에 그냥 그린 프레임): 영수증 종이 `Shopping Sheet`(실선 · 점선), `QTY` 줄, 추천 목록, `ASCII Art`(글자 레이어), 연필 선 `Pencil Strike`(식단표 `HandDrawnStroke`와 같은 것으로 봐요). → 컴포넌트로 만들지는 미정 13번.
+- **영수증 점선 값** (디자인 세션 12-13, 시안 `1680:31759` 구분선): 점 2 · 사이 4, 선 굵기 1, 끝 둥글게(round cap), 색 `semantic/border/strong`. 토큰 없이 이 값 그대로.
 
 ---
 
