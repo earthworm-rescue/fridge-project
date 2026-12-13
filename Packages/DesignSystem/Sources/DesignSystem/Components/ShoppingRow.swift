@@ -12,48 +12,29 @@ public enum ReceiptColumns {
     public static let bracket = "[  ]"
 }
 
-/// `List Row/Shopping` (Figma `1059:1907` 세트) — 장보기 영수증 한 줄.
-/// - Default `1059:1909`: `[  ]` · 이름 · 분류.
-/// - Checked `1059:1916`: `[●]` + 이름 위 손그림 긋기 선(`HandDrawnStroke` Strike — `MealRow`와 같은 자리).
-/// - Stored `1690:32709`: Checked + 이름 뒤 작은 회색 `넣음` (`Round/Caption` 12/16, `text/tertiary`, 사이 4).
-/// - Placeholder `1678:38727`: 이름 칸에 안내 글자 (쓰는 쪽이 이름 슬롯에 넣어요).
-/// 이름: `Round/Body Large` 18/28 한 줄, 넘치면 …. 분류: 같은 글자, 오른쪽 맞춤, 모르면 비움. 분류 칸에는 선이 없어요.
-/// 이름 자리는 슬롯이라 쓰는 줄은 입력 칸을 넣어요. VoiceOver 이름 · 동작은 쓰는 쪽이 붙여요.
-public struct ShoppingRow<Name: View>: View {
-    public enum State: Equatable, Sendable {
-        case `default`
-        case checked(strikeSeed: Int)
-        /// 넣은 줄 — `label`은 이름 뒤 작은 글자 (`넣음`).
-        case stored(strikeSeed: Int, label: String = "넣음")
-
-        var strikeSeed: Int? {
-            switch self {
-            case .default: nil
-            case .checked(let seed), .stored(let seed, _): seed
-            }
-        }
-
-        var isChecked: Bool { self != .default }
-    }
-
+/// `List Row/Shopping` (Figma `1059:1907` 세트) — 장보기 영수증 한 줄: 체크 `[  ]` / `[●]` · 재료 칸(슬롯) · 분류.
+/// - Default `1059:1909` · Checked `1059:1916` · Stored `1690:32709`: 재료 칸에 `ShoppingRowItem`(이름 · 긋기 선 · `넣음`)을 넣어요
+///   — `ShoppingRow(_:category:state:)`.
+/// - Placeholder `1678:38727` · 쓰는 줄: 재료 칸에 안내 글자 · 입력 칸을 넣어요.
+/// - 줄 밀기는 재료 칸만 움직여요 (Figma `1680:30813` · `1680:31759`: 체크 · 분류는 제자리) — 쓰는 쪽이 재료 칸을 `SwipeActionsRow`로 감싸요.
+/// 분류: `Round/Body Large` 18/28, 오른쪽 맞춤, 모르면 비움, 선 없음. VoiceOver 이름 · 동작은 쓰는 쪽이 붙여요.
+public struct ShoppingRow<Item: View>: View {
     /// 줄 높이 28 (줄 사이 16을 더하면 한 칸 44 — 결정 2026-12-14).
     public static var height: CGFloat { ReceiptColumns.rowHeight }
-    /// 긋기 선 위 끝 — `MealRow`와 같아요 (줄 위에서 10).
-    public static var strikeTop: CGFloat { (height - HandDrawnStroke.strikeSize.height) / 2 - DSSpacing.s0_5 }
     /// `[●]` 점의 x (Figma `Dot` x 9).
     static var dotX: CGFloat { 9 }
 
     let category: String?
-    let state: State
-    let onNameFrame: ((CGRect) -> Void)?
-    let name: Name
+    let isChecked: Bool
+    let item: Item
 
-    public init(category: String?, state: State = .default, onNameFrame: ((CGRect) -> Void)? = nil,
-                @ViewBuilder name: () -> Name) {
+    /// - Parameters:
+    ///   - isChecked: 체크 칸 `[●]`.
+    ///   - item: 재료 칸 내용 (남는 폭을 다 받아요).
+    public init(category: String?, isChecked: Bool = false, @ViewBuilder item: () -> Item) {
         self.category = category
-        self.state = state
-        self.onNameFrame = onNameFrame
-        self.name = name()
+        self.isChecked = isChecked
+        self.item = item()
     }
 
     public var body: some View {
@@ -61,31 +42,15 @@ public struct ShoppingRow<Name: View>: View {
             check
                 .frame(width: ReceiptColumns.checkWidth, alignment: .leading)
                 .padding(.trailing, ReceiptColumns.checkToName)
-            HStack(spacing: DSSpacing.s1) {
-                name
-                    .overlay(alignment: .topLeading) {
-                        if let seed = state.strikeSeed {
-                            HandDrawnStroke(.strike(seed: seed))
-                                .padding(.top, Self.strikeTop)
-                                .transition(.opacity)
-                        }
-                    }
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onNameFrame?($0) }
-                if case .stored(_, let label) = state {
-                    Text(label)
-                        .dsFont(DSFont.caption)
-                        .foregroundStyle(DSColor.Text.tertiary)
-                        .lineLimit(1)
-                        .fixedSize()
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            item
+                .frame(maxWidth: .infinity, alignment: .leading)
             Text(category ?? "")
                 .dsFont(DSFont.bodyLarge)
                 .foregroundStyle(DSColor.Text.primary)
                 .lineLimit(1)
                 .frame(width: ReceiptColumns.categoryWidth, alignment: .trailing)
                 .padding(.leading, ReceiptColumns.nameToCategory)
+                .accessibilityHidden(category == nil)
         }
         // 높이 28 — 안내 글자(Headline 32)를 넣으면 그만큼 커져요.
         .frame(maxWidth: .infinity, minHeight: Self.height)
@@ -96,7 +61,7 @@ public struct ShoppingRow<Name: View>: View {
             .dsFont(DSFont.monoBody)
             .foregroundStyle(DSColor.Text.primary)
             .overlay(alignment: .leading) {
-                if state.isChecked {
+                if isChecked {
                     Text("●")
                         .dsFont(DSFont.monoBody)
                         .foregroundStyle(DSColor.Text.primary)
@@ -109,10 +74,73 @@ public struct ShoppingRow<Name: View>: View {
     }
 }
 
-public extension ShoppingRow where Name == ShoppingRowName {
-    /// 글자 이름 줄.
-    init(_ name: String, category: String?, state: State = .default, onNameFrame: ((CGRect) -> Void)? = nil) {
-        self.init(category: category, state: state, onNameFrame: onNameFrame) { ShoppingRowName(name) }
+public extension ShoppingRow where Item == ShoppingRowItem {
+    /// 글자 이름 줄 (Default · Checked · Stored).
+    init(_ name: String, category: String?, state: ShoppingRowItem.State = .default,
+         onNameFrame: ((CGRect) -> Void)? = nil) {
+        self.init(category: category, isChecked: state.isChecked) {
+            ShoppingRowItem(name, state: state, onNameFrame: onNameFrame)
+        }
+    }
+}
+
+/// 재료 칸 기본 내용 (Figma `Item Group`): 이름(`Round/Body Large` 18/28 한 줄 …) + 그은 줄이면 이름 위 손그림 긋기 선
+/// (`HandDrawnStroke` Strike — `MealRow`와 같은 자리) + 넣은 줄이면 이름 뒤 4에 작은 회색 `넣음`(`Round/Caption` 12/16, `text/tertiary`).
+public struct ShoppingRowItem: View {
+    /// 줄 상태 (재료 칸 그림 · 체크 점은 `state.isChecked`).
+    public enum State: Equatable, Sendable {
+        case `default`
+        case checked(strikeSeed: Int)
+        /// 넣은 줄 — `label`은 이름 뒤 작은 글자 (`넣음`).
+        case stored(strikeSeed: Int, label: String = "넣음")
+
+        public var strikeSeed: Int? {
+            switch self {
+            case .default: nil
+            case .checked(let seed), .stored(let seed, _): seed
+            }
+        }
+
+        public var isChecked: Bool { self != .default }
+    }
+
+
+    /// 긋기 선 위 끝 — `MealRow`와 같아요 (줄 위에서 10).
+    public static var strikeTop: CGFloat {
+        (ReceiptColumns.rowHeight - HandDrawnStroke.strikeSize.height) / 2 - DSSpacing.s0_5
+    }
+
+    let name: String
+    let state: State
+    let onNameFrame: ((CGRect) -> Void)?
+
+    /// - Parameter onNameFrame: 이름 글자가 화면(`.global`)에서 차지하는 자리 (연필 · 수정테이프 판정용).
+    public init(_ name: String, state: State = .default, onNameFrame: ((CGRect) -> Void)? = nil) {
+        self.name = name
+        self.state = state
+        self.onNameFrame = onNameFrame
+    }
+
+    public var body: some View {
+        HStack(spacing: DSSpacing.s1) {
+            ShoppingRowName(name)
+                .overlay(alignment: .topLeading) {
+                    if let seed = state.strikeSeed {
+                        HandDrawnStroke(.strike(seed: seed))
+                            .padding(.top, Self.strikeTop)
+                            .transition(.opacity)
+                    }
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onNameFrame?($0) }
+            if case .stored(_, let label) = state {
+                Text(label)
+                    .dsFont(DSFont.caption)
+                    .foregroundStyle(DSColor.Text.tertiary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .frame(minHeight: ReceiptColumns.rowHeight)
     }
 }
 

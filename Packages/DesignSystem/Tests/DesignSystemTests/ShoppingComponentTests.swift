@@ -50,7 +50,7 @@ struct ShoppingComponentTests {
 
     @Test("List Row/Shopping 높이 28, 칸 29 · 32 · 이름 · 8 · 70 = 362")
     func shoppingRowSize() {
-        for state in [ShoppingRow<ShoppingRowName>.State.default, .checked(strikeSeed: 1), .stored(strikeSeed: 2)] {
+        for state in [ShoppingRowItem.State.default, .checked(strikeSeed: 1), .stored(strikeSeed: 2)] {
             let measured = size(ShoppingRow("당근", category: "냉장", state: state))
             #expect(abs(measured.height - 28) < 0.5)
         }

@@ -1,0 +1,75 @@
+#if DEBUG
+import Foundation
+import SwiftData
+
+/// 장보기 QA 실행 인자 (Debug 빌드에서만, `docs/features/shopping.md` QA와 같이 써요). 탭은 `-openTab shopping`.
+/// - `-shoppingSeed <empty|list|struck|stored|full|long|lastWeek>`: 이번 주 · 지난주 장을 지우고 샘플을 넣어요.
+///   `list` = Figma 목록 7줄(당근 · 토마토 · 사과 · 바나나 · 브로콜리 · 밀가루 (박력분) · 굴소스), `struck` = 그중 4줄 그음(`1680:32492`),
+///   `stored` = 2줄 넣음 + 2줄 그음(`1687:32414`), `full` = 99줄, `long` = 30자 이름 한 줄 + 분류 없는 줄,
+///   `lastWeek` = 이번 주 비움 · 지난주 남은 줄 3개(가져오기 데이터 확인용 — 시트 화면은 아직 없음), `empty` = 비움.
+/// - `-resetShoppingTips`: 빈 화면 툴팁 기록 · 정렬 기억 · 가져오기 시트 닫음 기록을 지워요.
+/// - `-shoppingSort <written|category>`: 정렬을 그 값으로 저장하고 켜요.
+/// - `-shoppingSwipeOpen <줄 번호>:<leading|trailing>`: 그 줄(보이는 순서, 0부터)의 밀기 버튼을 열어 둬요 (화면 캡처용).
+/// - `-openShoppingSheet`: 장보기 탭을 열면 바로 `재료 보기` 시트를 띄워요.
+/// - `-shoppingEdit <줄 번호|new>` + `-shoppingDraft <글자>`: 그 줄(또는 새 줄)을 쓰는 중으로 열고 글자를 넣어 둬요 (추천 목록 캡처용).
+extension DebugLaunchOptions {
+    static var shoppingSwipeOpen: (index: Int, leading: Bool)? {
+        guard let raw = value(after: "-shoppingSwipeOpen") else { return nil }
+        let parts = raw.split(separator: ":")
+        guard let index = Int(parts.first ?? "") else { return nil }
+        return (index, parts.count > 1 && parts[1] == "leading")
+    }
+
+    static var opensShoppingSheet: Bool { arguments.contains("-openShoppingSheet") }
+    static var shoppingEdit: String? { value(after: "-shoppingEdit") }
+    static var shoppingDraft: String? { value(after: "-shoppingDraft") }
+
+    static let sampleShoppingNames = ["당근", "토마토", "사과", "바나나", "브로콜리", "밀가루 (박력분)", "굴소스"]
+
+    @MainActor
+    static func applyShopping(to context: ModelContext) {
+        let defaults = UserDefaults.standard
+        if arguments.contains("-resetShoppingTips") {
+            defaults.removeObject(forKey: ShoppingTooltipRecord.key)
+            defaults.removeObject(forKey: ShoppingSortRecord.key)
+            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(ShoppingImportSheetDismissal.keyPrefix) {
+                defaults.removeObject(forKey: key)
+            }
+        }
+        if let sort = value(after: "-shoppingSort").flatMap(ShoppingRules.SortOrder.init(rawValue:)) {
+            defaults.set(sort.rawValue, forKey: ShoppingSortRecord.key)
+        }
+        guard let seed = value(after: "-shoppingSeed") else { return }
+        let store = ShoppingStore(context: context)
+        let now = Date.now
+        let lastWeek = MealWeek.previousStart(of: now).addingTimeInterval(3600)
+        for item in store.items(inWeekOf: now) + store.items(inWeekOf: lastWeek) { context.delete(item) }
+        try? context.save()
+        func add(_ names: [String], at date: Date) -> [ShoppingItem] {
+            names.enumerated().compactMap { index, name in
+                try? store.add(name: name, at: date.addingTimeInterval(Double(index)))
+            }
+        }
+        switch seed {
+        case "list":
+            _ = add(sampleShoppingNames, at: now)
+        case "struck":
+            let rows = add(sampleShoppingNames, at: now)
+            for row in rows[1...4] { try? store.setBought(row, true) }
+        case "stored":
+            let rows = add(sampleShoppingNames, at: now)
+            for row in rows[1...4] { try? store.setBought(row, true) }
+            for row in rows[1...2] { row.storedAt = now }
+            try? context.save()
+        case "full":
+            _ = add((1...ShoppingStore.maxItemsPerWeek).map { "재료 \($0)" }, at: now)
+        case "long":
+            _ = add(["할머니가 알려 주신 아주 특별한 김치 양념 재료 모음", "동네 시장 반찬"], at: now)
+        case "lastWeek":
+            let rows = add(["카레 가루", "우유", "계란"], at: lastWeek)
+            if let milk = rows.dropFirst().first { try? store.setBought(milk, true, at: lastWeek) }
+        default: break
+        }
+    }
+}
+#endif
