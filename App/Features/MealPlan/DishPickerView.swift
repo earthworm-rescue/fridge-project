@@ -265,25 +265,29 @@ struct DishPickerView: View {
     }
 
     /// '담은 요리' 버튼 (Figma `Picked Dishes Button`, DS `TextButtonStyle(.info, size: .medium)` = Flat · Full · 높이 40 · 안쪽 8/16,
-    /// 아이콘 24 + 간격 0). 숫자는 카드가 내려앉을 때 늘고(떨어지는 중인 카드는 아직 안 세요),
+    /// 아이콘 24 + 간격 4). 숫자는 카드가 내려앉을 때 늘고(떨어지는 중인 카드는 아직 안 세요),
     /// 버튼은 출렁이지 않아요 (사용자 결정 2026-12-13 "요리 담을 때 담은요리 버튼도 출렁임").
     /// 두 자리면 폭이 늘어요. 추천 화면: 눌러서 "선택한 메뉴 보기"로 (1개 이상). 선택한 메뉴 보기: 눌러서 추천 화면으로 (`counterTarget`).
     /// 누르는 영역은 그리는 높이(40) 위아래 2씩 넓혀 44.
     private var pickedButton: some View {
         let landed = shownCount(deck.added.count - flights.flights.count)
         let target = Self.counterTarget(from: page, added: landed)
-        return Button { if let target { show(target) } } label: {
-            HStack(spacing: 0) {
-                (landed > 0 ? DSIcon.memo : DSIcon.memoMono).view(side: DSSize.s6)
-                Text(Layout.pickedTitle(count: landed))
-            }
-        }
+        return Button { if let target { show(target) } } label: { Self.pickedButtonLabel(count: landed) }
         .buttonStyle(TextButtonStyle(.info, size: .medium))
         .contentShape(Rectangle().inset(by: -IconButtonStyle.accentHitOutset))
         .disabled(target == nil)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Self.pickedLabel(count: landed))
         .accessibilityHint(Self.counterHint(target))
+    }
+
+    /// '담은 요리' 버튼 안 — 아이콘 24 + 간격 `Spacing/1` 4 + 문구 (Figma `Button/Text` Info · Medium 자동 배치 간격 4).
+    /// 폭 = 16 + 24 + 4 + 글자 + 16 — "담은요리・3" 121 · "담은요리・30" 129.
+    static func pickedButtonLabel(count: Int) -> some View {
+        HStack(spacing: DSSpacing.s1) {
+            (count > 0 ? DSIcon.memo : DSIcon.memoMono).view(side: DSSize.s6)
+            Text(Layout.pickedTitle(count: count))
+        }
     }
 
     /// '담은 요리' 버튼 VoiceOver 이름.
