@@ -13,8 +13,9 @@ enum CountText {
         suffix.reduce(String(number)) { $0 + joiner + String($1) }
     }
 
-    /// 화면에 보이는 · VoiceOver가 읽는 글자 (이음표를 뺀). 토스트 라벨 · 알림은 DS `Toast.spokenText` · `Toast.announce`가 같은 일을 해요.
+    /// 화면에 보이는 글자 (이음표만 뺀 — 문장 사이 줄 바꿈 `Toast.sentenceBreak`는 그대로).
+    /// VoiceOver가 읽는 글자는 DS `Toast.spokenText` (이음표를 빼고 줄 바꿈은 띄어쓰기로) — 토스트 라벨 · `Toast.announce`가 써요.
     static func visible(_ text: String) -> String {
-        Toast.spokenText(text)
+        text.replacingOccurrences(of: joiner, with: "")
     }
 }

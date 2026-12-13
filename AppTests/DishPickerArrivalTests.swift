@@ -62,7 +62,7 @@ struct DishPickerArrivalTests {
         #expect(capOnly.undo.isEmpty)
     }
 
-    @Test("일부만 옮겼으면 한 토스트: '요리 n개를 담았어요. 99개가 다 차서 N개는 못 옮겼어요' + 옮긴 것만 실행취소")
+    @Test("일부만 옮겼으면 한 토스트: '요리 n개를 담았어요.' / '99개가 다 차서 N개는 못 옮겼어요.' 두 줄 + 옮긴 것만 실행취소")
     func combinedWithCap() throws {
         for index in 0..<97 { _ = try store.add(name: "요리\(index)", at: now.addingTimeInterval(Double(index))) }
         let dishes = Array(DishCatalog.bundled.dishes.prefix(5))
@@ -70,7 +70,9 @@ struct DishPickerArrivalTests {
         #expect(moved.inserted == 2 && moved.skipped.count == 3)
         let extra = MealPlanView.commitToastMessage(skipped: moved.skipped.count)
         let toast = try #require(MealPlanView.arrivalToast(insertedIDs: moved.insertedIDs, extra: extra))
-        #expect(CountText.visible(toast.message) == "요리 2개를 담았어요. 99개가 다 차서 3개는 못 옮겼어요.")
+        // 화면: 첫 문장 끝에서 줄 바꿈 (사용자 결정 2026-12-13) · VoiceOver: 띄어쓰기로 이어 읽어요.
+        #expect(CountText.visible(toast.message) == "요리 2개를 담았어요.\n99개가 다 차서 3개는 못 옮겼어요.")
+        #expect(Toast.spokenText(toast.message) == "요리 2개를 담았어요. 99개가 다 차서 3개는 못 옮겼어요.")
         #expect(toast.undo.count == 2)
     }
 

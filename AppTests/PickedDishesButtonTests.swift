@@ -23,33 +23,38 @@ struct PickedDishesButtonTests {
         #expect(DishPickerView.counterTarget(from: .recommend, added: 0) == nil)
     }
 
-    @Test("두 자리면 폭이 늘어요 (Figma 3 → 117, Round/Body 16)")
-    func widthGrows() throws {
-        let style = DSFont.body
-        let font = try #require(UIFont(name: style.fontName, size: style.size))
-        func width(_ n: Int) -> CGFloat {
-            (DishPickerView.Layout.pickedTitle(count: n) as NSString).size(withAttributes: [.font: font]).width
-        }
-        #expect(width(12) > width(3))
-        // 버튼 = 안쪽 16 + 아이콘 24 + 글자 + 16. Figma 117 (글자 61).
-        #expect(abs(16 + 24 + width(3) + 16 - 117) < 2)
+    /// 실제 버튼(아이콘 · 간격 · 문구 + `TextButtonStyle(.info, size: .medium)`)을 그려 잰 폭.
+    private func buttonSize(_ count: Int) -> CGSize {
+        let button = Button {} label: { DishPickerView.pickedButtonLabel(count: count) }
+            .buttonStyle(TextButtonStyle(.info, size: .medium))
+            .environment(\.dynamicTypeSize, .large)
+        return UIHostingController(rootView: button)
+            .sizeThatFits(in: CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
     }
 
-    @Test("담을 때 버튼도 살짝 통 (작게) · '다 담음' 들썩임 · 손 움직임 줄이기면 안 튀어요")
-    func jolt() {
+    /// Figma `식단표/재료추가/1개 이상` "담은요리・3" 121 · `식단표/재료추가/다 담음` "담은요리・30" 129
+    /// (안쪽 16 + 아이콘 24 + 간격 `Spacing/1` 4 + 글자 + 16, 높이 40).
+    /// Figma 글자 상자는 폭을 정수로 올려요(61 · 69) — 앱은 실제 글자 폭(60.3 · 68.7)이라 1 미만 작아요.
+    @Test("폭: Figma '담은요리・3' 121 · '담은요리・30' 129 (아이콘과 글자 사이 4)", arguments: [(3, 121.0), (30, 129.0)])
+    func widthMatchesFigma(count: Int, figma: Double) {
+        let size = buttonSize(count)
+        #expect(size.height == 40)
+        #expect(abs(size.width - figma) < 1, "폭 \(size.width) ≠ Figma \(figma)")
+        #expect(size.width <= figma)
+    }
+
+    @Test("두 자리면 폭이 늘어요")
+    func widthGrows() {
+        #expect(buttonSize(12).width > buttonSize(3).width)
+    }
+
+    @Test("담을 때 버튼은 출렁이지 않아요 (사용자 결정 2026-12-13) — 아래 그림 네 개만 들썩여요")
+    func noJolt() {
         var jiggle = DishPickerJiggle()
         let kicked = jiggle.kick(at: 0, reduceMotion: false)
         #expect(kicked)
-        #expect(jiggle.button.restTime > 0)
-        let peak = (0..<60).map { abs(jiggle.button.pose(at: Double($0) / 60).y) }.max() ?? 0
-        #expect(peak > 1 && peak <= 4)
-        var quiet = DishPickerJiggle()
-        let quietKicked = quiet.kick(at: 0, reduceMotion: false, lead: 0, strength: 0.5, button: false)
-        #expect(quietKicked)
-        #expect(quiet.button.pose(at: 0.3) == DecorPose())
-        var reduced = DishPickerJiggle()
-        let reducedKicked = reduced.kick(at: 0, reduceMotion: true)
-        #expect(!reducedKicked)
-        #expect(reduced.button.pose(at: 0.3) == DecorPose())
+        let springs = Mirror(reflecting: jiggle).children.filter { $0.value is DecorJiggle }.compactMap(\.label)
+        #expect(springs == ["notebook", "pencil", "eraser", "paper"])
+        #expect(jiggle.restTime == [jiggle.notebook, jiggle.pencil, jiggle.eraser, jiggle.paper].map(\.restTime).max())
     }
 }

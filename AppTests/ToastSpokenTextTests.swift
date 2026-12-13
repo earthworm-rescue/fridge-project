@@ -66,7 +66,9 @@ struct ToastSpokenTextTests {
         let labels = Self.accessibilityLabels(of: Toast(message: combined, actionTitle: "실행취소", action: {}))
         #expect(labels.contains("요리 9개를 담았어요. 99개가 다 차서 3개는 못 옮겼어요."), "\(labels)")
         // 앱의 토스트 알림은 모두 `Toast.announce` → 같은 `spokenText`를 거쳐요.
-        #expect(CountText.visible(combined) == Toast.spokenText(combined))
+        // 화면 글자는 두 줄(문장 끝 줄 바꿈), 읽는 글자는 한 줄로 이어서.
+        #expect(CountText.visible(combined) == "요리 9개를 담았어요.\n99개가 다 차서 3개는 못 옮겼어요.")
+        #expect(!Toast.spokenText(combined).contains("\n"))
     }
 
     @Test("직접 써서 추가할래요: 새 줄이 열리면 그 줄로, 99개가 차서 안 열리면 체크처럼 첫 새 줄까지 스크롤")

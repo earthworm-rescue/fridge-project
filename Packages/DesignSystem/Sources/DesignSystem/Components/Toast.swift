@@ -3,7 +3,7 @@ import SwiftUI
 /// `Toast` (Figma `814:1173`) — 화면 아래 짧은 알림 + 선택 동작.
 /// 어두운 둥근 네모(`Background.inverse`, 테두리 1pt `Border.strong`, 모서리 16, 안쪽 여백 12)에
 /// 아이콘 20 + 문구 18pt, 오른쪽에 분홍 알약 버튼(`Toast Action`, 높이 28).
-/// 폭은 내용에 맞추고 최소 160 · 최대 362, 넘치면 문구가 줄바꿈돼요.
+/// 폭은 내용에 맞추고 최소 160 · 최대 362, 넘치면 문구가 줄바꿈돼요. 두 문장이면 `Toast.sentences`로 문장 끝에서 줄을 바꿔요.
 /// 동작은 0~2개 — 예: `보러가기`, `실행취소` (실행취소를 남길지는 기획이 정해요).
 public struct Toast: View {
     /// 토스트 오른쪽 알약 버튼 하나.
@@ -42,14 +42,18 @@ public struct Toast: View {
                 icon?.view(symbolSize: 17)
                     .foregroundStyle(DSColor.Icon.inverse) // SF Symbol(미리보기용)만 칠해져요
                 HuggingWidth(max: 257) { // Figma 문구 최대 폭
-                    Text(message)
-                        .dsFont(DSFont.bodyLarge)
-                        .foregroundStyle(DSColor.Text.inverse)
-                        .fixedSize(horizontal: false, vertical: true)
-                        // 한 줄일 때도 Body Large 줄 높이 28 → 토스트 높이 52 (Figma, 디자인 QA 2026-12-07)
-                        .frame(minHeight: DSSize.s7)
-                        // 줄 바꿈용 단어 이음표(U+2060)는 VoiceOver에 넘기지 않아요 (QA 2026-12-13).
-                        .accessibilityLabel(Self.spokenText(message))
+                    // `lineSpacing`은 줄 사이에만 들어가요 → 첫 줄 위 · 마지막 줄 아래 반 간격을 채워
+                    // 줄마다 28이 되게 (두 줄 토스트 12 + 28×2 + 12 = 80, 디자인 QA 2026-12-13).
+                    LineBoxHeight(style: DSFont.bodyLarge) {
+                        Text(message)
+                            .dsFont(DSFont.bodyLarge)
+                            .foregroundStyle(DSColor.Text.inverse)
+                            .fixedSize(horizontal: false, vertical: true)
+                            // 줄 바꿈용 단어 이음표(U+2060)는 VoiceOver에 넘기지 않아요 (QA 2026-12-13).
+                            .accessibilityLabel(Self.spokenText(message))
+                    }
+                    // 한 줄일 때도 Body Large 줄 높이 28 → 토스트 높이 52 (Figma, 디자인 QA 2026-12-07)
+                    .frame(minHeight: DSSize.s7)
                 }
             }
             ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
@@ -76,10 +80,22 @@ public struct Toast: View {
 }
 
 public extension Toast {
-    /// VoiceOver가 읽을 토스트 문구 — 줄 바꿈을 막으려고 넣은 단어 이음표(U+2060, 앱 `CountText`)를 뺀 글자.
+    /// 문장 사이 줄 바꿈 — 두 문장 토스트는 첫 문장 끝에서 줄을 바꿔요 (사용자 결정 2026-12-13 "문장 끝에서 바꾸기").
+    nonisolated static let sentenceBreak = "\n"
+
+    /// 여러 문장을 한 토스트 문구로 — 문장마다 한 줄 (`sentenceBreak`). 빈 문장은 빼요.
+    /// 예: `sentences(["요리 3개를 담았어요.", "99개가 다 차서 2개는 못 옮겼어요."])` → 두 줄.
+    /// VoiceOver(`spokenText`)는 줄 바꿈 대신 띄어쓰기로 이어 읽어요.
+    nonisolated static func sentences(_ sentences: [String]) -> String {
+        sentences.filter { !$0.isEmpty }.joined(separator: sentenceBreak)
+    }
+
+    /// VoiceOver가 읽을 토스트 문구 — 줄 바꿈을 막으려고 넣은 단어 이음표(U+2060, 앱 `CountText`)를 빼고,
+    /// 문장 사이 줄 바꿈(`sentenceBreak`)은 띄어쓰기로 바꾼 글자 (한 문장씩 이어 읽게).
     /// 토스트 라벨과 알림(`announce`)이 같이 써요.
     nonisolated static func spokenText(_ message: String) -> String {
         message.replacingOccurrences(of: "\u{2060}", with: "")
+            .replacingOccurrences(of: sentenceBreak, with: " ")
     }
 
     /// 토스트를 띄울 때 VoiceOver로 문구를 바로 읽어 줘요 (이음표를 뺀 글자로). 앱의 모든 토스트 알림이 이 길을 써요.
@@ -136,6 +152,26 @@ private struct HuggingWidth: Layout {
     }
 }
 
+/// 여러 줄 글자를 Figma 줄 높이 칸(`lineHeight` × 줄 수)에 맞춰요.
+/// SwiftUI 글자 높이 = 줄 수 × 글꼴 줄 높이 + (줄 수 − 1) × `lineSpacing`이라 반 간격 둘(= `lineSpacing` 하나)이 모자라요.
+/// 그만큼 더하고, 화면 픽셀 반올림(1pt 미만)은 줄 높이 배수로 맞춰요. 글자는 칸 가운데에 놓여요.
+private struct LineBoxHeight: Layout {
+    let style: DSTextStyle
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let size = child.sizeThatFits(proposal)
+        let height = size.height + style.lineSpacing
+        let snapped = (height / style.lineHeight).rounded() * style.lineHeight
+        return CGSize(width: size.width, height: abs(height - snapped) < 1 ? snapped : height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                              proposal: ProposedViewSize(width: bounds.width, height: nil))
+    }
+}
+
 /// `Toast Action` — `Button/Text` Tinted · Small: 분홍 바탕 + 아래 2pt 그림자 테, 글자 14pt `Text.onTinted`.
 /// 그리는 높이 28, 누르는 영역 44.
 private struct ToastActionStyle: ButtonStyle {
@@ -168,6 +204,9 @@ private struct ToastActionStyle: ButtonStyle {
               actions: [.init("보러가기") {}, .init("실행취소") {}])
         Toast(message: "이미 추가한 재료예요.", icon: .icon(.checkCircle)) // Figma 1116:27737
         Toast(message: "토스트 메시지가 아주 길면 최대 폭 362에서 줄바꿈돼요. 이렇게요.", actionTitle: "실행취소") {}
+        // 두 문장: 첫 문장 끝에서 줄 바꿈 (식단표 담았어요 + 99개 꽉 참)
+        Toast(message: Toast.sentences(["요리 9개를 담았어요.", "99개가 다 차서 3개는 못 옮겼어요."]),
+              icon: .icon(.checkCircle), actionTitle: "실행취소") {}
     }
     .padding()
 }
