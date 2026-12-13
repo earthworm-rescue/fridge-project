@@ -386,8 +386,6 @@ enum MealStrokeJudge {
         case edit
         /// 키보드를 내려요(쓰던 줄 저장).
         case dismiss
-        /// 아무 일 없음.
-        case none
     }
 
     /// 글자 · 태그 끝에서 이만큼까지는 글자 · 태그를 누른 걸로 봐요 (손가락 끝 여유, 임시).
@@ -396,12 +394,14 @@ enum MealStrokeJudge {
     /// 줄 안 가로 자리 `x`(줄 왼쪽 끝 = 0)를 눌렀어요.
     /// - 이름 없는 빈 줄(태그만 있는 줄 포함)은 어디를 눌러도 그 줄에 써요.
     /// - 글자 · 태그(+ 여유 8)를 누르면 그 줄을 고쳐 써요.
-    /// - 그 오른쪽 남은 공간: 키보드가 올라와 있으면 내리고, 내려가 있으면 아무 일 없음 (연필 긋기와 덜 겹치게).
+    /// - 그 오른쪽 남은 공간: 키보드가 올라와 있으면 내려요(12-11 결정 그대로, 사용자 "지금처럼 내리기").
+    ///   키보드가 내려가 있으면 그 줄을 글자 끝에서 고쳐 써요 (사용자 결정 2026-12-13 "여백 눌렀을 때도 키보드 올라오게").
+    ///   그은 줄이면 화면이 "다 만든 요리는 고칠 수 없어요" 토스트를 띄워요 (`.edit`과 같은 길).
     static func rowTap(x: CGFloat, nameWidth: CGFloat, tagWidth: CGFloat?, isBlank: Bool, keyboardUp: Bool) -> RowTap {
         if isBlank { return .edit }
         let contentEnd = nameWidth + (tagWidth.map { MealRowLayout.tagGap + $0 } ?? 0)
         if x <= contentEnd + rowTapSlack { return .edit }
-        return keyboardUp ? .dismiss : .none
+        return keyboardUp ? .dismiss : .edit
     }
 }
 

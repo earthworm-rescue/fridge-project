@@ -334,8 +334,8 @@ struct MealPlanView: View {
             }
         }
         .contentShape(Rectangle())
-        // 글자 · 태그를 누르면 고쳐 쓰기, 그 오른쪽 빈 공간은 키보드가 올라와 있으면 내리기 · 아니면 아무 일 없음,
-        // 빈 줄은 어디를 눌러도 그 줄에 쓰기 (사용자 결정 2026-12-11, `MealStrokeJudge.rowTap`).
+        // 글자 · 태그를 누르면 고쳐 쓰기, 그 오른쪽 빈 공간은 키보드가 올라와 있으면 내리기(2026-12-11) · 내려가 있으면
+        // 글자 끝에서 고쳐 쓰기(2026-12-13, 그은 줄은 안내 토스트), 빈 줄은 어디를 눌러도 그 줄에 쓰기 (`MealStrokeJudge.rowTap`).
         .onTapGesture { location in rowTapped(entry, x: location.x) }
         .onDisappear { frames.frames[id] = nil; frames.tagWidths[id] = nil }
         .accessibilityElement(children: .ignore)
@@ -593,7 +593,6 @@ struct MealPlanView: View {
         case .edit where entry.isDone: showDoneLocked()
         case .edit: startEditing(entry)
         case .dismiss: tapBlank()
-        case .none: showsTooltip = false
         }
     }
 

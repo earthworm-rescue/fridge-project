@@ -25,6 +25,10 @@ struct MealEditorReset: Equatable {
 /// - **글자가 끊기지 않게**: 화면은 이 칸 하나를 줄 사이로 옮겨 써요(같은 뷰 ID). return · ⌫로 줄이 바뀌면 콜백이 돌려준
 ///   새 글자 · 커서를 **그 자리에서 바로** 칸에 넣어서, 화면이 다시 그려지기 전에 친 글자도 새 줄에 들어가요.
 /// - **태그가 글자 오른쪽에**: 칸 폭 = 글자(없으면 안내 글자) 폭이라, 바로 옆 태그가 글자 끝을 따라가요.
+/// - **⌫ 길게 누르기가 윗줄까지** (사용자 결정 2026-12-13): 칸 맨 앞에 보이지 않는 글자(`MealLineSentinel`)를 늘 둬서
+///   키보드가 빈 칸 · 맨 앞에서도 ⌫ 반복을 멈추지 않아요. 줄을 지우거나 합치면 같은 칸(같은 first responder)에 윗줄 글자를
+///   넣을 뿐이라 키보드 반복이 그대로 이어져 윗줄 글자를 지워요. 그래서 칸 글자 · 커서는 늘 `logicalText` · `characterSelection`
+///   (숨은 글자를 뺀 값)으로 읽고, 안내 글자는 UITextField 기본(글자가 완전히 비어야 보임) 대신 칸이 직접 그려요.
 ///
 /// 칸이 처음 화면(창)에 들어오는 순간 바로 포커스를 잡아요 (한 박자 늦게 주면 그 사이 친 글자가 사라져요 — B2).
 struct MealLineField: UIViewRepresentable {
@@ -65,6 +69,7 @@ struct MealLineField: UIViewRepresentable {
         field.accessibilityLabel = "요리 이름"
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.text = MealLineSentinel.shown("")
         field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         field.onBackspaceAtStart = { [weak coordinator = context.coordinator, weak field] in
             guard let coordinator, let field, let reset = coordinator.parent.onBackspaceAtStart() else { return }
@@ -80,11 +85,12 @@ struct MealLineField: UIViewRepresentable {
         let font = Self.scaledFont(DSFont.bodyLarge, traits: field.traitCollection)
         if field.font != font { field.font = font }
         let placeholderFont = Self.scaledFont(placeholderStyle, traits: field.traitCollection)
-        if field.attributedPlaceholder?.string != placeholder || field.placeholderFont != placeholderFont {
+        if field.placeholderLabel.attributedText?.string != placeholder || field.placeholderFont != placeholderFont {
             field.placeholderFont = placeholderFont
-            field.attributedPlaceholder = NSAttributedString(string: placeholder, attributes: [
+            field.placeholderLabel.attributedText = NSAttributedString(string: placeholder, attributes: [
                 .font: placeholderFont, .foregroundColor: UIColor(DSColor.Text.placeholder),
             ])
+            field.setNeedsLayout()
         }
         if coordinator.appliedToken != reset.token { coordinator.apply(reset, to: field) }
         // 처음 한 번만 포커스를 잡아요 (나중에 키보드를 내리면 다시 잡지 않아요).
@@ -93,7 +99,7 @@ struct MealLineField: UIViewRepresentable {
 
     /// 칸 크기: 폭 = 보이는 글자(비면 안내 글자) 폭 + 커서 자리, 제안 폭을 넘지 않음. 높이 = 그 글자 스타일 줄 높이.
     func sizeThatFits(_ proposal: ProposedViewSize, uiView field: Field, context: Context) -> CGSize? {
-        let shown = field.text ?? ""
+        let shown = field.logicalText
         let isPlaceholder = shown.isEmpty
         let font = (isPlaceholder ? field.placeholderFont : field.font) ?? .systemFont(ofSize: DSFont.bodyLarge.size)
         let width = ceil((isPlaceholder ? placeholder : shown).size(withAttributes: [.font: font]).width) + Self.caretSlack
@@ -120,7 +126,9 @@ struct MealLineField: UIViewRepresentable {
         func apply(_ reset: MealEditorReset, to field: Field) {
             appliedToken = reset.token
             if field.markedTextRange != nil { field.unmarkText() }
-            if field.text != reset.text { field.text = reset.text }
+            // 숨은 글자 + 새 글자. 같은 칸에 넣기만 해서 ⌫ 반복이 끊기지 않아요 (시뮬레이터 확인 2026-12-13).
+            let shown = MealLineSentinel.shown(reset.text)
+            if field.text != shown { field.text = shown }
             field.pendingCursor = reset.cursor
             if field.isFirstResponder { field.placeCursor() }
             field.invalidateIntrinsicContentSize()
@@ -129,15 +137,19 @@ struct MealLineField: UIViewRepresentable {
         @objc func editingChanged(_ field: UITextField) {
             // 30자 상한은 `shouldChangeCharactersIn`에서 막아요 (QA 버그 2). 여기서는 앞 30자로 자르지 않아요 —
             // 합쳐질 줄 알고 받은 자모가 안 합쳐져 넘쳤을 때만, 치기 전 글자 · 커서로 통째 되돌려요 (조합 중엔 안 건드려요).
+            guard let field = field as? Field else { return }
             if field.markedTextRange == nil, let snapshot = pendingSnapshot {
                 pendingSnapshot = nil
-                if (field.text ?? "").count > parent.maxLength, let field = field as? Field {
+                if field.logicalText.count > parent.maxLength {
                     field.text = snapshot.text
                     field.restoreSelection(utf16Offset: snapshot.cursor)
                     field.resetKeyboardComposition()
                 }
             }
-            let text = field.text ?? ""
+            // 모두 골라 지우기 · 바꾸기 · 실행취소로 숨은 글자가 빠지면 다시 넣어요 (한글 조합이 끝난 뒤).
+            if field.markedTextRange == nil { field.repairSentinel() }
+            field.updatePlaceholder()
+            let text = field.logicalText
             if parent.text != text { parent.text = text }
         }
 
@@ -149,7 +161,10 @@ struct MealLineField: UIViewRepresentable {
             let current = textField.text ?? ""
             guard let swiftRange = Range(range, in: current) else { return true }
             let result = current.replacingCharacters(in: swiftRange, with: string)
-            switch MealLineEditing.lengthDecision(current: current, replacement: string, result: result,
+            // 글자 수는 숨은 글자(`MealLineSentinel`)를 빼고 세요.
+            switch MealLineEditing.lengthDecision(current: MealLineSentinel.logical(current),
+                                                  replacement: MealLineSentinel.logical(string),
+                                                  result: MealLineSentinel.logical(result),
                                                   maxLength: parent.maxLength) {
             case .allow:
                 pendingSnapshot = nil
@@ -189,7 +204,9 @@ struct MealLineField: UIViewRepresentable {
 
         func textFieldDidChangeSelection(_ textField: UITextField) {
             guard let field = textField as? Field else { return }
-            if caretTracker.selectionChanged(text: textField.text ?? "", selection: field.characterSelection) {
+            // 커서 · 고른 범위가 숨은 글자 앞으로 가지 않게 (누르기 · 트랙패드 · 화살표 · 단어 지우기).
+            if field.clampSelectionAfterSentinel() { return }
+            if caretTracker.selectionChanged(text: field.logicalText, selection: field.characterSelection) {
                 DispatchQueue.main.async { [weak self] in self?.caretTracker.endTurn() }
             }
         }
@@ -212,28 +229,94 @@ struct MealLineField: UIViewRepresentable {
         var pendingCursor: Int?
         var placeholderFont: UIFont?
         var onBackspaceAtStart: (() -> Void)?
+        /// 안내 글자. 칸 글자가 숨은 글자만 있어도(진짜로는 빈 칸) 보여야 해서 UITextField 기본 안내 글자 대신 직접 그려요.
+        let placeholderLabel = UILabel()
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            placeholderLabel.isUserInteractionEnabled = false
+            placeholderLabel.isAccessibilityElement = false
+            addSubview(placeholderLabel)
+        }
+
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+        override var text: String? {
+            didSet { updatePlaceholder() }
+        }
+
+        /// 숨은 글자를 뺀 진짜 글자.
+        var logicalText: String { MealLineSentinel.logical(text ?? "") }
+
+        /// 커서가 갈 수 있는 가장 앞 자리 (숨은 글자 바로 뒤).
+        private var floorOffset: Int { MealLineSentinel.floorUTF16(text ?? "") }
+
+        override var accessibilityValue: String? {
+            get { logicalText.isEmpty ? placeholderLabel.attributedText?.string : logicalText }
+            set { super.accessibilityValue = newValue }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // UITextField 기본 안내 글자와 같은 자리 (글자 칸, 세로 가운데). `placeholderRect`는 기본 안내 글자가 없으면 0이라 안 써요.
+            placeholderLabel.frame = textRect(forBounds: bounds)
+        }
+
+        func updatePlaceholder() {
+            placeholderLabel.isHidden = !logicalText.isEmpty || markedTextRange != nil
+        }
 
         override func deleteBackward() {
-            // 한글 조합 중이거나 글자를 골랐으면 보통 ⌫. 빈 칸 · 맨 앞(고른 글자 없음)일 때만 줄 규칙.
-            if markedTextRange == nil, let range = selectedTextRange, range.isEmpty,
-               offset(from: beginningOfDocument, to: range.start) == 0 {
+            // 한글 조합 중이면 보통 ⌫(자모 지우기). 커서가 맨 앞(숨은 글자 바로 뒤, 고른 글자 없음)이면 줄 규칙 —
+            // 키보드가 ⌫ 반복을 멈추지 않고 계속 불러 줘요 (`MealLineSentinel`).
+            guard markedTextRange == nil, let range = selectedTextRange else { return super.deleteBackward() }
+            let floor = floorOffset
+            let start = offset(from: beginningOfDocument, to: range.start)
+            let end = offset(from: beginningOfDocument, to: range.end)
+            if end <= floor {
                 onBackspaceAtStart?()
                 return
             }
+            // 고른 범위(단어 지우기 등)가 숨은 글자까지 걸치면 숨은 글자는 남겨요.
+            if start < floor { select(utf16: floor..<end) }
             super.deleteBackward()
         }
 
-        /// 지금 커서 · 고른 범위 (글자 단위). 없으면 글자 끝.
+        /// 지금 커서 · 고른 범위 (진짜 글자 단위, 숨은 글자 뺌). 없으면 글자 끝.
         var characterSelection: Range<Int> {
             let current = text ?? ""
-            guard let range = selectedTextRange else { return current.count..<current.count }
-            func characters(_ position: UITextPosition) -> Int {
-                let utf16 = offset(from: beginningOfDocument, to: position)
-                let index = current.utf16.index(current.startIndex, offsetBy: min(max(utf16, 0), current.utf16.count))
-                return current.distance(from: current.startIndex, to: index)
-            }
-            let start = characters(range.start)
-            return start..<max(start, characters(range.end))
+            guard let range = selectedTextRange else { let end = logicalText.count; return end..<end }
+            let start = MealLineSentinel.characterOffset(utf16: offset(from: beginningOfDocument, to: range.start), in: current)
+            let end = MealLineSentinel.characterOffset(utf16: offset(from: beginningOfDocument, to: range.end), in: current)
+            return start..<max(start, end)
+        }
+
+        private func select(utf16 range: Range<Int>) {
+            guard let start = position(from: beginningOfDocument, offset: range.lowerBound),
+                  let end = position(from: beginningOfDocument, offset: range.upperBound) else { return }
+            selectedTextRange = textRange(from: start, to: end)
+        }
+
+        /// 커서 · 고른 범위가 숨은 글자 앞에 있으면 뒤로 옮겨요. 옮겼으면 `true`.
+        func clampSelectionAfterSentinel() -> Bool {
+            guard markedTextRange == nil, let range = selectedTextRange else { return false }
+            let floor = floorOffset
+            let start = offset(from: beginningOfDocument, to: range.start)
+            guard start < floor else { return false }
+            let end = offset(from: beginningOfDocument, to: range.end)
+            select(utf16: floor..<max(floor, end))
+            return true
+        }
+
+        /// 숨은 글자가 빠지거나 자리를 벗어났으면 진짜 글자 · 커서는 그대로 두고 다시 맞춰요.
+        func repairSentinel() {
+            let current = text ?? ""
+            guard MealLineSentinel.needsRepair(current) else { return }
+            let selection = characterSelection
+            text = MealLineSentinel.shown(MealLineSentinel.logical(current))
+            let shown = text ?? ""
+            select(utf16: MealLineSentinel.utf16Offset(character: selection.lowerBound, in: shown)
+                     ..< MealLineSentinel.utf16Offset(character: selection.upperBound, in: shown))
         }
 
         func restoreSelection(utf16Offset: Int) {
@@ -264,14 +347,10 @@ struct MealLineField: UIViewRepresentable {
             placeCursor()
         }
 
-        /// 커서를 `pendingCursor` 글자째(없으면 끝)에 놓아요.
+        /// 커서를 `pendingCursor` 글자째(없으면 끝)에 놓아요 (숨은 글자 뒤에서 셈).
         func placeCursor() {
-            let current = text ?? ""
-            let characters = min(pendingCursor ?? current.count, current.count)
-            let utf16 = String(current.prefix(characters)).utf16.count
-            if let position = position(from: beginningOfDocument, offset: utf16) {
-                selectedTextRange = textRange(from: position, to: position)
-            }
+            let utf16 = MealLineSentinel.utf16Offset(character: pendingCursor ?? logicalText.count, in: text ?? "")
+            select(utf16: utf16..<utf16)
         }
     }
 }
