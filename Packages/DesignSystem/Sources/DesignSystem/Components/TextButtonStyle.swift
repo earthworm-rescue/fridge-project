@@ -212,14 +212,14 @@ public struct TextButtonStyle: ButtonStyle {
                     }
                 }
             }
-            // Info = Flat · full · Medium (Default · Disabled) — 식단표 추천 요리 담기 '담은 요리' 버튼 (아이콘 24, 간격 0).
+            // Info = Flat · full · Medium (Default · Disabled) — 식단표 추천 요리 담기 '담은 요리' 버튼 (아이콘 24, 간격 `Spacing/1` 4).
             HStack(spacing: DSSpacing.s6) {
                 Button {} label: {
-                    HStack(spacing: 0) { DSIcon.memo.view(side: DSSize.s6); Text("담은요리・3") }
+                    HStack(spacing: DSSpacing.s1) { DSIcon.memo.view(side: DSSize.s6); Text("담은요리・3") }
                 }
                 .buttonStyle(TextButtonStyle(.info, size: .medium))
                 Button {} label: {
-                    HStack(spacing: 0) { DSIcon.memoMono.view(side: DSSize.s6); Text("담은요리") }
+                    HStack(spacing: DSSpacing.s1) { DSIcon.memoMono.view(side: DSSize.s6); Text("담은요리") }
                 }
                 .buttonStyle(TextButtonStyle(.info, size: .medium))
                 .disabled(true)
