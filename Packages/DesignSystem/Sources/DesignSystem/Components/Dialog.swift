@@ -113,6 +113,8 @@ struct DialogPresenter<Item: Equatable, DialogContent: View>: ViewModifier {
     @State private var shownItem: Item?
     @State private var coverPresented = false
     @State private var visible = false
+    /// 띄운 화면이 받는 글자 크기 (앱 상한 xLarge가 걸린 값).
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
         content
@@ -122,6 +124,9 @@ struct DialogPresenter<Item: Equatable, DialogContent: View>: ViewModifier {
                         DialogOverlay(onDismiss: onDismiss) { dialog(shownItem) }
                     }
                 }
+                // 덮개는 새 화면이라 바깥 글자 크기 상한(`dynamicTypeSize(...xLarge)`)을 물려받지 않고 기기 설정(AX5까지)을 따라요.
+                // 띄운 화면의 글자 크기를 그대로 넘겨 다른 화면과 같이 묶어요 (QA 2026-12-13 기존 문제).
+                .environment(\.dynamicTypeSize, dynamicTypeSize)
                 .opacity(visible ? 1 : 0)
                 .presentationBackground(.clear)
                 .onAppear { withAnimation(.easeOut(duration: dialogFadeDuration)) { visible = true } }
