@@ -229,7 +229,7 @@ struct MealStrokeJudgeTests {
 
     // MARK: 줄 누르기 (사용자 결정 2026-12-11 "빈 곳 넓히기")
 
-    @Test("글자 · 태그(+8)를 누르면 고쳐 쓰기, 오른쪽 빈 공간은 키보드가 있으면 내리기 · 없으면 아무 일 없음")
+    @Test("글자 · 태그(+8)를 누르면 고쳐 쓰기, 오른쪽 빈 공간은 키보드가 있으면 내리기 · 없으면 고쳐 쓰기")
     func rowTapRegions() {
         // 이름 100, 태그 70 → 글자 · 태그 끝 = 100 + 8 + 70 = 178, 여유 8 → 186.
         func tap(_ x: CGFloat, tag: CGFloat? = 70, blank: Bool = false, keyboard: Bool) -> MealStrokeJudge.RowTap {
@@ -239,7 +239,9 @@ struct MealStrokeJudgeTests {
         #expect(tap(150, keyboard: true) == .edit)      // 태그
         #expect(tap(186, keyboard: true) == .edit)      // 여유 끝
         #expect(tap(187, keyboard: true) == .dismiss)   // 오른쪽 빈 공간 + 키보드
-        #expect(tap(300, keyboard: false) == .none)     // 오른쪽 빈 공간, 키보드 없음
+        #expect(tap(300, keyboard: false) == .edit)     // 오른쪽 빈 공간, 키보드 없음 → 글자 끝에서 쓰기 (2026-12-13)
+        #expect(tap(187, keyboard: false) == .edit)
+        #expect(tap(120, tag: nil, keyboard: false) == .edit)
         #expect(tap(150, keyboard: false) == .edit)
         // 태그 없는 줄: 글자 끝 100 + 8.
         #expect(tap(108, tag: nil, keyboard: true) == .edit)

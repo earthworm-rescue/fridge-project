@@ -137,3 +137,45 @@ struct MealReturnCaretTracker {
         return caretBeforeTurn ?? current
     }
 }
+
+/// 입력 칸 맨 앞에 숨겨 두는 보이지 않는 글자 (⌫ 길게 누르기 — 사용자 결정 2026-12-13 "윗줄도 계속 지워지게").
+///
+/// 왜: 화면 키보드는 ⌫를 누르고 있는 동안 커서 **앞에 글자가 있을 때만** 반복해요. 칸이 비거나 커서가 맨 앞에 오면
+/// 반복을 멈춰서(시뮬레이터 확인: "미역국"을 누르고 있으면 국 · 역 · 미까지 지우고 끝, 빈 줄 ⌫ 규칙은 불리지도 않음)
+/// 줄을 지우거나 윗줄과 합친 뒤 윗줄 글자를 이어서 지울 수 없었어요 (`hasText`를 늘 `true`로 해도 같았어요).
+/// 그래서 칸 글자 맨 앞에 폭 0인 글자(U+200B) 하나를 늘 두고, 커서는 그 뒤로만 가게 해요. 키보드는 지울 글자가
+/// 있다고 보고 반복을 이어 가고, 그 글자 바로 뒤의 ⌫는 칸이 받아 빈 줄 · 맨 앞 ⌫ 규칙(`MealLineEditing.backspaceAtStart`)으로
+/// 돌려요. 그 글자는 화면 · 저장 · 글자 수 어디에도 들어가지 않아요(`logical`).
+enum MealLineSentinel {
+    static let mark = "\u{200B}"
+    /// `mark`의 UTF-16 길이 (커서 자리 계산용).
+    static let markUTF16 = mark.utf16.count
+
+    /// 칸에 넣을 글자 (맨 앞에 `mark`).
+    static func shown(_ logical: String) -> String { mark + logical }
+
+    /// 칸 글자에서 `mark`를 모두 뺀 진짜 글자.
+    static func logical(_ shown: String) -> String { shown.replacingOccurrences(of: mark, with: "") }
+
+    /// 칸 글자가 `mark` 하나로 시작하는 모양이 아니면 다시 맞춰야 해요 (모두 지우기 · 붙여넣기 · 실행취소 뒤).
+    static func needsRepair(_ shown: String) -> Bool {
+        !shown.hasPrefix(mark) || shown.components(separatedBy: mark).count != 2
+    }
+
+    /// 커서가 갈 수 있는 가장 앞 자리 (UTF-16). `mark`가 없으면 0.
+    static func floorUTF16(_ shown: String) -> Int { shown.hasPrefix(mark) ? markUTF16 : 0 }
+
+    /// 칸의 UTF-16 자리 → 진짜 글자에서 몇 번째 글자 뒤인지.
+    static func characterOffset(utf16 offset: Int, in shown: String) -> Int {
+        let clamped = min(max(offset, 0), shown.utf16.count)
+        let index = String.Index(utf16Offset: clamped, in: shown)
+        return logical(String(shown[..<index])).count
+    }
+
+    /// 진짜 글자에서 `characters`번째 글자 뒤 → 칸의 UTF-16 자리 (`mark` 뒤).
+    static func utf16Offset(character characters: Int, in shown: String) -> Int {
+        let text = logical(shown)
+        let prefix = String(text.prefix(min(max(characters, 0), text.count)))
+        return floorUTF16(shown) + prefix.utf16.count
+    }
+}
