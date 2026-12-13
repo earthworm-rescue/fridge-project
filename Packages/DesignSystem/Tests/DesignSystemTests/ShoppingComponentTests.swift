@@ -105,6 +105,14 @@ struct ShoppingComponentTests {
         #expect(hit.contains(CGPoint(x: 70, y: 28)))
         #expect(!hit.contains(CGPoint(x: 2, y: 2)))
     }
+
+    @Test("Date Field Tone: 식단표 border/info · text/info, 장보기 border/strong · text/primary")
+    func dateFieldTone() {
+        #expect(DateField.border(.info) == DSColor.Border.info)
+        #expect(DateField.caption(.info) == DSColor.Text.info)
+        #expect(DateField.border(.strong) == DSColor.Border.strong)
+        #expect(DateField.caption(.strong) == DSColor.Text.primary)
+    }
 }
 
 struct DropdownTestItem: Identifiable {

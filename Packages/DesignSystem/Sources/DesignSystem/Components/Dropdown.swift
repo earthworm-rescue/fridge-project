@@ -5,7 +5,7 @@ import SwiftUI
 /// - 항목 내용은 슬롯(`content`) — 쓰는 쪽이 그림 · 글자를 넘겨요. 검색 · 순서 규칙도 쓰는 쪽이 정해 `items`로 넘겨요.
 /// - 설정(`Dropdown.Configuration`): 최대 개수(기본 5), 칸 높이(기본 44, 44 미만은 44), 띄우는 방향(자동 · 아래 · 위).
 /// - 고르기 · VoiceOver(항목 읽기 · 몇 개 떴는지 알림)는 컴포넌트가 맡아요.
-/// - 틀: 세로, 간격 0, 폭은 가장 긴 칸에 맞춤(칸은 폭 채움), 바탕 `semantic/bg/subtle` 50% + 유리(탭 바와 같은 방식), 모서리 24, 넘침 자름.
+/// - 틀: 세로, 간격 0, 폭은 가장 긴 칸에 맞춤(칸은 폭 채움), 바탕 `semantic/bg/subtle` 20% + 유리 (Figma `Dropdown` `1704:33017` Glass)(탭 바와 같은 방식), 모서리 24, 넘침 자름.
 public struct Dropdown<Item: Identifiable, Content: View>: View {
     /// 코드 설정 (Figma 속성이 아니에요).
     public struct Configuration: Equatable, Sendable {
@@ -120,16 +120,16 @@ public struct DropdownItemStyle: ButtonStyle {
     }
 }
 
-/// 틀 바탕: `semantic/bg/subtle` 50% + 유리 (iOS 26+ Liquid Glass, 그 전은 `.ultraThinMaterial`) — 탭 바와 같은 방식.
+/// 틀 바탕: `semantic/bg/subtle` 20% + 유리 (Figma `Dropdown` `1704:33017` Glass) (iOS 26+ Liquid Glass, 그 전은 `.ultraThinMaterial`) — 탭 바와 같은 방식.
 struct DropdownGlass: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DSRadius.s6)
         if #available(iOS 26.0, *) {
-            shape.fill(DSColor.Background.subtle.opacity(0.5))
+            shape.fill(DSColor.Background.subtle.opacity(0.2))
                 .glassEffect(.regular, in: shape)
         } else {
             shape.fill(.ultraThinMaterial)
-                .overlay { shape.fill(DSColor.Background.subtle.opacity(0.5)) }
+                .overlay { shape.fill(DSColor.Background.subtle.opacity(0.2)) }
         }
     }
 }
@@ -170,6 +170,10 @@ struct DropdownAnchor<Item: Identifiable, ItemContent: View>: ViewModifier {
 
     private var count: Int { min(items.count, configuration.maxCount) }
 
+    private var resolvedListHeight: CGFloat {
+        listHeight > 0 ? listHeight : Dropdown<Item, ItemContent>.height(count: count, configuration: configuration)
+    }
+
     private var isAbove: Bool {
         let bottom = visibleBottom ?? (anchor.maxY + .greatestFiniteMagnitude)
         let height = listHeight > 0 ? listHeight : Dropdown<Item, ItemContent>.height(count: count, configuration: configuration)
@@ -181,13 +185,13 @@ struct DropdownAnchor<Item: Identifiable, ItemContent: View>: ViewModifier {
     func body(content anchorView: Content) -> some View {
         anchorView
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { anchor = $0 }
-            .overlay(alignment: isAbove ? .bottomLeading : .topLeading) {
+            // 기준 뷰 왼쪽 위에 놓고, 아래면 기준 뷰 높이만큼 · 위면 목록 높이만큼 옮겨요 (둘 다 잰 값).
+            .overlay(alignment: .topLeading) {
                 if !items.isEmpty {
                     Dropdown(items, configuration: configuration, itemLabel: itemLabel, onSelect: onSelect, content: content)
+                        .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
-                        .alignmentGuide(isAbove ? .bottom : .top) { dimensions in
-                            isAbove ? dimensions[.bottom] + anchor.height : dimensions[.top] - anchor.height
-                        }
+                        .offset(y: isAbove ? -resolvedListHeight : anchor.height)
                         .transition(.opacity)
                 }
             }

@@ -178,7 +178,7 @@ struct ShoppingView: View {
 
     private var topBar: some View {
         TopBar {
-            DateField(MealWeek.label(for: now), accessibilityLabel: MealWeek.accessibilityLabel(for: now))
+            DateField(MealWeek.label(for: now), accessibilityLabel: MealWeek.accessibilityLabel(for: now), tone: .strong)
         } trailing: {
             tidyButton
             IconButton(.plus, label: "재료 보기", style: .accent) { openSheet() }
@@ -222,6 +222,7 @@ struct ShoppingView: View {
                         listHeader
                         ReceiptDivider()
                         list
+                            .zIndex(1) // 추천 목록이 아래 구분선 · 그림 위에 떠요
                         ReceiptDivider()
                         ShoppingAsciiArt(index: ShoppingRules.asciiArtIndex(weekStart: MealWeek.start(of: now),
                                                                             count: ShoppingAsciiArt.count))
@@ -282,13 +283,13 @@ struct ShoppingView: View {
                 case .editor: editorRow
                 }
             }
-            if editing == nil {
-                if items.isEmpty {
-                    placeholderRow
-                } else if !isFull {
-                    newLineRow
-                }
+            if editing == nil, items.isEmpty {
+                placeholderRow
             }
+        }
+        // 마지막 줄 아래 빈 곳(구분선까지 16)을 누르면 새 줄 — 영수증 빈 곳 탭(`tapBlank`). 따로 줄을 두지 않아요 (Figma 줄 아래 바로 구분선).
+        .overlay(alignment: .bottom) {
+            if editing == nil, !items.isEmpty, !isFull { newLineRow }
         }
     }
 
@@ -399,14 +400,16 @@ struct ShoppingView: View {
         .accessibilityHint("두 번 탭하면 재료를 적어요")
     }
 
+    /// 마지막 줄 아래 16 (구분선 위) — 누르면 새 줄. VoiceOver "새 재료 적기".
     private var newLineRow: some View {
         Button { startNew() } label: {
             Color.clear
-                .frame(maxWidth: .infinity, minHeight: DSSize.s11)
+                .frame(maxWidth: .infinity)
+                .frame(height: Layout.rowSpacing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(height: ShoppingRow<EmptyView>.height)
+        .offset(y: Layout.rowSpacing)
         .accessibilityLabel("새 재료 적기")
     }
 
