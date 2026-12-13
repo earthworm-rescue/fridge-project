@@ -75,7 +75,9 @@ struct ToastSentenceBreakTests {
     func fitsTwoLinesOnIPhone17() {
         let twoLines = toastHeight("가.\n나.", width: 362)
         let oneLine = toastHeight("가.", width: 362)
-        #expect(twoLines > oneLine)
+        // Figma: 한 줄 12 + 28 + 12 = 52, 두 줄 12 + 28×2 + 12 = 80 (디자인 QA 2026-12-13)
+        #expect(oneLine == 52, "\(oneLine)")
+        #expect(twoLines == 80, "\(twoLines)")
         for item in twoSentenceMessages {
             #expect(toastHeight(item.message, width: 362) == twoLines, "\(CountText.visible(item.message))")
         }
@@ -84,6 +86,8 @@ struct ToastSentenceBreakTests {
     @Test("가장 좁은 폭(375pt 화면 → 토스트 335): 못 옮긴 수가 한 자리면 두 줄 그대로")
     func fitsTwoLinesOnSmallestWidth() {
         let twoLines = toastHeight("가.\n나.", width: 335)
+        #expect(twoLines == 80, "\(twoLines)")
+        #expect(toastHeight("가.", width: 335) == 52)
         for skipped in 1...9 {
             let message = MealPlanView.movedMessage(count: 99, extra: MealPlanView.movePartlyFullMessage(skipped: skipped))
             #expect(toastHeight(message, width: 335) == twoLines, "\(CountText.visible(message))")
