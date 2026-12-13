@@ -1,0 +1,362 @@
+import Foundation
+import SwiftData
+
+/// 장보기 영수증 줄을 넣고 · 바꾸고 · 지우는 규칙 (명세 `docs/features/shopping.md` 4 · 5장).
+/// - 한 장 = 한 주(월요일 시작, `MealWeek`). 지난 장은 지우지 않고 데이터로 남겨요 (1차에선 볼 수 없음).
+/// - 이름: 앞뒤 공백을 자르고 30자까지. 빈 줄도 남겨요 (메모장 — 식단표와 같음).
+/// - 한 장에 재료(이름 있는 줄) 99개 · 빈 줄까지 198줄 — 식단표 `MealPlanStore`와 같은 값 (4-8).
+@MainActor
+struct ShoppingStore {
+    let context: ModelContext
+    var calendar: Calendar = MealWeek.calendar()
+    var catalog: IngredientCatalog = .bundled
+
+    static let maxNameLength = MealPlanStore.maxNameLength
+    nonisolated static let maxItemsPerWeek = MealPlanStore.maxDishesPerWeek
+    nonisolated static let maxLinesPerWeek = MealPlanStore.maxLinesPerWeek
+
+    enum ShoppingError: Error, Equatable {
+        case pageFull
+    }
+
+    /// 지운 줄을 되돌릴 때 쓰는 값 (실행취소 토스트) — 같은 id · 같은 자리 · 같은 상태 · 같은 선 모양.
+    struct RemovedItem: Equatable, Sendable {
+        let id: UUID
+        let ingredientKey: String?
+        let name: String
+        let addedAt: Date
+        let weekKey: String
+        let weekStart: Date
+        let order: Double
+        let isBought: Bool
+        let boughtAt: Date?
+        let strokeSeed: Int?
+        let storedAt: Date?
+        let importedFromID: UUID?
+    }
+
+    // MARK: 규칙
+
+    static func normalizedName(_ raw: String) -> String {
+        MealPlanStore.normalizedName(raw)
+    }
+
+    /// 이름 있는 줄만 세요 (NEED · 99 상한).
+    static func counts(_ item: ShoppingItem) -> Bool { !item.name.isEmpty }
+
+    static func itemCount(_ list: [ShoppingItem]) -> Int { list.filter(counts).count }
+
+    static func isFull(_ list: [ShoppingItem]) -> Bool {
+        itemCount(list) >= maxItemsPerWeek || list.count >= maxLinesPerWeek
+    }
+
+    /// 세는 데 쓰는 모양 (`ShoppingRules.quantity` · `tidyCount`).
+    static func countRows(_ list: [ShoppingItem], catalog: IngredientCatalog = .bundled) -> [ShoppingRules.CountRow] {
+        list.map {
+            ShoppingRules.CountRow(isNamed: counts($0), isBought: $0.isBought, isStored: $0.isStored,
+                                   hasCategory: ShoppingRules.space(of: $0.ingredientKey, in: catalog) != nil)
+        }
+    }
+
+    /// 저장할 재료 키 (4-2): 추천 목록에서 고른 키가 있고 이름이 그 재료 이름 그대로면 그 키,
+    /// 아니면 똑같은 이름 찾기(공백 · 끝 괄호 빼고). 못 찾으면 nil.
+    static func resolvedKey(name: String, picked: String?, catalog: IngredientCatalog = .bundled) -> String? {
+        let name = normalizedName(name)
+        guard !name.isEmpty else { return nil }
+        if let picked, let ingredient = catalog.ingredient(forKey: picked), ingredient.name == name {
+            return picked
+        }
+        return ShoppingRules.exactMatch(name, in: catalog)?.key
+    }
+
+    // MARK: 읽기
+
+    func weekKey(for date: Date) -> String { MealWeek.key(for: date, calendar: calendar) }
+
+    /// `date`가 속한 주의 줄, 적은 순서.
+    func items(inWeekOf date: Date = .now) -> [ShoppingItem] {
+        items(weekKey: weekKey(for: date))
+    }
+
+    func items(weekKey: String) -> [ShoppingItem] {
+        let descriptor = FetchDescriptor<ShoppingItem>(
+            predicate: #Predicate { $0.weekKey == weekKey },
+            sortBy: [SortDescriptor(\.order), SortDescriptor(\.addedAt)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    func item(id: UUID) -> ShoppingItem? {
+        var descriptor = FetchDescriptor<ShoppingItem>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    // MARK: 옛 기록 옮기기
+
+    /// 2026-12-14 전 `다 썼어요`로 담긴 줄(`weekKey` 빈 값)을 담은 날의 주에 넣어요 (임시 — 미정 기록).
+    /// 순서는 담은 시각 순. 여러 번 불러도 한 번만 바뀌어요.
+    func migrateLegacy() {
+        let descriptor = FetchDescriptor<ShoppingItem>(
+            predicate: #Predicate { $0.weekKey == "" },
+            sortBy: [SortDescriptor(\.addedAt)]
+        )
+        guard let legacy = try? context.fetch(descriptor), !legacy.isEmpty else { return }
+        for item in legacy {
+            let key = weekKey(for: item.addedAt)
+            item.weekKey = key
+            item.weekStart = MealWeek.start(of: item.addedAt, calendar: calendar)
+            item.order = (items(weekKey: key).filter { $0.id != item.id }.map(\.order).max() ?? -1) + 1
+            item.name = Self.normalizedName(item.name)
+        }
+        try? context.save()
+    }
+
+    // MARK: 쓰기
+
+    /// 이번 주 장에 한 줄 넣어요. `after`가 있으면 그 줄 바로 아래, 없으면 맨 아래.
+    /// 키는 `resolvedKey` (고른 키 또는 똑같은 이름).
+    @discardableResult
+    func add(name: String, pickedKey: String? = nil, after: ShoppingItem? = nil,
+             at date: Date = .now) throws -> ShoppingItem {
+        let list = items(inWeekOf: date)
+        guard list.count < Self.maxLinesPerWeek else { throw ShoppingError.pageFull }
+        let name = Self.normalizedName(name)
+        if !name.isEmpty, Self.itemCount(list) >= Self.maxItemsPerWeek { throw ShoppingError.pageFull }
+        let order: Double
+        if let after, let index = list.firstIndex(where: { $0.id == after.id }) {
+            let next = list.dropFirst(index + 1).first(where: { $0.order > after.order })
+            order = next.map { (after.order + $0.order) / 2 } ?? after.order + 1
+        } else {
+            order = (list.map(\.order).max() ?? -1) + 1
+        }
+        let item = ShoppingItem(ingredientKey: Self.resolvedKey(name: name, picked: pickedKey, catalog: catalog),
+                                name: name, addedAt: date, weekKey: weekKey(for: date),
+                                weekStart: MealWeek.start(of: date, calendar: calendar), order: order)
+        context.insert(item)
+        try context.save()
+        return item
+    }
+
+    /// 줄 다시 쓰기. 이름이 바뀌면 분류를 다시 찾아요 (4-2 "고쳐 쓰면 다시 찾아요").
+    func update(_ item: ShoppingItem, name: String, pickedKey: String? = nil, at date: Date = .now) throws {
+        let name = Self.normalizedName(name)
+        if item.name.isEmpty, !name.isEmpty, Self.itemCount(items(weekKey: item.weekKey)) >= Self.maxItemsPerWeek {
+            throw ShoppingError.pageFull
+        }
+        let key = Self.resolvedKey(name: name, picked: pickedKey, catalog: catalog)
+        guard name != item.name || key != item.ingredientKey else { return }
+        item.name = name
+        item.ingredientKey = key
+        item.updatedAt = date
+        try context.save()
+    }
+
+    /// 쓰는 중인 줄을 그 자리에서 저장 (식단표 `saveDraft`와 같음). 새 줄은 글자가 있을 때만 맨 아래에 넣어요.
+    @discardableResult
+    func saveDraft(_ item: ShoppingItem?, name: String, pickedKey: String? = nil,
+                   at date: Date = .now) throws -> ShoppingItem? {
+        if let item {
+            try update(item, name: name, pickedKey: pickedKey, at: date)
+            return item
+        }
+        guard !Self.normalizedName(name).isEmpty else { return nil }
+        return try add(name: name, pickedKey: pickedKey, at: date)
+    }
+
+    /// 연필 · `샀음`으로 긋기(true), 실행취소 · VoiceOver "안 산 걸로"(false). 넣은 줄 · 빈 줄은 바꾸지 않아요.
+    func setBought(_ item: ShoppingItem, _ bought: Bool, at date: Date = .now) throws {
+        guard item.isBought != bought, !item.isStored, Self.counts(item) else { return }
+        item.isBought = bought
+        item.boughtAt = bought ? date : nil
+        item.strokeSeed = bought ? Int.random(in: 0..<Int(Int32.max)) : nil
+        item.updatedAt = date
+        try context.save()
+    }
+
+    @discardableResult
+    func delete(_ item: ShoppingItem) throws -> RemovedItem {
+        let removed = RemovedItem(
+            id: item.id, ingredientKey: item.ingredientKey, name: item.name, addedAt: item.addedAt,
+            weekKey: item.weekKey, weekStart: item.weekStart, order: item.order, isBought: item.isBought,
+            boughtAt: item.boughtAt, strokeSeed: item.strokeSeed, storedAt: item.storedAt,
+            importedFromID: item.importedFromID)
+        context.delete(item)
+        try context.save()
+        return removed
+    }
+
+    @discardableResult
+    func restore(_ removed: RemovedItem, at date: Date = .now) throws -> ShoppingItem {
+        let item = ShoppingItem(ingredientKey: removed.ingredientKey, name: removed.name, addedAt: removed.addedAt,
+                                weekKey: removed.weekKey, weekStart: removed.weekStart, order: removed.order,
+                                importedFromID: removed.importedFromID)
+        item.id = removed.id
+        item.isBought = removed.isBought
+        item.boughtAt = removed.boughtAt
+        item.strokeSeed = removed.strokeSeed
+        item.storedAt = removed.storedAt
+        item.updatedAt = date
+        context.insert(item)
+        try context.save()
+        return item
+    }
+
+    // MARK: 담기 (4-3)
+
+    /// `재료 보기` 시트의 `Added`: 이번 주 장에 아직 안 그은 같은 재료가 있음.
+    func unboughtKeys(inWeekOf date: Date = .now) -> Set<String> {
+        Set(items(inWeekOf: date).filter { !$0.isBought }.compactMap(\.ingredientKey))
+    }
+
+    struct AddResult: Equatable {
+        let insertedIDs: [UUID]
+        /// 99개가 다 차서 못 넣은 수.
+        let skipped: Int
+    }
+
+    /// 고른 재료를 고른 순서대로 넣어요 — 자리는 식단표 담기와 같은 규칙(`MealPlanStore.insertionOrders`, 마지막 적힌 줄 아래).
+    @discardableResult
+    func addIngredients(_ keys: [String], at date: Date = .now) throws -> AddResult {
+        let list = items(inWeekOf: date)
+        let ingredients = keys.compactMap { catalog.ingredient(forKey: $0) }
+        let orders = MealPlanStore.insertionOrders(
+            rows: list.map { (order: $0.order, named: Self.counts($0)) }, count: ingredients.count,
+            maxDishes: Self.maxItemsPerWeek, maxLines: Self.maxLinesPerWeek)
+        let key = weekKey(for: date)
+        let start = MealWeek.start(of: date, calendar: calendar)
+        var ids: [UUID] = []
+        for (offset, order) in orders.enumerated() {
+            let ingredient = ingredients[offset]
+            let item = ShoppingItem(ingredientKey: ingredient.key, name: Self.normalizedName(ingredient.name),
+                                    addedAt: date.addingTimeInterval(Double(offset) / 1000),
+                                    weekKey: key, weekStart: start, order: order)
+            context.insert(item)
+            ids.append(item.id)
+        }
+        if !orders.isEmpty { try context.save() }
+        return AddResult(insertedIDs: ids, skipped: ingredients.count - orders.count)
+    }
+
+    /// 내 주방 `다 썼어요` → `장보기 목록에 추가하고 삭제` (결정 ⑦): 이번 주 장에 안 그은 같은 재료가 있으면 그대로,
+    /// 없으면 맨 아래에 한 줄. 99개가 차 있으면 넣지 않아요 (임시). 저장은 부르는 쪽이 해요.
+    func insertFromKitchen(ingredientKey: String?, name: String, at date: Date = .now) {
+        let list = items(inWeekOf: date)
+        if let ingredientKey, list.contains(where: { !$0.isBought && $0.ingredientKey == ingredientKey }) { return }
+        let name = Self.normalizedName(name)
+        guard !Self.isFull(list), !name.isEmpty else { return }
+        context.insert(ShoppingItem(ingredientKey: ingredientKey, name: name, addedAt: date,
+                                    weekKey: weekKey(for: date),
+                                    weekStart: MealWeek.start(of: date, calendar: calendar),
+                                    order: (list.map(\.order).max() ?? -1) + 1))
+    }
+
+    // MARK: 정리 (4-6)
+
+    /// 정리 한 번의 되돌리기 값.
+    struct TidyResult: Equatable {
+        struct Change: Equatable {
+            let itemID: UUID
+            /// 새로 만든 내 주방 재료 (되돌리면 지워요).
+            let createdOwnedID: UUID?
+            /// 양을 채운 재료와 전 양 (되돌리면 전 양으로).
+            let filledOwnedID: UUID?
+            let previousPercent: Int?
+            let previousUpdatedAt: Date?
+        }
+        let changes: [Change]
+        var count: Int { changes.count }
+    }
+
+    /// 이번 주 장의 그었고 · 안 넣었고 · 분류 있는 줄을 내 주방에 넣어요. 묻지 않아요.
+    /// 그 공간에 같은 재료가 있으면 양을 100으로 (양념이면 그대로).
+    @discardableResult
+    func tidy(at date: Date = .now) throws -> TidyResult {
+        let inventory = KitchenInventory(context: context, catalog: catalog)
+        var changes: [TidyResult.Change] = []
+        for item in items(inWeekOf: date) where item.isBought && !item.isStored && Self.counts(item) {
+            guard let key = item.ingredientKey, let home = inventory.home(of: key) else { continue }
+            if let existing = inventory.items(in: home.space).first(where: { $0.ingredientKey == key }) {
+                let previous = existing.amountPercent
+                let previousUpdatedAt = existing.updatedAt
+                if home.space.tracksAmount, existing.amountPercent != Amount.defaultPercent {
+                    existing.setAmountPercent(Amount.defaultPercent)
+                    existing.updatedAt = date
+                }
+                changes.append(.init(itemID: item.id, createdOwnedID: nil, filledOwnedID: existing.id,
+                                     previousPercent: previous, previousUpdatedAt: previousUpdatedAt))
+            } else {
+                guard let created = try inventory.add(ingredientKey: key, to: home.space,
+                                                      compartmentKey: home.compartment, at: date) else { continue }
+                changes.append(.init(itemID: item.id, createdOwnedID: created.id, filledOwnedID: nil,
+                                     previousPercent: nil, previousUpdatedAt: nil))
+            }
+            item.storedAt = date
+            item.updatedAt = date
+        }
+        try context.save()
+        return TidyResult(changes: changes)
+    }
+
+    /// 정리 실행취소: 새로 만든 재료는 지우고, 양을 채운 재료는 전 양으로, 줄은 안 넣은 걸로.
+    func undoTidy(_ result: TidyResult, at date: Date = .now) throws {
+        for change in result.changes {
+            if let id = change.createdOwnedID, let owned = owned(id: id) {
+                context.delete(owned)
+            }
+            if let id = change.filledOwnedID, let owned = owned(id: id) {
+                owned.setAmountPercent(change.previousPercent)
+                owned.updatedAt = change.previousUpdatedAt ?? date
+            }
+            if let item = item(id: change.itemID) {
+                item.storedAt = nil
+                item.updatedAt = date
+            }
+        }
+        try context.save()
+    }
+
+    private func owned(id: UUID) -> OwnedItem? {
+        var descriptor = FetchDescriptor<OwnedItem>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    // MARK: 지난주 가져오기 (4-7) — 데이터만. 바텀시트 화면은 체크 목록 줄(새 컴포넌트) 디자인 · OK 뒤에 만들어요.
+
+    /// 이번 주로 아직 안 가져온 지난주의 남은 줄 (안 그은 줄 + 그었지만 안 넣은 줄, 지난주 순서). 빈 줄 · 넣은 줄은 빼요.
+    func pendingLastWeekItems(now: Date = .now) -> [ShoppingItem] {
+        let lastWeekKey = weekKey(for: MealWeek.previousStart(of: now, calendar: calendar))
+        let imported = Set(items(inWeekOf: now).compactMap(\.importedFromID))
+        return items(weekKey: lastWeekKey).filter { Self.counts($0) && !$0.isStored && !imported.contains($0.id) }
+    }
+
+    /// 시트를 띄울 때: 이번 주 장이 비고(이름 있는 줄 0개) 지난주 남은 줄이 있을 때. 닫은 주인지는 화면이 따로 봐요.
+    func canImportLastWeek(now: Date = .now) -> Bool {
+        Self.itemCount(items(inWeekOf: now)) == 0 && !pendingLastWeekItems(now: now).isEmpty
+    }
+
+    /// 고른 지난주 줄을 이번 주 맨 아래로 복사 (이름 · 키 · 그은 상태 · 선 모양 유지). 99개 넘는 줄은 안 넣어요.
+    @discardableResult
+    func importLastWeek(ids: Set<UUID>? = nil, now: Date = .now) throws -> [ShoppingItem] {
+        let pending = pendingLastWeekItems(now: now).filter { ids?.contains($0.id) ?? true }
+        let current = items(inWeekOf: now)
+        let room = max(0, min(Self.maxItemsPerWeek - Self.itemCount(current), Self.maxLinesPerWeek - current.count))
+        guard !pending.isEmpty, room > 0 else { return [] }
+        var order = (current.map(\.order).max() ?? -1) + 1
+        var inserted: [ShoppingItem] = []
+        for source in pending.prefix(room) {
+            let item = ShoppingItem(ingredientKey: source.ingredientKey, name: source.name, addedAt: now,
+                                    weekKey: weekKey(for: now), weekStart: MealWeek.start(of: now, calendar: calendar),
+                                    order: order, importedFromID: source.id)
+            item.isBought = source.isBought
+            item.boughtAt = source.boughtAt
+            item.strokeSeed = source.strokeSeed
+            context.insert(item)
+            inserted.append(item)
+            order += 1
+        }
+        try context.save()
+        return inserted
+    }
+}
