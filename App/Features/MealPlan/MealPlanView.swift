@@ -400,11 +400,21 @@ struct MealPlanView: View {
         return parts.joined(separator: ", ")
     }
 
-    /// 빈 장 첫 줄 안내 (Figma `Round/Headline` 20/32, `text/placeholder`).
+    /// 빈 장 첫 줄 안내 글 스타일 (사용자 결정 2026-12-14 "18 유지"):
+    /// 키보드가 없을 때 `Round/Headline` 20/32 (Figma `식단표/메인/빈화면`), 키보드가 올라오면 `Round/Body Large` 18/28
+    /// (Figma `식단표/메인/빈화면_키보드` `657:24662` — 줄 칸 높이는 32 그대로, 글자 28이 가운데).
+    static func emptyPagePromptStyle(keyboardUp: Bool) -> DSTextStyle {
+        keyboardUp ? DSFont.bodyLarge : DSFont.headline
+    }
+
+    /// 빈 장 첫 줄 칸 높이 — 키보드가 있든 없든 32 (Figma 두 화면 모두 `Row` 높이 32, 안내 글이 18로 줄어도 줄 자리는 그대로).
+    static var emptyPagePromptRowHeight: CGFloat { DSFont.headline.lineHeight }
+
+    /// 빈 장 첫 줄 안내 (키보드 없음, `text/placeholder`).
     private var placeholderRow: some View {
         Button { startNew() } label: {
             Text(Layout.placeholder)
-                .dsFont(DSFont.headline)
+                .dsFont(Self.emptyPagePromptStyle(keyboardUp: false))
                 .foregroundStyle(DSColor.Text.placeholder)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading) // 높이 32 = `dsFont` 줄 높이 칸
@@ -434,14 +444,14 @@ struct MealPlanView: View {
             MealLineField(text: $draft,
                           reset: editorReset,
                           placeholder: prompt ?? "요리 이름",
-                          placeholderStyle: prompt == nil ? DSFont.bodyLarge : DSFont.headline,
+                          placeholderStyle: prompt == nil ? DSFont.bodyLarge : Self.emptyPagePromptStyle(keyboardUp: true),
                           onReturn: { submit(selection: $0) },
                           onBackspaceAtStart: backspaceAtStart,
                           onFocusChange: focusChanged)
             if let weekday = draftWeekday { weekdayTag(weekday) }
         }
         .frame(maxWidth: .infinity,
-               minHeight: prompt == nil ? MealRow<EmptyView>.height : DSFont.headline.lineHeight,
+               minHeight: prompt == nil ? MealRow<EmptyView>.height : Self.emptyPagePromptRowHeight,
                alignment: .leading)
         // 쓰는 줄의 글자 · 태그 오른쪽 빈 공간을 누르면 키보드를 내려요 (다른 적은 줄과 같아요). 입력 칸은 UIKit이라 칸 안 누르기는 칸이 받아요.
         .contentShape(Rectangle())
