@@ -163,6 +163,8 @@ public enum DSColor {
         public static let indicator = Primitive.orange500  // semantic/bg
         public static let dim = Color(hex: 0x000000, opacity: 0.5)  // semantic/bg
         public static let dimSheet = Primitive.black50  // semantic/bg
+        public static let inversePressed = Primitive.black  // semantic/bg
+        public static let infoPressed = Primitive.cyan400  // semantic/bg
     }
 
     public enum Border {

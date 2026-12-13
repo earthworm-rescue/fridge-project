@@ -7,8 +7,8 @@ import SwiftUI
 /// - Filled: 바탕 `Background.filled` · 눌림 `filledPressed` + 아래 테 `Shadow.filled`, 글자 `Text.primary`.
 /// - Plain: 바탕 없음 (눌림만 `Background.subtlePressed`), 글자 `Text.primary`.
 /// - Info: 바탕 `Background.info`(primitive/cyan/300), 글자 `Text.onInfo`(primitive/cyan/800),
-///   눌림 `Background.infoStrong`(primitive/cyan/400) (결정 2026-12-14, 사용자 Figma `1707:33467`).
-/// - Inverse: 바탕 `Background.inverse`(gray/900), 눌림 `Background.inverseStrong`(black — 누르면 더 진해짐), 글자 `Text.inverse`
+///   눌림 `Background.infoPressed`(`bg/info-pressed` = primitive/cyan/400) (결정 2026-12-14, 사용자 Figma `1707:33467` `State=Pressed`).
+/// - Inverse: 바탕 `Background.inverse`(gray/900), 눌림 `Background.inversePressed`(`bg/inverse-pressed` = black — 누르면 더 진해짐, Figma `1707:33477`), 글자 `Text.inverse`
 ///   (결정 2026-12-14, 사용자 Figma `1707:33477`). 장보기 위 바 `정리・n` (`1696:32863`).
 /// 비활성: 바탕 있는 Style(Tinted·Filled·Info·Inverse)은 바탕 `Background.disabled`, Extrude 테는 `Shadow.neutral`, 글자는 모두 `Text.onDisabled`.
 ///
@@ -173,10 +173,10 @@ public struct TextButtonStyle: ButtonStyle {
             return isEnabled && pressed ? DSColor.Background.subtlePressed : nil
         case .info:
             guard isEnabled else { return DSColor.Background.disabled }
-            return pressed ? DSColor.Background.infoStrong : DSColor.Background.info
+            return pressed ? DSColor.Background.infoPressed : DSColor.Background.info
         case .inverse:
             guard isEnabled else { return DSColor.Background.disabled }
-            return pressed ? DSColor.Background.inverseStrong : DSColor.Background.inverse
+            return pressed ? DSColor.Background.inversePressed : DSColor.Background.inverse
         }
     }
 

@@ -81,17 +81,17 @@ struct ShoppingComponentTests {
         #expect(abs(size(paper).height - (12 + 1 + 16 + 1 + 40)) < 0.5)
     }
 
-    @Test("Button/Text Inverse: 바탕 bg/inverse · 눌림 bg/inverse-strong · 글자 text/inverse, Flat · Full, 비활성 회색")
+    @Test("Button/Text Inverse: 바탕 bg/inverse · 눌림 bg/inverse-pressed · 글자 text/inverse, Flat · Full, 비활성 회색")
     func inverseButton() {
         typealias S = TextButtonStyle
         #expect(S.background(.inverse, pressed: false, isEnabled: true) == DSColor.Background.inverse)
-        #expect(S.background(.inverse, pressed: true, isEnabled: true) == DSColor.Background.inverseStrong)
+        #expect(S.background(.inverse, pressed: true, isEnabled: true) == DSColor.Background.inversePressed)
         #expect(S.background(.inverse, pressed: false, isEnabled: false) == DSColor.Background.disabled)
         #expect(S.foreground(.inverse, isEnabled: true) == DSColor.Text.inverse)
         #expect(S.rim(.inverse, isEnabled: true) == nil)
         let style = S(.inverse, size: .medium)
         #expect(style.type == .flat && style.radius == .full)
-        #expect(S.background(.info, pressed: true, isEnabled: true) == DSColor.Background.infoStrong)
+        #expect(S.background(.info, pressed: true, isEnabled: true) == DSColor.Background.infoPressed)
     }
 
     @Test("수정테이프: 100×64 그림, 닿는 점은 테이프 끝(왼쪽 아래), 누르는 모양은 몸통")
