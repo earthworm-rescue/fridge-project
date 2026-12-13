@@ -20,6 +20,8 @@ struct MealStationeryLayer<Card: View>: View {
     /// 화면 아래 끝에서 연필 · 지우개 틀 아래 끝까지.
     let pencilBottom: CGFloat
     let eraserBottom: CGFloat
+    /// 연필 위의 두 번째 도구 — 식단표 지우개(기본) · 장보기 수정테이프. 둘 다 닿는 점을 `onEraserMove`로 알려요.
+    var secondTool: StationeryTool.Kind = .eraser
     /// 연필 · 지우개를 끌기 시작했어요.
     var onToolStart: () -> Void = {}
     /// 이번 끌기에서 연필 끝이 지나간 길(`.global`)을 받아, 선을 시작했으면 그릴 점들(시작 점 ~ 지금)을 돌려줘요.
@@ -71,10 +73,10 @@ struct MealStationeryLayer<Card: View>: View {
                 .padding(.trailing, DSSpacing.s6)
                 .padding(.bottom, pencilBottom)
                 .zIndex(dragging == .pencil ? 3 : 0)
-            tool(.eraser, offset: $eraserOffset, rest: $eraserRest)
+            tool(secondTool, offset: $eraserOffset, rest: $eraserRest)
                 .padding(.trailing, DSSpacing.s6)
                 .padding(.bottom, eraserBottom)
-                .zIndex(dragging == .eraser ? 3 : 1)
+                .zIndex(dragging == secondTool ? 3 : 1)
             card()
                 .zIndex(2)
         }
@@ -108,14 +110,14 @@ struct MealStationeryLayer<Card: View>: View {
                                                                      height: start.offset.height + value.translation.height))
                         switch kind {
                         case .pencil: movePencil(to: point)
-                        case .eraser: onEraserMove(point)
+                        case .eraser, .correctionTape: onEraserMove(point)
                         }
                     }
                     .onEnded { _ in
                         guard dragging == kind else { return }
                         switch kind {
                         case .pencil: endPencil()
-                        case .eraser: onEraserEnd()
+                        case .eraser, .correctionTape: onEraserEnd()
                         }
                         dragging = nil
                         dragStart = nil
@@ -167,7 +169,7 @@ struct MealStationeryLayer<Card: View>: View {
 
     /// 연필 끝 / 지우개 닿는 점 (`.global`).
     private func contactPoint(_ kind: StationeryTool.Kind, rest: CGRect, translation: CGSize) -> CGPoint {
-        let local = kind == .pencil ? StationeryTool.pencilTip : StationeryTool.eraserContact
+        let local = StationeryTool.contact(kind)
         return CGPoint(x: rest.minX + local.x + translation.width, y: rest.minY + local.y + translation.height)
     }
 
