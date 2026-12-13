@@ -101,7 +101,7 @@ public struct ProgressCounter: View {
             .foregroundStyle(DSColor.Text.inverse)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .frame(width: DSSize.s6, height: DSFont.monoLabel.lineHeight)
+            .frame(width: DSSize.s6)
     }
 }
 

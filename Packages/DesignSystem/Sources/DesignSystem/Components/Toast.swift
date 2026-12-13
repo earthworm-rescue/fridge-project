@@ -42,18 +42,14 @@ public struct Toast: View {
                 icon?.view(symbolSize: 17)
                     .foregroundStyle(DSColor.Icon.inverse) // SF Symbol(미리보기용)만 칠해져요
                 HuggingWidth(max: 257) { // Figma 문구 최대 폭
-                    // `lineSpacing`은 줄 사이에만 들어가요 → 첫 줄 위 · 마지막 줄 아래 반 간격을 채워
-                    // 줄마다 28이 되게 (두 줄 토스트 12 + 28×2 + 12 = 80, 디자인 QA 2026-12-13).
-                    LineBoxHeight(style: DSFont.bodyLarge) {
-                        Text(message)
-                            .dsFont(DSFont.bodyLarge)
-                            .foregroundStyle(DSColor.Text.inverse)
-                            .fixedSize(horizontal: false, vertical: true)
-                            // 줄 바꿈용 단어 이음표(U+2060)는 VoiceOver에 넘기지 않아요 (QA 2026-12-13).
-                            .accessibilityLabel(Self.spokenText(message))
-                    }
-                    // 한 줄일 때도 Body Large 줄 높이 28 → 토스트 높이 52 (Figma, 디자인 QA 2026-12-07)
-                    .frame(minHeight: DSSize.s7)
+                    // 줄마다 Body Large 줄 높이 28 (`dsFont` 줄 높이 칸) → 한 줄 12 + 28 + 12 = 52 (Figma, 디자인 QA 2026-12-07),
+                    // 두 줄 12 + 28×2 + 12 = 80 (디자인 QA 2026-12-13).
+                    Text(message)
+                        .dsFont(DSFont.bodyLarge)
+                        .foregroundStyle(DSColor.Text.inverse)
+                        .fixedSize(horizontal: false, vertical: true)
+                        // 줄 바꿈용 단어 이음표(U+2060)는 VoiceOver에 넘기지 않아요 (QA 2026-12-13).
+                        .accessibilityLabel(Self.spokenText(message))
                 }
             }
             ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
@@ -149,26 +145,6 @@ private struct HuggingWidth: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
-    }
-}
-
-/// 여러 줄 글자를 Figma 줄 높이 칸(`lineHeight` × 줄 수)에 맞춰요.
-/// SwiftUI 글자 높이 = 줄 수 × 글꼴 줄 높이 + (줄 수 − 1) × `lineSpacing`이라 반 간격 둘(= `lineSpacing` 하나)이 모자라요.
-/// 그만큼 더하고, 화면 픽셀 반올림(1pt 미만)은 줄 높이 배수로 맞춰요. 글자는 칸 가운데에 놓여요.
-private struct LineBoxHeight: Layout {
-    let style: DSTextStyle
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let child = subviews.first else { return .zero }
-        let size = child.sizeThatFits(proposal)
-        let height = size.height + style.lineSpacing
-        let snapped = (height / style.lineHeight).rounded() * style.lineHeight
-        return CGSize(width: size.width, height: abs(height - snapped) < 1 ? snapped : height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading,
-                              proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 

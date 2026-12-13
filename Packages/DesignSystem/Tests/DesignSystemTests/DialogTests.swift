@@ -15,10 +15,14 @@ struct DialogTests {
         #expect(abs(size.height - 224) < 0.5, "높이 \(size.height)")
     }
 
-    @Test("문구 위아래 반줄 여백 = (32 − 글꼴 기본 줄 높이) / 2")
-    func messageHalfLeading() throws {
-        let font = try #require(DSFont.headline.uiFont)
-        #expect(abs(Dialog.messageVerticalPadding - (32 - font.lineHeight) / 2) < 0.01)
-        #expect(Dialog.messageVerticalPadding > 0)
+    @Test("문구 칸 = 줄 수 × 32 (반줄 여백은 `dsFont` 줄 높이 칸이 맡아요, 2026-12-13 — 예전 `messageVerticalPadding` 대신)")
+    func messageLineBox() {
+        let message = Text("재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?")
+            .dsFont(DSFont.headline)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: Dialog.width - DSSpacing.s6 * 2)
+        let size = UIHostingController(rootView: message).sizeThatFits(in: CGSize(width: 402, height: 874))
+        #expect(size.height == 64, "높이 \(size.height)")
     }
 }

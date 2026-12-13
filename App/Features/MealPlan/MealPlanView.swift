@@ -407,7 +407,7 @@ struct MealPlanView: View {
                 .dsFont(DSFont.headline)
                 .foregroundStyle(DSColor.Text.placeholder)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: DSFont.headline.lineHeight, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading) // 높이 32 = `dsFont` 줄 높이 칸
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1031,8 +1031,7 @@ struct MealPlanView: View {
                 .dsFont(DSFont.bodyLarge)
                 .lineLimit(1)
                 .hidden()
-                .padding(.horizontal, MealArrivalHighlight.overhang)
-                .frame(height: MealRow<EmptyView>.height)
+                .padding(.horizontal, MealArrivalHighlight.overhang) // 높이 28 = `dsFont` 줄 높이 칸 (`MealRow.height`)
                 .background(MealArrivalHighlight.color, in: RoundedRectangle(cornerRadius: DSRadius.s1))
                 .offset(x: -MealArrivalHighlight.overhang)
                 .opacity(arrivalLit ? 1 : 0)

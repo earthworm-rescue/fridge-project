@@ -54,11 +54,9 @@ public struct DateField: View {
             Text("Date.")
                 .dsFont(DSFont.monoCaption)
                 .foregroundStyle(DSColor.Text.info)
-                .frame(height: DSFont.monoCaption.lineHeight)
             Text(value)
                 .dsFont(DSFont.headline)
                 .foregroundStyle(DSColor.Text.primary)
-                .frame(height: DSFont.headline.lineHeight)
         }
         .lineLimit(1)
         .fixedSize()

@@ -29,7 +29,6 @@ public struct Tag: View {
                 .dsFont(DSFont.caption)
                 .foregroundStyle(DSColor.Text.secondary)
                 .lineLimit(1)
-                .frame(height: DSFont.caption.lineHeight)
         }
         .padding(.horizontal, DSSpacing.s2)
         .padding(.vertical, DSSpacing.s1)

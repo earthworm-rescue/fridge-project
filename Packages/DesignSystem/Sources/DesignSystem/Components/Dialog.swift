@@ -8,8 +8,6 @@ import SwiftUI
 public struct Dialog: View {
     /// Figma 고정 폭 320. Size 토큰에 320이 없어 (Figma도 변수 없이 고정 폭) 여기 한 곳에 둬요.
     public static let width: CGFloat = 320
-    /// 문구 위아래 반줄 여백 — `Round/Headline` 줄 높이 32와 글꼴 기본 줄 높이의 차이를 반씩.
-    static var messageVerticalPadding: CGFloat { DSFont.headline.lineSpacing / 2 }
 
     let message: String
     let primaryTitle: String
@@ -35,9 +33,7 @@ public struct Dialog: View {
                 .dsFont(DSFont.headline)
                 .foregroundStyle(DSColor.Text.primary)
                 .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                // Figma 줄 높이 32: `lineSpacing`은 줄 사이에만 들어가서, 위아래에 절반씩 더해 줄마다 32가 되게 해요 (`Tooltip`과 같은 방법).
-                .padding(.vertical, Self.messageVerticalPadding)
+                .fixedSize(horizontal: false, vertical: true) // 줄마다 32 (`dsFont` 줄 높이 칸)
             VStack(spacing: DSSpacing.s2) {
                 Button(action: onPrimary) {
                     HStack(spacing: DSSpacing.s1) {
