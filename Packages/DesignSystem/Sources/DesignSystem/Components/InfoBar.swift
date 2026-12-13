@@ -71,6 +71,9 @@ public struct InfoBar<MoveControl: View>: View {
                 .fill(DSColor.Background.default)
                 .shadow(color: DSColor.Shadow.neutral, radius: DSSpacing.s4, y: DSSpacing.s1)
         )
+        // 바는 늘 내용 높이예요. 큰 글자에서 제목 줄(`minHeight` 48)도 내용이 더 커지면 세로로 줄어들 수 있어,
+        // 잴 때와 놓을 때 높이가 다르면 아래에 붙인 자리(`ignoresSafeArea`)가 어긋나요 (QA 2026-12-13 버그 1).
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

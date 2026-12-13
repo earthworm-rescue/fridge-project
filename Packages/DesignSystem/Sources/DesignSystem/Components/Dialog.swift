@@ -8,8 +8,6 @@ import SwiftUI
 public struct Dialog: View {
     /// Figma 고정 폭 320. Size 토큰에 320이 없어 (Figma도 변수 없이 고정 폭) 여기 한 곳에 둬요.
     public static let width: CGFloat = 320
-    /// 문구 위아래 반줄 여백 — `Round/Headline` 줄 높이 32와 글꼴 기본 줄 높이의 차이를 반씩.
-    static var messageVerticalPadding: CGFloat { DSFont.headline.lineSpacing / 2 }
 
     let message: String
     let primaryTitle: String
@@ -35,9 +33,7 @@ public struct Dialog: View {
                 .dsFont(DSFont.headline)
                 .foregroundStyle(DSColor.Text.primary)
                 .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                // Figma 줄 높이 32: `lineSpacing`은 줄 사이에만 들어가서, 위아래에 절반씩 더해 줄마다 32가 되게 해요 (`Tooltip`과 같은 방법).
-                .padding(.vertical, Self.messageVerticalPadding)
+                .fixedSize(horizontal: false, vertical: true) // 줄마다 32 (`dsFont` 줄 높이 칸)
             VStack(spacing: DSSpacing.s2) {
                 Button(action: onPrimary) {
                     HStack(spacing: DSSpacing.s1) {
@@ -117,6 +113,8 @@ struct DialogPresenter<Item: Equatable, DialogContent: View>: ViewModifier {
     @State private var shownItem: Item?
     @State private var coverPresented = false
     @State private var visible = false
+    /// 띄운 화면이 받는 글자 크기 (앱 상한 xLarge가 걸린 값).
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
         content
@@ -126,6 +124,9 @@ struct DialogPresenter<Item: Equatable, DialogContent: View>: ViewModifier {
                         DialogOverlay(onDismiss: onDismiss) { dialog(shownItem) }
                     }
                 }
+                // 덮개는 새 화면이라 바깥 글자 크기 상한(`dynamicTypeSize(...xLarge)`)을 물려받지 않고 기기 설정(AX5까지)을 따라요.
+                // 띄운 화면의 글자 크기를 그대로 넘겨 다른 화면과 같이 묶어요 (QA 2026-12-13 기존 문제).
+                .environment(\.dynamicTypeSize, dynamicTypeSize)
                 .opacity(visible ? 1 : 0)
                 .presentationBackground(.clear)
                 .onAppear { withAnimation(.easeOut(duration: dialogFadeDuration)) { visible = true } }

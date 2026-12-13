@@ -130,6 +130,10 @@ public struct TextButtonStyle: ButtonStyle {
             .padding(.horizontal, size.horizontalPadding)
             .padding(.vertical, size.verticalPadding)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: size.height)
+            // 큰 글자에서 글자 칸 + 위아래 여백이 최소 높이보다 커지면 `minHeight` 틀이 세로로 늘었다 줄었다 해요
+            // (제안 높이에 따라 44 ~ 47). 그러면 같은 화면이 잴 때와 놓을 때 높이가 달라 정보 바가 아래에서 뜨고
+            // (QA 2026-12-13 버그 1), 좁은 창에서는 글자가 잘려요 ('장보기 목록에 추…'). 늘 내용 높이를 써요.
+            .fixedSize(horizontal: false, vertical: true)
             .background {
                 if let rim = rimColor {
                     shape.fill(rim).offset(y: pressed ? 0 : size.rimHeight)

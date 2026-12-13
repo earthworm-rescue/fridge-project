@@ -37,7 +37,6 @@ public struct MealRow<TagContent: View>: View {
                 .foregroundStyle(DSColor.Text.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(height: Self.height)
                 .overlay(alignment: .topLeading) {
                     if let strikeSeed {
                         HandDrawnStroke(.strike(seed: strikeSeed))

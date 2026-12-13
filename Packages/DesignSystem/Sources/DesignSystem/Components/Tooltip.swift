@@ -60,8 +60,6 @@ public struct Tooltip: View {
                 .foregroundStyle(DSColor.Text.inverseSubtle)
                 .frame(maxWidth: Self.maxTextWidth, alignment: .leading)
                 .fixedSize(horizontal: true, vertical: true)
-                // Figma 줄 높이 28: `lineSpacing`은 줄 사이에만 들어가서, 위아래에 절반씩 더해 줄마다 28이 되게 해요.
-                .padding(.vertical, DSFont.bodyLarge.lineSpacing / 2)
         }
         .padding(DSSpacing.s4)
         .background(RoundedRectangle(cornerRadius: DSRadius.s4).fill(DSColor.Background.inverse))
