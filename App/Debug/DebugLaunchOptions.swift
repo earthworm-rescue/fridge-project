@@ -31,7 +31,7 @@ import SwiftData
 /// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
 /// - `-mealSeed <list|lastWeek|full|fullDone|blanks|long>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
 ///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 99줄(`maxDishesPerWeek`), `fullDone` = 99줄 중 앞 88줄은 그은 줄(카운터 두 자리 수 확인용), `blanks` = 요리 90개 + 사이사이 빈 줄 7개(99개 상한 확인용), `long` = 30자 이름 한 줄.
-/// - `-resetMealTips`: 식단표 첫 툴팁 · 가져오기 카드 닫음 기록을 지워요.
+/// - `-resetMealTips`: 식단표 첫 툴팁 · 가져오기 카드 기록(× · 가져오기 · 요리 저장)을 지워요.
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
 /// - `-dishPickerSeed <수>`: 요리 카드 고르기의 섞는 순서를 그 씨앗으로 고정해요 (화면 캡처용).
 /// - `-dishPickerPreadd <수>`: 요리 추천을 열 때 앞에서부터 그 수만큼 미리 담아 둬요 (선택한 메뉴 보기 · 줄 상한 확인용).
@@ -114,16 +114,12 @@ enum DebugLaunchOptions {
             let defaults = UserDefaults.standard
             defaults.removeObject(forKey: MealPlanTooltipRecord.key)
             defaults.removeObject(forKey: DishPickerIntroRecord.key)
-            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(MealImportCardDismissal.keyPrefix)
-                || key.hasPrefix(MealImportCardOffer.keyPrefix) {
-                defaults.removeObject(forKey: key)
-            }
+            MealImportCardRecord(defaults: defaults).removeAll()
         }
         guard let seed = value(after: "-mealSeed") else { return }
-        // 시드로 장을 새로 만들면 "새 주에 탭을 처음 여는 것"으로 봐요 — 가져오기 카드 기회를 다시 줘요 (QA 재현용).
-        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(MealImportCardOffer.keyPrefix) {
-            UserDefaults.standard.removeObject(forKey: key)
-        }
+        // 시드로 장을 새로 만들면 가져오기 카드 기록(× · 가져오기 · 요리 저장)도 처음으로 돌려요 (QA 재현용).
+        // 시드가 이번 주에 요리를 넣으면 공책이 열릴 때 다시 "요리 저장"으로 기록돼요.
+        MealImportCardRecord().removeAll()
         let store = MealPlanStore(context: context)
         let now = Date.now
         let lastWeek = MealWeek.previousStart(of: now).addingTimeInterval(3600)

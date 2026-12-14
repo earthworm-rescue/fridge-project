@@ -297,7 +297,7 @@ struct MealPlanStore {
     }
 
     /// 가져오기 카드를 보일지 (사용자 결정 2026-12-11): **이번 주 장이 비어 있고** 지난주에 안 그은 줄이 있을 때만.
-    /// 카드를 닫았는지는 화면이 따로 봐요 (`MealImportCardDismissal`).
+    /// 그 주 카드가 끝났는지(× · 가져오기 · 요리 저장)는 화면이 따로 봐요 (`MealImportCardRecord`).
     func canImportLastWeek(now: Date = .now) -> Bool {
         Self.isBlankPage(entries(inWeekOf: now)) && !pendingLastWeekEntries(now: now).isEmpty
     }
@@ -310,6 +310,7 @@ struct MealPlanStore {
 
     /// 요리(이름 있는 줄)가 하나도 없는 장이면 남은 빈 줄을 모두 지워 처음처럼 완전히 빈 장으로 돌려요
     /// (사용자 결정 2026-12-14 "요리를 다 지워 빈 줄만 남은 장은 처음처럼"). 요리가 하나라도 있으면 아무것도 안 해요.
+    /// 키보드를 닫을 때, 그리고 키보드 없이(지우개 · 줄 밀기 · VoiceOver) 지운 뒤 불러요 (2026-12-14 "모두 추천대로").
     /// 지운 줄 수를 돌려줘요.
     @discardableResult
     func clearBlankPage(inWeekOf date: Date = .now) throws -> Int {
