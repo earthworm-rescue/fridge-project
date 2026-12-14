@@ -312,9 +312,9 @@ struct MealPlanStoreTests {
         #expect(!MealPlanStore.isBlankPage(store.entries(inWeekOf: now)))
         #expect(!store.canImportLastWeek(now: now))
         try store.delete(named)
-        // 가져오면 빈 줄 아래에 붙고, 그다음엔 카드가 없어요.
+        // 가져오면 남은 빈 줄은 먼저 지워져 가져온 요리만 남고 (사용자 결정 2026-12-14), 그다음엔 카드가 없어요.
         #expect(try store.importLastWeek(now: now).map(\.name) == ["카레"])
-        #expect(store.entries(inWeekOf: now).map(\.name) == ["", "", "카레"])
+        #expect(store.entries(inWeekOf: now).map(\.name) == ["카레"])
         #expect(!store.canImportLastWeek(now: now))
     }
 

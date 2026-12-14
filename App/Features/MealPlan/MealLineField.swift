@@ -37,7 +37,7 @@ struct MealLineField: UIViewRepresentable {
     var reset: MealEditorReset
     /// 비었을 때 회색 안내 글자.
     var placeholder: String
-    /// 안내 글자 스타일 (빈 장 첫 줄은 `Round/Headline`, 다른 줄은 `Round/Body Large`).
+    /// 안내 글자 스타일 (기본 `Round/Body Large` — 키보드가 올라온 빈 장 첫 줄도 18/28, 사용자 결정 2026-12-14).
     var placeholderStyle: DSTextStyle = DSFont.bodyLarge
     var maxLength: Int = MealPlanStore.maxNameLength
     /// return. 커서 · 고른 범위(글자 단위, 한글 조합은 끝낸 뒤)를 받아요. 칸 글자가 바뀌면(다음 줄 · 두 줄로 나누기)

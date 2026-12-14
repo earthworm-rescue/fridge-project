@@ -112,11 +112,16 @@ enum DebugLaunchOptions {
             let defaults = UserDefaults.standard
             defaults.removeObject(forKey: MealPlanTooltipRecord.key)
             defaults.removeObject(forKey: DishPickerIntroRecord.key)
-            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(MealImportCardDismissal.keyPrefix) {
+            for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(MealImportCardDismissal.keyPrefix)
+                || key.hasPrefix(MealImportCardOffer.keyPrefix) {
                 defaults.removeObject(forKey: key)
             }
         }
         guard let seed = value(after: "-mealSeed") else { return }
+        // 시드로 장을 새로 만들면 "새 주에 탭을 처음 여는 것"으로 봐요 — 가져오기 카드 기회를 다시 줘요 (QA 재현용).
+        for key in UserDefaults.standard.dictionaryRepresentation().keys where key.hasPrefix(MealImportCardOffer.keyPrefix) {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
         let store = MealPlanStore(context: context)
         let now = Date.now
         let lastWeek = MealWeek.previousStart(of: now).addingTimeInterval(3600)
