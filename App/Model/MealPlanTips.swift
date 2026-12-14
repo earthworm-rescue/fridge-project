@@ -1,40 +1,41 @@
 import Foundation
 
-/// '지난주 요리 가져오기' 카드를 닫은 주 (사용자 결정 2026-12-11: 닫으면 그 주엔 다시 안 나와요).
+/// '지난주 요리 가져오기' 카드가 그 주에 끝났는지 (사용자 결정 2026-12-14 "모두 추천대로", `docs/decisions.md` 89aae9a).
+/// 끝나는 때: 카드의 ×를 누름 · 가져오기를 누름 · 그 주 장에 요리(이름 있는 줄)가 한 번이라도 저장됨.
+/// 끝나기 전에는 그 주에 식단표 탭을 열 때마다(다른 탭에 갔다 오거나 앱을 다시 켜도) 빈 장이고 가져올 요리가 있으면 카드를 보여요.
+/// 끝난 뒤에는 요리를 다 지워 빈 장이 돼도 다시 안 떠요.
 /// (임시) 기기 `UserDefaults`에만 저장해요 — iCloud로 다른 기기와 맞추지 않아요. 키는 주마다 하나라 쌓여도 작아요.
-struct MealImportCardDismissal {
+struct MealImportCardRecord {
     var defaults: UserDefaults = .standard
 
-    static let keyPrefix = "mealPlan.importCardDismissed."
+    static let keyPrefix = "mealPlan.importCardDone."
+    /// 전 기록(×로 닫음, 2026-12-11) — 이미 닫은 주는 그대로 끝난 걸로 봐요.
+    static let legacyDismissedPrefix = "mealPlan.importCardDismissed."
+    /// 전 기록(첫 방문만, 2026-12-14 main 2e40391) — 이제 안 써요. 디버그 초기화에서 함께 지워요.
+    static let legacyOfferedPrefix = "mealPlan.importCardOffered."
+    static let allPrefixes = [keyPrefix, legacyDismissedPrefix, legacyOfferedPrefix]
 
-    func isDismissed(weekKey: String) -> Bool {
-        defaults.bool(forKey: Self.keyPrefix + weekKey)
+    func isFinished(weekKey: String) -> Bool {
+        defaults.bool(forKey: Self.keyPrefix + weekKey) || defaults.bool(forKey: Self.legacyDismissedPrefix + weekKey)
     }
 
-    func dismiss(weekKey: String) {
+    /// ×, 가져오기, 요리 저장 때 불러요.
+    func finish(weekKey: String) {
         defaults.set(true, forKey: Self.keyPrefix + weekKey)
     }
-}
 
-/// '지난주 요리 가져오기' 카드를 그 주에 이미 보여 줄 차례가 지났는지 (사용자 결정 2026-12-14: **새 주에 식단표 탭을 처음 열 때만**).
-/// 그 주에 탭을 처음 여는 순간 한 번 판단하고 기록해요 — 그때 빈 장이고 가져올 요리가 있으면 카드를 띄우고, 아니면 그 주엔 끝.
-/// 같은 주에 탭을 다시 열거나 앱을 다시 켜도 다시 판단하지 않아요 (임시 — `docs/decisions.md` 미정).
-/// 띄운 카드는 그 방문 동안 ×, 가져오기, 요리 적기 전까지 남아요. (임시) 기기 `UserDefaults`.
-struct MealImportCardOffer {
-    var defaults: UserDefaults = .standard
-
-    static let keyPrefix = "mealPlan.importCardOffered."
-
-    func wasOffered(weekKey: String) -> Bool {
-        defaults.bool(forKey: Self.keyPrefix + weekKey)
+    /// 장을 볼 때 부르기: 요리가 한 줄이라도 있으면 끝으로 기록해요. 끝났는지를 돌려줘요.
+    @MainActor @discardableResult
+    func note(page: [MealPlanEntry], weekKey: String) -> Bool {
+        if !MealPlanStore.isBlankPage(page) { finish(weekKey: weekKey) }
+        return isFinished(weekKey: weekKey)
     }
 
-    /// 탭을 열 때 부르기: 이 주에 처음이면 기록하고 `canImport`(빈 장 · 가져올 요리 있음 · 닫지 않음)를 돌려줘요.
-    /// 두 번째부터는 늘 false.
-    func consume(weekKey: String, canImport: Bool) -> Bool {
-        guard !wasOffered(weekKey: weekKey) else { return false }
-        defaults.set(true, forKey: Self.keyPrefix + weekKey)
-        return canImport
+    /// 기록을 모두 지워요 (디버그 `-mealSeed` · `-resetMealTips`).
+    func removeAll() {
+        for key in defaults.dictionaryRepresentation().keys where Self.allPrefixes.contains(where: key.hasPrefix) {
+            defaults.removeObject(forKey: key)
+        }
     }
 }
 

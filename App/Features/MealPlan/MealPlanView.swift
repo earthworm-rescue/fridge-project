@@ -40,10 +40,9 @@ struct MealPlanView: View {
 
     @State private var showsTooltip = false
     @AppStorage(MealPlanTooltipRecord.key) private var tooltipShown = false
-    @State private var importDismissed = false
-    /// 이번 방문에 가져오기 카드를 띄웠는지 — 새 주에 탭을 처음 열 때만 켜지고(`MealImportCardOffer`), 요리를 적으면 꺼져
-    /// 그 뒤 다 지워도 다시 안 떠요 (사용자 결정 2026-12-14).
-    @State private var importOffered = false
+    /// 이 주의 가져오기 카드가 끝났는지 (× · 가져오기 · 요리 저장, `MealImportCardRecord`). 끝나기 전엔 탭을 열 때마다
+    /// · 다 지우고 닫은 뒤에도 빈 장이면 카드가 보여요 (사용자 결정 2026-12-14 "모두 추천대로").
+    @State private var importFinished = true
     @State private var importCardHeight: CGFloat = GuideCard<EmptyView, EmptyView, EmptyView>.minHeight
 
     /// 줄 이름 글자 자리 (`.global`) — 연필 · 지우개 판정용. 바뀔 때마다 다시 그릴 필요가 없어서 관찰하지 않는 상자에 둬요.
@@ -167,10 +166,8 @@ struct MealPlanView: View {
             }
         }
         .onAppear {
-            importDismissed = MealImportCardDismissal().isDismissed(weekKey: weekKey)
-            // 지난주 가져오기는 새 주에 탭을 처음 열 때만 (사용자 결정 2026-12-14). 그 주 첫 방문에 한 번 판단해요.
-            importOffered = MealImportCardOffer().consume(
-                weekKey: weekKey, canImport: !importDismissed && store.canImportLastWeek(now: now))
+            // 탭을 열 때마다 다시 봐요 — 장에 요리가 있으면 그 주 카드는 끝 (사용자 결정 2026-12-14).
+            importFinished = MealImportCardRecord().note(page: entries, weekKey: weekKey)
             // 설치 후 처음 들어오면 공책 대신 요리 추천부터 (한 번만, 사용자 결정 2026-12-12).
             if DishPickerIntroRecord().consume() {
                 openPicker(animated: false)
@@ -193,9 +190,10 @@ struct MealPlanView: View {
         .onChange(of: draft) { _, new in
             if !new.isEmpty { showsTooltip = false }
         }
-        // 요리가 한 줄이라도 장에 들어가면 이번 방문의 가져오기 카드는 끝 — 다 지워도 다시 안 떠요 (사용자 결정 2026-12-14).
+        // 요리가 한 줄이라도 장에 저장되면 그 주 가져오기 카드는 끝 — 다 지워도 다시 안 떠요 (사용자 결정 2026-12-14).
+        // 쓰는 중인 글자는 저장 전이라 안 세요 — 쳤다가 다 지우고 닫으면 카드가 다시 보여요.
         .onChange(of: MealPlanStore.isBlankPage(entries)) { _, blank in
-            if !blank { importOffered = false }
+            if !blank { importFinished = MealImportCardRecord().note(page: entries, weekKey: weekKey) }
         }
         // 앱이 뒤로 가면(비활성 · 백그라운드) 쓰던 줄을 그 자리에서 저장해요 — 키보드는 그대로 (사용자 결정 2026-12-11).
         .onChange(of: scenePhase) { _, phase in
@@ -507,13 +505,13 @@ struct MealPlanView: View {
     }
 
     private var showsImportCard: Bool {
-        Self.showsImportCard(offered: importOffered, dismissed: importDismissed, page: entries,
-                             canImport: store.canImportLastWeek(now: now))
+        Self.showsImportCard(finished: importFinished, page: entries, canImport: store.canImportLastWeek(now: now))
     }
 
-    /// 가져오기 카드를 보일지: 이번 방문에 띄웠고(새 주 첫 방문) · 닫지 않았고 · 아직 빈 장이고 · 가져올 요리가 있을 때.
-    static func showsImportCard(offered: Bool, dismissed: Bool, page: [MealPlanEntry], canImport: Bool) -> Bool {
-        offered && !dismissed && MealPlanStore.isBlankPage(page) && canImport
+    /// 가져오기 카드를 보일지: 그 주 카드가 안 끝났고(× · 가져오기 · 요리 저장 전) · 빈 장이고 · 가져올 요리가 있을 때.
+    /// (쓰는 중엔 연필 · 지우개 · 카드 층을 통째로 숨겨요.)
+    static func showsImportCard(finished: Bool, page: [MealPlanEntry], canImport: Bool) -> Bool {
+        !finished && MealPlanStore.isBlankPage(page) && canImport
     }
 
     private var bottomDecor: some View {
@@ -954,6 +952,7 @@ struct MealPlanView: View {
         // 칸의 모습(흐림)은 그대로 둬요 — 줄이 사라지는 0.2초 동안 글자가 다시 보이지 않게 (d8b1d73).
         for id in ids { eraseBoard.remove(id) }
         guard !removed.isEmpty else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tidyBlankPage() }
         show(MealToast(erasing: removed))
     }
 
@@ -970,7 +969,22 @@ struct MealPlanView: View {
         guard let removed = try? store.delete(entry) else { return }
         rowFrames.frames[entry.id] = nil
         eraseBoard.remove(entry.id)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tidyBlankPage() }
         show(MealToast(undoing: [.deleted(removed)]))
+    }
+
+    /// 키보드 없이(지우개 · 줄 밀기 삭제 · VoiceOver 삭제) 지운 뒤: 요리가 하나도 안 남았으면 빈 줄을 모두 지워 처음 빈 장(안내 글)으로
+    /// (사용자 결정 2026-12-14 "모두 추천대로", 키보드를 닫을 때와 같은 규칙). 실행취소는 지운 요리만 되돌려요 — 정리한 빈 줄은 안 돌아와요.
+    private func tidyBlankPage() {
+        _ = Self.tidyAfterDelete(in: store, now: now, editing: editing != nil)
+    }
+
+    /// 순수 규칙: 쓰는 중(키보드)이면 정리하지 않아요 — 쓰는 줄이 빈 줄일 수 있고, 키보드를 닫을 때 `endEditing`이 정리해요.
+    /// 지운 빈 줄 수를 돌려줘요.
+    @discardableResult
+    static func tidyAfterDelete(in store: MealPlanStore, now: Date, editing: Bool) -> Int {
+        guard !editing else { return 0 }
+        return (try? store.clearBlankPage(inWeekOf: now)) ?? 0
     }
 
     /// 실행취소: 지운 줄은 같은 자리 · 같은 값으로 (그은 줄은 같은 선 모양으로) 되돌려요.
@@ -1144,12 +1158,14 @@ struct MealPlanView: View {
     }
 
     private func importLastWeek() {
+        MealImportCardRecord().finish(weekKey: weekKey)
+        importFinished = true
         _ = try? store.importLastWeek(now: now)
     }
 
     private func dismissImport() {
-        MealImportCardDismissal().dismiss(weekKey: weekKey)
-        importDismissed = true
+        MealImportCardRecord().finish(weekKey: weekKey)
+        importFinished = true
     }
 }
 
