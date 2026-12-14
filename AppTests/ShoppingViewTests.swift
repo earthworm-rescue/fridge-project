@@ -73,6 +73,20 @@ struct ShoppingViewTests {
         #expect(!ShoppingView.headerChecked([apple, blank]))
     }
 
+    @Test("안 산 걸로 되돌리면 그 줄을 되돌리는 \"샀어요\" 토스트만 내려요 (QA B4)")
+    func toastDismissOnUnbuy() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let bought = ShoppingToast(message: ShoppingView.boughtMessage(count: 2), icon: .ds(.pencil),
+                                   undo: [.bought(a), .bought(b)])
+        #expect(ShoppingView.toastCovers(bought, unbought: [a]))
+        #expect(ShoppingView.toastCovers(bought, unbought: [c, b]))
+        #expect(!ShoppingView.toastCovers(bought, unbought: [c]))
+        #expect(!ShoppingView.toastCovers(nil, unbought: [a]))
+        // 다른 토스트(실행취소 없음 · 담기)는 그대로
+        #expect(!ShoppingView.toastCovers(ShoppingToast(message: ShoppingView.pageFullMessage, icon: nil), unbought: [a]))
+        #expect(!ShoppingView.toastCovers(ShoppingToast(message: "", icon: .cart, undo: [.inserted(a)]), unbought: [a]))
+    }
+
     @Test("주간 아스키 그림 5장: 21줄 이하 · 폭이 영수증(354) 안")
     func asciiArt() {
         #expect(ShoppingAsciiArt.count == 5)

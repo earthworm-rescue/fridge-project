@@ -473,7 +473,8 @@ struct ShoppingView: View {
     /// 쓰는 줄: `[  ]` · 입력 칸 · (똑같은 이름이면) 분류. 바로 아래 추천 목록 (결정 12-13 ②, `Dropdown`).
     private var editorRow: some View {
         let key = ShoppingStore.resolvedKey(name: draft, picked: pickedKey)
-        return ShoppingRow(category: categoryName(key)) {
+        // 쓰는 줄 자신의 `[  ]`도 체크 칸 (QA B3): 저장한 뒤 그 줄을 샀어요. 쓰던 글자가 비면 저장(빈 줄)만.
+        return ShoppingRow(category: categoryName(key), onCheckTap: { editorCheckTapped() }) {
             MealLineField(text: $draft,
                           reset: editorReset,
                           placeholder: editorPrompt,
@@ -905,16 +906,21 @@ struct ShoppingView: View {
         }
     }
 
-    private func commit() {
-        guard let editing else { return }
+    /// 쓰던 줄 저장. 저장한 줄 id (새 줄을 안 만들었으면 nil).
+    @discardableResult
+    private func commit() -> UUID? {
+        guard let editing else { return nil }
         switch editing {
         case .new:
-            guard !ShoppingStore.normalizedName(draft).isEmpty else { return }
-            if (try? store.add(name: draft, pickedKey: pickedKey)) == nil {
+            guard !ShoppingStore.normalizedName(draft).isEmpty else { return nil }
+            guard let added = try? store.add(name: draft, pickedKey: pickedKey) else {
                 show(ShoppingToast(message: Self.pageFullMessage, icon: nil))
+                return nil
             }
-        case .item:
+            return added.id
+        case .item(let id):
             if let item = editingItem { try? store.update(item, name: draft, pickedKey: pickedKey) }
+            return id
         }
     }
 
@@ -929,12 +935,14 @@ struct ShoppingView: View {
         if editing == .new { self.editing = .item(saved.id) }
     }
 
-    private func endEditing() {
-        commit()
+    @discardableResult
+    private func endEditing() -> UUID? {
+        let saved = commit()
         editing = nil
         draft = ""
         pickedKey = nil
         suggestionsDismissedFor = nil
+        return saved
     }
 
     private func revealEditor(_ scroller: ScrollViewProxy, animated: Bool = true) {
@@ -975,9 +983,30 @@ struct ShoppingView: View {
 
     /// 안 산 걸로 — VoiceOver "안 산 걸로" · 체크 칸 `[●]` 누르기 (토스트 없음).
     private func unmarkBought(_ item: ShoppingItem) {
+        unmarkBought([item])
+    }
+
+    /// 안 산 걸로 (여럿) — 남아 있는 "샀어요" 토스트가 이 줄들을 되돌리는 거면 바로 내려요 (QA B4).
+    private func unmarkBought(_ targets: [ShoppingItem]) {
+        let ids = targets.map(\.id)
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-            _ = try? store.setBought(item, false)
+            for item in targets { _ = try? store.setBought(item, false) }
+            if Self.toastCovers(toast, unbought: ids) { toast = nil }
         }
+    }
+
+    /// 토스트 실행취소가 되돌릴 "샀어요" 줄 중 하나라도 이미 안 산 걸로 돌렸나요.
+    static func toastCovers(_ toast: ShoppingToast?, unbought ids: [UUID]) -> Bool {
+        guard let toast else { return false }
+        return toast.undo.contains { if case .bought(let id) = $0 { ids.contains(id) } else { false } }
+    }
+
+    /// 쓰는 줄 자신의 체크 칸 (QA B3) — 저장 · 키보드 닫은 뒤 그 줄을 샀어요 (다른 줄과 같은 길 · 토스트).
+    /// 쓰던 글자가 비면 빈 줄이라 체크 안 해요 (`markBought`가 빈 줄을 건너뛰어요).
+    private func editorCheckTapped() {
+        advanceTooltip()
+        guard let saved = endEditing() else { return }
+        markBought([saved], in: store.items(inWeekOf: now))
     }
 
     /// 목록 머리 체크 칸 — 모두 샀어요(`markBought` 한 번, 토스트 하나 · 실행취소 하나) / 모두 안 산 걸로(토스트 없음).
@@ -991,9 +1020,7 @@ struct ShoppingView: View {
         switch Self.headerCheckAction(current) {
         case .buyAll(let ids): markBought(ids, in: current)
         case .unbuyAll(let ids):
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-                for item in current where ids.contains(item.id) { _ = try? store.setBought(item, false) }
-            }
+            unmarkBought(current.filter { ids.contains($0.id) })
         case nil: break
         }
     }
