@@ -13,6 +13,10 @@ struct HostedToast: Equatable {
     /// 이보다 아래로는 내려가지 않아요 (토스트 아래 끝 ~ 화면 아래 끝). 화면에 탭 바 위로 떠 있는 것(식단표 가져오기 카드)이 있을 때만.
     /// 자리는 보통 앱 공통 규칙(`Toast.bottomInset` — 탭 바 영역(알약 위 12) 위 8, 탭 바가 없으면 아래에서 40)을 앱 틀이 정해요.
     var minBottom: CGFloat?
+    /// 키보드가 올라와 있을 때(탭 바를 가림) 토스트 아래 끝 ~ 키보드 위 끝. 이 값이 있으면 키보드 위에선 이 자리에 둬요 —
+    /// 키보드 위 띠(식단표 요일 띠 · 체크 버튼) 위 8, 띠가 없으면(장보기) 키보드 위 8 (`keyboardGap(accessory:)`).
+    /// nil이면 키보드가 있어도 앱 공통 규칙(탭 바 없음 → 아래에서 40)이에요.
+    var keyboardBottom: CGFloat?
     /// 올린 화면이 탭 바를 숨기고 있지 않다고 아는지. 앱 틀의 탭 바 숨김 값(`AppTabBarHiddenKey`)은 숨겨 달라던 화면(카드 고르기)이
     /// 사라지는 애니메이션이 끝난 다음에야 풀려요 — 그 사이에 뜬 토스트가 '탭 바 없음' 자리(아래 40)에 먼저 그려졌다가 100으로 튀지 않게,
     /// 이 값이 true면 숨김 값을 기다리지 않고 처음부터 탭 바 규칙 자리에 그려요 (QA 2026-12-13).
@@ -23,7 +27,8 @@ struct HostedToast: Equatable {
     var appearsInPlace = false
 
     static func == (lhs: HostedToast, rhs: HostedToast) -> Bool {
-        lhs.id == rhs.id && lhs.minBottom == rhs.minBottom && lhs.tabBarShown == rhs.tabBarShown
+        lhs.id == rhs.id && lhs.minBottom == rhs.minBottom && lhs.keyboardBottom == rhs.keyboardBottom
+            && lhs.tabBarShown == rhs.tabBarShown
             && lhs.appearsInPlace == rhs.appearsInPlace
     }
 
@@ -44,8 +49,30 @@ struct HostedToast: Equatable {
         return screenBottom - top
     }
 
+    @MainActor
     static func bottom(tabBarHeight: CGFloat?, minBottom: CGFloat?) -> CGFloat {
         max(Toast.bottomInset(tabBarHeight: tabBarHeight), minBottom ?? 0)
+    }
+
+    /// 키보드 위 자리: 키보드에 붙어 뜨는 띠 높이(`accessory`, 없으면 0) + 8 — 식단표 쓰는 중 규칙(요일 띠 · 체크 버튼 위 8)을
+    /// 장보기도 같이 써요 (2026-12-14 장보기 휴대폰 피드백: 키보드 위 토스트가 목록 가운데 떠 보임).
+    @MainActor
+    static func keyboardGap(accessory: CGFloat = 0) -> CGFloat {
+        accessory + Toast.tabBarGap
+    }
+
+    /// 토스트 아래 끝 ~ 화면(키보드가 있으면 키보드 위) 아래 끝 (순수 계산).
+    /// 키보드가 탭 바를 가렸고(`keyboardUp`) 화면이 키보드 자리를 줬으면 그 자리, 아니면 `bottom(tabBarHeight:minBottom:)`.
+    @MainActor
+    static func bottom(tabBarHeight: CGFloat?, minBottom: CGFloat?, keyboardUp: Bool, keyboardBottom: CGFloat?) -> CGFloat {
+        if keyboardUp, let keyboardBottom { return keyboardBottom }
+        return bottom(tabBarHeight: tabBarHeight, minBottom: minBottom)
+    }
+
+    /// 키보드가 탭 바를 가렸는지: 탭 바 위 끝이 보이는 화면 아래 끝(키보드 위 끝)보다 아래.
+    static func keyboardCoversTabBar(top: CGFloat?, screenBottom: CGFloat) -> Bool {
+        guard let top else { return false }
+        return top >= screenBottom
     }
 }
 
@@ -79,7 +106,9 @@ extension View {
                             tabBarHeight: HostedToast.tabBarHeight(
                                 top: HostedToast.tabBarTop(tabBarTop, hidden: tabBarHidden, tabBarShown: toast.tabBarShown),
                                 screenBottom: screenBottom),
-                            minBottom: toast.minBottom))
+                            minBottom: toast.minBottom,
+                            keyboardUp: HostedToast.keyboardCoversTabBar(top: tabBarTop, screenBottom: screenBottom),
+                            keyboardBottom: toast.keyboardBottom))
                         .transition(HostedToast.transition(appearsInPlace: toast.appearsInPlace))
                         .id(toast.id)
                 }

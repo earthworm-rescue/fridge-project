@@ -35,4 +35,18 @@ struct ToastPositionTests {
     func sheet() {
         #expect(SpaceSheetView.toastBottomInset == Toast.bottomInset(tabBarHeight: nil))
     }
+
+    @Test("키보드 위: 식단표는 요일 띠 · 체크 버튼 위 8, 장보기(띠 없음)는 키보드 위 8 (2026-12-14 장보기 휴대폰 피드백)")
+    func keyboardRule() {
+        #expect(HostedToast.keyboardGap() == 8)
+        #expect(HostedToast.keyboardGap(accessory: 112) == 120) // 식단표: 띠 아래 8 + 요일 띠 48 + 12 + 체크 버튼 44
+        #expect(HostedToast.keyboardCoversTabBar(top: 794, screenBottom: 573))
+        #expect(!HostedToast.keyboardCoversTabBar(top: 794, screenBottom: 874))
+        #expect(!HostedToast.keyboardCoversTabBar(top: nil, screenBottom: 573))
+        // 키보드가 있고 화면이 키보드 자리를 줬으면 그 자리 (40 규칙보다 낮아도)
+        #expect(HostedToast.bottom(tabBarHeight: nil, minBottom: nil, keyboardUp: true, keyboardBottom: 8) == 8)
+        // 키보드가 없으면 키보드 자리는 안 써요
+        #expect(HostedToast.bottom(tabBarHeight: 80, minBottom: nil, keyboardUp: false, keyboardBottom: 8) == 100)
+        #expect(HostedToast.bottom(tabBarHeight: nil, minBottom: nil, keyboardUp: true, keyboardBottom: nil) == 40)
+    }
 }

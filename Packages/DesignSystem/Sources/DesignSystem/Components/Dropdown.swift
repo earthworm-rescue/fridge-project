@@ -115,21 +115,26 @@ public struct DropdownItemStyle: ButtonStyle {
             .background(Self.background(pressed: configuration.isPressed))
     }
 
+    /// 기본 줄은 바탕 없음 — 틀의 유리가 보여요 (Figma `Dropdown Item` Default 바탕 숨김, 결정 1번 후보 a). 눌림만 `bg/subtle-pressed`.
     static func background(pressed: Bool) -> Color {
-        pressed ? DSColor.Background.subtlePressed : DSColor.Background.default
+        pressed ? DSColor.Background.subtlePressed : .clear
     }
 }
 
-/// 틀 바탕: `semantic/bg/subtle` 20% + 유리 (Figma `Dropdown` `1704:33017` Glass) (iOS 26+ Liquid Glass, 그 전은 `.ultraThinMaterial`) — 탭 바와 같은 방식.
+/// 틀 바탕: Figma `Dropdown` `1704:33017` = `semantic/bg/subtle` 50% + GLASS(radius 4), 모서리 24.
+/// iOS 26+: 시스템 보통 유리 `.glassEffect(.regular)`에 subtle 50%를 색조로 (Figma GLASS 굴절 · 깊이 · 빛 · 분산 수치는 SwiftUI에서 정할 수 없어 시스템 값).
+/// iOS 25 이하: `.ultraThinMaterial` 위에 subtle 50% (탭 바와 같은 대체 방식). 테두리 · 그림자는 Figma에 없어 넣지 않아요.
 struct DropdownGlass: View {
+    static var tint: Color { DSColor.Background.subtle.opacity(0.5) }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DSRadius.s6)
         if #available(iOS 26.0, *) {
-            shape.fill(DSColor.Background.subtle.opacity(0.2))
-                .glassEffect(.regular, in: shape)
+            Color.clear
+                .glassEffect(.regular.tint(Self.tint), in: shape)
         } else {
             shape.fill(.ultraThinMaterial)
-                .overlay { shape.fill(DSColor.Background.subtle.opacity(0.2)) }
+                .overlay { shape.fill(Self.tint) }
         }
     }
 }

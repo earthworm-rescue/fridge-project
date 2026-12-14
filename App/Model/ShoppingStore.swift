@@ -174,6 +174,18 @@ struct ShoppingStore {
         try context.save()
     }
 
+    /// 그 주의 빈 줄(이름 없음)을 모두 지워요 — 키보드를 닫을 때 (결정 2026-12-14 "추천대로": 글자를 다 지운 줄은
+    /// 식단표처럼 편집이 끝날 때 정리, 목록 중간에 빈 `[  ]`을 남기지 않아요). 빈 줄은 세지 않는 줄이라 99개 상한 ·
+    /// `정리` 수 · 실행취소(지운 이름 있는 줄만 되살림)와 겹치지 않아요. 지운 줄 수를 돌려줘요.
+    @discardableResult
+    func clearBlankRows(inWeekOf date: Date = .now) throws -> Int {
+        let blanks = items(inWeekOf: date).filter { !Self.counts($0) }
+        guard !blanks.isEmpty else { return 0 }
+        for item in blanks { context.delete(item) }
+        try context.save()
+        return blanks.count
+    }
+
     @discardableResult
     func delete(_ item: ShoppingItem) throws -> RemovedItem {
         let removed = RemovedItem(

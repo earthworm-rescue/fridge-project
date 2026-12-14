@@ -24,11 +24,10 @@ public enum ReceiptColumns {
 public struct ShoppingRow<Item: View>: View {
     /// 줄 높이 28 (줄 사이 16을 더하면 한 칸 44 — 결정 2026-12-14).
     public static var height: CGFloat { ReceiptColumns.rowHeight }
-    /// `[●]` 점: 지름 9 동그라미 (사용자 결정 cc241d4 "점은 지금 디자인대로" — Figma에 보이는 점 9×9).
-    public static var dotDiameter: CGFloat { 9 }
-    /// 점 왼쪽 위 = 줄 왼쪽 위에서 (10, 10) → 가운데 (14.5, 14.5): 체크 칸 29의 가운데 · 줄 28의 가운데에서 0.5 아래
-    /// (Figma `장보기/메인` 4줄 그음 화면 `1680:32492`: 줄 위 302 · 점 잉크 x 30~39 · y 312~321, 영수증 안쪽 20).
-    public static var dotOrigin: CGPoint { CGPoint(x: 10, y: 10) }
+    /// `[●]` 점: 지름 9 동그라미 — 공용 `CheckBox`와 같아요.
+    public static var dotDiameter: CGFloat { CheckBox.dotDiameter }
+    /// 점 왼쪽 위 = 줄 왼쪽 위에서 (10, 10) — 공용 `CheckBox`와 같아요.
+    public static var dotOrigin: CGPoint { CheckBox.dotOrigin }
 
     let category: String?
     let isChecked: Bool
@@ -50,11 +49,8 @@ public struct ShoppingRow<Item: View>: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            check
-                .frame(width: ReceiptColumns.checkWidth, alignment: .leading)
-                .frame(height: Self.height)
-                .overlay(alignment: .topLeading) { dot }
-                .overlay { checkHitArea }
+            // 공용 `Check Box` (Figma `1733:33246`) — 머리(`ListHeader`)와 같은 뷰. 줄의 체크 칸은 VoiceOver에 안 보여요(줄 동작으로).
+            CheckBox(isChecked: isChecked, action: onCheckTap.map { CheckBox.Action(perform: $0) })
                 .padding(.trailing, ReceiptColumns.checkToName)
             item
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,39 +65,6 @@ public struct ShoppingRow<Item: View>: View {
         // 높이 28 — 안내 글자(Headline 32)를 넣으면 그만큼 커져요.
         .frame(maxWidth: .infinity, minHeight: Self.height)
     }
-
-    private var check: some View {
-        Text(ReceiptColumns.bracket)
-            .dsFont(DSFont.monoBody)
-            .foregroundStyle(DSColor.Text.primary)
-            .fixedSize()
-            .accessibilityHidden(true)
-    }
-
-    /// 체크 칸 누르는 자리 — 보이지 않는 44 × 44 (칸 29 × 28 가운데). 줄 밖(줄 사이 16의 반)까지 나가도 눌려요.
-    @ViewBuilder
-    private var checkHitArea: some View {
-        if let onCheckTap {
-            Color.clear
-                .frame(width: ReceiptColumns.checkHitSize, height: ReceiptColumns.checkHitSize)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onCheckTap)
-                .accessibilityHidden(true)
-        }
-    }
-
-    /// 체크 칸(29 × 줄 높이 28) 위에 겹쳐 그리는 점 — 글자 `●` 대신 동그라미(`text/primary`).
-    @ViewBuilder
-    private var dot: some View {
-        if isChecked {
-            Circle()
-                .fill(DSColor.Text.primary)
-                .frame(width: Self.dotDiameter, height: Self.dotDiameter)
-                .offset(x: Self.dotOrigin.x, y: Self.dotOrigin.y)
-                .transition(.opacity)
-                .accessibilityHidden(true)
-        }
-    }
 }
 
 public extension ShoppingRow where Item == ShoppingRowItem {
@@ -115,7 +78,7 @@ public extension ShoppingRow where Item == ShoppingRowItem {
 }
 
 /// 재료 칸 기본 내용 (Figma `Item Group`): 이름(`Round/Body Large` 18/28 한 줄 …) + 그은 줄이면 이름 위 손그림 긋기 선
-/// (`HandDrawnStroke` Strike — `MealRow`와 같은 자리) + 넣은 줄이면 이름 뒤 8에 작은 회색 `넣음`(`Round/Caption` 12/16, `text/tertiary`).
+/// (`HandDrawnStroke` Strike — `MealRow`와 같은 자리) + 넣은 줄이면 이름 뒤 8에 `Tag`(Neutral, 분홍 체크 아이콘 + `넣음`, 높이 24).
 public struct ShoppingRowItem: View {
     /// 줄 상태 (재료 칸 그림 · 체크 점은 `state.isChecked`).
     public enum State: Equatable, Sendable {
@@ -166,11 +129,9 @@ public struct ShoppingRowItem: View {
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onNameFrame?($0) }
             if case .stored(_, let label) = state {
-                Text(label)
-                    .dsFont(DSFont.caption)
-                    .foregroundStyle(DSColor.Text.tertiary)
-                    .lineLimit(1)
-                    .fixedSize()
+                // Figma `State=Stored` `1690:32709` 안 `Tag` `1690:32716` (Style=Neutral, 아이콘 `Icon/illust/check_circle` `962:4222`,
+                // 높이 24 → 줄 28 가운데 y 2) — 결정 ed4fad1. 이름이 길면 이름이 먼저 줄어요(`Tag`는 제 크기).
+                Tag(label, icon: DSIcon.checkCircle.image)
             }
         }
         .frame(minHeight: ReceiptColumns.rowHeight)
@@ -236,13 +197,9 @@ public struct ListHeader<Accessory: View>: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            label(leading)
-                .fixedSize() // 큰 글자에서도 `[  ]`가 `[…`로 줄지 않게 (QA B1)
-                .frame(width: ReceiptColumns.checkWidth, alignment: .leading)
-                .frame(height: ReceiptColumns.rowHeight)
-                .accessibilityHidden(true)
-                .overlay(alignment: .topLeading) { dot }
-                .overlay { checkHitArea }
+            // 공용 `Check Box` (Figma `1733:33246`) — 줄(`ShoppingRow`)과 같은 뷰.
+            CheckBox(isChecked: isChecked, bracket: leading,
+                     action: checkAction.map { CheckBox.Action(accessibilityLabel: $0.accessibilityLabel, perform: $0.action) })
                 .padding(.trailing, ReceiptColumns.checkToName)
             HStack(spacing: DSSpacing.s1) {
                 label(title)
@@ -256,38 +213,6 @@ public struct ListHeader<Accessory: View>: View {
                 .padding(.leading, ReceiptColumns.nameToCategory)
         }
         .frame(maxWidth: .infinity, minHeight: ReceiptColumns.rowHeight, maxHeight: ReceiptColumns.rowHeight)
-    }
-
-    /// 줄 `[●]`와 같은 점 (지름 9, 칸 왼쪽 위에서 (10, 10)).
-    @ViewBuilder
-    private var dot: some View {
-        if isChecked {
-            Circle()
-                .fill(DSColor.Text.primary)
-                .frame(width: ShoppingRow<EmptyView>.dotDiameter, height: ShoppingRow<EmptyView>.dotDiameter)
-                .offset(x: ShoppingRow<EmptyView>.dotOrigin.x, y: ShoppingRow<EmptyView>.dotOrigin.y)
-                .transition(.opacity)
-                .accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder
-    private var checkHitArea: some View {
-        if let checkAction {
-            let hit = Color.clear
-                .frame(width: ReceiptColumns.checkHitSize, height: ReceiptColumns.checkHitSize)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: checkAction.action)
-            if let name = checkAction.accessibilityLabel {
-                hit
-                    .accessibilityElement()
-                    .accessibilityLabel(name)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { checkAction.action() }
-            } else {
-                hit.accessibilityHidden(true)
-            }
-        }
     }
 
     private func label(_ text: String) -> some View {

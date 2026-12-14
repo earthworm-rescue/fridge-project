@@ -190,4 +190,20 @@ struct ShoppingStoreTests {
         #expect(store.items(inWeekOf: lastWeek).map(\.name) == ["우유"])
         #expect(store.items(inWeekOf: now).map(\.name) == ["달걀"])
     }
+
+    @Test("빈 줄 정리: 키보드를 닫을 때 그 주 빈 줄만 지워요 (결정 2026-12-14) — 이름 있는 줄 · 순서 · 다른 주는 그대로")
+    func clearBlankRows() throws {
+        let a = try store.add(name: "당근", at: now)
+        _ = try store.add(name: "", after: a, at: now)
+        let b = try store.add(name: "우유", at: now)
+        try store.update(b, name: "", at: now) // 글자를 다 지운 줄
+        _ = try store.add(name: "달걀", at: now)
+        _ = try store.add(name: "", at: lastWeek)
+        #expect(try store.clearBlankRows(inWeekOf: now) == 2)
+        #expect(store.items(inWeekOf: now).map(\.name) == ["당근", "달걀"])
+        #expect(store.items(inWeekOf: lastWeek).map(\.name) == [""])
+        #expect(try store.clearBlankRows(inWeekOf: now) == 0)
+        // 빈 줄은 세지 않으니 99개 상한 · 정리 수는 그대로예요.
+        #expect(ShoppingStore.itemCount(store.items(inWeekOf: now)) == 2)
+    }
 }

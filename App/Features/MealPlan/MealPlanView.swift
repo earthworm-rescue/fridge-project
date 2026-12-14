@@ -554,7 +554,7 @@ struct MealPlanView: View {
         guard let toast else { return nil }
         // 쓰는 중(키보드 위)엔 요일 띠 · 체크 버튼 위 8 — 키보드가 탭 바를 가려 탭 바 규칙 대신 이 자리.
         let minBottom: CGFloat? = editing != nil
-            ? Layout.dayPickerInset + DSSpacing.s2
+            ? HostedToast.keyboardGap(accessory: Layout.dayPickerInset)
             : showsImportCard && picker == nil
             ? Layout.importCardBottom + importCardHeight + DSSpacing.s2
             : nil
@@ -1070,13 +1070,7 @@ struct MealPlanView: View {
     @ViewBuilder
     private func arrivalMark(_ entry: MealPlanEntry) -> some View {
         if let arrival, arrival.ids.contains(entry.id) {
-            Text(entry.name)
-                .dsFont(DSFont.bodyLarge)
-                .lineLimit(1)
-                .hidden()
-                .padding(.horizontal, MealArrivalHighlight.overhang) // 높이 28 = `dsFont` 줄 높이 칸 (`MealRow.height`)
-                .background(MealArrivalHighlight.color, in: RoundedRectangle(cornerRadius: DSRadius.s1))
-                .offset(x: -MealArrivalHighlight.overhang)
+            MealArrivalMark(name: entry.name)
                 .opacity(arrivalLit ? 1 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -1287,6 +1281,24 @@ enum MealArrivalHighlight {
     /// 켜기 시작 ~ 끄기 시작. 손 움직임 줄이기면 켜진 채 `hold`만.
     static func visibleDuration(reduceMotion: Bool) -> Double {
         reduceMotion ? hold : fadeIn + hold
+    }
+}
+
+/// 새 줄 강조 띠 — 이름 글자 뒤에 깔리는 형광펜 (글자 폭 + 양옆 `overhang`, 줄 높이 28 = `dsFont` 줄 높이 칸).
+/// 식단표 · 장보기가 같이 써요. 글자 폭은 받는 자리와 상관없이 글자 그대로의 폭(`fixedSize`)이에요 — 받는 자리가 글자 폭뿐이면
+/// 양옆 여백만큼 글자가 줄어들어 띠가 마지막 글자를 못 덮었어요 (2026-12-14 장보기 휴대폰 피드백: 요거트 · 스리라차 · 바질페스토).
+struct MealArrivalMark: View {
+    let name: String
+
+    var body: some View {
+        Text(name)
+            .dsFont(DSFont.bodyLarge)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .hidden()
+            .padding(.horizontal, MealArrivalHighlight.overhang)
+            .background(MealArrivalHighlight.color, in: RoundedRectangle(cornerRadius: DSRadius.s1))
+            .offset(x: -MealArrivalHighlight.overhang)
     }
 }
 
