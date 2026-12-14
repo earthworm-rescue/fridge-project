@@ -75,6 +75,21 @@ struct ShoppingComponentTests {
         #expect(abs(size(ShoppingRow("토마토", category: "냉장", state: .checked(strikeSeed: 1))).height - 28) < 0.5)
     }
 
+    @Test("체크 칸 누르는 자리 44 × 44: 이름 칸 · 옆 줄 누르는 자리와 안 겹치고, 그림 · 크기는 그대로")
+    func checkHitArea() {
+        #expect(ReceiptColumns.checkHitSize == 44)
+        let sideOutset = (ReceiptColumns.checkHitSize - ReceiptColumns.checkWidth) / 2 // 7.5
+        let verticalOutset = (ReceiptColumns.checkHitSize - ReceiptColumns.rowHeight) / 2 // 8
+        #expect(sideOutset == 7.5 && sideOutset < ReceiptColumns.checkToName) // 오른쪽 끝 36.5 < 이름 칸 시작 37
+        #expect(verticalOutset == DSSpacing.s4 / 2) // 줄 사이 16의 반 — 위 · 아래 줄 자리와 맞닿기만
+        // 누르는 자리를 붙여도 줄 크기는 그대로 (28 높이, 362 폭)
+        for state in [ShoppingRowItem.State.default, .checked(strikeSeed: 1)] {
+            let measured = size(ShoppingRow("당근", category: "냉장", state: state, onCheckTap: {}))
+            #expect(abs(measured.height - 28) < 0.5)
+            #expect(abs(measured.width - 362) < 0.5)
+        }
+    }
+
     @Test("List Header 높이 28 — 정렬 버튼(누르는 자리 44)을 넣어도")
     func listHeaderSize() {
         let header = ListHeader("ITEM", trailing: "CATEGORY") {
@@ -82,6 +97,25 @@ struct ShoppingComponentTests {
                 .padding(-ListHeader<EmptyView>.accessoryOutset)
         }
         #expect(abs(size(header).height - 28) < 0.5)
+    }
+
+    @Test("List Header 체크 칸(선택): `[●]` · 누르는 자리 44를 붙여도 높이 28 · 폭 그대로, 기본은 없음")
+    func listHeaderCheck() {
+        let plain = ListHeader("ITEM", trailing: "CATEGORY")
+        #expect(!plain.isChecked && plain.checkAction == nil) // 다른 화면은 그대로
+        for checked in [false, true] {
+            let header = ListHeader("ITEM", trailing: "CATEGORY", isChecked: checked,
+                                    checkAction: .init(accessibilityLabel: "모두 샀어요") {}) {
+                IconButton(.sort, label: "정렬", style: .plain) {}
+                    .padding(-ListHeader<EmptyView>.accessoryOutset)
+            }
+            let measured = size(header)
+            #expect(abs(measured.height - 28) < 0.5)
+            #expect(abs(measured.width - 362) < 0.5)
+        }
+        // 누르는 자리 오른쪽 끝 36.5 < 제목 시작 37 → 제목 뒤 정렬 버튼(누르는 자리 왼쪽으로 8 넓힘)과도 안 겹쳐요
+        #expect(ReceiptColumns.checkWidth + (ReceiptColumns.checkHitSize - ReceiptColumns.checkWidth) / 2
+                < ReceiptColumns.checkWidth + ReceiptColumns.checkToName)
     }
 
     @Test("List Header 정렬 아이콘은 icon/primary, 다른 Plain 버튼은 icon/secondary 그대로")

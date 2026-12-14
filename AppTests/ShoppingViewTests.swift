@@ -35,6 +35,58 @@ struct ShoppingViewTests {
         #expect(!ShoppingView.swipeBoughtAllowed(ShoppingItem(ingredientKey: nil, name: "", addedAt: .now)))
     }
 
+    @Test("체크 칸 누르기: 안 산 줄 → 샀어요, 산 줄 → 안 산 걸로, 넣은 줄 · 빈 줄은 없음")
+    func checkTap() {
+        let item = ShoppingItem(ingredientKey: nil, name: "당근", addedAt: .now)
+        #expect(ShoppingView.checkTapAction(item) == .buy)
+        item.isBought = true
+        #expect(ShoppingView.checkTapAction(item) == .unbuy)
+        item.storedAt = .now
+        #expect(item.isStored)
+        #expect(ShoppingView.checkTapAction(item) == nil)
+        #expect(ShoppingView.checkTapAction(ShoppingItem(ingredientKey: nil, name: "", addedAt: .now)) == nil)
+    }
+
+    @Test("머리 체크 칸: 안 산 줄이 있으면 모두 샀어요, 모두 샀으면 모두 안 산 걸로, 넣은 줄 · 빈 줄 제외, 대상 없으면 없음")
+    func headerCheck() {
+        let carrot = ShoppingItem(ingredientKey: nil, name: "당근", addedAt: .now)
+        let tomato = ShoppingItem(ingredientKey: nil, name: "토마토", addedAt: .now)
+        tomato.isBought = true
+        let apple = ShoppingItem(ingredientKey: nil, name: "사과", addedAt: .now)
+        apple.isBought = true
+        apple.storedAt = .now
+        let blank = ShoppingItem(ingredientKey: nil, name: "", addedAt: .now)
+        let all = [carrot, tomato, apple, blank]
+
+        #expect(ShoppingView.headerCheckAction(all) == .buyAll([carrot.id]))
+        #expect(!ShoppingView.headerChecked(all))
+        #expect(ShoppingView.headerCheckAction(all)?.spokenName == "모두 샀어요")
+
+        carrot.isBought = true
+        #expect(ShoppingView.headerCheckAction(all) == .unbuyAll([carrot.id, tomato.id]))
+        #expect(ShoppingView.headerChecked(all))
+        #expect(ShoppingView.headerCheckAction(all)?.spokenName == "모두 안 산 걸로")
+
+        // 대상 없음: 빈 목록 · 넣은 줄 · 빈 줄만
+        #expect(ShoppingView.headerCheckAction([]) == nil)
+        #expect(ShoppingView.headerCheckAction([apple, blank]) == nil)
+        #expect(!ShoppingView.headerChecked([apple, blank]))
+    }
+
+    @Test("안 산 걸로 되돌리면 그 줄을 되돌리는 \"샀어요\" 토스트만 내려요 (QA B4)")
+    func toastDismissOnUnbuy() {
+        let a = UUID(), b = UUID(), c = UUID()
+        let bought = ShoppingToast(message: ShoppingView.boughtMessage(count: 2), icon: .ds(.pencil),
+                                   undo: [.bought(a), .bought(b)])
+        #expect(ShoppingView.toastCovers(bought, unbought: [a]))
+        #expect(ShoppingView.toastCovers(bought, unbought: [c, b]))
+        #expect(!ShoppingView.toastCovers(bought, unbought: [c]))
+        #expect(!ShoppingView.toastCovers(nil, unbought: [a]))
+        // 다른 토스트(실행취소 없음 · 담기)는 그대로
+        #expect(!ShoppingView.toastCovers(ShoppingToast(message: ShoppingView.pageFullMessage, icon: nil), unbought: [a]))
+        #expect(!ShoppingView.toastCovers(ShoppingToast(message: "", icon: .cart, undo: [.inserted(a)]), unbought: [a]))
+    }
+
     @Test("주간 아스키 그림 5장: 21줄 이하 · 폭이 영수증(354) 안")
     func asciiArt() {
         #expect(ShoppingAsciiArt.count == 5)
