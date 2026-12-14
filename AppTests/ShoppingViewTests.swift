@@ -1,5 +1,8 @@
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
+import DesignSystem
 @testable import Fridge
 
 @Suite("Shopping screen")
@@ -133,5 +136,40 @@ struct ShoppingViewQAFixTests {
         #expect(ShoppingView.swipeButtonVisible(open: Open(id: id, edge: .leading), id: id, edge: .leading))
         #expect(!ShoppingView.swipeButtonVisible(open: Open(id: id, edge: .leading), id: id, edge: .trailing))
         #expect(!ShoppingView.swipeButtonVisible(open: Open(id: UUID(), edge: .trailing), id: id, edge: .trailing))
+    }
+
+    @Test("수정테이프 띠: 지워지는 줄(판정된 줄)만 보여요 — 지나가기만 한 줄은 안 그려요 (2026-12-14 휴대폰 피드백)")
+    func tapeShowsOnlyErasedRows() {
+        let passed = UUID(), erased = UUID(), other = UUID()
+        let marks = [passed: ShoppingTapeMark(y: 10, minX: 0, maxX: 30),
+                     erased: ShoppingTapeMark(y: 54, minX: 0, maxX: 120)]
+        #expect(ShoppingTapeMark.shownIDs(marks: marks, judged: []).isEmpty)
+        #expect(ShoppingTapeMark.shownIDs(marks: marks, judged: [erased]) == [erased])
+        #expect(ShoppingTapeMark.shownIDs(marks: marks, judged: [other, erased]) == [erased])
+    }
+
+    @Test("담기 강조 띠: 글자 폭 + 양옆 4, 받는 자리가 글자 폭뿐이어도 마지막 글자까지 덮어요 (2026-12-14 휴대폰 피드백)")
+    func arrivalMarkCoversWholeName() {
+        func width<V: View>(_ view: V, in proposed: CGFloat) -> CGFloat {
+            let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, .large))
+            return host.sizeThatFits(in: CGSize(width: proposed, height: 100)).width
+        }
+        for name in ["무", "요거트", "굴소스", "스리라차", "바질페스토", "양송이 버섯", "냉동라즈베리", "그릭요거트플레인무가당"] {
+            let text = width(Text(name).dsFont(DSFont.bodyLarge).lineLimit(1).fixedSize(), in: 1000)
+            // 장보기 줄처럼 이름 칸 폭만 받아도 (예전엔 여기서 양옆 8만큼 글자가 줄어 끝 글자가 남았어요)
+            let mark = width(MealArrivalMark(name: name), in: text)
+            #expect(abs(mark - (text + 2 * MealArrivalHighlight.overhang)) < 0.5, "\(name): \(mark) vs \(text)")
+        }
+    }
+
+    @Test("아래 빈 곳: 쓰지 않을 땐 연필 · 테이프 그림 위 끝(256) + 16, 쓰는 중엔 예전 값 (결정 e0cd42d)")
+    func bottomSpace() {
+        typealias L = ShoppingView.Layout
+        #expect(L.stationeryTop == 256)
+        #expect(L.bottomSpace(viewportHeight: 700, editing: false) == 272)
+        #expect(L.bottomSpace(viewportHeight: 700, editing: true) == 220)
+        #expect(L.bottomSpace(viewportHeight: 400, editing: true) == 220)
+        // 아주 큰 화면은 1/4 규칙이 더 커요.
+        #expect(L.bottomSpace(viewportHeight: 1200, editing: false) == 300)
     }
 }

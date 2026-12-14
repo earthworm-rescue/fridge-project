@@ -94,6 +94,20 @@ struct ShoppingView: View {
         /// 화면 아래 끝에서 연필 · 수정테이프 아래 끝까지 (Figma 연필 y 682 + 100, 테이프 y 618 + 64, 화면 874).
         static let pencilBottom: CGFloat = 92
         static let tapeBottom: CGFloat = 192
+        /// 화면 아래 끝에서 떠 있는 연필 · 수정테이프 그림 위 끝까지 (테이프 위 끝 192 + 64 = 256, 연필 위 끝 92 + 100 = 192).
+        static var stationeryTop: CGFloat {
+            max(pencilBottom + StationeryTool.size(.pencil).height,
+                tapeBottom + StationeryTool.size(.correctionTape).height)
+        }
+
+        /// 영수증 아래 빈 곳 높이 (순수 계산). 쓰지 않을 땐(연필 · 테이프가 떠 있음) 그림 위 끝 + 16까지 비워 둬서
+        /// 끝까지 스크롤하면 마지막 줄 · 영수증 끝이 그림 위로 올라와요 (결정 e0cd42d "고쳐" — 그림 자리 · 크기는 시안 그대로,
+        /// 스크롤 중 잠깐 겹치는 건 괜찮음). 쓰는 중엔 그림이 숨고 키보드가 아래를 덮으니 예전 값(220 또는 화면 높이의 1/4) 그대로 —
+        /// 키보드 높이에 그림 자리가 겹쳐 더해지지 않아요.
+        static func bottomSpace(viewportHeight: CGFloat, editing: Bool) -> CGFloat {
+            let base = max(listBottom, viewportHeight * 0.25)
+            return editing ? base : max(base, stationeryTop + rowSpacing)
+        }
         /// 툴팁 ②: `+` 아래 4, 화면 오른쪽 12 (Figma `1678:27979` x 201 · y 114).
         static let tooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1
         static let tooltipTrailing: CGFloat = DSSpacing.s3
@@ -236,7 +250,7 @@ struct ShoppingView: View {
                     .onTapGesture { tapBlank() }
                     Color.clear
                         .frame(maxWidth: .infinity)
-                        .frame(height: max(Layout.listBottom, proxy.size.height * 0.25))
+                        .frame(height: Layout.bottomSpace(viewportHeight: proxy.size.height, editing: editing != nil))
                         .contentShape(Rectangle())
                         .onTapGesture { tapBlank() }
                         .accessibilityHidden(true)
@@ -607,11 +621,13 @@ struct ShoppingView: View {
         return false
     }
 
-    /// 테이프 끝이 움직였어요: 줄 띠 안이면 그 줄에 흰 테이프 띠를 늘리고(시작점 ~ 끝), 글자 폭 절반 이상 한 번에 지나간 줄은
-    /// 흐리게 해 두었다가 손을 뗄 때 지워요 (명세 3-6).
+    /// 테이프 끝이 움직였어요: 줄 띠 안이면 그 줄의 테이프 자리를 늘려 두고(시작점 ~ 끝), 글자 폭 절반 이상 한 번에 지나간 줄은
+    /// 흐리게 해 두었다가 손을 뗄 때 지워요 (명세 3-6). 흰 띠는 지워지는 줄(판정된 줄)에만 보여요 — 그냥 지나간 줄엔 안 그려요
+    /// (2026-12-14 휴대폰 피드백 "수정할 곳만 수정테이프 지나가는 자리가 보여야함").
     private func tapeMoved(_ point: CGPoint) {
         let rows = tapeRows
-        if let row = rows.first(where: { !$0.isBlank && MealStrokeJudge.band(of: $0).contains(CGPoint(x: $0.name.midX, y: point.y)) }) {
+        let current = rows.first(where: { !$0.isBlank && MealStrokeJudge.band(of: $0).contains(CGPoint(x: $0.name.midX, y: point.y)) })
+        if let row = current {
             var mark = tapeMarks[row.id] ?? ShoppingTapeMark(y: row.name.midY, minX: point.x, maxX: point.x)
             mark.minX = min(mark.minX, point.x)
             mark.maxX = max(mark.maxX, point.x)
@@ -634,7 +650,7 @@ struct ShoppingView: View {
     /// 흰 테이프 띠 (결정 12-13 값): 높이 20 · 모서리 2 · `primitive/white` · 테두리 1 `semantic/border/default` · 그림자 없음.
     private var tapeLayer: some View {
         ZStack(alignment: .topLeading) {
-            ForEach(Array(tapeMarks.keys), id: \.self) { id in
+            ForEach(ShoppingTapeMark.shownIDs(marks: tapeMarks, judged: tapeJudged), id: \.self) { id in
                 if let mark = tapeMarks[id] {
                     RoundedRectangle(cornerRadius: DSRadius.s0_5)
                         .fill(DSColor.Primitive.white)
@@ -660,6 +676,8 @@ struct ShoppingView: View {
         return HostedToast(id: toast.id, message: toast.message, icon: toast.icon?.itemIcon,
                            actionTitle: toast.undo.isEmpty ? nil : "실행취소",
                            action: toast.undo.isEmpty ? nil : { undo(toast) },
+                           // 쓰는 중(키보드 위)엔 식단표와 같은 규칙으로 키보드 위 8 — 장보기는 키보드 위 띠가 없어요.
+                           keyboardBottom: editing != nil ? HostedToast.keyboardGap() : nil,
                            tabBarShown: true)
     }
 
@@ -890,6 +908,7 @@ struct ShoppingView: View {
             return nil
         case .deleteLineAndClose:
             if let current = editingItem { _ = try? store.delete(current) }
+            _ = try? store.clearBlankRows(inWeekOf: now)
             editing = nil
             draft = ""
             pickedKey = nil
@@ -935,9 +954,12 @@ struct ShoppingView: View {
         if editing == .new { self.editing = .item(saved.id) }
     }
 
+    /// 저장하고 키보드를 닫아요. 글자를 다 지운 줄 · 비워 둔 줄은 이때 정리해요 (결정 2026-12-14, 식단표 `endEditing`처럼) —
+    /// 그 줄을 저장한 거였으면 nil을 돌려줘요.
     @discardableResult
     private func endEditing() -> UUID? {
-        let saved = commit()
+        var saved = commit()
+        if (try? store.clearBlankRows(inWeekOf: now)) ?? 0 > 0, let id = saved, store.item(id: id) == nil { saved = nil }
         editing = nil
         draft = ""
         pickedKey = nil
@@ -1030,7 +1052,8 @@ struct ShoppingView: View {
         advanceTooltip()
         if closeSwipe() { return }
         if editing != nil { endEditing() }
-        guard let item = items.first(where: { $0.id == id }) else { return }
+        // 키보드를 닫으며 빈 줄을 정리했을 수 있어 저장소에서 다시 찾아요 (@Query는 다음 그리기에 바뀌어요).
+        guard let item = store.item(id: id) else { return }
         switch Self.checkTapAction(item) {
         case .buy: markBought([id])
         case .unbuy: unmarkBought(item)
@@ -1090,13 +1113,7 @@ struct ShoppingView: View {
     @ViewBuilder
     private func arrivalMark(_ item: ShoppingItem) -> some View {
         if let arrival, arrival.ids.contains(item.id) {
-            Text(item.name)
-                .dsFont(DSFont.bodyLarge)
-                .lineLimit(1)
-                .hidden()
-                .padding(.horizontal, MealArrivalHighlight.overhang)
-                .background(MealArrivalHighlight.color, in: RoundedRectangle(cornerRadius: DSRadius.s1))
-                .offset(x: -MealArrivalHighlight.overhang)
+            MealArrivalMark(name: item.name)
                 .opacity(arrivalLit ? 1 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -1149,6 +1166,12 @@ private struct BoughtAction: ViewModifier {
 struct ShoppingTapeMark: Equatable {
     /// 띠 높이 20 (결정 12-13).
     static let height: CGFloat = DSSize.s5
+
+    /// 그릴 띠: 지워지는 줄(글자 폭 절반 이상 한 번에 지나가 판정된 줄)만, 판정된 순서로. 자리만 모아 둔 줄은 안 그려요.
+    static func shownIDs(marks: [UUID: ShoppingTapeMark], judged: [UUID]) -> [UUID] {
+        judged.filter { marks[$0] != nil }
+    }
+
     var y: CGFloat
     var minX: CGFloat
     var maxX: CGFloat

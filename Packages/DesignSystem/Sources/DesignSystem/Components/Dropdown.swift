@@ -6,6 +6,7 @@ import SwiftUI
 /// - 설정(`Dropdown.Configuration`): 최대 개수(기본 5), 칸 높이(기본 44, 44 미만은 44), 띄우는 방향(자동 · 아래 · 위).
 /// - 고르기 · VoiceOver(항목 읽기 · 몇 개 떴는지 알림)는 컴포넌트가 맡아요.
 /// - 틀: 세로, 간격 0, 폭은 가장 긴 칸에 맞춤(칸은 폭 채움), 바탕 `semantic/bg/subtle` 20% + 유리 (Figma `Dropdown` `1704:33017` Glass)(탭 바와 같은 방식), 모서리 24, 넘침 자름.
+///   칸 Default는 바탕을 칠하지 않아 유리가 보여요 (`DropdownItemStyle`).
 public struct Dropdown<Item: Identifiable, Content: View>: View {
     /// 코드 설정 (Figma 속성이 아니에요).
     public struct Configuration: Equatable, Sendable {
@@ -80,8 +81,8 @@ public struct Dropdown<Item: Identifiable, Content: View>: View {
             }
         }
         .fixedSize(horizontal: true, vertical: false)
-        .background { DropdownGlass() }
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+        .modifier(DropdownGlass())
         .accessibilityElement(children: .contain)
     }
 }
@@ -106,7 +107,11 @@ public struct DropdownItem<Content: View>: View {
     }
 }
 
-/// `Dropdown Item` 상태: Default 바탕 `semantic/bg/default`, Pressed 바탕 `semantic/bg/subtle-pressed` (Button/Link 눌림과 같은 토큰).
+/// `Dropdown Item` 상태: Default 바탕 없음(틀의 유리가 보여요), Pressed 바탕 `semantic/bg/subtle-pressed` (Button/Link 눌림과 같은 토큰).
+///
+/// Figma `Dropdown Item` Default(`1704:32992`)는 바탕 `semantic/bg/default`(흰색 100%)라, 폭을 꽉 채운 칸들이 틀의 유리 ·
+/// `bg/subtle` 20%를 다 덮어 휴대폰에서 유리가 하나도 안 보였어요 (2026-12-14 휴대폰 피드백 "드롭다운 glass effect 없음").
+/// 그래서 Default는 바탕을 칠하지 않아요 — Figma 칸 바탕을 없앨지는 디자인 세션 확인 필요.
 public struct DropdownItemStyle: ButtonStyle {
     public init() {}
 
@@ -116,20 +121,25 @@ public struct DropdownItemStyle: ButtonStyle {
     }
 
     static func background(pressed: Bool) -> Color {
-        pressed ? DSColor.Background.subtlePressed : DSColor.Background.default
+        pressed ? DSColor.Background.subtlePressed : .clear
     }
 }
 
-/// 틀 바탕: `semantic/bg/subtle` 20% + 유리 (Figma `Dropdown` `1704:33017` Glass) (iOS 26+ Liquid Glass, 그 전은 `.ultraThinMaterial`) — 탭 바와 같은 방식.
-struct DropdownGlass: View {
-    var body: some View {
+/// 틀 바탕: `semantic/bg/subtle` 20% + 유리 (Figma `Dropdown` `1704:33017`: 채움 `bg/subtle` 20%, 효과 Glass — 굴절 0.8 · 깊이 20 ·
+/// 흐림 4 · 빛 −45° 0.8 · 분산 0.5) (iOS 26+ Liquid Glass `.regular`, 그 전은 `.ultraThinMaterial`) — 탭 바와 같은 방식.
+/// 유리는 목록 내용 전체에 붙여 내용 뒤에 깔아요(바탕 안에 따로 두고 자르지 않아요).
+struct DropdownGlass: ViewModifier {
+    static var tint: Color { DSColor.Background.subtle.opacity(0.2) }
+
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: DSRadius.s6)
         if #available(iOS 26.0, *) {
-            shape.fill(DSColor.Background.subtle.opacity(0.2))
+            content
+                .background(Self.tint, in: shape)
                 .glassEffect(.regular, in: shape)
         } else {
-            shape.fill(.ultraThinMaterial)
-                .overlay { shape.fill(DSColor.Background.subtle.opacity(0.2)) }
+            content
+                .background { shape.fill(.ultraThinMaterial).overlay { shape.fill(Self.tint) } }
         }
     }
 }
