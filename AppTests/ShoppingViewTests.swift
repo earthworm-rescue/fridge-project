@@ -47,6 +47,32 @@ struct ShoppingViewTests {
         #expect(ShoppingView.checkTapAction(ShoppingItem(ingredientKey: nil, name: "", addedAt: .now)) == nil)
     }
 
+    @Test("머리 체크 칸: 안 산 줄이 있으면 모두 샀어요, 모두 샀으면 모두 안 산 걸로, 넣은 줄 · 빈 줄 제외, 대상 없으면 없음")
+    func headerCheck() {
+        let carrot = ShoppingItem(ingredientKey: nil, name: "당근", addedAt: .now)
+        let tomato = ShoppingItem(ingredientKey: nil, name: "토마토", addedAt: .now)
+        tomato.isBought = true
+        let apple = ShoppingItem(ingredientKey: nil, name: "사과", addedAt: .now)
+        apple.isBought = true
+        apple.storedAt = .now
+        let blank = ShoppingItem(ingredientKey: nil, name: "", addedAt: .now)
+        let all = [carrot, tomato, apple, blank]
+
+        #expect(ShoppingView.headerCheckAction(all) == .buyAll([carrot.id]))
+        #expect(!ShoppingView.headerChecked(all))
+        #expect(ShoppingView.headerCheckAction(all)?.spokenName == "모두 샀어요")
+
+        carrot.isBought = true
+        #expect(ShoppingView.headerCheckAction(all) == .unbuyAll([carrot.id, tomato.id]))
+        #expect(ShoppingView.headerChecked(all))
+        #expect(ShoppingView.headerCheckAction(all)?.spokenName == "모두 안 산 걸로")
+
+        // 대상 없음: 빈 목록 · 넣은 줄 · 빈 줄만
+        #expect(ShoppingView.headerCheckAction([]) == nil)
+        #expect(ShoppingView.headerCheckAction([apple, blank]) == nil)
+        #expect(!ShoppingView.headerChecked([apple, blank]))
+    }
+
     @Test("주간 아스키 그림 5장: 21줄 이하 · 폭이 영수증(354) 안")
     func asciiArt() {
         #expect(ShoppingAsciiArt.count == 5)

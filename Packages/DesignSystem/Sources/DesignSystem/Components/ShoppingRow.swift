@@ -193,6 +193,7 @@ public struct ShoppingRowName: View {
 }
 
 /// `List Header` (Figma `1696:33818`) — 표 머리: `[  ]` · 제목(`ITEM`) + 4 + 붙는 버튼(슬롯, 장보기는 정렬) · 오른쪽 `CATEGORY`.
+/// 체크 칸 `[●]` · 누르기는 선택 (`isChecked` · `checkAction`, 장보기 "모두 샀어요" — 사용자 결정 2026-12-14).
 /// 글자는 `Mono/Body` 12/20, `text/primary`. 칸은 `ReceiptColumns`와 같아요. 높이 28.
 public struct ListHeader<Accessory: View>: View {
     /// `IconButton` Plain(그리는 원 28, 누르는 자리 44)을 Figma 자리(28)에 맞추려고 당기는 값 — 누르는 자리는 44 그대로.
@@ -200,16 +201,36 @@ public struct ListHeader<Accessory: View>: View {
     /// 머리 안 아이콘 버튼 색 (Figma `List Header` Sort Button 아이콘 `icon/primary`).
     static var accessoryIconColor: Color { DSColor.Icon.primary }
 
+    /// 머리 체크 칸 누르기 (선택) — 장보기 "모두 샀어요".
+    public struct CheckAction {
+        /// VoiceOver 버튼 이름. `nil`이면 누르는 자리만 있고(탭을 흡수) VoiceOver에는 안 보여요.
+        public var accessibilityLabel: String?
+        public var action: () -> Void
+
+        public init(accessibilityLabel: String?, action: @escaping () -> Void) {
+            self.accessibilityLabel = accessibilityLabel
+            self.action = action
+        }
+    }
+
     let title: String
     let trailing: String
     let leading: String
+    let isChecked: Bool
+    let checkAction: CheckAction?
     let accessory: Accessory
 
+    /// - Parameters:
+    ///   - isChecked: 머리 체크 칸 `[●]` — 점은 `ShoppingRow`와 같은 지름 9 동그라미 · 같은 자리.
+    ///   - checkAction: 체크 칸 누르기 (누르는 자리 `ReceiptColumns.checkHitSize` 44 × 44, 보이는 칸 가운데). `nil`이면 없음.
     public init(_ title: String, trailing: String, leading: String = ReceiptColumns.bracket,
+                isChecked: Bool = false, checkAction: CheckAction? = nil,
                 @ViewBuilder accessory: () -> Accessory) {
         self.title = title
         self.trailing = trailing
         self.leading = leading
+        self.isChecked = isChecked
+        self.checkAction = checkAction
         self.accessory = accessory()
     }
 
@@ -218,8 +239,11 @@ public struct ListHeader<Accessory: View>: View {
             label(leading)
                 .fixedSize() // 큰 글자에서도 `[  ]`가 `[…`로 줄지 않게 (QA B1)
                 .frame(width: ReceiptColumns.checkWidth, alignment: .leading)
-                .padding(.trailing, ReceiptColumns.checkToName)
+                .frame(height: ReceiptColumns.rowHeight)
                 .accessibilityHidden(true)
+                .overlay(alignment: .topLeading) { dot }
+                .overlay { checkHitArea }
+                .padding(.trailing, ReceiptColumns.checkToName)
             HStack(spacing: DSSpacing.s1) {
                 label(title)
                 accessory
@@ -234,6 +258,38 @@ public struct ListHeader<Accessory: View>: View {
         .frame(maxWidth: .infinity, minHeight: ReceiptColumns.rowHeight, maxHeight: ReceiptColumns.rowHeight)
     }
 
+    /// 줄 `[●]`와 같은 점 (지름 9, 칸 왼쪽 위에서 (10, 10)).
+    @ViewBuilder
+    private var dot: some View {
+        if isChecked {
+            Circle()
+                .fill(DSColor.Text.primary)
+                .frame(width: ShoppingRow<EmptyView>.dotDiameter, height: ShoppingRow<EmptyView>.dotDiameter)
+                .offset(x: ShoppingRow<EmptyView>.dotOrigin.x, y: ShoppingRow<EmptyView>.dotOrigin.y)
+                .transition(.opacity)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var checkHitArea: some View {
+        if let checkAction {
+            let hit = Color.clear
+                .frame(width: ReceiptColumns.checkHitSize, height: ReceiptColumns.checkHitSize)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: checkAction.action)
+            if let name = checkAction.accessibilityLabel {
+                hit
+                    .accessibilityElement()
+                    .accessibilityLabel(name)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { checkAction.action() }
+            } else {
+                hit.accessibilityHidden(true)
+            }
+        }
+    }
+
     private func label(_ text: String) -> some View {
         Text(text)
             .dsFont(DSFont.monoBody)
@@ -243,8 +299,9 @@ public struct ListHeader<Accessory: View>: View {
 }
 
 public extension ListHeader where Accessory == EmptyView {
-    init(_ title: String, trailing: String, leading: String = ReceiptColumns.bracket) {
-        self.init(title, trailing: trailing, leading: leading) { EmptyView() }
+    init(_ title: String, trailing: String, leading: String = ReceiptColumns.bracket,
+         isChecked: Bool = false, checkAction: CheckAction? = nil) {
+        self.init(title, trailing: trailing, leading: leading, isChecked: isChecked, checkAction: checkAction) { EmptyView() }
     }
 }
 
@@ -254,6 +311,8 @@ public extension ListHeader where Accessory == EmptyView {
             IconButton(.sort, label: "정렬", style: .plain) {}
                 .padding(-ListHeader<EmptyView>.accessoryOutset)
         }
+        ListHeader("ITEM", trailing: "CATEGORY", isChecked: true,
+                   checkAction: .init(accessibilityLabel: "모두 안 산 걸로") {})
         ShoppingRow("당근", category: "냉장")
         ShoppingRow("토마토", category: "냉장", state: .checked(strikeSeed: 1))
         ShoppingRow("사과", category: "냉장", state: .stored(strikeSeed: 4))

@@ -269,7 +269,9 @@ struct ShoppingView: View {
     }
 
     private var listHeader: some View {
-        ListHeader("ITEM", trailing: "CATEGORY") {
+        let headerCheck = Self.headerCheckAction(items)
+        return ListHeader("ITEM", trailing: "CATEGORY", isChecked: Self.headerChecked(items),
+                          checkAction: .init(accessibilityLabel: headerCheck?.spokenName) { headerCheckTapped() }) {
             IconButton(.sort, label: "정렬", style: .plain) { toggleSort() }
                 .accessibilityValue(sortOrder.spokenName)
                 .accessibilityHint("적은 순서와 분류별 순서를 바꿔요")
@@ -378,6 +380,32 @@ struct ShoppingView: View {
     static func checkTapAction(_ item: ShoppingItem) -> CheckTap? {
         guard !item.isStored, !item.name.isEmpty else { return nil }
         return item.isBought ? .unbuy : .buy
+    }
+
+    /// 목록 머리 `[  ]` (사용자 결정 2026-12-14 "헤더에 있는 체크박스 누르면 전체 선택"): 대상 = 이름 있는 · 안 넣은 줄.
+    /// 하나라도 안 샀으면 안 산 줄을 모두 샀어요, 모두 샀으면 모두 안 산 걸로. 대상이 없으면 nil (머리는 탭만 흡수).
+    enum HeaderCheck: Equatable {
+        case buyAll([UUID])
+        case unbuyAll([UUID])
+
+        var spokenName: String {
+            switch self {
+            case .buyAll: "모두 샀어요"
+            case .unbuyAll: "모두 안 산 걸로"
+            }
+        }
+    }
+
+    static func headerCheckAction(_ items: [ShoppingItem]) -> HeaderCheck? {
+        let targets = items.filter { checkTapAction($0) != nil }
+        guard !targets.isEmpty else { return nil }
+        let unbought = targets.filter { !$0.isBought }
+        return unbought.isEmpty ? .unbuyAll(targets.map(\.id)) : .buyAll(unbought.map(\.id))
+    }
+
+    /// 머리 `[●]` = 대상이 있고 모두 샀어요.
+    static func headerChecked(_ items: [ShoppingItem]) -> Bool {
+        if case .unbuyAll = headerCheckAction(items) { true } else { false }
     }
 
     private func swipeButton(_ title: String, icon: DSIcon, kind: TextButtonStyle.Kind,
@@ -922,10 +950,10 @@ struct ShoppingView: View {
     }
 
     /// 샀어요 — 연필 · 줄 밀기 `샀음` · VoiceOver "샀어요"가 모두 이 길 (토스트 + 실행취소).
-    private func markBought(_ ids: [UUID]) {
+    private func markBought(_ ids: [UUID], in source: [ShoppingItem]? = nil) {
         var done: [UUID] = []
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-            for item in items where ids.contains(item.id) && !item.isBought && !item.name.isEmpty && !item.isStored {
+            for item in source ?? items where ids.contains(item.id) && !item.isBought && !item.name.isEmpty && !item.isStored {
                 guard (try? store.setBought(item, true)) != nil else { continue }
                 done.append(item.id)
             }
@@ -949,6 +977,24 @@ struct ShoppingView: View {
     private func unmarkBought(_ item: ShoppingItem) {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             _ = try? store.setBought(item, false)
+        }
+    }
+
+    /// 목록 머리 체크 칸 — 모두 샀어요(`markBought` 한 번, 토스트 하나 · 실행취소 하나) / 모두 안 산 걸로(토스트 없음).
+    /// 대상이 없으면 아무 일 없음 (탭은 머리가 흡수 — 새 줄 쓰기가 열리지 않아요).
+    private func headerCheckTapped() {
+        advanceTooltip()
+        if closeSwipe() { return }
+        if editing != nil { endEditing() }
+        // 방금 저장한 줄까지 보려고 저장소에서 다시 읽어요 (@Query는 다음 그리기에 바뀌어요).
+        let current = store.items(inWeekOf: now)
+        switch Self.headerCheckAction(current) {
+        case .buyAll(let ids): markBought(ids, in: current)
+        case .unbuyAll(let ids):
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                for item in current where ids.contains(item.id) { _ = try? store.setBought(item, false) }
+            }
+        case nil: break
         }
     }
 
