@@ -487,7 +487,7 @@ struct ShoppingView: View {
             Tooltip(ShoppingTooltipRecord.first, icon: Image("fairy_icon"), arrowEdge: .top, arrowPosition: .leading)
                 .fixedSize()
                 .offset(x: ReceiptColumns.checkWidth + ReceiptColumns.checkToName + Layout.firstTooltipLeading,
-                        y: ReceiptColumns.rowHeight)
+                        y: Self.firstTooltipTop)
                 .onTapGesture { advanceTooltip() }
                 .transition(.opacity)
         }
@@ -628,6 +628,9 @@ struct ShoppingView: View {
         withAnimation(.snappy(duration: 0.25)) { toast = new }
         Toast.announce(new.message)
     }
+
+    /// 툴팁 ① 위 끝: 첫 줄(28) 아래 8 띄워서 36 (Figma `736:37244` 툴팁 y 294, 디자인 재확인 R1).
+    static var firstTooltipTop: CGFloat { ReceiptColumns.rowHeight + DSSpacing.s2 }
 
     /// `정리` 알약(40)의 누르는 자리를 44로 — 사방 2.
     static var tidyHitOutset: CGFloat { (DSSize.s11 - DSSize.s10) / 2 }

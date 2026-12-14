@@ -62,6 +62,11 @@ struct ShoppingViewQAFixTests {
         #expect(ShoppingView.placeholderFont.lineHeight == 28)
     }
 
+    @Test("툴팁 ①: 첫 줄 28 아래 8 → 36 (디자인 재확인 R1)")
+    func firstTooltipTop() {
+        #expect(ShoppingView.firstTooltipTop == 36)
+    }
+
     @Test("누르는 자리 44: 정리 알약 40 + 사방 2, 새 재료 적기 44 (QA B4)")
     func hitAreas() {
         #expect(40 + ShoppingView.tidyHitOutset * 2 == 44)
