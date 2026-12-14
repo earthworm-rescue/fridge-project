@@ -172,6 +172,32 @@ struct ShoppingComponentTests {
         #expect(DateField.border(.strong) == DSColor.Border.strong)
         #expect(DateField.caption(.strong) == DSColor.Text.primary)
     }
+
+    @Test("공용 Check Box (Figma 1733:33246): 29 × 28, 점 지름 9 at (10, 10) — 줄 · 머리가 같은 값")
+    func checkBox() {
+        #expect(CheckBox.size == CGSize(width: 29, height: 28))
+        #expect(CheckBox.dotDiameter == 9 && CheckBox.dotOrigin == CGPoint(x: 10, y: 10))
+        #expect(ShoppingRow<EmptyView>.dotDiameter == CheckBox.dotDiameter)
+        #expect(ShoppingRow<EmptyView>.dotOrigin == CheckBox.dotOrigin)
+        for checked in [false, true] {
+            let measured = size(CheckBox(isChecked: checked, action: .init {}), width: 100)
+            #expect(abs(measured.width - 29) < 0.5 && abs(measured.height - 28) < 0.5) // 누르는 자리 44는 겹쳐 그려 크기에 안 들어가요
+        }
+        // 큰 글자에서도 `[  ]`가 줄지 않아요
+        let host = UIHostingController(rootView: CheckBox().environment(\.dynamicTypeSize, .xLarge))
+        #expect(abs(host.sizeThatFits(in: CGSize(width: 100, height: 100)).width - 29) < 0.5)
+    }
+
+    @Test("넣은 줄 Tag (Figma 1690:32716): Neutral · 아이콘 12 · 높이 24, 줄은 28 그대로, 긴 이름은 이름이 줄어요")
+    func storedTag() {
+        let tag = size(Tag("넣음", icon: DSIcon.checkCircle.image), width: 200)
+        #expect(abs(tag.height - 24) < 0.5)
+        #expect(abs(tag.width - 47) < 1.5) // Figma 47 (좌우 8 + 아이콘 12 + 2 + 글자 17)
+        let long = ShoppingRow(String(repeating: "아주긴재료", count: 6), category: "양념", state: .stored(strikeSeed: 3))
+        let measured = size(long)
+        #expect(abs(measured.height - 28) < 0.5)
+        #expect(abs(measured.width - 362) < 0.5)
+    }
 }
 
 struct DropdownTestItem: Identifiable {

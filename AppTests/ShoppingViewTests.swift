@@ -172,4 +172,28 @@ struct ShoppingViewQAFixTests {
         // 아주 큰 화면은 1/4 규칙이 더 커요.
         #expect(L.bottomSpace(viewportHeight: 1200, editing: false) == 300)
     }
+
+    @Test("목록 머리 제목: ITEM(등록순) / ITEM(카테고리순), VoiceOver 정렬 값 (결정 29b8f19)")
+    func headerTitle() {
+        #expect(ShoppingRules.SortOrder.written.headerTitle == "ITEM(등록순)")
+        #expect(ShoppingRules.SortOrder.category.headerTitle == "ITEM(카테고리순)")
+        #expect(ShoppingRules.SortOrder.written.spokenName == "등록순")
+        #expect(ShoppingRules.SortOrder.category.spokenName == "카테고리순")
+    }
+
+    @Test("목록 머리: 긴 ITEM(카테고리순)도 xLarge까지 안 잘리고 정렬 버튼 · CATEGORY와 안 겹쳐요 (402 화면, 영수증 안 362)")
+    func headerTitleFits() {
+        func width(_ text: String, _ size: DynamicTypeSize) -> CGFloat {
+            let view = Text(text).dsFont(DSFont.monoBody).fixedSize().environment(\.dynamicTypeSize, size)
+            return UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 1000, height: 100)).width
+        }
+        for size in [DynamicTypeSize.large, .xLarge] {
+            let title = width(ShoppingRules.SortOrder.category.headerTitle, size)
+            let category = width("CATEGORY", size)
+            // 체크 29 + 32 + 제목 + 4 + 정렬 버튼 28 + 8 + CATEGORY ≤ 362
+            let used = ReceiptColumns.checkWidth + ReceiptColumns.checkToName + title + DSSpacing.s1 + DSSize.s7
+                + ReceiptColumns.nameToCategory + category
+            #expect(used <= 362, "\(size): \(used)")
+        }
+    }
 }

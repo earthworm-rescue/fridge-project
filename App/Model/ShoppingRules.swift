@@ -70,8 +70,12 @@ enum ShoppingRules {
 
         var toggled: SortOrder { self == .written ? .category : .written }
 
-        /// VoiceOver 값.
-        var spokenName: String { self == .written ? "적은 순서" : "분류별" }
+        /// VoiceOver 값 — 머리 제목의 괄호 속 말과 같아요 ("정렬, 등록순" / "정렬, 카테고리순").
+        var spokenName: String { self == .written ? "등록순" : "카테고리순" }
+
+        /// 목록 머리 제목: 기본 `ITEM(등록순)`, 분류별 `ITEM(카테고리순)` (결정 29b8f19, 사용자 "그렇게 해").
+        /// 글꼴은 머리 그대로 IBM Plex Mono 12 (한글은 시스템 대체 글꼴 — Figma와 같음).
+        var headerTitle: String { "ITEM(\(spokenName))" }
     }
 
     /// 정렬할 줄 하나 (순수 계산용).

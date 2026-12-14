@@ -284,11 +284,11 @@ struct ShoppingView: View {
 
     private var listHeader: some View {
         let headerCheck = Self.headerCheckAction(items)
-        return ListHeader("ITEM", trailing: "CATEGORY", isChecked: Self.headerChecked(items),
+        return ListHeader(sortOrder.headerTitle, trailing: "CATEGORY", isChecked: Self.headerChecked(items),
                           checkAction: .init(accessibilityLabel: headerCheck?.spokenName) { headerCheckTapped() }) {
             IconButton(.sort, label: "정렬", style: .plain) { toggleSort() }
                 .accessibilityValue(sortOrder.spokenName)
-                .accessibilityHint("적은 순서와 분류별 순서를 바꿔요")
+                .accessibilityHint("등록순과 카테고리순을 바꿔요")
                 .padding(-ListHeader<EmptyView>.accessoryOutset)
         }
     }
