@@ -21,8 +21,11 @@ public enum ReceiptColumns {
 public struct ShoppingRow<Item: View>: View {
     /// 줄 높이 28 (줄 사이 16을 더하면 한 칸 44 — 결정 2026-12-14).
     public static var height: CGFloat { ReceiptColumns.rowHeight }
-    /// `[●]` 점의 x (Figma `Dot` x 9).
-    static var dotX: CGFloat { 9 }
+    /// `[●]` 점: 지름 9 동그라미 (사용자 결정 cc241d4 "점은 지금 디자인대로" — Figma에 보이는 점 9×9).
+    public static var dotDiameter: CGFloat { 9 }
+    /// 점 왼쪽 위 = 줄 왼쪽 위에서 (10, 10) → 가운데 (14.5, 14.5): 체크 칸 29의 가운데 · 줄 28의 가운데에서 0.5 아래
+    /// (Figma `장보기/메인` 4줄 그음 화면 `1680:32492`: 줄 위 302 · 점 잉크 x 30~39 · y 312~321, 영수증 안쪽 20).
+    public static var dotOrigin: CGPoint { CGPoint(x: 10, y: 10) }
 
     let category: String?
     let isChecked: Bool
@@ -41,6 +44,8 @@ public struct ShoppingRow<Item: View>: View {
         HStack(spacing: 0) {
             check
                 .frame(width: ReceiptColumns.checkWidth, alignment: .leading)
+                .frame(height: Self.height)
+                .overlay(alignment: .topLeading) { dot }
                 .padding(.trailing, ReceiptColumns.checkToName)
             item
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -60,17 +65,21 @@ public struct ShoppingRow<Item: View>: View {
         Text(ReceiptColumns.bracket)
             .dsFont(DSFont.monoBody)
             .foregroundStyle(DSColor.Text.primary)
-            .overlay(alignment: .leading) {
-                if isChecked {
-                    Text("●")
-                        .dsFont(DSFont.monoBody)
-                        .foregroundStyle(DSColor.Text.primary)
-                        .offset(x: Self.dotX)
-                        .transition(.opacity)
-                }
-            }
             .fixedSize()
             .accessibilityHidden(true)
+    }
+
+    /// 체크 칸(29 × 줄 높이 28) 위에 겹쳐 그리는 점 — 글자 `●` 대신 동그라미(`text/primary`).
+    @ViewBuilder
+    private var dot: some View {
+        if isChecked {
+            Circle()
+                .fill(DSColor.Text.primary)
+                .frame(width: Self.dotDiameter, height: Self.dotDiameter)
+                .offset(x: Self.dotOrigin.x, y: Self.dotOrigin.y)
+                .transition(.opacity)
+                .accessibilityHidden(true)
+        }
     }
 }
 

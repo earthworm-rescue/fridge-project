@@ -63,6 +63,18 @@ struct ShoppingComponentTests {
         #expect(abs(size(ShoppingRow("", category: nil)).height - 28) < 0.5)
     }
 
+    @Test("체크 점: 지름 9 동그라미, 줄 왼쪽 위에서 (10, 10) — 체크 칸 29 · 줄 28 가운데 (결정 cc241d4)")
+    func checkDot() {
+        typealias Row = ShoppingRow<ShoppingRowItem>
+        #expect(Row.dotDiameter == 9)
+        #expect(Row.dotOrigin == CGPoint(x: 10, y: 10))
+        let center = CGPoint(x: Row.dotOrigin.x + Row.dotDiameter / 2, y: Row.dotOrigin.y + Row.dotDiameter / 2)
+        #expect(center.x == ReceiptColumns.checkWidth / 2) // 14.5 = 대괄호 가운데
+        #expect(abs(center.y - ReceiptColumns.rowHeight / 2) <= 0.5) // 14.5 (Figma 잉크 y 312~321, 줄 위 302)
+        // 점을 그려도 줄 높이는 28 그대로
+        #expect(abs(size(ShoppingRow("토마토", category: "냉장", state: .checked(strikeSeed: 1))).height - 28) < 0.5)
+    }
+
     @Test("List Header 높이 28 — 정렬 버튼(누르는 자리 44)을 넣어도")
     func listHeaderSize() {
         let header = ListHeader("ITEM", trailing: "CATEGORY") {
