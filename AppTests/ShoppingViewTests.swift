@@ -196,4 +196,16 @@ struct ShoppingViewQAFixTests {
             #expect(used <= 362, "\(size): \(used)")
         }
     }
+
+    @Test("테이프 띠는 이름 앞 4 ~ 이름 칸 끝 안에서만 (Figma Tape Trail x 77, 결정 5db0522 Q6)")
+    func tapeBandStaysInNameColumn() {
+        let columnMax = ShoppingTapeMark.nameColumnMaxX(receiptMaxX: 402)
+        #expect(columnMax == 310, "\(columnMax)")
+        // 손가락이 체크 칸(x 30)에서 분류 칸(x 370)까지
+        let wide = ShoppingTapeMark(y: 0, minX: 30, maxX: 370).clamped(nameMinX: 81, columnMaxX: columnMax)
+        #expect(wide.minX == 77 && wide.maxX == columnMax)
+        // 이름 안에서만 지나가면 그대로
+        let inside = ShoppingTapeMark(y: 0, minX: 90, maxX: 130).clamped(nameMinX: 81, columnMaxX: columnMax)
+        #expect(inside.minX == 90 && inside.maxX == 130)
+    }
 }

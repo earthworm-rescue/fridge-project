@@ -44,7 +44,8 @@ struct ShoppingComponentTests {
 
     @Test("Dropdown Item 눌림: Default bg/default · Pressed bg/subtle-pressed")
     func dropdownItemColors() {
-        #expect(DropdownItemStyle.background(pressed: false) == DSColor.Background.default)
+        #expect(DropdownItemStyle.background(pressed: false) == .clear) // 기본 줄 바탕 없음 (Figma Default 바탕 숨김)
+        #expect(DropdownGlass.tint == DSColor.Background.subtle.opacity(0.5)) // 틀 subtle 50%
         #expect(DropdownItemStyle.background(pressed: true) == DSColor.Background.subtlePressed)
     }
 

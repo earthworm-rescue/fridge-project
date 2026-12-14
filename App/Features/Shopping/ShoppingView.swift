@@ -357,7 +357,6 @@ struct ShoppingView: View {
                 .accessibilityHidden(!Self.swipeButtonVisible(open: openSwipe, id: id, edge: .trailing))
             }
         }
-        .opacity(tapeJudged.contains(id) ? 0.3 : 1)
         .contentShape(Rectangle())
         .onTapGesture { location in rowTapped(item, x: location.x - ReceiptColumns.checkWidth - ReceiptColumns.checkToName) }
         .onDisappear { frames.frames[id] = nil }
@@ -632,7 +631,8 @@ struct ShoppingView: View {
             mark.minX = min(mark.minX, point.x)
             mark.maxX = max(mark.maxX, point.x)
             mark.y = row.name.midY
-            tapeMarks[row.id] = mark
+            tapeMarks[row.id] = mark.clamped(nameMinX: row.name.minX,
+                                             columnMaxX: ShoppingTapeMark.nameColumnMaxX(receiptMaxX: viewport.maxX))
         }
         for id in tapeTracker.move(to: point, rows: rows) where !tapeJudged.contains(id) {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { tapeJudged.append(id) }
@@ -659,7 +659,9 @@ struct ShoppingView: View {
                                 .strokeBorder(DSColor.Border.default, lineWidth: DSBorderWidth.s1)
                         }
                         .frame(width: max(mark.maxX - mark.minX, DSSize.s5), height: ShoppingTapeMark.height)
-                        .offset(x: mark.minX - layerOrigin.x, y: mark.y - ShoppingTapeMark.height / 2 - layerOrigin.y)
+                        .offset(x: min(mark.minX, ShoppingTapeMark.nameColumnMaxX(receiptMaxX: viewport.maxX) - max(mark.maxX - mark.minX, DSSize.s5))
+                                    - layerOrigin.x,
+                                y: mark.y - ShoppingTapeMark.height / 2 - layerOrigin.y)
                 }
             }
         }
@@ -1172,9 +1174,27 @@ struct ShoppingTapeMark: Equatable {
         judged.filter { marks[$0] != nil }
     }
 
+    /// 띠가 이름 앞 4부터 (Figma `재료입력완료_수정테이프_지우는중` `Tape Trail` x 77 = 이름 81 − 4).
+    static let leadingOutset: CGFloat = DSSpacing.s1
+
+    /// 이름 칸 오른쪽 끝 = 영수증 오른쪽 끝 − 안쪽 20 − 분류 칸 64 − 사이 8.
+    static func nameColumnMaxX(receiptMaxX: CGFloat) -> CGFloat {
+        receiptMaxX - ReceiptPaper<EmptyView>.insets.trailing - ReceiptColumns.categoryWidth - ReceiptColumns.nameToCategory
+    }
+
     var y: CGFloat
     var minX: CGFloat
     var maxX: CGFloat
+
+    /// 그리는 띠: 이름 앞 4 ~ 이름 칸 오른쪽 끝 안에서만 (손가락이 체크 칸 · 분류 칸 위여도 안 나가요) — 결정 5db0522 Q6.
+    func clamped(nameMinX: CGFloat, columnMaxX: CGFloat) -> ShoppingTapeMark {
+        let lower = nameMinX - Self.leadingOutset
+        let upper = max(lower, columnMaxX)
+        var mark = self
+        mark.minX = min(max(minX, lower), upper)
+        mark.maxX = min(max(maxX, lower), upper)
+        return mark
+    }
 }
 
 /// 실행취소로 되돌릴 것 하나.
