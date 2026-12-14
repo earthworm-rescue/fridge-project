@@ -16,6 +16,28 @@ struct MealImportCardDismissal {
     }
 }
 
+/// '지난주 요리 가져오기' 카드를 그 주에 이미 보여 줄 차례가 지났는지 (사용자 결정 2026-12-14: **새 주에 식단표 탭을 처음 열 때만**).
+/// 그 주에 탭을 처음 여는 순간 한 번 판단하고 기록해요 — 그때 빈 장이고 가져올 요리가 있으면 카드를 띄우고, 아니면 그 주엔 끝.
+/// 같은 주에 탭을 다시 열거나 앱을 다시 켜도 다시 판단하지 않아요 (임시 — `docs/decisions.md` 미정).
+/// 띄운 카드는 그 방문 동안 ×, 가져오기, 요리 적기 전까지 남아요. (임시) 기기 `UserDefaults`.
+struct MealImportCardOffer {
+    var defaults: UserDefaults = .standard
+
+    static let keyPrefix = "mealPlan.importCardOffered."
+
+    func wasOffered(weekKey: String) -> Bool {
+        defaults.bool(forKey: Self.keyPrefix + weekKey)
+    }
+
+    /// 탭을 열 때 부르기: 이 주에 처음이면 기록하고 `canImport`(빈 장 · 가져올 요리 있음 · 닫지 않음)를 돌려줘요.
+    /// 두 번째부터는 늘 false.
+    func consume(weekKey: String, canImport: Bool) -> Bool {
+        guard !wasOffered(weekKey: weekKey) else { return false }
+        defaults.set(true, forKey: Self.keyPrefix + weekKey)
+        return canImport
+    }
+}
+
 /// 식단표 `+` 툴팁 "요리가 떠오르지 않을 때는 여기서!"를 이미 보여 줬는지 (명세 10-17: 첫 방문 · 첫 입력 때 한 번만).
 /// (임시) 기기 `UserDefaults`.
 enum MealPlanTooltipRecord {

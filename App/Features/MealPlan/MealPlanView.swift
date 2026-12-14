@@ -41,6 +41,9 @@ struct MealPlanView: View {
     @State private var showsTooltip = false
     @AppStorage(MealPlanTooltipRecord.key) private var tooltipShown = false
     @State private var importDismissed = false
+    /// 이번 방문에 가져오기 카드를 띄웠는지 — 새 주에 탭을 처음 열 때만 켜지고(`MealImportCardOffer`), 요리를 적으면 꺼져
+    /// 그 뒤 다 지워도 다시 안 떠요 (사용자 결정 2026-12-14).
+    @State private var importOffered = false
     @State private var importCardHeight: CGFloat = GuideCard<EmptyView, EmptyView, EmptyView>.minHeight
 
     /// 줄 이름 글자 자리 (`.global`) — 연필 · 지우개 판정용. 바뀔 때마다 다시 그릴 필요가 없어서 관찰하지 않는 상자에 둬요.
@@ -139,8 +142,12 @@ struct MealPlanView: View {
     private var weekKey: String { MealWeek.key(for: now) }
     /// 요리 99개(빈 줄은 안 셈) 또는 빈 줄까지 198줄 — 새 줄을 더 못 써요.
     private var isFull: Bool { MealPlanStore.isFull(entries) }
-    /// 카운터 — 이름 없는 빈 줄은 빼요 (2026-12-11 사용자 결정).
-    private var counter: MealPlanStore.Counter { MealPlanStore.counter(for: entries) }
+    /// 카운터 — 이름 없는 빈 줄은 빼요 (2026-12-11 사용자 결정). 쓰는 줄은 입력 칸 글자로 세요 — 글자를 다 지우면 바로 빠져요
+    /// (사용자 결정 2026-12-14).
+    private var counter: MealPlanStore.Counter {
+        let editingID: UUID? = if case .entry(let id) = editing { id } else { nil }
+        return MealPlanStore.counter(for: entries, editingID: editingID, draft: draft, includesNewLine: editing == .new)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -161,6 +168,9 @@ struct MealPlanView: View {
         }
         .onAppear {
             importDismissed = MealImportCardDismissal().isDismissed(weekKey: weekKey)
+            // 지난주 가져오기는 새 주에 탭을 처음 열 때만 (사용자 결정 2026-12-14). 그 주 첫 방문에 한 번 판단해요.
+            importOffered = MealImportCardOffer().consume(
+                weekKey: weekKey, canImport: !importDismissed && store.canImportLastWeek(now: now))
             // 설치 후 처음 들어오면 공책 대신 요리 추천부터 (한 번만, 사용자 결정 2026-12-12).
             if DishPickerIntroRecord().consume() {
                 openPicker(animated: false)
@@ -182,6 +192,10 @@ struct MealPlanView: View {
         // 31번째 글자부터 막는 건 입력 칸(`MealLineField`)이 해요 (한글 조합이 끝난 뒤 잘라요).
         .onChange(of: draft) { _, new in
             if !new.isEmpty { showsTooltip = false }
+        }
+        // 요리가 한 줄이라도 장에 들어가면 이번 방문의 가져오기 카드는 끝 — 다 지워도 다시 안 떠요 (사용자 결정 2026-12-14).
+        .onChange(of: MealPlanStore.isBlankPage(entries)) { _, blank in
+            if !blank { importOffered = false }
         }
         // 앱이 뒤로 가면(비활성 · 백그라운드) 쓰던 줄을 그 자리에서 저장해요 — 키보드는 그대로 (사용자 결정 2026-12-11).
         .onChange(of: scenePhase) { _, phase in
@@ -400,11 +414,21 @@ struct MealPlanView: View {
         return parts.joined(separator: ", ")
     }
 
-    /// 빈 장 첫 줄 안내 (Figma `Round/Headline` 20/32, `text/placeholder`).
+    /// 빈 장 첫 줄 안내 글 스타일 (사용자 결정 2026-12-14 "18 유지"):
+    /// 키보드가 없을 때 `Round/Headline` 20/32 (Figma `식단표/메인/빈화면`), 키보드가 올라오면 `Round/Body Large` 18/28
+    /// (Figma `식단표/메인/빈화면_키보드` `657:24662` — 줄 칸 높이는 32 그대로, 글자 28이 가운데).
+    static func emptyPagePromptStyle(keyboardUp: Bool) -> DSTextStyle {
+        keyboardUp ? DSFont.bodyLarge : DSFont.headline
+    }
+
+    /// 빈 장 첫 줄 칸 높이 — 키보드가 있든 없든 32 (Figma 두 화면 모두 `Row` 높이 32, 안내 글이 18로 줄어도 줄 자리는 그대로).
+    static var emptyPagePromptRowHeight: CGFloat { DSFont.headline.lineHeight }
+
+    /// 빈 장 첫 줄 안내 (키보드 없음, `text/placeholder`).
     private var placeholderRow: some View {
         Button { startNew() } label: {
             Text(Layout.placeholder)
-                .dsFont(DSFont.headline)
+                .dsFont(Self.emptyPagePromptStyle(keyboardUp: false))
                 .foregroundStyle(DSColor.Text.placeholder)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading) // 높이 32 = `dsFont` 줄 높이 칸
@@ -434,14 +458,14 @@ struct MealPlanView: View {
             MealLineField(text: $draft,
                           reset: editorReset,
                           placeholder: prompt ?? "요리 이름",
-                          placeholderStyle: prompt == nil ? DSFont.bodyLarge : DSFont.headline,
+                          placeholderStyle: prompt == nil ? DSFont.bodyLarge : Self.emptyPagePromptStyle(keyboardUp: true),
                           onReturn: { submit(selection: $0) },
                           onBackspaceAtStart: backspaceAtStart,
                           onFocusChange: focusChanged)
             if let weekday = draftWeekday { weekdayTag(weekday) }
         }
         .frame(maxWidth: .infinity,
-               minHeight: prompt == nil ? MealRow<EmptyView>.height : DSFont.headline.lineHeight,
+               minHeight: prompt == nil ? MealRow<EmptyView>.height : Self.emptyPagePromptRowHeight,
                alignment: .leading)
         // 쓰는 줄의 글자 · 태그 오른쪽 빈 공간을 누르면 키보드를 내려요 (다른 적은 줄과 같아요). 입력 칸은 UIKit이라 칸 안 누르기는 칸이 받아요.
         .contentShape(Rectangle())
@@ -483,7 +507,13 @@ struct MealPlanView: View {
     }
 
     private var showsImportCard: Bool {
-        MealPlanStore.isBlankPage(entries) && !importDismissed && store.canImportLastWeek(now: now)
+        Self.showsImportCard(offered: importOffered, dismissed: importDismissed, page: entries,
+                             canImport: store.canImportLastWeek(now: now))
+    }
+
+    /// 가져오기 카드를 보일지: 이번 방문에 띄웠고(새 주 첫 방문) · 닫지 않았고 · 아직 빈 장이고 · 가져올 요리가 있을 때.
+    static func showsImportCard(offered: Bool, dismissed: Bool, page: [MealPlanEntry], canImport: Bool) -> Bool {
+        offered && !dismissed && MealPlanStore.isBlankPage(page) && canImport
     }
 
     private var bottomDecor: some View {
@@ -793,8 +823,10 @@ struct MealPlanView: View {
     }
 
     /// 저장하고 키보드를 닫아요 (입력 칸이 사라지며 포커스를 놓아요).
+    /// 요리가 하나도 없는 장이면 남은 빈 줄을 지워 처음처럼 빈 장(첫 줄 안내 글)으로 돌려요 (사용자 결정 2026-12-14).
     private func endEditing() {
         commit()
+        _ = try? store.clearBlankPage(inWeekOf: now)
         editing = nil
         draft = ""
         draftWeekday = nil
