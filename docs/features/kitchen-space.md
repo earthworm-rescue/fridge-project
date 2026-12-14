@@ -68,9 +68,9 @@
 | 공간 키 | 표시 이름 | 칸 키 (표시 이름) |
 |---|---|---|
 | `fridge` | 냉장 | `dairyEgg` (유제품·계란), `drinks` (음료), `meatFish` (고기·생선), `vegetablesFruit` (채소·과일), `others` (기타) |
-| `freezer` | 냉동 | `snacksIce` (간식·얼음), `riceBread` (밥·면·빵), `readyMeals` (간편식), `meatFish` (고기·생선), `vegetablesFruit` (채소·과일) |
-| `pantry` | 실온 | `grainsNoodles` (곡물·면), `vegetablesFruit` (채소·과일), `cannedInstant` (통조림·즉석), `driedSeafood` (건어물·말린 것), `snacksTea` (간식·차) |
-| `seasoning` | 양념 | `pastesSauces` (장류·소스), `soySauceOilVinegar` (간장·기름·식초), `powdersSpices` (가루·향신료), `sweetenersSyrups` (단맛·시럽) |
+| `freezer` | 냉동 | `snacksIce` (간식·얼음), `riceBread` (밥·면·빵), `readyMeals` (간편식), `meatFish` (고기·생선), `vegetablesFruit` (채소·과일), `others` (기타, 12-14 결정 · Figma 대기) |
+| `pantry` | 실온 | `grainsNoodles` (곡물·면), `vegetablesFruit` (채소·과일), `cannedInstant` (통조림·즉석), `driedSeafood` (건어물·말린 것), `snacksTea` (간식·차), `others` (기타, 12-14 결정 · Figma 대기) |
+| `seasoning` | 양념 | `pastesSauces` (장류·소스), `soySauceOilVinegar` (간장·기름·식초), `powdersSpices` (가루·향신료), `sweetenersSyrups` (단맛·시럽), `others` (기타, 12-14 결정 · Figma 대기) |
 
 - 공간 키 4개는 Swift `enum` (`fridge` / `freezer` / `pantry` / `seasoning`)으로 둬요.
 - 칸의 기본 표시 이름은 카탈로그에서 읽어요. 칸 하나는 `(공간 키, 칸 키)` 짝으로 구분해요 (`meatFish`는 냉장에도 냉동에도 있어요).
