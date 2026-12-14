@@ -412,24 +412,22 @@ struct MealPlanView: View {
         return parts.joined(separator: ", ")
     }
 
-    /// 빈 장 첫 줄 안내 글 스타일 (사용자 결정 2026-12-14 "18 유지"):
-    /// 키보드가 없을 때 `Round/Headline` 20/32 (Figma `식단표/메인/빈화면`), 키보드가 올라오면 `Round/Body Large` 18/28
-    /// (Figma `식단표/메인/빈화면_키보드` `657:24662` — 줄 칸 높이는 32 그대로, 글자 28이 가운데).
-    static func emptyPagePromptStyle(keyboardUp: Bool) -> DSTextStyle {
-        keyboardUp ? DSFont.bodyLarge : DSFont.headline
-    }
+    /// 빈 장 첫 줄 안내 글 스타일: 키보드가 있든 없든 `Round/Body Large` 18/28 (사용자 결정 2026-12-14 "있으나 없으나 18로",
+    /// 장보기와 같음 — 전엔 키보드가 없으면 Headline 20/32). 줄 칸 높이는 32 그대로, 글자 28이 가운데.
+    static var emptyPagePromptStyle: DSTextStyle { DSFont.bodyLarge }
 
-    /// 빈 장 첫 줄 칸 높이 — 키보드가 있든 없든 32 (Figma 두 화면 모두 `Row` 높이 32, 안내 글이 18로 줄어도 줄 자리는 그대로).
+    /// 빈 장 첫 줄 칸 높이 — 키보드가 있든 없든 32 (Figma 식단표 `Row` 높이 32, 안내 글이 18/28이어도 줄 자리는 그대로).
     static var emptyPagePromptRowHeight: CGFloat { DSFont.headline.lineHeight }
 
     /// 빈 장 첫 줄 안내 (키보드 없음, `text/placeholder`).
     private var placeholderRow: some View {
         Button { startNew() } label: {
             Text(Layout.placeholder)
-                .dsFont(Self.emptyPagePromptStyle(keyboardUp: false))
+                .dsFont(Self.emptyPagePromptStyle)
                 .foregroundStyle(DSColor.Text.placeholder)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading) // 높이 32 = `dsFont` 줄 높이 칸
+                // 칸 높이 32, 글자 28은 세로 가운데 (쓰는 줄 `editorRow`와 같은 자리).
+                .frame(maxWidth: .infinity, minHeight: Self.emptyPagePromptRowHeight, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -456,7 +454,7 @@ struct MealPlanView: View {
             MealLineField(text: $draft,
                           reset: editorReset,
                           placeholder: prompt ?? "요리 이름",
-                          placeholderStyle: prompt == nil ? DSFont.bodyLarge : Self.emptyPagePromptStyle(keyboardUp: true),
+                          placeholderStyle: prompt == nil ? DSFont.bodyLarge : Self.emptyPagePromptStyle,
                           onReturn: { submit(selection: $0) },
                           onBackspaceAtStart: backspaceAtStart,
                           onFocusChange: focusChanged)
