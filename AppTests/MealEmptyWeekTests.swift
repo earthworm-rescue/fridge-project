@@ -4,7 +4,8 @@ import Testing
 @testable import Fridge
 
 /// 식단표 빈 줄 · 빈 주 (사용자 결정 2026-12-14, ⌫ 길게 누르기 버그 조사 뒤 "이걸로 결정").
-/// ② 요리를 다 지워 빈 줄만 남은 장은 완전히 빈 장으로 · ③ 가져오기는 새 주에 탭을 처음 열 때만 · ④ 쓰는 줄은 입력 칸 글자로 셈.
+/// ② 요리를 다 지워 빈 줄만 남은 장은 완전히 빈 장으로 · ③ 가져오기는 × · 가져오기 · 요리 저장 전까지 탭을 열 때마다 (2026-12-14 "모두 추천대로")
+/// · ④ 쓰는 줄은 입력 칸 글자로 셈 · ⑤ 키보드 없이 지워도 빈 장 정리.
 @MainActor
 @Suite("Meal empty week")
 struct MealEmptyWeekTests {
@@ -54,44 +55,125 @@ struct MealEmptyWeekTests {
         #expect(store.entries(inWeekOf: now).isEmpty)
     }
 
-    // MARK: ③ 가져오기는 새 주 첫 방문에만
+    // MARK: ③ 가져오기 카드 — ×, 가져오기, 요리 저장 전까지는 탭을 열 때마다 (사용자 결정 2026-12-14 "모두 추천대로")
 
-    @Test("가져오기 카드 기회는 그 주 첫 방문 한 번 — 다시 열거나 앱을 다시 켜도 다시 안 떠요")
-    func offerOncePerWeek() {
-        let suite = "MealImportCardOfferTests"
+    private func freshDefaults(_ suite: String) -> UserDefaults {
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
-        let offer = MealImportCardOffer(defaults: defaults)
-        #expect(offer.consume(weekKey: "2026-W50", canImport: true))
-        #expect(!offer.consume(weekKey: "2026-W50", canImport: true))
-        // 다른 기록(앱 재실행)도 같은 저장소를 봐요.
-        #expect(!MealImportCardOffer(defaults: defaults).consume(weekKey: "2026-W50", canImport: true))
-        // 새 주엔 다시.
-        #expect(offer.consume(weekKey: "2026-W51", canImport: true))
-        defaults.removePersistentDomain(forName: suite)
+        return defaults
     }
 
-    @Test("첫 방문에 가져올 게 없거나 빈 장이 아니면 그 주 기회는 끝")
-    func firstVisitWithoutImportEndsOffer() {
-        let suite = "MealImportCardOfferTests2"
-        let defaults = UserDefaults(suiteName: suite)!
-        defaults.removePersistentDomain(forName: suite)
-        let offer = MealImportCardOffer(defaults: defaults)
-        #expect(!offer.consume(weekKey: "2026-W50", canImport: false))
-        // 나중에 요리를 다 지워 빈 장이 돼도 다시 안 떠요.
-        #expect(!offer.consume(weekKey: "2026-W50", canImport: true))
-        defaults.removePersistentDomain(forName: suite)
+    @Test("요리를 저장하기 전에는 탭을 다시 열어도 · 앱을 다시 켜도 카드가 끝나지 않아요")
+    func recordStaysOpenUntilDishSaved() throws {
+        let defaults = freshDefaults("MealImportCardRecordTests1")
+        _ = try store.add(name: "카레", at: lastWeek)
+        // 빈 줄만 있는 장은 빈 장 — 요리 저장이 아니에요.
+        _ = try store.add(name: "", at: now)
+        let record = MealImportCardRecord(defaults: defaults)
+        for _ in 0..<3 {
+            // 탭을 열 때마다 (새 기록 = 앱 재실행도 같은 저장소).
+            #expect(!MealImportCardRecord(defaults: defaults).note(page: store.entries(inWeekOf: now), weekKey: "2026-W50"))
+        }
+        #expect(MealPlanView.showsImportCard(finished: record.isFinished(weekKey: "2026-W50"),
+                                             page: store.entries(inWeekOf: now), canImport: store.canImportLastWeek(now: now)))
+        defaults.removePersistentDomain(forName: "MealImportCardRecordTests1")
     }
 
-    @Test("카드 보이기: 첫 방문에 띄웠고 · 안 닫았고 · 빈 장 · 가져올 요리 있음")
+    @Test("요리를 한 번 저장하면 그 주는 끝 — 다 지워 빈 장이 돼도 다시 안 떠요")
+    func dishSavedFinishesWeek() throws {
+        let defaults = freshDefaults("MealImportCardRecordTests2")
+        let record = MealImportCardRecord(defaults: defaults)
+        _ = try store.add(name: "카레", at: lastWeek)
+        let dish = try store.add(name: "오이무침", at: now)
+        #expect(record.note(page: store.entries(inWeekOf: now), weekKey: "2026-W50"))
+        try store.delete(dish)
+        #expect(store.canImportLastWeek(now: now))
+        #expect(record.note(page: store.entries(inWeekOf: now), weekKey: "2026-W50"))
+        #expect(!MealPlanView.showsImportCard(finished: true, page: store.entries(inWeekOf: now), canImport: true))
+        // 다른 주는 따로.
+        #expect(!record.isFinished(weekKey: "2026-W51"))
+        defaults.removePersistentDomain(forName: "MealImportCardRecordTests2")
+    }
+
+    @Test("× · 가져오기로 끝 · 전 '닫음' 기록도 끝으로 봐요 · 초기화하면 다시")
+    func finishAndLegacyAndReset() {
+        let defaults = freshDefaults("MealImportCardRecordTests3")
+        let record = MealImportCardRecord(defaults: defaults)
+        record.finish(weekKey: "2026-W50")
+        #expect(record.isFinished(weekKey: "2026-W50"))
+        defaults.set(true, forKey: MealImportCardRecord.legacyDismissedPrefix + "2026-W49")
+        #expect(record.isFinished(weekKey: "2026-W49"))
+        defaults.set(true, forKey: MealImportCardRecord.legacyOfferedPrefix + "2026-W48")
+        // 전 '첫 방문' 기록은 끝이 아니에요.
+        #expect(!record.isFinished(weekKey: "2026-W48"))
+        record.removeAll()
+        #expect(!record.isFinished(weekKey: "2026-W50"))
+        #expect(!record.isFinished(weekKey: "2026-W49"))
+        #expect(!defaults.dictionaryRepresentation().keys.contains { key in
+            MealImportCardRecord.allPrefixes.contains(where: key.hasPrefix)
+        })
+        defaults.removePersistentDomain(forName: "MealImportCardRecordTests3")
+    }
+
+    @Test("카드 보이기: 안 끝났고 · 빈 장 · 가져올 요리 있음")
     func showsImportCardRule() throws {
         let blank: [MealPlanEntry] = []
-        #expect(MealPlanView.showsImportCard(offered: true, dismissed: false, page: blank, canImport: true))
-        #expect(!MealPlanView.showsImportCard(offered: false, dismissed: false, page: blank, canImport: true))
-        #expect(!MealPlanView.showsImportCard(offered: true, dismissed: true, page: blank, canImport: true))
-        #expect(!MealPlanView.showsImportCard(offered: true, dismissed: false, page: blank, canImport: false))
+        #expect(MealPlanView.showsImportCard(finished: false, page: blank, canImport: true))
+        #expect(!MealPlanView.showsImportCard(finished: true, page: blank, canImport: true))
+        #expect(!MealPlanView.showsImportCard(finished: false, page: blank, canImport: false))
         let dish = try store.add(name: "김치", at: now)
-        #expect(!MealPlanView.showsImportCard(offered: true, dismissed: false, page: [dish], canImport: true))
+        #expect(!MealPlanView.showsImportCard(finished: false, page: [dish], canImport: true))
+    }
+
+    @Test("카드가 떠 있을 때 글자를 쳤다가 다 지우고 닫으면 다시 보여요 (저장된 요리 없음)")
+    func typedThenClearedShowsAgain() throws {
+        let defaults = freshDefaults("MealImportCardRecordTests4")
+        let record = MealImportCardRecord(defaults: defaults)
+        _ = try store.add(name: "카레", at: lastWeek)
+        // 새 줄에 "미역"을 쳤다가 다 지움 → 닫기(commit은 빈 새 줄을 버려요) → 장은 그대로 빈 장.
+        let counter = MealPlanStore.counter(for: store.entries(inWeekOf: now), editingID: nil, draft: "미역", includesNewLine: true)
+        #expect(counter.total == 1)
+        #expect(!record.note(page: store.entries(inWeekOf: now), weekKey: "2026-W50"))
+        #expect(MealPlanView.showsImportCard(finished: false, page: store.entries(inWeekOf: now),
+                                             canImport: store.canImportLastWeek(now: now)))
+        // 고쳐 쓰던 빈 줄에 쳤다가 다 지우고 닫아도 (빈 이름 저장 → 빈 장 정리) 같아요.
+        let row = try store.add(name: "", at: now)
+        try store.update(row, name: "", weekday: nil, at: now)
+        try store.clearBlankPage(inWeekOf: now)
+        #expect(!record.note(page: store.entries(inWeekOf: now), weekKey: "2026-W50"))
+        defaults.removePersistentDomain(forName: "MealImportCardRecordTests4")
+    }
+
+    // MARK: ⑤ 키보드 없이 지워도 빈 장 정리 (사용자 결정 2026-12-14 "모두 추천대로")
+
+    @Test("지우개 · 줄 밀기로 마지막 요리를 지우면 빈 줄도 모두 지워 빈 장으로")
+    func tidyAfterLastDishDeleted() throws {
+        _ = try store.add(name: "", at: now)
+        let dish = try store.add(name: "오이무침", weekday: 2, at: now)
+        _ = try store.add(name: "", weekday: 4, at: now)
+        let removed = try store.delete(dish)
+        #expect(MealPlanView.tidyAfterDelete(in: store, now: now, editing: false) == 2)
+        #expect(store.entries(inWeekOf: now).isEmpty)
+        // 실행취소는 지운 요리만 되돌려요 (같은 id · 요일).
+        try store.restore(removed)
+        let page = store.entries(inWeekOf: now)
+        #expect(page.map(\.name) == ["오이무침"])
+        #expect(page.first?.id == dish.id && page.first?.weekday == 2)
+    }
+
+    @Test("요리가 남아 있으면 빈 줄을 지우지 않아요 · 쓰는 중이면 정리는 키보드를 닫을 때")
+    func tidyKeepsRowsWhenDishRemainsOrEditing() throws {
+        _ = try store.add(name: "", at: now)
+        let a = try store.add(name: "부추전", at: now)
+        let b = try store.add(name: "계란국", at: now)
+        try store.delete(a)
+        #expect(MealPlanView.tidyAfterDelete(in: store, now: now, editing: false) == 0)
+        #expect(store.entries(inWeekOf: now).map(\.name) == ["", "계란국"])
+        try store.delete(b)
+        #expect(MealPlanView.tidyAfterDelete(in: store, now: now, editing: true) == 0)
+        #expect(store.entries(inWeekOf: now).count == 1)
+        #expect(MealPlanView.tidyAfterDelete(in: store, now: now, editing: false) == 1)
+        #expect(store.entries(inWeekOf: now).isEmpty)
     }
 
     // MARK: ④ 쓰는 줄 카운터

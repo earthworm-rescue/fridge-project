@@ -322,11 +322,11 @@ struct MealPlanStoreTests {
     func importCardDismissal() {
         let defaults = UserDefaults(suiteName: "MealImportCardDismissalTests")!
         defaults.removePersistentDomain(forName: "MealImportCardDismissalTests")
-        let dismissal = MealImportCardDismissal(defaults: defaults)
-        #expect(!dismissal.isDismissed(weekKey: "2026-W50"))
-        dismissal.dismiss(weekKey: "2026-W50")
-        #expect(dismissal.isDismissed(weekKey: "2026-W50"))
-        #expect(!dismissal.isDismissed(weekKey: "2026-W51"))
+        let record = MealImportCardRecord(defaults: defaults)
+        #expect(!record.isFinished(weekKey: "2026-W50"))
+        record.finish(weekKey: "2026-W50")
+        #expect(record.isFinished(weekKey: "2026-W50"))
+        #expect(!record.isFinished(weekKey: "2026-W51"))
         defaults.removePersistentDomain(forName: "MealImportCardDismissalTests")
     }
 
