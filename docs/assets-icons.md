@@ -100,3 +100,15 @@ MCP `download_assets` (`defaultFormat: "pdf"`)로 노드째 받은 벡터 PDF, `
 | `meal_picker_paper_grid` | 앱 `MealPicker` | Paper Deco 241:12242 (오른쪽 분홍 모눈, 시계 9°) | original | 286.25×299.55 — 종이 전체(화면 틀에 안 잘림), 회전이 그림에 들어 있어요. 화면 틀이 잘라 `download_assets`로는 보이는 부분만 나와서, 읽기 전용 `use_figma` `exportAsync({format: "PDF", useAbsoluteBounds: true})`로 받았어요. 화면 오른쪽 끝 기준(`DishPickerDecor.gridPaperFrame`), 오른쪽 26pt · 아래는 화면 밖 |
 | `meal_picker_pencil_doodle` | 앱 `MealPicker` | Pencil 241:12091 (연필 + 낙서 줄 한 그림, 시계 150°) | original | 117.86×157.00 — 낙서 줄이 따로 된 노드가 없어 노드째 받았어요 |
 | `meal_picker_arrow_right` | 앱 `MealPicker` | `직접 추가할래요` 안 Icon 657:22981 | template | 20×20, 버튼 글자색. 파일에 `Icon/stroke` 화살표 컴포넌트가 없어(라이브러리 검색) `DSIcon`에 넣지 않았어요 |
+
+### 장보기 1차 (2026-12-14)
+
+MCP `download_assets` 벡터 PDF (`preserves-vector`). Figma는 바꾸지 않았어요.
+
+| 에셋 | 쓰는 곳 | Figma 노드 | 칠 |
+|---|---|---|---|
+| `icon_sort` (`DSIcon.sort`, DS) | 목록 머리 `ITEM` 옆 정렬 바꾸기 (`Icon/fill/sort`) | `1678:27258` | 템플릿 |
+| `stationery_correction_tape` (`StationeryTool(.correctionTape)`, DS) | 장보기 수정테이프 100×64 (`Stationery/Correction Tape`) | `1262:18690` | 원래 색 |
+| `icon_cart_mono` (앱 `Assets.xcassets/Icons`) | 위 바 `정리` 꺼짐 아이콘 (`Icon/illust/cart_mono`) | `1678:27709` | 원래 색 |
+
+켜진 `정리・n` 아이콘은 이미 있는 `tab_shopping_on`(`Icon/tab/cart_on` `962:4215`)을 써요.

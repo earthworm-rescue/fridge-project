@@ -139,18 +139,12 @@ struct KitchenInventory {
         return snapshot
     }
 
-    /// `다 썼어요` → `장보기 목록에 추가하고 삭제`: 장보기에 담고(같은 재료가 이미 있으면 그대로) 재료를 지워요.
+    /// `다 썼어요` → `장보기 목록에 추가하고 삭제`: 이번 주 장보기 영수증에 담고 재료를 지워요.
+    /// 이번 주 장에 **안 그은** 같은 재료가 이미 있으면 그대로, 없으면 맨 아래에 새 줄 (결정 2026-12-13 ⑦, `ShoppingStore.insertFromKitchen`).
     /// 실행취소는 없어요 (임시, Figma `1116:49102`).
-    func moveToShoppingList(_ item: OwnedItem) throws {
-        let name = item.displayName
-        if let key = item.ingredientKey {
-            let existing = FetchDescriptor<ShoppingItem>(predicate: #Predicate { $0.ingredientKey == key })
-            if try context.fetchCount(existing) == 0 {
-                context.insert(ShoppingItem(ingredientKey: key, name: name))
-            }
-        } else {
-            context.insert(ShoppingItem(ingredientKey: nil, name: name))
-        }
+    func moveToShoppingList(_ item: OwnedItem, at date: Date = .now) throws {
+        ShoppingStore(context: context, catalog: catalog)
+            .insertFromKitchen(ingredientKey: item.ingredientKey, name: item.displayName, at: date)
         context.delete(item)
         try context.save()
     }

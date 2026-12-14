@@ -1,0 +1,1107 @@
+import SwiftUI
+import SwiftData
+import DesignSystem
+
+/// 장보기 탭 — 이번 주 영수증 한 장 (명세 `docs/features/shopping.md`, 1차). 주가 바뀌면 새 장이 되도록,
+/// 앱이 다시 앞으로 올 때 오늘 날짜로 다시 그려요 (식단표와 같음).
+struct ShoppingTab: View {
+    @State private var now = Date.now
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ShoppingView(now: now)
+            .id(MealWeek.key(for: now))
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { now = .now }
+            }
+    }
+}
+
+/// 영수증 화면 (Figma 빈 화면 `736:37244` · 추천 목록 `1680:34860` · 4줄 그음 `1680:32492` · 넣음 `1687:32414`
+/// · 수정테이프 `1687:32725` · 줄 밀기 `1680:30813` · `1680:31759`).
+/// 적기 · 추천 목록(드롭다운) · 연필 긋기(샀어요) · 수정테이프 지우기 · 줄 밀기 · `재료 보기` 시트 담기 · `정리`(내 주방에 넣기)
+/// · 정렬(적은 순서 ↔ 분류별) · 실행취소 토스트 · 빈 화면 툴팁 2개(처음 한 번) · VoiceOver 동작.
+/// 하지 않는 것(1차 범위 밖): 지난주 가져오기 시트 화면(데이터만 — 체크 목록 줄 디자인 뒤), 식단표 연결, 내 주방 토스트 `보러가기`.
+struct ShoppingView: View {
+    let now: Date
+
+    @Environment(\.modelContext) private var context
+    @Query private var items: [ShoppingItem]
+    @Query(sort: \KitchenSpace.sortIndex) private var spaces: [KitchenSpace]
+
+    /// 지금 쓰는 줄. `nil`이면 키보드 없음.
+    @State private var editing: EditTarget?
+    @State private var draft = ""
+    /// 추천 목록에서 고른 재료 키 (이름이 그 재료 이름 그대로일 때만 저장에 쓰여요 — `ShoppingStore.resolvedKey`).
+    @State private var pickedKey: String?
+    /// 추천을 고른 뒤 같은 글자에서는 목록을 다시 띄우지 않아요 (글자를 바꾸면 다시 떠요).
+    @State private var suggestionsDismissedFor: String?
+    @State private var editorReset = MealEditorReset()
+
+    @AppStorage(ShoppingSortRecord.key) private var sortRaw = ShoppingRules.SortOrder.written.rawValue
+    @AppStorage(ShoppingTooltipRecord.key) private var tooltipsShown = false
+    /// 빈 화면 툴팁 ① · ② (nil = 없음).
+    @State private var tooltipStep: Int?
+
+    @State private var rowFrames = RowFrameBox()
+    @State private var viewport: CGRect = .zero
+    /// 수정테이프 한 번 끌기 — 왼쪽 → 오른쪽으로 한 번 쭉 (문지르기 없음, 결정 12-13 ⑤).
+    @State private var tapeTracker = MealStrokeJudge.PassTracker()
+    /// 테이프가 지나간 띠 (줄마다, `.global`).
+    @State private var tapeMarks: [UUID: ShoppingTapeMark] = [:]
+    /// 이번 끌기에 지울 줄 (손을 뗄 때 한 번에).
+    @State private var tapeJudged: [UUID] = []
+    @State private var layerOrigin: CGPoint = .zero
+    @State private var toast: ShoppingToast?
+    @State private var openSwipe: OpenSwipe?
+    @State private var toolHeld = false
+    @State private var listTop: CGFloat?
+    @State private var showsSheet = false
+    @State private var arrival: MealArrival?
+    @State private var arrivalLit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.scenePhase) private var scenePhase
+
+    struct OpenSwipe: Equatable {
+        let id: UUID
+        let edge: SwipeActionsEdge
+    }
+
+    enum EditTarget: Equatable {
+        case new
+        case item(UUID)
+    }
+
+    private enum Line: Identifiable {
+        case row(ShoppingItem)
+        case editor
+
+        var id: String {
+            switch self {
+            case .row(let item): item.id.uuidString
+            case .editor: "editor"
+            }
+        }
+    }
+
+    /// Figma 값 (`1680:32492`).
+    enum Layout {
+        /// 줄 사이 16 (줄 28 + 16 = 한 칸 44, 결정 2026-12-14).
+        static let rowSpacing: CGFloat = DSSpacing.s4
+        /// 영수증 아래 빈 곳 (탭 바 · 연필 자리).
+        static let listBottom: CGFloat = 220
+        /// 화면 아래 끝에서 연필 · 수정테이프 아래 끝까지 (Figma 연필 y 682 + 100, 테이프 y 618 + 64, 화면 874).
+        static let pencilBottom: CGFloat = 92
+        static let tapeBottom: CGFloat = 192
+        /// 툴팁 ②: `+` 아래 4, 화면 오른쪽 12 (Figma `1678:27979` x 201 · y 114).
+        static let tooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1
+        static let tooltipTrailing: CGFloat = DSSpacing.s3
+        /// 툴팁 ①: 첫 줄 아래 (Figma `736:37244` x 73 · y 274 — 이름 칸 시작 81에서 왼쪽 8).
+        static let firstTooltipLeading: CGFloat = -DSSpacing.s2
+        /// 줄 밀기 `삭제`: 이름이 왼쪽으로 27 (Figma `1680:30813` 이름 x 81 → 54).
+        static let swipeDeleteShift: CGFloat = 27
+        static let placeholder = "이번주에 필요한 재료는?"
+        static let nextPlaceholder = "재료를 계속 입력해보세요."
+        static let fieldLabel = "재료 이름"
+    }
+
+    init(now: Date) {
+        self.now = now
+        let key = MealWeek.key(for: now)
+        _items = Query(filter: #Predicate<ShoppingItem> { $0.weekKey == key },
+                       sort: [SortDescriptor(\.order), SortDescriptor(\.addedAt)])
+    }
+
+    private var store: ShoppingStore { ShoppingStore(context: context) }
+    private var weekKey: String { MealWeek.key(for: now) }
+    private var isFull: Bool { ShoppingStore.isFull(items) }
+    private var sortOrder: ShoppingRules.SortOrder { ShoppingRules.SortOrder(rawValue: sortRaw) ?? .written }
+    private var countRows: [ShoppingRules.CountRow] { ShoppingStore.countRows(items) }
+    private var tidyCount: Int { ShoppingRules.tidyCount(countRows) }
+
+    /// 보이는 순서 (정렬). 줄 데이터 `order`는 그대로예요.
+    private var displayItems: [ShoppingItem] {
+        let keys = items.map {
+            ShoppingRules.SortKey(id: $0.id, order: $0.order, space: ShoppingRules.space(of: $0.ingredientKey),
+                                  isBlank: $0.name.isEmpty)
+        }
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        return ShoppingRules.displayOrder(keys, by: sortOrder).compactMap { byID[$0] }
+    }
+
+    private var lines: [Line] {
+        var result = displayItems.map { editing == .item($0.id) ? Line.editor : .row($0) }
+        if editing == .new { result.append(.editor) }
+        return result
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            topBar
+            receipt
+        }
+        .background(DSColor.Background.default)
+        .overlay(alignment: .topTrailing) { secondTooltip }
+        .sheet(isPresented: $showsSheet) {
+            AddIngredientView(space: .fridge, purpose: .shopping(added: store.unboughtKeys(inWeekOf: now),
+                                                                  onAdd: addFromSheet))
+                .presentationDragIndicator(.hidden)
+                .appTextSizeLimit()
+        }
+        .onAppear {
+            store.migrateLegacy()
+            if items.isEmpty, !tooltipsShown {
+                // 설치 뒤 처음 빈 장 — 툴팁 ① → ② 한 번만 (명세 3-5).
+                tooltipsShown = true
+                tooltipStep = 1
+            }
+            checkLastWeekImport()
+            #if DEBUG
+            applyDebugState()
+            #endif
+        }
+        .task(id: toast?.id) {
+            guard let current = toast else { return }
+            try? await Task.sleep(for: Toast.displayDuration(hasAction: !current.undo.isEmpty, voiceOver: voiceOverEnabled))
+            if toast?.id == current.id { withAnimation { toast = nil } }
+        }
+        .onChange(of: draft) { old, new in
+            if old != new, !new.isEmpty { advanceTooltip() }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { saveDraftInPlace() }
+        }
+    }
+
+    // MARK: 위 바
+
+    private var topBar: some View {
+        TopBar {
+            DateField(MealWeek.label(for: now), accessibilityLabel: MealWeek.accessibilityLabel(for: now), tone: .strong)
+        } trailing: {
+            tidyButton
+            IconButton(.plus, label: "재료 보기", style: .accent) { openSheet() }
+                .accessibilityHint("재료 목록에서 골라 담아요")
+        }
+        .zIndex(1)
+    }
+
+    /// `정리` (결정 12-13 ③): 0개면 회색 `정리` Disabled + 회색 장바구니, 1개 이상이면 검정 `정리・n` + 장바구니
+    /// (Figma `Button/Text` `Style=Inverse` `1696:32863`).
+    private var tidyButton: some View {
+        let count = tidyCount
+        return Button(action: tidy) {
+            HStack(spacing: DSSpacing.s1) {
+                Image(count > 0 ? "tab_shopping_on" : "icon_cart_mono")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: DSSize.s6, height: DSSize.s6)
+                    .accessibilityHidden(true)
+                Text(count > 0 ? "정리・\(count)" : "정리")
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .buttonStyle(TextButtonStyle(.inverse, size: .medium))
+        // 보이는 알약은 Figma 40 그대로, 누르는 자리는 위아래 2씩 넓혀 44 (QA B4)
+        .contentShape(Rectangle().inset(by: -Self.tidyHitOutset))
+        .disabled(count == 0)
+        .accessibilityLabel(count > 0 ? "산 재료 \(CountText.visible(CountText.count(count))) 내 주방에 넣기" : "정리, 넣을 재료 없음")
+    }
+
+    // MARK: 영수증
+
+    private var receipt: some View {
+        GeometryReader { proxy in
+          ScrollViewReader { scroller in
+            ScrollView {
+                VStack(spacing: 0) {
+                    ReceiptPaper {
+                        ReceiptDivider()
+                        quantityLine
+                        ReceiptDivider()
+                        listHeader
+                        ReceiptDivider()
+                        list
+                            .zIndex(1) // 추천 목록이 아래 구분선 · 그림 위에 떠요
+                        ReceiptDivider()
+                        ShoppingAsciiArt(index: ShoppingRules.asciiArtIndex(weekStart: MealWeek.start(of: now),
+                                                                            count: ShoppingAsciiArt.count))
+                            .frame(maxWidth: .infinity)
+                        ReceiptDivider()
+                    }
+                    // 영수증의 빈 곳(줄 · 버튼이 아닌 곳)을 누르면 쓰던 줄을 닫거나(저장) 새 줄을 써요.
+                    .contentShape(Rectangle())
+                    .onTapGesture { tapBlank() }
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: max(Layout.listBottom, proxy.size.height * 0.25))
+                        .contentShape(Rectangle())
+                        .onTapGesture { tapBlank() }
+                        .accessibilityHidden(true)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+                    if openSwipe != nil, let last = listTop, MealPlanView.scrolled(from: last, to: top) { openSwipe = nil }
+                    listTop = top
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewport = $0 }
+            .onChange(of: editing) { _, _ in revealEditor(scroller) }
+            .onChange(of: editorReset.token) { _, _ in revealEditor(scroller) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in revealEditor(scroller) }
+            .task(id: arrival?.token) { await runArrival(scroller) }
+          }
+        }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .overlay { tapeLayer }
+        .overlay(alignment: .bottomTrailing) {
+            if editing == nil { stationery }
+        }
+        .hostedToast(hostedToast)
+    }
+
+    private var quantityLine: some View {
+        let qty = ShoppingRules.quantity(countRows)
+        return QuantityLine(need: qty.need, buy: qty.buy,
+                            accessibilityLabel: "재료 \(qty.need)개 중 \(qty.buy)개 샀어요")
+    }
+
+    private var listHeader: some View {
+        ListHeader("ITEM", trailing: "CATEGORY") {
+            IconButton(.sort, label: "정렬", style: .plain) { toggleSort() }
+                .accessibilityValue(sortOrder.spokenName)
+                .accessibilityHint("적은 순서와 분류별 순서를 바꿔요")
+                .padding(-ListHeader<EmptyView>.accessoryOutset)
+        }
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: Layout.rowSpacing) {
+            ForEach(lines) { line in
+                switch line {
+                case .row(let item): row(item)
+                case .editor: editorRow
+                }
+            }
+            if editing == nil, items.isEmpty {
+                placeholderRow
+            }
+        }
+        // 마지막 줄 아래 빈 곳(구분선까지 16)을 누르면 새 줄 — 영수증 빈 곳 탭(`tapBlank`). 따로 줄을 두지 않아요 (Figma 줄 아래 바로 구분선).
+        .overlay(alignment: .bottom) {
+            if editing == nil, !items.isEmpty, !isFull { newLineRow }
+        }
+    }
+
+    private func categoryName(_ key: String?) -> String? {
+        guard let space = ShoppingRules.space(of: key) else { return nil }
+        return spaces.first { $0.key == space.rawValue }?.displayName ?? space.defaultName
+    }
+
+    private func rowState(_ item: ShoppingItem) -> ShoppingRowItem.State {
+        guard item.isBought else { return .default }
+        let seed = item.strokeSeed ?? 0
+        return item.isStored ? .stored(strikeSeed: seed) : .checked(strikeSeed: seed)
+    }
+
+    private func row(_ item: ShoppingItem) -> some View {
+        let id = item.id
+        let frames = rowFrames
+        return ShoppingRow(category: categoryName(item.ingredientKey), isChecked: item.isBought) {
+            // 줄 밀기는 재료 칸만 (Figma `1680:30813` 삭제 · `1680:31759` 샀음): 오른쪽 → 샀음, 왼쪽 → 삭제.
+            SwipeActionsRow(
+                openEdge: openSwipe?.id == id ? openSwipe?.edge : nil,
+                onOpenChange: { edge in openSwipe = edge.map { OpenSwipe(id: id, edge: $0) } },
+                onSwipeBegan: { swipeBegan(id) },
+                isEnabled: MealPlanView.swipeEnabled(toolHeld: toolHeld, editing: editing != nil),
+                allowsLeading: Self.swipeBoughtAllowed(item),
+                trailingShift: Layout.swipeDeleteShift,
+                leadingOverflow: ReceiptColumns.checkToName,
+                fadesActions: false
+            ) {
+                ShoppingRowItem(item.name, state: rowState(item), onNameFrame: { frames.frames[id] = $0 })
+                    .background(alignment: .leading) { arrivalMark(item) }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } leading: {
+                swipeButton("샀음", icon: .pencil, kind: .filled) {
+                    openSwipe = nil
+                    markBought([id])
+                }
+                // 닫혀 있을 땐 접근성에서 숨겨요 — VoiceOver는 줄의 사용자 지정 동작 "샀어요" · "삭제"로 (QA B3).
+                .accessibilityHidden(!Self.swipeButtonVisible(open: openSwipe, id: id, edge: .leading))
+            } trailing: {
+                swipeButton("삭제", icon: .eraser, kind: .tinted) {
+                    openSwipe = nil
+                    delete([id])
+                }
+                .accessibilityHidden(!Self.swipeButtonVisible(open: openSwipe, id: id, edge: .trailing))
+            }
+        }
+        .opacity(tapeJudged.contains(id) ? 0.3 : 1)
+        .contentShape(Rectangle())
+        .onTapGesture { location in rowTapped(item, x: location.x - ReceiptColumns.checkWidth - ReceiptColumns.checkToName) }
+        .onDisappear { frames.frames[id] = nil }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.rowLabel(name: item.name, category: categoryName(item.ingredientKey),
+                                          bought: item.isBought, stored: item.isStored))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { startEditing(item) }
+        .accessibilityHint(item.isBought ? "산 재료는 고칠 수 없어요" : "두 번 탭하면 고쳐 써요")
+        .modifier(BoughtAction(item: item, toggle: { toggleBought(item) }))
+        .accessibilityAction(named: "삭제") { delete([id]) }
+    }
+
+    /// VoiceOver 줄 이름 (명세 6장): "당근, 냉장" · ", 샀어요" · ", 내 주방에 넣었어요". 빈 줄은 "빈 줄".
+    static func rowLabel(name: String, category: String?, bought: Bool, stored: Bool) -> String {
+        var parts = [name.isEmpty ? "빈 줄" : name]
+        if let category { parts.append(category) }
+        if stored { parts.append("내 주방에 넣었어요") } else if bought { parts.append("샀어요") }
+        return parts.joined(separator: ", ")
+    }
+
+    /// 밀기 버튼이 지금 열려 보이는지 (닫힌 버튼은 접근성 트리에서 빼요).
+    static func swipeButtonVisible(open opened: OpenSwipe?, id rowID: UUID, edge side: SwipeActionsEdge) -> Bool {
+        guard let opened else { return false }
+        return opened.id == rowID && opened.edge == side
+    }
+
+    /// 오른쪽으로 밀어 `샀음`이 되는 줄: 안 그은 · 이름 있는 줄 (그은 줄 · 넣은 줄 · 빈 줄은 삭제만 — 임시).
+    static func swipeBoughtAllowed(_ item: ShoppingItem) -> Bool { !item.isBought && !item.name.isEmpty }
+
+    private func swipeButton(_ title: String, icon: DSIcon, kind: TextButtonStyle.Kind,
+                             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: DSSpacing.s1) {
+                icon.view(side: DSSize.s4)
+                Text(title)
+            }
+        }
+        .buttonStyle(TextButtonStyle(kind, size: .small))
+        .contentShape(Rectangle().inset(by: -(DSSize.s11 - DSSize.s7) / 2))
+    }
+
+    private func swipeBegan(_ id: UUID) {
+        advanceTooltip()
+        if openSwipe?.id != id { openSwipe = nil }
+    }
+
+    private func closeSwipe() -> Bool {
+        guard openSwipe != nil else { return false }
+        openSwipe = nil
+        return true
+    }
+
+    /// 빈 장 첫 줄 안내 (`Round/Body Large` 18/28, `text/placeholder` — 사용자 결정 2026-12-14: 키보드가 있든 없든 18) + 툴팁 ①.
+    private var placeholderRow: some View {
+        Button { startNew() } label: {
+            ShoppingRow(category: nil) {
+                Text(Layout.placeholder)
+                    .dsFont(Self.placeholderFont)
+                    .foregroundStyle(DSColor.Text.placeholder)
+                    .lineLimit(1)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .topLeading) { firstTooltip }
+        .zIndex(2)
+        .accessibilityLabel(Layout.placeholder)
+        .accessibilityHint("두 번 탭하면 재료를 적어요")
+    }
+
+    /// 마지막 줄 바로 아래 — 누르면 새 줄. VoiceOver "새 재료 적기".
+    /// 보이는 것 없이 구분선(16 아래)을 지나 44까지 눌려요 (QA B4: 16 → 44). 레이아웃 자리는 차지하지 않아요.
+    private var newLineRow: some View {
+        Button { startNew() } label: {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.newLineHitHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .offset(y: Self.newLineHitHeight)
+        .accessibilityLabel("새 재료 적기")
+    }
+
+    static var newLineHitHeight: CGFloat { DSSize.s11 }
+
+    private var editorPrompt: String {
+        if editing == .new && items.isEmpty { return Layout.placeholder }
+        return Layout.nextPlaceholder
+    }
+
+    /// 쓰는 줄: `[  ]` · 입력 칸 · (똑같은 이름이면) 분류. 바로 아래 추천 목록 (결정 12-13 ②, `Dropdown`).
+    private var editorRow: some View {
+        let key = ShoppingStore.resolvedKey(name: draft, picked: pickedKey)
+        return ShoppingRow(category: categoryName(key)) {
+            MealLineField(text: $draft,
+                          reset: editorReset,
+                          placeholder: editorPrompt,
+                          placeholderStyle: Self.placeholderFont,
+                          maxLength: ShoppingStore.maxNameLength,
+                          fieldLabel: Layout.fieldLabel,
+                          onReturn: { submit(selection: $0) },
+                          onBackspaceAtStart: backspaceAtStart,
+                          onFocusChange: focusChanged)
+                .dropdownAnchor(suggestions, visibleTop: viewport.minY, visibleBottom: viewport.maxY,
+                                announcement: { "추천 \($0)개" },
+                                itemLabel: { "\($0.name), \(categoryName($0.key) ?? ""), 추천" },
+                                onSelect: pick) { ingredient in
+                    IngredientIllustration(name: ingredient.name, assetName: ingredient.key,
+                                           cell: ShelfCellSize(width: ingredient.cellWidth, height: ingredient.cellHeight),
+                                           fitSide: DSSize.s4)
+                        .frame(width: DSSize.s4, height: DSSize.s4)
+                        .accessibilityHidden(true)
+                    HStack(spacing: DSSpacing.s0_5) {
+                        Text(ingredient.name)
+                        Text("・")
+                        Text(categoryName(ingredient.key) ?? "")
+                    }
+                    .dsFont(DSFont.bodyLarge)
+                    .foregroundStyle(DSColor.Text.primary)
+                    .lineLimit(1)
+                    .fixedSize()
+                }
+        }
+        // contentShape를 두지 않아요 — 줄 밖으로 뜬 추천 목록도 눌려야 해요. 줄의 빈 곳은 영수증 빈 곳 탭(`tapBlank`)이 받아요.
+        // 추천 목록이 아랫줄 위에 그려지게 (결정 12-13 "쓰는 줄 바로 아래 떠 있는 목록").
+        .zIndex(3)
+    }
+
+    /// 지금 보일 추천 (최대 5개, 앞부분 같은 것 먼저 → 들어 있는 것 — `ShoppingRules.suggestions`).
+    private var suggestions: [IngredientCatalog.Ingredient] {
+        guard editing != nil, suggestionsDismissedFor != draft else { return [] }
+        let list = ShoppingRules.suggestions(for: draft, in: .bundled)
+        // 이름이 이미 고른 재료 이름 그대로면 띄우지 않아요.
+        if let pickedKey, list.count == 1, list.first?.key == pickedKey { return [] }
+        return list
+    }
+
+    // MARK: 툴팁
+
+    @ViewBuilder
+    private var firstTooltip: some View {
+        if tooltipStep == 1 {
+            Tooltip(ShoppingTooltipRecord.first, icon: Image("fairy_icon"), arrowEdge: .top, arrowPosition: .leading)
+                .fixedSize()
+                .offset(x: ReceiptColumns.checkWidth + ReceiptColumns.checkToName + Layout.firstTooltipLeading,
+                        y: Self.firstTooltipTop)
+                .onTapGesture { advanceTooltip() }
+                .transition(.opacity)
+        }
+    }
+
+    @ViewBuilder
+    private var secondTooltip: some View {
+        if tooltipStep == 2 {
+            Tooltip(ShoppingTooltipRecord.second, icon: Image("fairy_icon"), arrowEdge: .top, arrowPosition: .trailing)
+                .fixedSize()
+                .padding(.top, Layout.tooltipTop)
+                .padding(.trailing, Layout.tooltipTrailing)
+                .onTapGesture { advanceTooltip() }
+                .transition(.opacity)
+        }
+    }
+
+    /// 무엇이든 하면 다음 툴팁으로 (① → ② → 끝). 그 동작은 그대로 일어나요 (2026-12-08 툴팁 결정).
+    private func advanceTooltip() {
+        guard let step = tooltipStep else { return }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tooltipStep = step == 1 ? 2 : nil }
+    }
+
+    // MARK: 연필 · 수정테이프
+
+    private var stationery: some View {
+        MealStationeryLayer(
+            pencilBottom: Layout.pencilBottom,
+            eraserBottom: Layout.tapeBottom,
+            secondTool: .correctionTape,
+            onToolStart: {
+                advanceTooltip()
+                openSwipe = nil
+                if !tapeJudged.isEmpty || !tapeMarks.isEmpty { tapeEnded() }
+            },
+            pencilStart: { MealStrokeJudge.pencilStart(path: $0, rows: pencilRows) },
+            onPencilEnd: pencilEnded,
+            onEraserMove: tapeMoved,
+            onEraserEnd: tapeEnded,
+            onToolHeldChange: { held in
+                toolHeld = held
+                if held { openSwipe = nil }
+            }
+        ) { EmptyView() }
+        .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    /// 판정할 줄: 보이는 줄 중 쓰는 줄이 아닌 것. 연필은 빈 줄 · 넣은 줄을 "빈 곳"으로 봐요 (긋지 않아요).
+    private var pencilRows: [MealStrokeJudge.RowFrame] {
+        judgeRows { $0.name.isEmpty || $0.isStored }
+    }
+
+    /// 수정테이프는 그은 줄 · 넣은 줄도 지워요. 빈 줄만 빼요 (⌫로).
+    private var tapeRows: [MealStrokeJudge.RowFrame] {
+        judgeRows { $0.name.isEmpty }
+    }
+
+    private func judgeRows(blank: (ShoppingItem) -> Bool) -> [MealStrokeJudge.RowFrame] {
+        items.compactMap { item in
+            guard editing != .item(item.id), let frame = rowFrames.frames[item.id] else { return nil }
+            guard viewport.isEmpty || viewport.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return nil }
+            return MealStrokeJudge.RowFrame(id: item.id, name: frame, isBlank: blank(item))
+        }
+    }
+
+    private func pencilEnded(_ stroke: [CGPoint]) -> Bool {
+        switch MealStrokeJudge.judgePencil(stroke: stroke, rows: pencilRows) {
+        case .struck(let ids):
+            markBought(ids)
+            return true
+        case .missedEmpty:
+            show(ShoppingToast(message: Self.pencilEmptyHint, icon: .ds(.pencil)))
+        case .tooShort:
+            show(ShoppingToast(message: Self.pencilShortHint, icon: .ds(.pencil)))
+        case .noStroke:
+            break
+        }
+        return false
+    }
+
+    /// 테이프 끝이 움직였어요: 줄 띠 안이면 그 줄에 흰 테이프 띠를 늘리고(시작점 ~ 끝), 글자 폭 절반 이상 한 번에 지나간 줄은
+    /// 흐리게 해 두었다가 손을 뗄 때 지워요 (명세 3-6).
+    private func tapeMoved(_ point: CGPoint) {
+        let rows = tapeRows
+        if let row = rows.first(where: { !$0.isBlank && MealStrokeJudge.band(of: $0).contains(CGPoint(x: $0.name.midX, y: point.y)) }) {
+            var mark = tapeMarks[row.id] ?? ShoppingTapeMark(y: row.name.midY, minX: point.x, maxX: point.x)
+            mark.minX = min(mark.minX, point.x)
+            mark.maxX = max(mark.maxX, point.x)
+            mark.y = row.name.midY
+            tapeMarks[row.id] = mark
+        }
+        for id in tapeTracker.move(to: point, rows: rows) where !tapeJudged.contains(id) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { tapeJudged.append(id) }
+        }
+    }
+
+    private func tapeEnded() {
+        let ids = tapeJudged
+        tapeTracker = MealStrokeJudge.PassTracker()
+        tapeJudged = []
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tapeMarks = [:] }
+        delete(ids)
+    }
+
+    /// 흰 테이프 띠 (결정 12-13 값): 높이 20 · 모서리 2 · `primitive/white` · 테두리 1 `semantic/border/default` · 그림자 없음.
+    private var tapeLayer: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(tapeMarks.keys), id: \.self) { id in
+                if let mark = tapeMarks[id] {
+                    RoundedRectangle(cornerRadius: DSRadius.s0_5)
+                        .fill(DSColor.Primitive.white)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: DSRadius.s0_5)
+                                .strokeBorder(DSColor.Border.default, lineWidth: DSBorderWidth.s1)
+                        }
+                        .frame(width: max(mark.maxX - mark.minX, DSSize.s5), height: ShoppingTapeMark.height)
+                        .offset(x: mark.minX - layerOrigin.x, y: mark.y - ShoppingTapeMark.height / 2 - layerOrigin.y)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { layerOrigin = $0 }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: 토스트
+
+    private var hostedToast: HostedToast? {
+        guard let toast else { return nil }
+        return HostedToast(id: toast.id, message: toast.message, icon: toast.icon?.itemIcon,
+                           actionTitle: toast.undo.isEmpty ? nil : "실행취소",
+                           action: toast.undo.isEmpty ? nil : { undo(toast) },
+                           tabBarShown: true)
+    }
+
+    private func show(_ new: ShoppingToast) {
+        withAnimation(.snappy(duration: 0.25)) { toast = new }
+        Toast.announce(new.message)
+    }
+
+    /// 툴팁 ① 위 끝: 첫 줄(28) 아래 8 띄워서 36 (Figma `736:37244` 툴팁 y 294, 디자인 재확인 R1).
+    static var firstTooltipTop: CGFloat { ReceiptColumns.rowHeight + DSSpacing.s2 }
+
+    /// `정리` 알약(40)의 누르는 자리를 44로 — 사방 2.
+    static var tidyHitOutset: CGFloat { (DSSize.s11 - DSSize.s10) / 2 }
+
+    /// 첫 줄 안내 글자 — 키보드가 있든 없든 Body Large 18/28 (결정 d3c3aa0).
+    static var placeholderFont: DSTextStyle { DSFont.bodyLarge }
+
+    static let pencilEmptyHint = "산 재료에만 쭉 그어 주세요!"
+    static let pencilShortHint = MealPlanView.pencilShortHint
+    static let boughtLockedMessage = "산 재료는 고칠 수 없어요"
+    static var pageFullMessage: String {
+        "한 주에 \(CountText.count(ShoppingStore.maxItemsPerWeek, "개까지")) 적을 수 있어요."
+    }
+
+    static func boughtMessage(count: Int) -> String {
+        count == 1 ? "재료를 샀어요." : "재료 \(CountText.count(count, "개를")) 샀어요."
+    }
+
+    static func deletedMessage(count: Int) -> String {
+        count == 1 ? "재료를 삭제했어요." : "재료 \(CountText.count(count, "개를")) 삭제했어요."
+    }
+
+    static func tidyMessage(count: Int) -> String {
+        "재료 \(CountText.count(count, "개를")) 내 주방에 넣었어요."
+    }
+
+    /// 담기 토스트 (`1678:28345`): "n개를 추가했어요." — 99개가 차서 못 넣은 게 있으면 다음 줄에 이어서.
+    static func addedMessage(count: Int, skipped: Int) -> String {
+        let extra = skipped > 0
+            ? "\(CountText.count(ShoppingStore.maxItemsPerWeek, "개가")) 다 차서 \(CountText.count(skipped, "개는")) 못 옮겼어요."
+            : ""
+        return Toast.sentences(["\(CountText.count(count, "개를")) 추가했어요.", extra])
+    }
+
+    // MARK: 동작
+
+    private func openSheet() {
+        advanceTooltip()
+        openSwipe = nil
+        if editing != nil { endEditing() }
+        showsSheet = true
+    }
+
+    private func addFromSheet(_ keys: [String]) {
+        guard !keys.isEmpty else { return }
+        let result = (try? store.addIngredients(keys)) ?? ShoppingStore.AddResult(insertedIDs: [], skipped: keys.count)
+        if !result.insertedIDs.isEmpty {
+            arrivalLit = false
+            arrival = MealArrival(ids: result.insertedIDs, scrolls: true)
+            show(ShoppingToast(message: Self.addedMessage(count: result.insertedIDs.count, skipped: result.skipped),
+                               icon: .cart, undo: result.insertedIDs.map { .inserted($0) }))
+        } else if result.skipped > 0 {
+            show(ShoppingToast(message: Self.pageFullMessage, icon: nil))
+        }
+    }
+
+    private func tidy() {
+        advanceTooltip()
+        openSwipe = nil
+        if editing != nil { endEditing() }
+        guard let result = try? store.tidy(), result.count > 0 else { return }
+        show(ShoppingToast(message: Self.tidyMessage(count: result.count), icon: .ds(.checkCircle),
+                           undo: [.tidied(result)]))
+    }
+
+    private func toggleSort() {
+        advanceTooltip()
+        openSwipe = nil
+        if editing != nil { endEditing() }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { sortRaw = sortOrder.toggled.rawValue }
+        AccessibilityNotification.Announcement(sortOrder.spokenName).post()
+    }
+
+    private func startNew() {
+        advanceTooltip()
+        openSwipe = nil
+        guard !isFull else { show(ShoppingToast(message: Self.pageFullMessage, icon: nil)); return }
+        if editing != nil { commit() }
+        guard !ShoppingStore.isFull(store.items(inWeekOf: now)) else { return }
+        edit(.new, name: "", picked: nil)
+    }
+
+    private func rowTapped(_ item: ShoppingItem, x: CGFloat) {
+        advanceTooltip()
+        if closeSwipe() { return }
+        if item.name.isEmpty, editing != .item(item.id), ShoppingStore.itemCount(items) >= ShoppingStore.maxItemsPerWeek {
+            if editing != nil { endEditing() }
+            show(ShoppingToast(message: Self.pageFullMessage, icon: nil))
+            return
+        }
+        let action = MealStrokeJudge.rowTap(x: max(0, x), nameWidth: rowFrames.frames[item.id]?.width ?? 0, tagWidth: nil,
+                                            isBlank: item.name.isEmpty, keyboardUp: editing != nil)
+        switch action {
+        case .edit: startEditing(item)
+        case .dismiss: tapBlank()
+        }
+    }
+
+    private func startEditing(_ item: ShoppingItem) {
+        guard !item.isBought else {
+            if editing != nil { endEditing() }
+            show(ShoppingToast(message: Self.boughtLockedMessage, icon: .ds(.pencil)))
+            return
+        }
+        if editing != nil { commit() }
+        edit(.item(item.id), name: item.name, picked: item.ingredientKey)
+    }
+
+    @discardableResult
+    private func edit(_ target: EditTarget, name: String, picked: String?, cursor: Int? = nil) -> MealEditorReset {
+        editing = target
+        draft = name
+        pickedKey = picked
+        suggestionsDismissedFor = name.isEmpty ? nil : name
+        editorReset = editorReset.next(text: name, cursor: cursor)
+        return editorReset
+    }
+
+    /// 추천 목록에서 골랐어요: 그 재료 이름 · 키로 줄을 채우고 커서는 줄 끝 (다음 줄로 넘어가지 않아요 — 결정 17).
+    private func pick(_ ingredient: IngredientCatalog.Ingredient) {
+        pickedKey = ingredient.key
+        draft = ingredient.name
+        suggestionsDismissedFor = ingredient.name
+        editorReset = editorReset.next(text: ingredient.name)
+    }
+
+    private func tapBlank() {
+        advanceTooltip()
+        if closeSwipe() { return }
+        if editing != nil { endEditing() } else { startNew() }
+    }
+
+    private func focusChanged(_ focused: Bool) {
+        guard !focused else { return }
+        DispatchQueue.main.async {
+            if !MealLineField.isAnyFieldFocused, editing != nil { endEditing() }
+        }
+    }
+
+    private var editingItem: ShoppingItem? {
+        guard case .item(let id) = editing else { return nil }
+        return items.first { $0.id == id }
+    }
+
+    /// 보이는 순서에서 쓰는 줄 바로 윗줄 (새 줄이면 마지막 줄).
+    private var previousItem: ShoppingItem? {
+        let shown = displayItems
+        switch editing {
+        case .new: return shown.last
+        case .item(let id):
+            guard let index = shown.firstIndex(where: { $0.id == id }), index > 0 else { return nil }
+            return shown[index - 1]
+        case nil: return nil
+        }
+    }
+
+    /// return — 식단표와 같은 메모장 규칙(항상 줄바꿈 · 가운데면 두 줄로). 분류별 보기에서는 새 줄이 맨 아래 (미정 18 C).
+    private func submit(selection: Range<Int>) -> MealEditorReset? {
+        advanceTooltip()
+        guard editing != nil else { return nil }
+        let others = items.filter { editing != .item($0.id) }
+        let current = ShoppingStore.normalizedName(draft).isEmpty ? 0 : 1
+        let action = MealLineEditing.returnPressed(current: .init(name: draft, weekday: nil), selection: selection,
+                                                   dishCount: ShoppingStore.itemCount(others) + current,
+                                                   lineCount: others.count + 1)
+        let byCategory = sortOrder == .category
+        switch (editing, action) {
+        case (.new, .newLineBelow):
+            guard (try? store.add(name: draft, pickedKey: pickedKey)) != nil else { return nil }
+            if ShoppingStore.isFull(store.items(inWeekOf: now)) {
+                show(ShoppingToast(message: Self.pageFullMessage, icon: nil))
+                endEditing()
+                return nil
+            }
+            return edit(.new, name: "", picked: nil)
+        case (.item, .newLineBelow):
+            guard let item = editingItem else { return nil }
+            try? store.update(item, name: draft, pickedKey: pickedKey)
+            if ShoppingStore.isFull(store.items(inWeekOf: now)) {
+                show(ShoppingToast(message: Self.pageFullMessage, icon: nil))
+                return nil
+            }
+            guard let inserted = try? store.add(name: "", after: byCategory ? nil : item) else { return nil }
+            return edit(.item(inserted.id), name: "", picked: nil)
+        case (.new, .split(let upper, let lower)):
+            guard let saved = try? store.add(name: upper, pickedKey: pickedKey),
+                  let inserted = try? store.add(name: lower, after: byCategory ? nil : saved) else { return nil }
+            return edit(.item(inserted.id), name: inserted.name, picked: inserted.ingredientKey, cursor: 0)
+        case (.item, .split(let upper, let lower)):
+            guard let item = editingItem else { return nil }
+            try? store.update(item, name: upper, pickedKey: pickedKey)
+            guard let inserted = try? store.add(name: lower, after: byCategory ? nil : item) else { return nil }
+            return edit(.item(inserted.id), name: inserted.name, picked: inserted.ingredientKey, cursor: 0)
+        case (_, .keep):
+            saveDraftInPlace()
+            show(ShoppingToast(message: Self.pageFullMessage, icon: nil))
+            return nil
+        case (nil, _):
+            return nil
+        }
+    }
+
+    /// ⌫ 맨 앞 — 메모장 규칙 (빈 줄 지우기 · 윗줄과 합치기). 분류별 보기에서는 윗줄과 합치지 않아요 (미정 18 C).
+    private func backspaceAtStart() -> MealEditorReset? {
+        let previous = previousItem
+        var action = MealLineEditing.backspaceAtStart(
+            current: .init(name: draft, weekday: nil),
+            previous: previous.map { .init(name: $0.name, weekday: nil, isDone: $0.isBought) })
+        if sortOrder == .category {
+            switch action {
+            case .mergeIntoPrevious: action = .none
+            case .deleteLine: action = .deleteLineAndClose
+            default: break
+            }
+        }
+        switch action {
+        case .none, .removeTag:
+            return nil
+        case .deleteLineAndClose:
+            if let current = editingItem { _ = try? store.delete(current) }
+            editing = nil
+            draft = ""
+            pickedKey = nil
+            return nil
+        case .deleteLine:
+            guard let previous else { return nil }
+            if let current = editingItem { _ = try? store.delete(current) }
+            return edit(.item(previous.id), name: previous.name, picked: previous.ingredientKey)
+        case .mergeIntoPrevious(let name, _, let cursor):
+            guard let previous else { return nil }
+            if let current = editingItem { _ = try? store.delete(current) }
+            try? store.update(previous, name: name)
+            return edit(.item(previous.id), name: name, picked: previous.ingredientKey, cursor: cursor)
+        }
+    }
+
+    private func commit() {
+        guard let editing else { return }
+        switch editing {
+        case .new:
+            guard !ShoppingStore.normalizedName(draft).isEmpty else { return }
+            if (try? store.add(name: draft, pickedKey: pickedKey)) == nil {
+                show(ShoppingToast(message: Self.pageFullMessage, icon: nil))
+            }
+        case .item:
+            if let item = editingItem { try? store.update(item, name: draft, pickedKey: pickedKey) }
+        }
+    }
+
+    private func saveDraftInPlace() {
+        guard let editing else { return }
+        let current: ShoppingItem?
+        switch editing {
+        case .new: current = nil
+        case .item: guard let item = editingItem else { return }; current = item
+        }
+        guard let saved = try? store.saveDraft(current, name: draft, pickedKey: pickedKey) else { return }
+        if editing == .new { self.editing = .item(saved.id) }
+    }
+
+    private func endEditing() {
+        commit()
+        editing = nil
+        draft = ""
+        pickedKey = nil
+        suggestionsDismissedFor = nil
+    }
+
+    private func revealEditor(_ scroller: ScrollViewProxy, animated: Bool = true) {
+        guard editing != nil else { return }
+        DispatchQueue.main.async {
+            guard editing != nil else { return }
+            if animated {
+                withAnimation(.easeOut(duration: 0.2)) { scroller.scrollTo(Line.editor.id) }
+            } else {
+                scroller.scrollTo(Line.editor.id)
+            }
+        }
+    }
+
+    /// 샀어요 — 연필 · 줄 밀기 `샀음` · VoiceOver "샀어요"가 모두 이 길 (토스트 + 실행취소).
+    private func markBought(_ ids: [UUID]) {
+        var done: [UUID] = []
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            for item in items where ids.contains(item.id) && !item.isBought && !item.name.isEmpty && !item.isStored {
+                guard (try? store.setBought(item, true)) != nil else { continue }
+                done.append(item.id)
+            }
+        }
+        guard !done.isEmpty else { return }
+        show(ShoppingToast(message: Self.boughtMessage(count: done.count), icon: .ds(.pencil),
+                           undo: done.map { .bought($0) }))
+    }
+
+    /// VoiceOver "샀어요" / "안 산 걸로" (넣은 줄은 동작 없음).
+    private func toggleBought(_ item: ShoppingItem) {
+        if item.isBought {
+            try? store.setBought(item, false)
+            AccessibilityNotification.Announcement("안 산 걸로 바꿨어요").post()
+        } else {
+            markBought([item.id])
+        }
+    }
+
+    /// 지우기 — 수정테이프 · 줄 밀기 `삭제` · VoiceOver "삭제" (토스트 하나 + 한 번에 실행취소). 내 주방 재료는 그대로.
+    private func delete(_ ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        var removed: [ShoppingUndo] = []
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            for id in ids {
+                guard let item = items.first(where: { $0.id == id }), let gone = try? store.delete(item) else { continue }
+                if editing == .item(id) { editing = nil }
+                rowFrames.frames[id] = nil
+                removed.append(.deleted(gone))
+            }
+        }
+        guard !removed.isEmpty else { return }
+        show(ShoppingToast(message: Self.deletedMessage(count: removed.count), icon: .ds(.trash), undo: removed))
+    }
+
+    private func undo(_ current: ShoppingToast) {
+        if current.undo.contains(where: { if case .inserted = $0 { true } else { false } }) {
+            arrival = nil
+            arrivalLit = false
+        }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            ShoppingUndo.undoAll(current.undo, in: store)
+            toast = nil
+        }
+    }
+
+    // MARK: 담기 도착 강조 (식단표 담기와 같은 값 — `MealArrivalHighlight`)
+
+    private func runArrival(_ scroller: ScrollViewProxy) async {
+        guard let current = arrival else { return }
+        let timing = MealArrivalHighlight.self
+        try? await Task.sleep(for: .seconds(timing.scrollDelay + 0.3)) // 시트가 내려가는 동안
+        guard !Task.isCancelled, arrival?.token == current.token else { return }
+        if editing == nil, let target = displayItems.first(where: { current.ids.contains($0.id) })?.id {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: timing.scrollDuration)) {
+                scroller.scrollTo(target.uuidString, anchor: .center)
+            }
+        }
+        try? await Task.sleep(for: .seconds(timing.startDelay))
+        guard !Task.isCancelled, arrival?.token == current.token else { return }
+        withAnimation(timing.animation(on: true, reduceMotion: reduceMotion)) { arrivalLit = true }
+        try? await Task.sleep(for: .seconds(timing.visibleDuration(reduceMotion: reduceMotion)))
+        guard !Task.isCancelled, arrival?.token == current.token else { return }
+        withAnimation(timing.animation(on: false, reduceMotion: reduceMotion)) { arrivalLit = false }
+        try? await Task.sleep(for: .seconds(reduceMotion ? 0 : timing.fadeOut))
+        if arrival?.token == current.token { arrival = nil }
+    }
+
+    @ViewBuilder
+    private func arrivalMark(_ item: ShoppingItem) -> some View {
+        if let arrival, arrival.ids.contains(item.id) {
+            Text(item.name)
+                .dsFont(DSFont.bodyLarge)
+                .lineLimit(1)
+                .hidden()
+                .padding(.horizontal, MealArrivalHighlight.overhang)
+                .background(MealArrivalHighlight.color, in: RoundedRectangle(cornerRadius: DSRadius.s1))
+                .offset(x: -MealArrivalHighlight.overhang)
+                .opacity(arrivalLit ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    // MARK: 지난주 가져오기 (4-7) — 자리만
+
+    /// 새 주에 처음 열 때 이번 주가 비고 지난주에 남은 줄이 있으면 '지난주에 못 산 재료' 시트를 띄울 자리.
+    /// 시트 화면(체크 목록 줄)은 새 컴포넌트라 디자인 · 사용자 OK 뒤에 만들어요 — 지금은 데이터(`ShoppingStore.importLastWeek`)만 있어요.
+    private func checkLastWeekImport() {
+        guard !ShoppingImportSheetDismissal().isDismissed(weekKey: weekKey), store.canImportLastWeek(now: now) else { return }
+        // TODO(장보기 2차): 체크 목록 줄 + 시트 화면이 생기면 여기서 띄워요.
+    }
+
+    #if DEBUG
+    private func applyDebugState() {
+        if DebugLaunchOptions.opensShoppingSheet { showsSheet = true }
+        if let open = DebugLaunchOptions.shoppingSwipeOpen, displayItems.indices.contains(open.index) {
+            openSwipe = OpenSwipe(id: displayItems[open.index].id, edge: open.leading ? .leading : .trailing)
+        }
+        if let target = DebugLaunchOptions.shoppingEdit {
+            let draftText = DebugLaunchOptions.shoppingDraft ?? ""
+            if target == "new" {
+                edit(.new, name: draftText, picked: nil)
+            } else if let index = Int(target), displayItems.indices.contains(index) {
+                edit(.item(displayItems[index].id), name: draftText, picked: nil)
+            }
+            suggestionsDismissedFor = nil
+        }
+    }
+    #endif
+}
+
+/// VoiceOver "샀어요" / "안 산 걸로" 동작 — 넣은 줄 · 빈 줄엔 없어요.
+private struct BoughtAction: ViewModifier {
+    let item: ShoppingItem
+    let toggle: () -> Void
+
+    func body(content: Content) -> some View {
+        if item.isStored || item.name.isEmpty {
+            content
+        } else {
+            content.accessibilityAction(named: item.isBought ? "안 산 걸로" : "샀어요", toggle)
+        }
+    }
+}
+
+/// 테이프 띠 한 줄 (`.global`).
+struct ShoppingTapeMark: Equatable {
+    /// 띠 높이 20 (결정 12-13).
+    static let height: CGFloat = DSSize.s5
+    var y: CGFloat
+    var minX: CGFloat
+    var maxX: CGFloat
+}
+
+/// 실행취소로 되돌릴 것 하나.
+enum ShoppingUndo: Equatable {
+    case deleted(ShoppingStore.RemovedItem)
+    case bought(UUID)
+    case inserted(UUID)
+    case tidied(ShoppingStore.TidyResult)
+
+    @MainActor
+    static func undoAll(_ changes: [ShoppingUndo], in store: ShoppingStore) {
+        for change in changes.reversed() {
+            switch change {
+            case .deleted(let removed): _ = try? store.restore(removed)
+            case .bought(let id): if let item = store.item(id: id) { try? store.setBought(item, false) }
+            case .inserted(let id): if let item = store.item(id: id) { _ = try? store.delete(item) }
+            case .tidied(let result): try? store.undoTidy(result)
+            }
+        }
+    }
+}
+
+/// 장보기 토스트 (명세 3-7). 시간은 앱 공통 `Toast.displayDuration`.
+struct ShoppingToast: Equatable {
+    enum Icon: Equatable {
+        case ds(DSIcon)
+        /// 장바구니 (`Icon/tab/cart_on` = 앱 `tab_shopping_on`) — 담기 토스트 (`1678:28345`).
+        case cart
+
+        var itemIcon: ItemIcon {
+            switch self {
+            case .ds(let icon): .icon(icon)
+            case .cart: .image(Image("tab_shopping_on"))
+            }
+        }
+    }
+
+    let id = UUID()
+    let message: String
+    let icon: Icon?
+    var undo: [ShoppingUndo] = []
+
+    static func == (lhs: ShoppingToast, rhs: ShoppingToast) -> Bool { lhs.id == rhs.id }
+}
+
+#Preview("Shopping — 목록") {
+    let container = Persistence.memoryContainer()
+    KitchenSeeder.bootstrap(container.mainContext)
+    let store = ShoppingStore(context: container.mainContext)
+    for name in ["당근", "토마토", "사과", "밀가루 (박력분)", "굴소스"] { _ = try? store.add(name: name) }
+    return ShoppingTab().modelContainer(container)
+}
+
+#Preview("Shopping — 빈 장") {
+    ShoppingTab().modelContainer(Persistence.memoryContainer())
+}

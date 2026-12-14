@@ -6,6 +6,16 @@ import DesignSystem
 /// 고른 재료는 각자 집 공간 · 칸(카탈로그)에 들어가요 (결정 2026-12-07 A). `space`는 처음 고른 왼쪽 목록과 돌아갈 탭이에요.
 struct AddIngredientView: View {
     let space: SpaceKey
+    /// 어디서 열었는지 — 내 주방(공간 시트 push) · 장보기(`재료 보기` 시트, 명세 shopping 4-3).
+    var purpose: Purpose = .kitchen
+
+    enum Purpose {
+        /// 내 주방: 고른 재료를 각자 집 공간 · 칸에 넣어요. `Added` = 집 공간에 이미 있음.
+        case kitchen
+        /// 장보기: 제목 `재료 보기` · 오른쪽 닫기. `Added` = 이번 주 장에 아직 안 그은 같은 재료가 있음 (`added`).
+        /// `N개 추가하기`는 고른 순서대로 `onAdd`에 넘기고 시트를 닫아요 (넣는 건 장보기 화면이 해요).
+        case shopping(added: Set<String>, onAdd: ([String]) -> Void)
+    }
 
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
@@ -19,8 +29,9 @@ struct AddIngredientView: View {
     /// "이미 추가한 재료예요." 토스트 (Figma 1116:25054). 바뀔 때마다 새 id라 다시 눌러도 시간이 새로 가요.
     @State private var addedToastID: UUID?
 
-    init(space: SpaceKey, browsing: SpaceKey? = nil) {
+    init(space: SpaceKey, browsing: SpaceKey? = nil, purpose: Purpose = .kitchen) {
         self.space = space
+        self.purpose = purpose
         _browsing = State(initialValue: browsing ?? space) // 처음에는 지금 탭의 공간
         #if DEBUG
         _picked = State(initialValue: IngredientPicks(DebugLaunchOptions.pickIngredientKeys))
@@ -34,7 +45,8 @@ struct AddIngredientView: View {
 
     /// 집 공간(카탈로그 `space`)에 이미 있는 재료 — `Added`.
     private var addedKeys: Set<String> {
-        Set(items.compactMap { item in
+        if case .shopping(let added, _) = purpose { return added }
+        return Set(items.compactMap { item in
             guard let key = item.ingredientKey, catalog.ingredient(forKey: key)?.space == item.spaceKey else { return nil }
             return key
         })
@@ -42,18 +54,15 @@ struct AddIngredientView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHandle()
-            // Figma Sheet Header: 왼쪽 20 · 버튼과 제목 사이 8 (`IconButton` 원 28pt가 44pt 틀 안쪽 8이라 spacing 0 + 12)
-            HStack(spacing: 0) {
-                IconButton(.back, label: "뒤로") { dismiss() } // (임시) 고른 것은 묻지 않고 버려요
-                Text("재료 추가")
-                    .dsFont(DSFont.title)
-                    .foregroundStyle(DSColor.Text.primary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
+            if case .shopping = purpose {
+                // 장보기 `재료 보기` 시트 (Figma `1678:34192`): 손잡이 · 제목 · 오른쪽 닫기.
+                SheetHeader("재료 보기") {
+                    IconButton(.close, label: "닫기") { dismiss() }
+                        .padding(.trailing, -(DSSize.s11 - IconButton.diameter) / 2)
+                }
+            } else {
+                kitchenHeader
             }
-            .padding(.horizontal, DSSpacing.s3)
-            .frame(minHeight: DSSize.s12)
 
             HStack(spacing: 0) {
                 spaceList
@@ -80,6 +89,23 @@ struct AddIngredientView: View {
             if addedToastID == current { addedToastID = nil }
         }
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    private var kitchenHeader: some View {
+        VStack(spacing: 0) {
+            SheetHandle()
+            // Figma Sheet Header: 왼쪽 20 · 버튼과 제목 사이 8 (`IconButton` 원 28pt가 44pt 틀 안쪽 8이라 spacing 0 + 12)
+            HStack(spacing: 0) {
+                IconButton(.back, label: "뒤로") { dismiss() } // (임시) 고른 것은 묻지 않고 버려요
+                Text("재료 추가")
+                    .dsFont(DSFont.title)
+                    .foregroundStyle(DSColor.Text.primary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DSSpacing.s3)
+            .frame(minHeight: DSSize.s12)
+        }
     }
 
     // MARK: 왼쪽 공간 목록
@@ -247,6 +273,13 @@ struct AddIngredientView: View {
 
     /// 고른 재료를 각자 집 공간 · 칸에 넣고 공간 시트(열어 둔 탭)로 돌아가요. 묻지 않아요.
     private func startAdding() {
+        if case .shopping(_, let onAdd) = purpose {
+            let keys = picked.keys
+            picked.clear()
+            dismiss()
+            onAdd(keys)
+            return
+        }
         let base = Date.now
         var added: [String] = []
         for (index, key) in picked.keys.enumerated() {

@@ -40,20 +40,29 @@ public extension TopBar where Leading == EmptyView {
 /// `Date Field` (Figma `814:1281`, `Top Bar` 안) — 얇은 `border/info` 1pt 상자, 안쪽 위아래 4 · 왼쪽 8 · 오른쪽 16, 간격 8.
 /// 작은 글씨 `Date.`(`Mono/Caption`, `text/info`) + 값(`Round/Headline`, `text/primary`). 위로 맞춰요.
 /// 누르는 동작은 없어요 (명세 10-3). VoiceOver는 `accessibilityLabel`을 읽어요.
+/// - `Tone.info` (식단표 `Screen=Meal Plan`): 테 `border/info` · `Date.` `text/info`.
+/// - `Tone.strong` (장보기 `Screen=Shopping` `814:1306`): 테 `border/strong` · `Date.` `text/primary` (영수증 검정).
 public struct DateField: View {
+    public enum Tone: Sendable { case info, strong }
+
     let value: String
     let accessibilityText: String?
+    let tone: Tone
 
-    public init(_ value: String, accessibilityLabel: String? = nil) {
+    public init(_ value: String, accessibilityLabel: String? = nil, tone: Tone = .info) {
         self.value = value
         self.accessibilityText = accessibilityLabel
+        self.tone = tone
     }
+
+    static func border(_ tone: Tone) -> Color { tone == .info ? DSColor.Border.info : DSColor.Border.strong }
+    static func caption(_ tone: Tone) -> Color { tone == .info ? DSColor.Text.info : DSColor.Text.primary }
 
     public var body: some View {
         HStack(alignment: .top, spacing: DSSpacing.s2) {
             Text("Date.")
                 .dsFont(DSFont.monoCaption)
-                .foregroundStyle(DSColor.Text.info)
+                .foregroundStyle(Self.caption(tone))
             Text(value)
                 .dsFont(DSFont.headline)
                 .foregroundStyle(DSColor.Text.primary)
@@ -63,7 +72,7 @@ public struct DateField: View {
         .padding(.vertical, DSSpacing.s1)
         .padding(.leading, DSSpacing.s2)
         .padding(.trailing, DSSpacing.s4)
-        .overlay(Rectangle().strokeBorder(DSColor.Border.info, lineWidth: DSBorderWidth.s1))
+        .overlay(Rectangle().strokeBorder(Self.border(tone), lineWidth: DSBorderWidth.s1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText ?? value)
     }
@@ -86,6 +95,17 @@ public struct DateField: View {
     }
     .frame(width: 402)
     .background(DSColor.Background.subtle)
+}
+
+#Preview("Top Bar / Shopping") {
+    // 검정 테 날짜 + `정리・n`(Inverse) + `+` (Figma `814:1306`).
+    TopBar {
+        DateField("26.10 / 2주차", tone: .strong)
+    } trailing: {
+        Button("정리・4") {}.buttonStyle(TextButtonStyle(.inverse, size: .medium))
+        IconButton(.plus, label: "재료 보기", style: .accent) {}
+    }
+    .frame(width: 402)
 }
 
 #Preview("Top Bar / Dish Picker") {

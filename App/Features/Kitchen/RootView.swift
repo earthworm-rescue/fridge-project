@@ -46,7 +46,7 @@ struct RootView: View {
                     MealPlanTab()
                         .onPreferenceChange(AppTabBarHiddenKey.self) { tabBarHidden = $0 }
                 case .shopping:
-                    ComingSoonView(icon: "tab_shopping_off")
+                    ShoppingTab()
                 }
 
                 // 키보드가 올라와도 탭 바는 화면 아래에 그대로 둬요 (키보드 뒤에 가려져요) — 식단표 입력 때 요일 고르기 띠를

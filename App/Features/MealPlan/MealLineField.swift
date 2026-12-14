@@ -40,6 +40,8 @@ struct MealLineField: UIViewRepresentable {
     /// 안내 글자 스타일 (기본 `Round/Body Large` — 키보드가 올라온 빈 장 첫 줄도 18/28, 사용자 결정 2026-12-14).
     var placeholderStyle: DSTextStyle = DSFont.bodyLarge
     var maxLength: Int = MealPlanStore.maxNameLength
+    /// VoiceOver 칸 이름 (식단표 "요리 이름", 장보기 "재료 이름").
+    var fieldLabel: String = "요리 이름"
     /// return. 커서 · 고른 범위(글자 단위, 한글 조합은 끝낸 뒤)를 받아요. 칸 글자가 바뀌면(다음 줄 · 두 줄로 나누기)
     /// 새 값을 돌려줘요 — 바로 칸에 넣어요.
     var onReturn: (_ selection: Range<Int>) -> MealEditorReset?
@@ -66,7 +68,7 @@ struct MealLineField: UIViewRepresentable {
         field.enablesReturnKeyAutomatically = false
         field.textColor = UIColor(DSColor.Text.primary)
         field.tintColor = UIColor(DSColor.Text.primary)
-        field.accessibilityLabel = "요리 이름"
+        field.accessibilityLabel = fieldLabel
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.text = MealLineSentinel.shown("")

@@ -97,7 +97,7 @@ struct ComponentSpecTests {
         #expect(S.rim(.tinted, type: .extrude, isEnabled: true) == DSColor.Shadow.tinted)
     }
 
-    @Test("Button/Text Info: Flat · Full · Medium 40 · 바탕 bg/info · 글자 text/on-info(cyan/800) · 꺼짐 bg/disabled + text/on-disabled · 눌림 임시 bg/info-strong")
+    @Test("Button/Text Info: Flat · Full · Medium 40 · 바탕 bg/info · 글자 text/on-info(cyan/800) · 꺼짐 bg/disabled + text/on-disabled · 눌림 bg/info-pressed")
     func textButtonInfo() {
         typealias S = TextButtonStyle
         let info = S(.info, size: .medium)
@@ -110,7 +110,7 @@ struct ComponentSpecTests {
         #expect(DSColor.Text.onInfo == DSColor.Primitive.cyan800)
         #expect(S.background(.info, pressed: false, isEnabled: true) == DSColor.Background.info)
         #expect(DSColor.Background.info == DSColor.Primitive.cyan300)
-        #expect(S.background(.info, pressed: true, isEnabled: true) == DSColor.Background.infoStrong)
+        #expect(S.background(.info, pressed: true, isEnabled: true) == DSColor.Background.infoPressed)
         #expect(S.background(.info, pressed: false, isEnabled: false) == DSColor.Background.disabled)
         #expect(S.foreground(.info, isEnabled: false) == DSColor.Text.onDisabled)
         #expect(S.rim(.info, isEnabled: true) == nil)

@@ -102,21 +102,51 @@ final class OwnedItem {
     }
 }
 
-/// 장보기 항목. `다 썼어요` → `장보기 목록에 추가하고 삭제`로 담겨요 (결정 2026-12-04).
-/// 1차에는 데이터만 쌓이고 장보기 화면은 나중이에요. 같은 재료는 하나만 둬요 (코드에서 지킴).
+/// 장보기 영수증 한 줄 (명세 `docs/features/shopping.md` 5장).
+/// 한 장 = 한 주 — 장은 따로 저장하지 않고 `weekKey`가 같은 줄의 묶음이에요 (식단표 `MealPlanEntry`와 같은 방식).
+/// `다 썼어요` → `장보기 목록에 추가하고 삭제`로도 담겨요 (결정 2026-12-04 · 장보기 ⑦).
+/// 분류 칸(냉장 · 냉동 · 실온 · 양념)은 저장하지 않고 `ingredientKey`로 카탈로그 공간을 찾아 보여요.
+/// 2026-12-14에 `weekKey` 아래 필드가 생겼어요. 옛 줄(`weekKey` 빈 값)은 켤 때 `ShoppingStore.migrateLegacy`가 채워요.
 @Model
 final class ShoppingItem {
     var id: UUID = UUID()
-    /// 카탈로그 재료 키. 직접 입력한 항목이면 nil.
+    /// 카탈로그 재료 키. 추천 목록 · 똑같은 이름 · 담기로 채워요. 못 찾으면 nil (분류 칸 비움, `정리`에서 빠짐).
     var ingredientKey: String?
-    /// 담을 때의 표시 이름.
+    /// 보이는 이름. 앞뒤 공백을 자르고 30자까지 (`ShoppingStore.normalizedName`). 빈 줄은 "".
     var name: String = ""
+    /// 적은 · 담은 시각.
     var addedAt: Date = Date.now
+    /// 이 줄이 속한 장(주)의 키. ISO 주 "2026-W50" (`MealWeek.key`).
+    var weekKey: String = ""
+    /// 그 주 월요일 0시.
+    var weekStart: Date = Date.distantPast
+    /// 적은 순서 (작은 값이 위). 정렬 바꾸기(분류별)와 상관없이 그대로예요.
+    var order: Double = 0
+    /// 연필로 그었는지 (샀어요).
+    var isBought: Bool = false
+    var boughtAt: Date?
+    /// 손그림 선 모양 값. 그을 때 정하고, 가져오기 때 같이 복사해요.
+    var strokeSeed: Int?
+    /// `정리`로 내 주방에 넣은 시각. nil = 아직 안 넣음.
+    var storedAt: Date?
+    /// 지난주 가져오기로 옮긴 줄이면 원래 줄 `id`.
+    var importedFromID: UUID?
+    /// 바꿀 때마다 갱신 — 두 기기 충돌은 늦게 바꾼 쪽.
+    var updatedAt: Date = Date.now
 
-    init(ingredientKey: String?, name: String, addedAt: Date = .now) {
+    init(ingredientKey: String?, name: String, addedAt: Date = .now,
+         weekKey: String = "", weekStart: Date = .distantPast, order: Double = 0, importedFromID: UUID? = nil) {
         self.id = UUID()
         self.ingredientKey = ingredientKey
         self.name = name
         self.addedAt = addedAt
+        self.weekKey = weekKey
+        self.weekStart = weekStart
+        self.order = order
+        self.importedFromID = importedFromID
+        self.updatedAt = addedAt
     }
+
+    /// 넣은 줄 (`정리` 뒤 회색 `넣음`).
+    var isStored: Bool { storedAt != nil }
 }

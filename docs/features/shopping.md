@@ -409,6 +409,14 @@ SwiftData + 같은 iCloud 개인 DB, CloudKit 규칙(모든 필드 기본값 또
 ### 디자인 QA
 - [ ] 2장 표의 사용자 시안 · 초안 + 새로 그릴 시안(9장)과 나란히 비교 (`docs/qa/<날짜>-shopping-design.md`).
 
+### QA 실행 인자 (Debug 빌드, `-openTab shopping`과 같이 — 자세한 건 `App/Debug/DebugShoppingOptions.swift`)
+- `-shoppingSeed empty|list|struck|stored|full|long|lastWeek` — 이번 주 · 지난주 장을 지우고 샘플 (`struck` = 4줄 그음 `1680:32492`, `stored` = 넣음 2 + 그음 2 `1687:32414`, `full` = 99줄).
+- `-resetShoppingTips` — 빈 화면 툴팁 · 정렬 기억 · 가져오기 시트 닫음 기록 지우기.
+- `-shoppingSort written|category` — 정렬 저장하고 켜기.
+- `-shoppingSwipeOpen <줄>:<leading|trailing>` — 그 줄 밀기 버튼 열어 두기 (`1680:31759` · `1680:30813`).
+- `-openShoppingSheet` — `재료 보기` 시트 바로 열기 (`1678:34192`).
+- `-shoppingEdit <줄|new>` + `-shoppingDraft <글자>` — 쓰는 줄 열고 글자 넣어 두기 (추천 목록 `1680:34860`).
+
 ---
 
 ## 8. 범위 밖
