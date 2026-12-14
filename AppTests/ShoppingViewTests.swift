@@ -35,6 +35,18 @@ struct ShoppingViewTests {
         #expect(!ShoppingView.swipeBoughtAllowed(ShoppingItem(ingredientKey: nil, name: "", addedAt: .now)))
     }
 
+    @Test("체크 칸 누르기: 안 산 줄 → 샀어요, 산 줄 → 안 산 걸로, 넣은 줄 · 빈 줄은 없음")
+    func checkTap() {
+        let item = ShoppingItem(ingredientKey: nil, name: "당근", addedAt: .now)
+        #expect(ShoppingView.checkTapAction(item) == .buy)
+        item.isBought = true
+        #expect(ShoppingView.checkTapAction(item) == .unbuy)
+        item.storedAt = .now
+        #expect(item.isStored)
+        #expect(ShoppingView.checkTapAction(item) == nil)
+        #expect(ShoppingView.checkTapAction(ShoppingItem(ingredientKey: nil, name: "", addedAt: .now)) == nil)
+    }
+
     @Test("주간 아스키 그림 5장: 21줄 이하 · 폭이 영수증(354) 안")
     func asciiArt() {
         #expect(ShoppingAsciiArt.count == 5)

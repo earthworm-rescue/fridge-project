@@ -309,7 +309,9 @@ struct ShoppingView: View {
     private func row(_ item: ShoppingItem) -> some View {
         let id = item.id
         let frames = rowFrames
-        return ShoppingRow(category: categoryName(item.ingredientKey), isChecked: item.isBought) {
+        let checkTap = Self.checkTapAction(item)
+        return ShoppingRow(category: categoryName(item.ingredientKey), isChecked: item.isBought,
+                           onCheckTap: checkTap.map { _ in { checkTapped(id) } }) {
             // 줄 밀기는 재료 칸만 (Figma `1680:30813` 삭제 · `1680:31759` 샀음): 오른쪽 → 샀음, 왼쪽 → 삭제.
             SwipeActionsRow(
                 openEdge: openSwipe?.id == id ? openSwipe?.edge : nil,
@@ -369,6 +371,14 @@ struct ShoppingView: View {
 
     /// 오른쪽으로 밀어 `샀음`이 되는 줄: 안 그은 · 이름 있는 줄 (그은 줄 · 넣은 줄 · 빈 줄은 삭제만 — 임시).
     static func swipeBoughtAllowed(_ item: ShoppingItem) -> Bool { !item.isBought && !item.name.isEmpty }
+
+    /// 체크 칸 `[  ]` 누르기 (사용자 요청 2026-12-14): 안 산 줄 → 샀어요, 산 줄(안 넣음) → 안 산 걸로. 넣은 줄 · 빈 줄은 없음.
+    enum CheckTap: Equatable { case buy, unbuy }
+
+    static func checkTapAction(_ item: ShoppingItem) -> CheckTap? {
+        guard !item.isStored, !item.name.isEmpty else { return nil }
+        return item.isBought ? .unbuy : .buy
+    }
 
     private func swipeButton(_ title: String, icon: DSIcon, kind: TextButtonStyle.Kind,
                              action: @escaping () -> Void) -> some View {
@@ -928,10 +938,30 @@ struct ShoppingView: View {
     /// VoiceOver "샀어요" / "안 산 걸로" (넣은 줄은 동작 없음).
     private func toggleBought(_ item: ShoppingItem) {
         if item.isBought {
-            try? store.setBought(item, false)
+            unmarkBought(item)
             AccessibilityNotification.Announcement("안 산 걸로 바꿨어요").post()
         } else {
             markBought([item.id])
+        }
+    }
+
+    /// 안 산 걸로 — VoiceOver "안 산 걸로" · 체크 칸 `[●]` 누르기 (토스트 없음).
+    private func unmarkBought(_ item: ShoppingItem) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            _ = try? store.setBought(item, false)
+        }
+    }
+
+    /// 체크 칸 누르기 — 샀어요는 연필 · `샀음`과 같은 길(`markBought`), 되돌리기는 VoiceOver "안 산 걸로"와 같은 길.
+    private func checkTapped(_ id: UUID) {
+        advanceTooltip()
+        if closeSwipe() { return }
+        if editing != nil { endEditing() }
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        switch Self.checkTapAction(item) {
+        case .buy: markBought([id])
+        case .unbuy: unmarkBought(item)
+        case nil: break
         }
     }
 

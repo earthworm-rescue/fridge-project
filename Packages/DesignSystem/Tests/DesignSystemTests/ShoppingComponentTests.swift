@@ -75,6 +75,21 @@ struct ShoppingComponentTests {
         #expect(abs(size(ShoppingRow("토마토", category: "냉장", state: .checked(strikeSeed: 1))).height - 28) < 0.5)
     }
 
+    @Test("체크 칸 누르는 자리 44 × 44: 이름 칸 · 옆 줄 누르는 자리와 안 겹치고, 그림 · 크기는 그대로")
+    func checkHitArea() {
+        #expect(ReceiptColumns.checkHitSize == 44)
+        let sideOutset = (ReceiptColumns.checkHitSize - ReceiptColumns.checkWidth) / 2 // 7.5
+        let verticalOutset = (ReceiptColumns.checkHitSize - ReceiptColumns.rowHeight) / 2 // 8
+        #expect(sideOutset == 7.5 && sideOutset < ReceiptColumns.checkToName) // 오른쪽 끝 36.5 < 이름 칸 시작 37
+        #expect(verticalOutset == DSSpacing.s4 / 2) // 줄 사이 16의 반 — 위 · 아래 줄 자리와 맞닿기만
+        // 누르는 자리를 붙여도 줄 크기는 그대로 (28 높이, 362 폭)
+        for state in [ShoppingRowItem.State.default, .checked(strikeSeed: 1)] {
+            let measured = size(ShoppingRow("당근", category: "냉장", state: state, onCheckTap: {}))
+            #expect(abs(measured.height - 28) < 0.5)
+            #expect(abs(measured.width - 362) < 0.5)
+        }
+    }
+
     @Test("List Header 높이 28 — 정렬 버튼(누르는 자리 44)을 넣어도")
     func listHeaderSize() {
         let header = ListHeader("ITEM", trailing: "CATEGORY") {

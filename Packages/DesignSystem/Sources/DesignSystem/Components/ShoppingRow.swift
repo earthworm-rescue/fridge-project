@@ -10,6 +10,9 @@ public enum ReceiptColumns {
     public static var rowHeight: CGFloat { DSSize.s7 }
     /// 체크 칸 글자 `[  ]` (IBM Plex Mono 12 — 괄호 사이 빈칸 둘).
     public static let bracket = "[  ]"
+    /// 체크 칸을 누르는 자리 44 × 44 (보이는 칸 29 × 28 가운데에 맞춰 넓혀요 — 그림은 그대로).
+    /// 가로: 칸 양옆 7.5씩 → 오른쪽 끝이 이름 칸 시작(29 + 8)보다 0.5 앞. 세로: 위아래 8씩 → 줄 사이 16의 반.
+    public static var checkHitSize: CGFloat { DSSize.s11 }
 }
 
 /// `List Row/Shopping` (Figma `1059:1907` 세트) — 장보기 영수증 한 줄: 체크 `[  ]` / `[●]` · 재료 칸(슬롯) · 분류.
@@ -29,14 +32,19 @@ public struct ShoppingRow<Item: View>: View {
 
     let category: String?
     let isChecked: Bool
+    let onCheckTap: (() -> Void)?
     let item: Item
 
     /// - Parameters:
     ///   - isChecked: 체크 칸 `[●]`.
+    ///   - onCheckTap: 체크 칸을 눌렀을 때 (누르는 자리 `ReceiptColumns.checkHitSize` 44 × 44). `nil`이면 체크 칸은 누르는 자리가 없어요
+    ///     (탭은 줄로 가요).
     ///   - item: 재료 칸 내용 (남는 폭을 다 받아요).
-    public init(category: String?, isChecked: Bool = false, @ViewBuilder item: () -> Item) {
+    public init(category: String?, isChecked: Bool = false, onCheckTap: (() -> Void)? = nil,
+                @ViewBuilder item: () -> Item) {
         self.category = category
         self.isChecked = isChecked
+        self.onCheckTap = onCheckTap
         self.item = item()
     }
 
@@ -46,6 +54,7 @@ public struct ShoppingRow<Item: View>: View {
                 .frame(width: ReceiptColumns.checkWidth, alignment: .leading)
                 .frame(height: Self.height)
                 .overlay(alignment: .topLeading) { dot }
+                .overlay { checkHitArea }
                 .padding(.trailing, ReceiptColumns.checkToName)
             item
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,6 +78,18 @@ public struct ShoppingRow<Item: View>: View {
             .accessibilityHidden(true)
     }
 
+    /// 체크 칸 누르는 자리 — 보이지 않는 44 × 44 (칸 29 × 28 가운데). 줄 밖(줄 사이 16의 반)까지 나가도 눌려요.
+    @ViewBuilder
+    private var checkHitArea: some View {
+        if let onCheckTap {
+            Color.clear
+                .frame(width: ReceiptColumns.checkHitSize, height: ReceiptColumns.checkHitSize)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onCheckTap)
+                .accessibilityHidden(true)
+        }
+    }
+
     /// 체크 칸(29 × 줄 높이 28) 위에 겹쳐 그리는 점 — 글자 `●` 대신 동그라미(`text/primary`).
     @ViewBuilder
     private var dot: some View {
@@ -86,8 +107,8 @@ public struct ShoppingRow<Item: View>: View {
 public extension ShoppingRow where Item == ShoppingRowItem {
     /// 글자 이름 줄 (Default · Checked · Stored).
     init(_ name: String, category: String?, state: ShoppingRowItem.State = .default,
-         onNameFrame: ((CGRect) -> Void)? = nil) {
-        self.init(category: category, isChecked: state.isChecked) {
+         onNameFrame: ((CGRect) -> Void)? = nil, onCheckTap: (() -> Void)? = nil) {
+        self.init(category: category, isChecked: state.isChecked, onCheckTap: onCheckTap) {
             ShoppingRowItem(name, state: state, onNameFrame: onNameFrame)
         }
     }
