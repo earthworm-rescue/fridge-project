@@ -95,7 +95,7 @@ struct ShoppingView: View {
         static let pencilBottom: CGFloat = 92
         static let tapeBottom: CGFloat = 192
         /// 화면 아래 끝에서 떠 있는 연필 · 수정테이프 그림 위 끝까지 (테이프 위 끝 192 + 64 = 256, 연필 위 끝 92 + 100 = 192).
-        static var stationeryTop: CGFloat {
+        @MainActor static var stationeryTop: CGFloat {
             max(pencilBottom + StationeryTool.size(.pencil).height,
                 tapeBottom + StationeryTool.size(.correctionTape).height)
         }
@@ -104,7 +104,7 @@ struct ShoppingView: View {
         /// 끝까지 스크롤하면 마지막 줄 · 영수증 끝이 그림 위로 올라와요 (결정 e0cd42d "고쳐" — 그림 자리 · 크기는 시안 그대로,
         /// 스크롤 중 잠깐 겹치는 건 괜찮음). 쓰는 중엔 그림이 숨고 키보드가 아래를 덮으니 예전 값(220 또는 화면 높이의 1/4) 그대로 —
         /// 키보드 높이에 그림 자리가 겹쳐 더해지지 않아요.
-        static func bottomSpace(viewportHeight: CGFloat, editing: Bool) -> CGFloat {
+        @MainActor static func bottomSpace(viewportHeight: CGFloat, editing: Bool) -> CGFloat {
             let base = max(listBottom, viewportHeight * 0.25)
             return editing ? base : max(base, stationeryTop + rowSpacing)
         }
@@ -165,6 +165,7 @@ struct ShoppingView: View {
         }
         .onAppear {
             store.migrateLegacy()
+            Self.clearLeftoverBlankRows(store: store, now: now, editing: editing != nil)
             if items.isEmpty, !tooltipsShown {
                 // 설치 뒤 처음 빈 장 — 툴팁 ① → ② 한 번만 (명세 3-5).
                 tooltipsShown = true
@@ -945,6 +946,15 @@ struct ShoppingView: View {
         }
     }
 
+    /// 화면을 열 때(앱을 다시 켤 때 · 탭을 열 때) 쓰는 줄이 없으면, 지난번에 남은 빈 줄을 정리해요 (QA B2).
+    /// 글자를 다 지운 채 앱이 뒤로 가면 `saveDraftInPlace`가 빈 줄을 그대로 저장해요 — 돌아와 이어 쓸 수 있게.
+    /// 그대로 앱이 꺼지면 키보드를 닫을 때의 정리(`endEditing`)가 안 일어나니 여기서 같은 규칙(`clearBlankRows`)으로 지워요.
+    @discardableResult
+    static func clearLeftoverBlankRows(store: ShoppingStore, now: Date, editing: Bool) -> Int {
+        guard !editing else { return 0 }
+        return (try? store.clearBlankRows(inWeekOf: now)) ?? 0
+    }
+
     private func saveDraftInPlace() {
         guard let editing else { return }
         let current: ShoppingItem?
@@ -1178,6 +1188,7 @@ struct ShoppingTapeMark: Equatable {
     static let leadingOutset: CGFloat = DSSpacing.s1
 
     /// 이름 칸 오른쪽 끝 = 영수증 오른쪽 끝 − 안쪽 20 − 분류 칸 64 − 사이 8.
+    @MainActor
     static func nameColumnMaxX(receiptMaxX: CGFloat) -> CGFloat {
         receiptMaxX - ReceiptPaper<EmptyView>.insets.trailing - ReceiptColumns.categoryWidth - ReceiptColumns.nameToCategory
     }

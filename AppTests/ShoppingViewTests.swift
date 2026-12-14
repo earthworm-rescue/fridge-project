@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import SwiftUI
 import Testing
 import UIKit
@@ -207,5 +208,21 @@ struct ShoppingViewQAFixTests {
         // 이름 안에서만 지나가면 그대로
         let inside = ShoppingTapeMark(y: 0, minX: 90, maxX: 130).clamped(nameMinX: 81, columnMaxX: columnMax)
         #expect(inside.minX == 90 && inside.maxX == 130)
+    }
+
+    @Test("빈 줄을 남긴 채 앱이 꺼졌다 켜지면 화면을 열 때 정리해요 — 쓰는 중이면 그대로 (QA B2)")
+    func leftoverBlankRowsClearedOnAppear() throws {
+        let context = ModelContext(Persistence.memoryContainer())
+        try KitchenSeeder.seed(into: context)
+        let store = ShoppingStore(context: context)
+        let now = Date.now
+        let kept = try store.add(name: "당근", at: now)
+        let erased = try store.add(name: "우유", at: now)
+        // 글자를 다 지운 채 뒤로 → saveDraftInPlace가 빈 이름으로 저장
+        _ = try store.saveDraft(erased, name: "", at: now)
+        #expect(ShoppingView.clearLeftoverBlankRows(store: store, now: now, editing: true) == 0)
+        #expect(store.items(inWeekOf: now).count == 2)
+        #expect(ShoppingView.clearLeftoverBlankRows(store: store, now: now, editing: false) == 1)
+        #expect(store.items(inWeekOf: now).map(\.id) == [kept.id])
     }
 }

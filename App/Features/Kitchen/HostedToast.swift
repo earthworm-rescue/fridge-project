@@ -49,18 +49,21 @@ struct HostedToast: Equatable {
         return screenBottom - top
     }
 
+    @MainActor
     static func bottom(tabBarHeight: CGFloat?, minBottom: CGFloat?) -> CGFloat {
         max(Toast.bottomInset(tabBarHeight: tabBarHeight), minBottom ?? 0)
     }
 
     /// 키보드 위 자리: 키보드에 붙어 뜨는 띠 높이(`accessory`, 없으면 0) + 8 — 식단표 쓰는 중 규칙(요일 띠 · 체크 버튼 위 8)을
     /// 장보기도 같이 써요 (2026-12-14 장보기 휴대폰 피드백: 키보드 위 토스트가 목록 가운데 떠 보임).
+    @MainActor
     static func keyboardGap(accessory: CGFloat = 0) -> CGFloat {
         accessory + Toast.tabBarGap
     }
 
     /// 토스트 아래 끝 ~ 화면(키보드가 있으면 키보드 위) 아래 끝 (순수 계산).
     /// 키보드가 탭 바를 가렸고(`keyboardUp`) 화면이 키보드 자리를 줬으면 그 자리, 아니면 `bottom(tabBarHeight:minBottom:)`.
+    @MainActor
     static func bottom(tabBarHeight: CGFloat?, minBottom: CGFloat?, keyboardUp: Bool, keyboardBottom: CGFloat?) -> CGFloat {
         if keyboardUp, let keyboardBottom { return keyboardBottom }
         return bottom(tabBarHeight: tabBarHeight, minBottom: minBottom)
