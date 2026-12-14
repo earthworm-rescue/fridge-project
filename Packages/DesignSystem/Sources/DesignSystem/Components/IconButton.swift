@@ -43,6 +43,8 @@ public struct IconButton: View {
     @Environment(\.isEnabled) private var isEnabled
     let style: Style
     let action: () -> Void
+    /// 담는 컴포넌트가 정한 아이콘 색 (켜져 있을 때만). 예: `ListHeader` 정렬 버튼은 Figma 값 `icon/primary`.
+    @Environment(\.iconButtonIconColor) private var iconColorOverride
 
     /// - Parameters:
     ///   - icon: Figma 아이콘 그림. 선 아이콘은 `Icon.secondary`로 칠하고, 그림 아이콘은 원래 색 그대로예요.
@@ -62,7 +64,7 @@ public struct IconButton: View {
             // Figma `Icon` 프레임 20×20에 아이콘 그림을 그대로 그려요.
             icon.view(side: Self.iconSize(style))
                 // 선 아이콘만 칠해져요 (그림은 원래 색)
-                .foregroundStyle(IconButtonStyle.foreground(style, isEnabled: isEnabled))
+                .foregroundStyle(IconButtonStyle.foreground(style, isEnabled: isEnabled, override: iconColorOverride))
                 .scaleEffect(x: mirrored ? -1 : 1, y: 1)
         }
         .buttonStyle(IconButtonStyle(style))
@@ -142,6 +144,11 @@ public struct IconButtonStyle: ButtonStyle {
 
     /// 아이콘 색. Tinted는 Figma `1588:22461` `icon/on-tinted` (= `Button/Text` Tinted 글자와 같은 red500).
     /// 비활성: Subtle · Plain은 `primitive/gray/300`(투명도 100%), Accent · Tinted · Muted는 `icon/on-disabled` (2026-12-12).
+    static func foreground(_ style: IconButton.Style, isEnabled: Bool = true, override: Color?) -> Color {
+        guard isEnabled, let override else { return foreground(style, isEnabled: isEnabled) }
+        return override
+    }
+
     static func foreground(_ style: IconButton.Style, isEnabled: Bool = true) -> Color {
         guard isEnabled else {
             return style == .subtle || style == .plain ? subtleDisabledIcon : DSColor.Icon.onDisabled
@@ -237,4 +244,16 @@ public struct PressDimStyle: ButtonStyle {
         }
     }
     .padding()
+}
+
+private struct IconButtonIconColorKey: EnvironmentKey {
+    static let defaultValue: Color? = nil
+}
+
+extension EnvironmentValues {
+    /// `IconButton` 아이콘 색을 담는 컴포넌트가 바꿀 때 (비활성 색은 그대로). DS 안에서만 써요.
+    var iconButtonIconColor: Color? {
+        get { self[IconButtonIconColorKey.self] }
+        set { self[IconButtonIconColorKey.self] = newValue }
+    }
 }

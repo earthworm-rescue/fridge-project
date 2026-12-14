@@ -52,3 +52,29 @@ struct ShoppingViewTests {
         #expect(ShoppingTapeMark.height == 20)
     }
 }
+
+@Suite("Shopping screen — QA 고침")
+@MainActor
+struct ShoppingViewQAFixTests {
+    @Test("빈 장 안내 글: 키보드가 있든 없든 Body Large 18/28 (결정 d3c3aa0)")
+    func placeholderFont() {
+        #expect(ShoppingView.placeholderFont.size == 18)
+        #expect(ShoppingView.placeholderFont.lineHeight == 28)
+    }
+
+    @Test("누르는 자리 44: 정리 알약 40 + 사방 2, 새 재료 적기 44 (QA B4)")
+    func hitAreas() {
+        #expect(40 + ShoppingView.tidyHitOutset * 2 == 44)
+        #expect(ShoppingView.newLineHitHeight == 44)
+    }
+
+    @Test("밀기 버튼은 그 줄 · 그 쪽이 열렸을 때만 접근성에 보여요 (QA B3)")
+    func swipeButtonAccessibility() {
+        let id = UUID()
+        typealias Open = ShoppingView.OpenSwipe
+        #expect(!ShoppingView.swipeButtonVisible(open: nil, id: id, edge: .leading))
+        #expect(ShoppingView.swipeButtonVisible(open: Open(id: id, edge: .leading), id: id, edge: .leading))
+        #expect(!ShoppingView.swipeButtonVisible(open: Open(id: id, edge: .leading), id: id, edge: .trailing))
+        #expect(!ShoppingView.swipeButtonVisible(open: Open(id: UUID(), edge: .trailing), id: id, edge: .trailing))
+    }
+}

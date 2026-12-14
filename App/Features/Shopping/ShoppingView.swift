@@ -204,6 +204,8 @@ struct ShoppingView: View {
             }
         }
         .buttonStyle(TextButtonStyle(.inverse, size: .medium))
+        // 보이는 알약은 Figma 40 그대로, 누르는 자리는 위아래 2씩 넓혀 44 (QA B4)
+        .contentShape(Rectangle().inset(by: -Self.tidyHitOutset))
         .disabled(count == 0)
         .accessibilityLabel(count > 0 ? "산 재료 \(CountText.visible(CountText.count(count))) 내 주방에 넣기" : "정리, 넣을 재료 없음")
     }
@@ -327,11 +329,14 @@ struct ShoppingView: View {
                     openSwipe = nil
                     markBought([id])
                 }
+                // 닫혀 있을 땐 접근성에서 숨겨요 — VoiceOver는 줄의 사용자 지정 동작 "샀어요" · "삭제"로 (QA B3).
+                .accessibilityHidden(!Self.swipeButtonVisible(open: openSwipe, id: id, edge: .leading))
             } trailing: {
                 swipeButton("삭제", icon: .eraser, kind: .tinted) {
                     openSwipe = nil
                     delete([id])
                 }
+                .accessibilityHidden(!Self.swipeButtonVisible(open: openSwipe, id: id, edge: .trailing))
             }
         }
         .opacity(tapeJudged.contains(id) ? 0.3 : 1)
@@ -354,6 +359,12 @@ struct ShoppingView: View {
         if let category { parts.append(category) }
         if stored { parts.append("내 주방에 넣었어요") } else if bought { parts.append("샀어요") }
         return parts.joined(separator: ", ")
+    }
+
+    /// 밀기 버튼이 지금 열려 보이는지 (닫힌 버튼은 접근성 트리에서 빼요).
+    static func swipeButtonVisible(open opened: OpenSwipe?, id rowID: UUID, edge side: SwipeActionsEdge) -> Bool {
+        guard let opened else { return false }
+        return opened.id == rowID && opened.edge == side
     }
 
     /// 오른쪽으로 밀어 `샀음`이 되는 줄: 안 그은 · 이름 있는 줄 (그은 줄 · 넣은 줄 · 빈 줄은 삭제만 — 임시).
@@ -382,12 +393,12 @@ struct ShoppingView: View {
         return true
     }
 
-    /// 빈 장 첫 줄 안내 (`Round/Headline` 20/32, `text/placeholder`) + 툴팁 ①.
+    /// 빈 장 첫 줄 안내 (`Round/Body Large` 18/28, `text/placeholder` — 사용자 결정 2026-12-14: 키보드가 있든 없든 18) + 툴팁 ①.
     private var placeholderRow: some View {
         Button { startNew() } label: {
             ShoppingRow(category: nil) {
                 Text(Layout.placeholder)
-                    .dsFont(DSFont.headline)
+                    .dsFont(Self.placeholderFont)
                     .foregroundStyle(DSColor.Text.placeholder)
                     .lineLimit(1)
             }
@@ -400,18 +411,21 @@ struct ShoppingView: View {
         .accessibilityHint("두 번 탭하면 재료를 적어요")
     }
 
-    /// 마지막 줄 아래 16 (구분선 위) — 누르면 새 줄. VoiceOver "새 재료 적기".
+    /// 마지막 줄 바로 아래 — 누르면 새 줄. VoiceOver "새 재료 적기".
+    /// 보이는 것 없이 구분선(16 아래)을 지나 44까지 눌려요 (QA B4: 16 → 44). 레이아웃 자리는 차지하지 않아요.
     private var newLineRow: some View {
         Button { startNew() } label: {
             Color.clear
                 .frame(maxWidth: .infinity)
-                .frame(height: Layout.rowSpacing)
+                .frame(height: Self.newLineHitHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .offset(y: Layout.rowSpacing)
+        .offset(y: Self.newLineHitHeight)
         .accessibilityLabel("새 재료 적기")
     }
+
+    static var newLineHitHeight: CGFloat { DSSize.s11 }
 
     private var editorPrompt: String {
         if editing == .new && items.isEmpty { return Layout.placeholder }
@@ -420,13 +434,12 @@ struct ShoppingView: View {
 
     /// 쓰는 줄: `[  ]` · 입력 칸 · (똑같은 이름이면) 분류. 바로 아래 추천 목록 (결정 12-13 ②, `Dropdown`).
     private var editorRow: some View {
-        let first = editing == .new && items.isEmpty
         let key = ShoppingStore.resolvedKey(name: draft, picked: pickedKey)
         return ShoppingRow(category: categoryName(key)) {
             MealLineField(text: $draft,
                           reset: editorReset,
                           placeholder: editorPrompt,
-                          placeholderStyle: first ? DSFont.headline : DSFont.bodyLarge,
+                          placeholderStyle: Self.placeholderFont,
                           maxLength: ShoppingStore.maxNameLength,
                           fieldLabel: Layout.fieldLabel,
                           onReturn: { submit(selection: $0) },
@@ -474,7 +487,7 @@ struct ShoppingView: View {
             Tooltip(ShoppingTooltipRecord.first, icon: Image("fairy_icon"), arrowEdge: .top, arrowPosition: .leading)
                 .fixedSize()
                 .offset(x: ReceiptColumns.checkWidth + ReceiptColumns.checkToName + Layout.firstTooltipLeading,
-                        y: DSFont.headline.lineHeight)
+                        y: ReceiptColumns.rowHeight)
                 .onTapGesture { advanceTooltip() }
                 .transition(.opacity)
         }
@@ -615,6 +628,12 @@ struct ShoppingView: View {
         withAnimation(.snappy(duration: 0.25)) { toast = new }
         Toast.announce(new.message)
     }
+
+    /// `정리` 알약(40)의 누르는 자리를 44로 — 사방 2.
+    static var tidyHitOutset: CGFloat { (DSSize.s11 - DSSize.s10) / 2 }
+
+    /// 첫 줄 안내 글자 — 키보드가 있든 없든 Body Large 18/28 (결정 d3c3aa0).
+    static var placeholderFont: DSTextStyle { DSFont.bodyLarge }
 
     static let pencilEmptyHint = "산 재료에만 쭉 그어 주세요!"
     static let pencilShortHint = MealPlanView.pencilShortHint

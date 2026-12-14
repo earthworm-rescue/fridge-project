@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// 영수증 표의 칸 (장보기 `List Header` · `List Row/Shopping`이 같이 써요, Figma `1696:33818` · `1059:1909`):
-/// 체크 29 · 사이 32 · 이름(남는 폭) · 사이 8 · 분류 70. 줄 높이 28.
+/// 체크 29 · 사이 32 · 이름(남는 폭, 402 화면에서 229) · 사이 8 · 분류 64 (디자인 QA D4). 줄 높이 28.
 public enum ReceiptColumns {
     public static let checkWidth: CGFloat = 29
     public static var checkToName: CGFloat { DSSpacing.s8 }
     public static var nameToCategory: CGFloat { DSSpacing.s2 }
-    public static let categoryWidth: CGFloat = 70
+    public static let categoryWidth: CGFloat = 64
     public static var rowHeight: CGFloat { DSSize.s7 }
     /// 체크 칸 글자 `[  ]` (IBM Plex Mono 12 — 괄호 사이 빈칸 둘).
     public static let bracket = "[  ]"
@@ -85,7 +85,7 @@ public extension ShoppingRow where Item == ShoppingRowItem {
 }
 
 /// 재료 칸 기본 내용 (Figma `Item Group`): 이름(`Round/Body Large` 18/28 한 줄 …) + 그은 줄이면 이름 위 손그림 긋기 선
-/// (`HandDrawnStroke` Strike — `MealRow`와 같은 자리) + 넣은 줄이면 이름 뒤 4에 작은 회색 `넣음`(`Round/Caption` 12/16, `text/tertiary`).
+/// (`HandDrawnStroke` Strike — `MealRow`와 같은 자리) + 넣은 줄이면 이름 뒤 8에 작은 회색 `넣음`(`Round/Caption` 12/16, `text/tertiary`).
 public struct ShoppingRowItem: View {
     /// 줄 상태 (재료 칸 그림 · 체크 점은 `state.isChecked`).
     public enum State: Equatable, Sendable {
@@ -110,6 +110,9 @@ public struct ShoppingRowItem: View {
         (ReceiptColumns.rowHeight - HandDrawnStroke.strikeSize.height) / 2 - DSSpacing.s0_5
     }
 
+    /// 이름과 `넣음` 사이 8 (Figma `1690:32709`, 디자인 QA D5).
+    public static var storedLabelSpacing: CGFloat { DSSpacing.s2 }
+
     let name: String
     let state: State
     let onNameFrame: ((CGRect) -> Void)?
@@ -122,7 +125,7 @@ public struct ShoppingRowItem: View {
     }
 
     public var body: some View {
-        HStack(spacing: DSSpacing.s1) {
+        HStack(spacing: Self.storedLabelSpacing) {
             ShoppingRowName(name)
                 .overlay(alignment: .topLeading) {
                     if let seed = state.strikeSeed {
@@ -164,6 +167,8 @@ public struct ShoppingRowName: View {
 public struct ListHeader<Accessory: View>: View {
     /// `IconButton` Plain(그리는 원 28, 누르는 자리 44)을 Figma 자리(28)에 맞추려고 당기는 값 — 누르는 자리는 44 그대로.
     public static var accessoryOutset: CGFloat { (DSSize.s11 - DSSize.s7) / 2 }
+    /// 머리 안 아이콘 버튼 색 (Figma `List Header` Sort Button 아이콘 `icon/primary`).
+    static var accessoryIconColor: Color { DSColor.Icon.primary }
 
     let title: String
     let trailing: String
@@ -181,12 +186,15 @@ public struct ListHeader<Accessory: View>: View {
     public var body: some View {
         HStack(spacing: 0) {
             label(leading)
+                .fixedSize() // 큰 글자에서도 `[  ]`가 `[…`로 줄지 않게 (QA B1)
                 .frame(width: ReceiptColumns.checkWidth, alignment: .leading)
                 .padding(.trailing, ReceiptColumns.checkToName)
                 .accessibilityHidden(true)
             HStack(spacing: DSSpacing.s1) {
                 label(title)
                 accessory
+                    // Figma `List Header` 정렬 아이콘 = `semantic/icon/primary` (DS Plain 기본 secondary는 그대로)
+                    .environment(\.iconButtonIconColor, Self.accessoryIconColor)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             label(trailing)

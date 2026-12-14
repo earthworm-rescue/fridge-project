@@ -48,14 +48,18 @@ struct ShoppingComponentTests {
         #expect(DropdownItemStyle.background(pressed: true) == DSColor.Background.subtlePressed)
     }
 
-    @Test("List Row/Shopping 높이 28, 칸 29 · 32 · 이름 · 8 · 70 = 362")
+    @Test("List Row/Shopping 높이 28, 칸 29 · 32 · 이름 229 · 8 · 64 = 362 (디자인 QA D4)")
     func shoppingRowSize() {
         for state in [ShoppingRowItem.State.default, .checked(strikeSeed: 1), .stored(strikeSeed: 2)] {
             let measured = size(ShoppingRow("당근", category: "냉장", state: state))
             #expect(abs(measured.height - 28) < 0.5)
         }
         #expect(ReceiptColumns.checkWidth + ReceiptColumns.checkToName == 61) // 이름 칸 시작 = 화면 x 81 (좌우 20 안쪽)
-        #expect(ReceiptColumns.categoryWidth == 70)
+        #expect(ReceiptColumns.categoryWidth == 64)
+        // 402 화면(좌우 20 안쪽 = 362)에서 이름 칸 229 (81 ~ 310)
+        #expect(362 - ReceiptColumns.checkWidth - ReceiptColumns.checkToName - ReceiptColumns.nameToCategory
+                - ReceiptColumns.categoryWidth == 229)
+        #expect(ShoppingRowItem.storedLabelSpacing == 8) // `넣음` 앞 8 (D5)
         #expect(abs(size(ShoppingRow("", category: nil)).height - 28) < 0.5)
     }
 
@@ -68,17 +72,26 @@ struct ShoppingComponentTests {
         #expect(abs(size(header).height - 28) < 0.5)
     }
 
+    @Test("List Header 정렬 아이콘은 icon/primary, 다른 Plain 버튼은 icon/secondary 그대로")
+    func listHeaderIconColor() {
+        #expect(ListHeader<EmptyView>.accessoryIconColor == DSColor.Icon.primary)
+        #expect(IconButtonStyle.foreground(.plain, isEnabled: true, override: DSColor.Icon.primary) == DSColor.Icon.primary)
+        #expect(IconButtonStyle.foreground(.plain, isEnabled: true, override: nil) == DSColor.Icon.secondary)
+        #expect(IconButtonStyle.foreground(.plain, isEnabled: false, override: DSColor.Icon.primary)
+                == IconButtonStyle.subtleDisabledIcon)
+    }
+
     @Test("영수증: 점선 2 · 4 · 1, 수량 줄 글자 · 높이 20, 안쪽 12 · 20 · 40, 구역 사이 16")
     func receipt() {
         #expect(ReceiptDivider.dash == [2, 4])
         #expect(ReceiptDivider.lineWidth == 1)
-        #expect(abs(size(ReceiptDivider()).height - 1) < 0.5)
+        #expect(abs(size(ReceiptDivider()).height) < 0.5) // 레이아웃 높이 0 (D3)
         #expect(QuantityLine.text(need: 7, buy: 4) == "** QTY : NEED 7 ITEM, BUY 4 ITEM.")
         #expect(abs(size(QuantityLine(need: 7, buy: 4, accessibilityLabel: "")).height - 20) < 0.5)
         #expect(ReceiptPaper<EmptyView>.insets == EdgeInsets(top: 12, leading: 20, bottom: 40, trailing: 20))
         #expect(ReceiptPaper<EmptyView>.sectionSpacing == 16)
         let paper = ReceiptPaper { ReceiptDivider(); ReceiptDivider() }
-        #expect(abs(size(paper).height - (12 + 1 + 16 + 1 + 40)) < 0.5)
+        #expect(abs(size(paper).height - (12 + 0 + 16 + 0 + 40)) < 0.5)
     }
 
     @Test("Button/Text Inverse: 바탕 bg/inverse · 눌림 bg/inverse-pressed · 글자 text/inverse, Flat · Full, 비활성 회색")

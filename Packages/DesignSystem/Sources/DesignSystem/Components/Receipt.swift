@@ -25,7 +25,7 @@ public struct ReceiptPaper<Content: View>: View {
 }
 
 /// 영수증 점선 (`Divider` in `Shopping Sheet`): 점 2 · 사이 4 · 두께 1 · 둥근 끝 · `semantic/border/strong` (결정 2026-12-13).
-/// 폭은 놓인 자리를 채워요, 높이 1. 꾸밈이라 VoiceOver에서 숨겨요.
+/// 폭은 놓인 자리를 채워요, 레이아웃 높이 0(선 두께 1은 자리 위아래로). 꾸밈이라 VoiceOver에서 숨겨요.
 public struct ReceiptDivider: View {
     public static let dash: [CGFloat] = [2, 4]
     public static var lineWidth: CGFloat { DSBorderWidth.s1 }
@@ -33,11 +33,16 @@ public struct ReceiptDivider: View {
     public init() {}
 
     public var body: some View {
-        DividerLine()
-            .stroke(DSColor.Border.strong,
-                    style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round, dash: Self.dash))
+        // 레이아웃 높이 0: 높이 0 자리 위에 두께 1 선을 겹쳐 그려요(자리 위아래로 0.5씩) — 점선마다 1pt씩 밀리지 않게 (디자인 QA D3).
+        Color.clear
             .frame(maxWidth: .infinity)
-            .frame(height: Self.lineWidth)
+            .frame(height: 0)
+            .overlay {
+                DividerLine()
+                    .stroke(DSColor.Border.strong,
+                            style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round, dash: Self.dash))
+                    .frame(height: Self.lineWidth)
+            }
             .accessibilityHidden(true)
     }
 
