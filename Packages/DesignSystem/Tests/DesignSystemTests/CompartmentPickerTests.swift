@@ -141,4 +141,25 @@ struct CompartmentPickerTests {
         #expect(CompartmentPickerSheet.optionAccessibilityLabel(group: "냉동", option: "밥, 면, 빵", isCurrent: false, isDisabled: false)
                 == "냉동 밥, 면, 빵")
     }
+
+    @Test("크기만 바뀌는 배치(목록이 판에 안 들어가 스크롤이 될 때 포함)에서 칸 줄을 새로 만들지 않아요 — 기기 강제종료(2026-12-15) 회귀")
+    func layoutDoesNotRebuildRows() {
+        let groups = ["fridge", "freezer"].map { id in
+            CompartmentPickerSheet.Group(id: id, title: id, icon: DSIcon.energy.image,
+                                         options: (0..<5).map { .init(id: "o\($0)", title: "칸 \($0)") })
+        }
+        let sheet = CompartmentPickerSheet(title: "칸 고르기", confirmTitle: "이 칸으로 정하기", groups: groups,
+                                           current: .init(group: "freezer", option: "o1"),
+                                           onConfirm: { _ in }, onCancel: {})
+        let host = UIHostingController(rootView: sheet.environment(\.dynamicTypeSize, .large))
+        let tall = host.sizeThatFits(in: CGSize(width: 362, height: 2000))
+        let built = CompartmentPickerSheet.debugOptionRowBuilds
+        #expect(built > 0)
+        // 판이 목록보다 작으면 목록은 스크롤로 줄어들어요 (예전 ViewThatFits와 같은 결과).
+        let short = host.sizeThatFits(in: CGSize(width: 362, height: 300))
+        #expect(short.height <= 300 + 0.5 && short.height < tall.height)
+        let again = host.sizeThatFits(in: CGSize(width: 362, height: 2000))
+        #expect(again == tall)
+        #expect(CompartmentPickerSheet.debugOptionRowBuilds == built)
+    }
 }
