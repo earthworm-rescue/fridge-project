@@ -124,8 +124,10 @@ public struct CompartmentPickerSheet: View {
                     .padding(.trailing, -SheetHeader<EmptyView>.touchOutset) // 그리는 28pt를 Figma 자리(오른쪽 20)에
             }
             VStack(spacing: DSSpacing.s5) {
-                ViewThatFits(in: .vertical) {
-                    list
+                // 목록이 판에 들어가면 목록 높이 그대로, 안 들어가면 남은 높이만큼 줄고 스크롤돼요.
+                // `ViewThatFits { list; ScrollView { list } }`를 쓰지 않아요: 크기를 재다가 두 번째 목록을 그때 새로 만들어,
+                // iOS 26 기기에선 그게 비동기 렌더 스레드에서 일어나 앱이 꺼졌어요 (2026-12-15). 목록은 한 벌만 만들어요.
+                FitHeightLayout {
                     ScrollView { list }.scrollBounceBehavior(.basedOnSize)
                 }
                 ButtonGroup(primary: .init(confirmTitle, icon: .arrowCurl) {
@@ -176,7 +178,16 @@ public struct CompartmentPickerSheet: View {
         return parts.joined(separator: ", ")
     }
 
+    #if DEBUG
+    /// 테스트용: 칸 줄을 만든 횟수. 크기만 바뀌는 배치(시트 끌기 · 닫기 움직임)에서 늘면 안 돼요 — 배치 중에 줄을 새로 만들면
+    /// iOS 26 기기의 비동기 렌더 스레드에서 만들어져 Swift 6 격리 검사로 앱이 꺼졌어요 (2026-12-15 강제종료).
+    static var debugOptionRowBuilds = 0
+    #endif
+
     private func optionRow(_ option: Option, in group: Group, isLast: Bool) -> some View {
+        #if DEBUG
+        Self.debugOptionRowBuilds += 1
+        #endif
         let choice = CompartmentPickerState.Choice(group: group.id, option: option.id)
         let radio = state.radio(for: choice)
         let isCurrent = state.isCurrent(choice)
@@ -211,5 +222,21 @@ public struct CompartmentPickerSheet: View {
         CompartmentPickerSheet(title: "칸 고르기", confirmTitle: "이 칸으로 정하기", groups: groups,
                                onConfirm: { _ in }, onCancel: {})
             .padding(DSSpacing.s5)
+    }
+}
+
+/// 자식 하나를 자기 원래 높이(스크롤 뷰면 내용 높이)로 두되, 받은 높이가 더 작으면 그만큼 줄여요.
+/// 크기만 계산해서, 배치 중에 뷰를 새로 만들지 않아요 (`ViewThatFits`와 달라요).
+struct FitHeightLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let ideal = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let height = proposal.height.map { min($0, ideal.height) } ?? ideal.height
+        return CGSize(width: proposal.width ?? ideal.width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
