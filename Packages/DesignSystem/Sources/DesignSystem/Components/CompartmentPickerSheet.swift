@@ -4,8 +4,9 @@ import SwiftUI
 /// - 한 번에 한 무리(공간)만 펼쳐요. 다른 무리를 펴면 앞 무리는 접혀요. 펼친 무리를 다시 누르면 접혀요.
 /// - 고른 칸은 무리를 접어도 남아요 (하나만).
 /// - 처음: `current`가 없으면 모두 접힘 · 고른 칸 없음 · 버튼 꺼짐. 있으면 그 무리 펼침 + 그 칸에 `현재칸` 태그,
-///   고를 수 있는 칸이면(= `disabled`에 없으면) 그 칸을 고른 채로 시작해요 (임시 — `docs/decisions.md` 미정).
-/// - `disabled` 칸은 흐린 `Radio`(Disabled)이고 고를 수 없어요 (내 주방 칸 옮기기의 지금 칸). 장보기는 빈 값.
+///   고를 수 있는 칸이면(= `disabled`에 없으면) 그 칸을 고른 채로 시작해요.
+/// - `disabled` 칸은 흐린 `Radio`(Disabled — Figma "current location (cannot pick)")이고 눌러도 안 골라져요.
+///   내 주방 칸 옮기기 · 장보기 모두 지금 칸을 `current`이자 `disabled`로 넘겨요 (Figma `1116:36922`, 결정 2026-12-15).
 public struct CompartmentPickerState: Equatable, Sendable {
     /// 고른 칸 = 무리 id + 칸 id.
     public struct Choice: Hashable, Sendable {
@@ -179,7 +180,9 @@ public struct CompartmentPickerSheet: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(radio == .disabled)
+        // `.disabled`는 줄 전체(이름 · 태그)를 흐리게 해요. Figma `1116:36922`는 `Radio`만 회색이고 이름 · `현재칸`은 그대로라
+        // 누르기만 막아요 (`select`도 고를 수 없는 칸은 거절).
+        .allowsHitTesting(radio != .disabled)
         .accessibilityLabel(isCurrent ? "\(group.title) \(option.title), \(Self.currentTagTitle)" : "\(group.title) \(option.title)")
         .accessibilityAddTraits(radio == .on ? .isSelected : [])
     }
@@ -188,9 +191,9 @@ public struct CompartmentPickerSheet: View {
 #Preview("칸 고르기 시트") {
     let groups: [CompartmentPickerSheet.Group] = [
         .init(id: "fridge", title: "냉장", icon: DSIcon.energy.image,
-              options: [.init(id: "a", title: "유제품·계란"), .init(id: "b", title: "음료")]),
+              options: [.init(id: "a", title: "유제품,계란"), .init(id: "b", title: "음료")]),
         .init(id: "freezer", title: "냉동", icon: DSIcon.energy.image,
-              options: [.init(id: "c", title: "간식·얼음"), .init(id: "d", title: "밥·면·빵")]),
+              options: [.init(id: "c", title: "간식,얼음"), .init(id: "d", title: "밥,면,빵")]),
     ]
     ZStack(alignment: .bottom) {
         DSColor.Background.dimSheet.ignoresSafeArea()

@@ -29,7 +29,7 @@ struct KitchenInventoryTests {
         }
         #expect(inventory.compartments(in: .fridge).map(\.key)
                 == ["dairyEgg", "drinks", "meatFish", "vegetablesFruit", "others"])
-        #expect(inventory.compartments(in: .fridge).first?.displayName == "유제품·계란")
+        #expect(inventory.compartments(in: .fridge).first?.displayName == "유제품,계란")
     }
 
     @Test("시드를 여러 번 해도 늘어나지 않아요")

@@ -147,6 +147,39 @@ struct ShoppingCompartmentPickerTests {
         #expect(ShoppingView.pickerCurrent(item) == .init(group: "freezer", option: "snacksIce"))
     }
 
+    @Test("다시 열기: 지금 칸은 현재칸 + 회색(Disabled), 고르지 않은 채 시작 · 버튼 꺼짐 → 다른 칸을 고르면 켜짐 (Figma 1116:36922)")
+    func reopenStartsDisabled() throws {
+        let current = CompartmentPickerState.Choice(group: "freezer", option: "snacksIce")
+        var state = CompartmentPickerState(current: current, disabled: ShoppingView.pickerDisabled(current))
+        #expect(state.isExpanded("freezer") && state.isCurrent(current))
+        #expect(state.radio(for: current) == .disabled)
+        #expect(state.selection == nil && !state.canConfirm)
+        let again = state.select(current)
+        #expect(!again && !state.canConfirm)
+        state.select(.init(group: "freezer", option: "riceBread"))
+        #expect(state.canConfirm)
+        #expect(ShoppingView.pickerDisabled(nil).isEmpty)
+    }
+
+    @Test("칸 이름은 쉼표 (결정 2026-12-15 \"내 주방도 쉼표\")")
+    func commaNames() {
+        let names = IngredientCatalog.bundled.spaces.flatMap(\.compartments).map(\.name)
+        #expect(names.contains("간식,얼음") && names.contains("밥,면,빵") && names.contains("유제품,계란"))
+        #expect(!names.contains { $0.contains("·") })
+    }
+
+    @Test("저장된 예전 기본 칸 이름(가운뎃점)은 켤 때 쉼표로, 유저가 바꾼 이름은 그대로")
+    func migrateStoredCompartmentNames() throws {
+        let compartments = try context.fetch(FetchDescriptor<KitchenCompartment>())
+        let dairy = try #require(compartments.first { $0.spaceKey == "fridge" && $0.key == "dairyEgg" })
+        let rice = try #require(compartments.first { $0.spaceKey == "freezer" && $0.key == "riceBread" })
+        dairy.displayName = "유제품·계란"
+        rice.displayName = "우리집 밥칸"
+        try KitchenSeeder.seed(into: context)
+        #expect(dairy.displayName == "유제품,계란")
+        #expect(rice.displayName == "우리집 밥칸")
+    }
+
     @Test("VoiceOver 분류 동작 이름")
     func voiceOverNames() {
         #expect(ShoppingView.pickerActionName(category: nil) == "분류 고르기")

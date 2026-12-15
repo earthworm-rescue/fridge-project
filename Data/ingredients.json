@@ -7,7 +7,7 @@
       "compartments": [
         {
           "key": "dairyEgg",
-          "name": "유제품·계란"
+          "name": "유제품,계란"
         },
         {
           "key": "drinks",
@@ -15,11 +15,11 @@
         },
         {
           "key": "meatFish",
-          "name": "고기·생선"
+          "name": "고기,생선"
         },
         {
           "key": "vegetablesFruit",
-          "name": "채소·과일"
+          "name": "채소,과일"
         },
         {
           "key": "others",
@@ -33,11 +33,11 @@
       "compartments": [
         {
           "key": "snacksIce",
-          "name": "간식·얼음"
+          "name": "간식,얼음"
         },
         {
           "key": "riceBread",
-          "name": "밥·면·빵"
+          "name": "밥,면,빵"
         },
         {
           "key": "readyMeals",
@@ -45,11 +45,11 @@
         },
         {
           "key": "meatFish",
-          "name": "고기·생선"
+          "name": "고기,생선"
         },
         {
           "key": "vegetablesFruit",
-          "name": "채소·과일"
+          "name": "채소,과일"
         }
       ]
     },
@@ -59,23 +59,23 @@
       "compartments": [
         {
           "key": "grainsNoodles",
-          "name": "곡물·면"
+          "name": "곡물,면"
         },
         {
           "key": "vegetablesFruit",
-          "name": "채소·과일"
+          "name": "채소,과일"
         },
         {
           "key": "cannedInstant",
-          "name": "통조림·즉석"
+          "name": "통조림,즉석"
         },
         {
           "key": "driedSeafood",
-          "name": "건어물·말린 것"
+          "name": "건어물,말린 것"
         },
         {
           "key": "snacksTea",
-          "name": "간식·차"
+          "name": "간식,차"
         }
       ]
     },
@@ -85,19 +85,19 @@
       "compartments": [
         {
           "key": "pastesSauces",
-          "name": "장류·소스"
+          "name": "장류,소스"
         },
         {
           "key": "soySauceOilVinegar",
-          "name": "간장·기름·식초"
+          "name": "간장,기름,식초"
         },
         {
           "key": "powdersSpices",
-          "name": "가루·향신료"
+          "name": "가루,향신료"
         },
         {
           "key": "sweetenersSyrups",
-          "name": "단맛·시럽"
+          "name": "단맛,시럽"
         }
       ]
     }

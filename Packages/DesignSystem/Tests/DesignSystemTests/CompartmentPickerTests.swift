@@ -94,8 +94,8 @@ struct CompartmentPickerTests {
     func optionRow() {
         #expect(ListOptionRow<Radio>.height == 40)
         #expect(ListOptionRow<Radio>.branchSize == CGSize(width: 16, height: 40))
-        #expect(size(ListOptionRow("간식·얼음", radio: .off)).height == 40)
-        #expect(size(ListOptionRow("유제품·계란", branch: .last, tag: "현재칸", radio: .disabled)).height == 40)
+        #expect(size(ListOptionRow("간식,얼음", radio: .off)).height == 40)
+        #expect(size(ListOptionRow("유제품,계란", branch: .last, tag: "현재칸", radio: .disabled)).height == 40)
         for branch in ListOptionRow<Radio>.Branch.allCases {
             #expect(UIImage(named: branch.assetName, in: .module, with: nil)?.size == CGSize(width: 16, height: 40))
         }

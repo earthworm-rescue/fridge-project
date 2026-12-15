@@ -174,6 +174,7 @@ struct ShoppingView: View {
         .dsFloatingSheet(item: $pickerTarget, onDismiss: { pickerTarget = nil }) { target in
             CompartmentPickerSheet(title: Self.pickerTitle, confirmTitle: Self.pickerConfirmTitle,
                                    groups: pickerGroups, current: target.current,
+                                   disabled: Self.pickerDisabled(target.current),
                                    onConfirm: { choice in confirmPicker(target.id, choice) },
                                    onCancel: { pickerTarget = nil })
                 .appTextSizeLimit()
@@ -376,6 +377,12 @@ struct ShoppingView: View {
     static func pickerCurrent(_ item: ShoppingItem) -> CompartmentPickerState.Choice? {
         guard let space = item.customSpace, let compartment = item.customCompartmentKey else { return nil }
         return .init(group: space.rawValue, option: compartment)
+    }
+
+    /// 지금 칸은 고를 수 없어요 — 내 주방 `칸 옮기기`(Figma `1116:36922`)와 같게 회색 `Radio`(Disabled) · 고르지 않은 채 시작 · 버튼 꺼짐
+    /// (사용자 결정 2026-12-15 "추천대로" → "내 주방 칸 옮기기와 같게").
+    static func pickerDisabled(_ current: CompartmentPickerState.Choice?) -> Set<CompartmentPickerState.Choice> {
+        current.map { [$0] } ?? []
     }
 
     private func confirmPicker(_ id: UUID, _ choice: CompartmentPickerState.Choice) {
