@@ -33,41 +33,43 @@ struct FloatingSheetPresenter<Item: Equatable, SheetContent: View>: ViewModifier
     let onDismiss: () -> Void
     let sheet: (Item) -> SheetContent
 
-    @State private var shownItem: Item?
-    @State private var coverPresented = false
+    /// 덮개에 보이는 것. `fullScreenCover(item:)`로 띄워요 — `isPresented` + 따로 둔 상태로 띄우면 첫 표시 때
+    /// 덮개 안 내용이 바뀌기 전 상태(빈 것)로 그려져, 보이지 않는 덮개가 화면을 막았어요 (QA 2026-12-15 B1).
+    /// `id`는 띄울 때 한 번 정해요 — 떠 있는 동안 `item`이 바뀌면 같은 덮개 안 내용만 바꿔요.
+    @State private var presentation: Presentation?
     @State private var visible = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(isPresented: $coverPresented) {
-                Group {
-                    if let shownItem {
-                        FloatingSheetOverlay(visible: visible, onDismiss: onDismiss) { sheet(shownItem) }
-                    }
-                }
+            .fullScreenCover(item: $presentation) { shown in
+                FloatingSheetOverlay(visible: visible, onDismiss: onDismiss) { sheet(shown.item) }
                 .environment(\.dynamicTypeSize, dynamicTypeSize)
                 .presentationBackground(.clear)
                 .onAppear { withAnimation(.easeOut(duration: FloatingSheetMotion.duration)) { visible = true } }
             }
             .onChange(of: item, initial: true) { _, new in
                 if let new {
-                    shownItem = new
-                    if coverPresented {
+                    if presentation != nil {
+                        presentation?.item = new
                         withAnimation(.easeOut(duration: FloatingSheetMotion.duration)) { visible = true }
                     } else {
-                        withoutAnimation { coverPresented = true }
+                        withoutAnimation { presentation = Presentation(item: new) }
                     }
-                } else if coverPresented {
+                } else if presentation != nil {
                     withAnimation(.easeIn(duration: FloatingSheetMotion.duration)) {
                         visible = false
                     } completion: {
                         guard item == nil else { return }
-                        withoutAnimation { coverPresented = false }
-                        shownItem = nil
+                        withoutAnimation { presentation = nil }
                     }
                 }
             }
+    }
+
+    struct Presentation: Identifiable {
+        let id = UUID()
+        var item: Item
     }
 
     private func withoutAnimation(_ body: () -> Void) {

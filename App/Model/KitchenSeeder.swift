@@ -27,19 +27,20 @@ enum KitchenSeeder {
         return renamed
     }
 
-    /// 칸의 예전 기본 이름: 지금 카탈로그 이름의 쉼표를 가운뎃점으로 바꾼 값 (2026-12-15 사용자 결정 "내 주방도 쉼표" —
-    /// `유제품·계란` → `유제품,계란`). 저장된 칸 이름이 이 값이면 유저가 바꾼 게 아니라 예전 기본값이라 지금 이름으로 바꿔요.
-    static func retiredCompartmentName(spaceKey: String, key: String, catalog: IngredientCatalog = .bundled) -> String? {
+    /// 칸의 예전 기본 이름들: 지금 카탈로그 이름(`유제품, 계란`)의 `, `를 가운뎃점(`유제품·계란`, 처음 시드)과
+    /// 붙인 쉼표(`유제품,계란`, 2026-12-15 첫 쉼표 결정)로 바꾼 값. 저장된 칸 이름이 이 값이면 유저가 바꾼 게 아니라
+    /// 예전 기본값이라 지금 이름으로 바꿔요 (결정 2026-12-15 "쉼표 후 띄어쓰기").
+    static func retiredCompartmentNames(spaceKey: String, key: String, catalog: IngredientCatalog = .bundled) -> Set<String> {
         guard let name = catalog.space(spaceKey)?.compartments.first(where: { $0.key == key })?.name,
-              name.contains(",") else { return nil }
-        return name.replacingOccurrences(of: ",", with: "·")
+              name.contains(", ") else { return [] }
+        return [name.replacingOccurrences(of: ", ", with: "·"), name.replacingOccurrences(of: ", ", with: ",")]
     }
 
     /// 저장된 칸 이름이 기본값(지금 카탈로그 이름 또는 예전 기본 이름)인지.
     static func isDefaultCompartmentName(_ name: String, spaceKey: String, key: String,
                                          catalog: IngredientCatalog = .bundled) -> Bool {
         name == catalog.space(spaceKey)?.compartments.first(where: { $0.key == key })?.name
-            || name == retiredCompartmentName(spaceKey: spaceKey, key: key, catalog: catalog)
+            || retiredCompartmentNames(spaceKey: spaceKey, key: key, catalog: catalog).contains(name)
     }
 
     /// 저장된 칸 이름이 예전 기본 이름이면 지금 카탈로그 이름으로 바꿔요. 유저가 바꾼 이름은 그대로. 바꾼 개수를 돌려줘요.
@@ -48,8 +49,8 @@ enum KitchenSeeder {
                                               catalog: IngredientCatalog = .bundled) -> Int {
         var renamed = 0
         for compartment in compartments where !compartment.isDeleted
-            && compartment.displayName == retiredCompartmentName(spaceKey: compartment.spaceKey, key: compartment.key,
-                                                                 catalog: catalog) {
+            && retiredCompartmentNames(spaceKey: compartment.spaceKey, key: compartment.key, catalog: catalog)
+                .contains(compartment.displayName) {
             guard let name = catalog.space(compartment.spaceKey)?.compartments.first(where: { $0.key == compartment.key })?.name
             else { continue }
             compartment.displayName = name

@@ -161,22 +161,34 @@ struct ShoppingCompartmentPickerTests {
         #expect(ShoppingView.pickerDisabled(nil).isEmpty)
     }
 
-    @Test("칸 이름은 쉼표 (결정 2026-12-15 \"내 주방도 쉼표\")")
+    @Test("칸 이름은 쉼표 뒤 띄어쓰기 (결정 2026-12-15)")
     func commaNames() {
         let names = IngredientCatalog.bundled.spaces.flatMap(\.compartments).map(\.name)
-        #expect(names.contains("간식,얼음") && names.contains("밥,면,빵") && names.contains("유제품,계란"))
+        #expect(names.contains("간식, 얼음") && names.contains("밥, 면, 빵") && names.contains("유제품, 계란"))
         #expect(!names.contains { $0.contains("·") })
+        #expect(!names.contains { $0.contains(",") && !$0.contains(", ") })
     }
 
-    @Test("저장된 예전 기본 칸 이름(가운뎃점)은 켤 때 쉼표로, 유저가 바꾼 이름은 그대로")
+    @Test("칸 상세 제목만 쉼표 뒤 붙여쓰기, 나머지는 원래 이름(띄어쓰기) 그대로 (결정 2026-12-15)")
+    func compactTitleOnlyInDetail() {
+        #expect(CompartmentName.compact("유제품, 계란") == "유제품,계란")
+        #expect(CompartmentName.compact("밥, 면, 빵") == "밥,면,빵")
+        #expect(CompartmentName.compact("음료") == "음료")
+        #expect(inventory.compartments(in: .freezer).map(\.displayName).contains("밥, 면, 빵"))
+    }
+
+    @Test("저장된 예전 기본 칸 이름(가운뎃점 · 붙인 쉼표)은 켤 때 쉼표+띄어쓰기로, 유저가 바꾼 이름은 그대로")
     func migrateStoredCompartmentNames() throws {
         let compartments = try context.fetch(FetchDescriptor<KitchenCompartment>())
         let dairy = try #require(compartments.first { $0.spaceKey == "fridge" && $0.key == "dairyEgg" })
         let rice = try #require(compartments.first { $0.spaceKey == "freezer" && $0.key == "riceBread" })
+        let snacks = try #require(compartments.first { $0.spaceKey == "freezer" && $0.key == "snacksIce" })
         dairy.displayName = "유제품·계란"
+        snacks.displayName = "간식,얼음"
         rice.displayName = "우리집 밥칸"
         try KitchenSeeder.seed(into: context)
-        #expect(dairy.displayName == "유제품,계란")
+        #expect(dairy.displayName == "유제품, 계란")
+        #expect(snacks.displayName == "간식, 얼음")
         #expect(rice.displayName == "우리집 밥칸")
     }
 

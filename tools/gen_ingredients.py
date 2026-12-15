@@ -14,14 +14,14 @@ OUT = ROOT / "Data" / "ingredients.json"
 
 # 공간 → 칸 (내부 키, 표시 이름), 스펙 순서대로
 SPACES = {
-    "fridge": ("냉장", [("dairyEgg", "유제품,계란"), ("drinks", "음료"), ("meatFish", "고기,생선"),
-                       ("vegetablesFruit", "채소,과일"), ("others", "기타")]),
-    "freezer": ("냉동", [("snacksIce", "간식,얼음"), ("riceBread", "밥,면,빵"), ("readyMeals", "간편식"),
-                        ("meatFish", "고기,생선"), ("vegetablesFruit", "채소,과일")]),
-    "pantry": ("실온", [("grainsNoodles", "곡물,면"), ("vegetablesFruit", "채소,과일"), ("cannedInstant", "통조림,즉석"),
-                       ("driedSeafood", "건어물,말린 것"), ("snacksTea", "간식,차")]),
-    "seasoning": ("양념", [("pastesSauces", "장류,소스"), ("soySauceOilVinegar", "간장,기름,식초"),
-                           ("powdersSpices", "가루,향신료"), ("sweetenersSyrups", "단맛,시럽")]),
+    "fridge": ("냉장", [("dairyEgg", "유제품, 계란"), ("drinks", "음료"), ("meatFish", "고기, 생선"),
+                       ("vegetablesFruit", "채소, 과일"), ("others", "기타")]),
+    "freezer": ("냉동", [("snacksIce", "간식, 얼음"), ("riceBread", "밥, 면, 빵"), ("readyMeals", "간편식"),
+                        ("meatFish", "고기, 생선"), ("vegetablesFruit", "채소, 과일")]),
+    "pantry": ("실온", [("grainsNoodles", "곡물, 면"), ("vegetablesFruit", "채소, 과일"), ("cannedInstant", "통조림, 즉석"),
+                       ("driedSeafood", "건어물, 말린 것"), ("snacksTea", "간식, 차")]),
+    "seasoning": ("양념", [("pastesSauces", "장류, 소스"), ("soySauceOilVinegar", "간장, 기름, 식초"),
+                           ("powdersSpices", "가루, 향신료"), ("sweetenersSyrups", "단맛, 시럽")]),
 }
 
 # Figma 일러스트 묶음 → (공간, 칸)

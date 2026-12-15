@@ -111,10 +111,10 @@ extension ListOptionRow where Action == Radio {
 
 #Preview("List Row/Option") {
     VStack(spacing: 0) {
-        ListOptionRow("유제품,계란", tag: "현재칸", radio: .disabled)
+        ListOptionRow("유제품, 계란", tag: "현재칸", radio: .disabled)
         ListOptionRow("음료", radio: .on)
-        ListOptionRow("고기,생선", radio: .off)
-        ListOptionRow("채소,과일", branch: .last, radio: .off)
+        ListOptionRow("고기, 생선", radio: .off)
+        ListOptionRow("채소, 과일", branch: .last, radio: .off)
     }
     .padding(.horizontal, DSSpacing.s5)
 }

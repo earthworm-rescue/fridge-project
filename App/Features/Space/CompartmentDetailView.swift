@@ -131,10 +131,12 @@ struct CompartmentDetailView: View {
             // (`IconButton` 원 28pt → 44pt 틀 안쪽 8. `ds-audit-fixes`를 합쳐 Figma대로 20 · 8이에요.)
             HStack(spacing: 0) {
                 IconButton(.back, label: "뒤로", action: onBack)
-                Text(title)
+                // 제목만 쉼표 뒤 붙여써요(`유제품,계란`). VoiceOver는 다른 곳처럼 `유제품, 계란` (결정 2026-12-15).
+                Text(CompartmentName.compact(title))
                     .dsFont(DSFont.title)
                     .foregroundStyle(DSColor.Text.primary)
                     .lineLimit(1)
+                    .accessibilityLabel(title)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 IconButton(.plus, label: "재료 추가", action: onAdd)

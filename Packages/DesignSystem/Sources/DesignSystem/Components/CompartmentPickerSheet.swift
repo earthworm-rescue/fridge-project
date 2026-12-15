@@ -168,6 +168,14 @@ public struct CompartmentPickerSheet: View {
         }
     }
 
+    /// VoiceOver 칸 줄 이름: "냉동 간식, 얼음" · 지금 칸이면 ", 현재칸" · 고를 수 없으면 ", 고를 수 없음".
+    static func optionAccessibilityLabel(group: String, option: String, isCurrent: Bool, isDisabled: Bool) -> String {
+        var parts = ["\(group) \(option)"]
+        if isCurrent { parts.append(currentTagTitle) }
+        if isDisabled { parts.append("고를 수 없음") }
+        return parts.joined(separator: ", ")
+    }
+
     private func optionRow(_ option: Option, in group: Group, isLast: Bool) -> some View {
         let choice = CompartmentPickerState.Choice(group: group.id, option: option.id)
         let radio = state.radio(for: choice)
@@ -183,17 +191,20 @@ public struct CompartmentPickerSheet: View {
         // `.disabled`는 줄 전체(이름 · 태그)를 흐리게 해요. Figma `1116:36922`는 `Radio`만 회색이고 이름 · `현재칸`은 그대로라
         // 누르기만 막아요 (`select`도 고를 수 없는 칸은 거절).
         .allowsHitTesting(radio != .disabled)
-        .accessibilityLabel(isCurrent ? "\(group.title) \(option.title), \(Self.currentTagTitle)" : "\(group.title) \(option.title)")
+        .accessibilityLabel(Self.optionAccessibilityLabel(group: group.title, option: option.title,
+                                                          isCurrent: isCurrent, isDisabled: radio == .disabled))
         .accessibilityAddTraits(radio == .on ? .isSelected : [])
+        // 고를 수 없는 칸(Figma `Radio` Disabled = current location)은 버튼으로 읽지 않아요 (QA 2026-12-15 B2, 보이는 건 그대로).
+        .accessibilityRemoveTraits(radio == .disabled ? .isButton : [])
     }
 }
 
 #Preview("칸 고르기 시트") {
     let groups: [CompartmentPickerSheet.Group] = [
         .init(id: "fridge", title: "냉장", icon: DSIcon.energy.image,
-              options: [.init(id: "a", title: "유제품,계란"), .init(id: "b", title: "음료")]),
+              options: [.init(id: "a", title: "유제품, 계란"), .init(id: "b", title: "음료")]),
         .init(id: "freezer", title: "냉동", icon: DSIcon.energy.image,
-              options: [.init(id: "c", title: "간식,얼음"), .init(id: "d", title: "밥,면,빵")]),
+              options: [.init(id: "c", title: "간식, 얼음"), .init(id: "d", title: "밥, 면, 빵")]),
     ]
     ZStack(alignment: .bottom) {
         DSColor.Background.dimSheet.ignoresSafeArea()
