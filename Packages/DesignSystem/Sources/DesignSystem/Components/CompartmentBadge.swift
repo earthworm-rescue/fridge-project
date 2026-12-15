@@ -78,7 +78,7 @@ public struct CompartmentBadge: View {
 
 #Preview("Compartment Badge") {
     VStack(alignment: .leading) {
-        CompartmentBadge(title: "유제품·계란", count: 11)
+        CompartmentBadge(title: "유제품, 계란", count: 11)
         CompartmentBadge(title: "기타", count: 0)
         CompartmentBadge(title: "음료", count: 0, showsCount: false)
         CompartmentBadge(title: "비활성", count: 3).disabled(true)

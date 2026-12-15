@@ -19,7 +19,7 @@ struct LargeTextSizeStabilityTests {
 
     @Test("정보 바 높이는 제안 높이와 상관없이 같아요 (기본 · xLarge)", arguments: [DynamicTypeSize.large, .xLarge])
     func infoBarHeightIsStable(dynamicTypeSize: DynamicTypeSize) {
-        let bar = InfoBar(title: "우유", subtitle: "유제품·계란", quantity: .constant(50),
+        let bar = InfoBar(title: "우유", subtitle: "유제품, 계란", quantity: .constant(50),
                           onDelete: {}, onClose: {}, onUsedUp: {}) { IconPairLabel(.move) }
         let heights = Self.proposals.map {
             size(bar, width: 362, height: $0, dynamicTypeSize: dynamicTypeSize).height
@@ -29,7 +29,7 @@ struct LargeTextSizeStabilityTests {
 
     @Test("기본 글자에서 정보 바 높이는 그대로 (제목 줄 54 · 사용자 승인 +6)")
     func infoBarDefaultHeight() {
-        let bar = InfoBar(title: "우유", subtitle: "유제품·계란", quantity: .constant(50),
+        let bar = InfoBar(title: "우유", subtitle: "유제품, 계란", quantity: .constant(50),
                           onDelete: {}, onClose: {}, onUsedUp: {}) { IconPairLabel(.move) }
         let height = size(bar, width: 362, height: .greatestFiniteMagnitude, dynamicTypeSize: .large).height
         #expect(abs(height - 232) < 0.5, "높이 \(height)")

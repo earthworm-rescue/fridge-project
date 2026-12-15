@@ -83,7 +83,7 @@ public struct CompartmentCard<Shelf: View>: View {
 
 #Preview("Compartment Card") {
     VStack(spacing: DSSpacing.s2) {
-        CompartmentCard(title: "유제품·계란", count: 3) {
+        CompartmentCard(title: "유제품, 계란", count: 3) {
             ShelfLayout {
                 IngredientIllustration(name: "우유", cell: .init(width: 1, height: 2)).shelfCell(1, 2)
                 IngredientIllustration(name: "무염버터", cell: .init(width: 2, height: 1)).shelfCell(2, 1)
@@ -101,13 +101,13 @@ public struct CompartmentCard<Shelf: View>: View {
     // 앱에서는 냉동 무늬 에셋(`space_freezer_card_texture_half` / `_wide`)을 넘겨요. 미리보기는 패키지 안이라 그라데이션으로 대신해요.
     let texture = Image(systemName: "circle.fill")
     HStack(spacing: DSSpacing.s2) {
-        CompartmentCard(title: "간식·얼음", count: 1,
+        CompartmentCard(title: "간식, 얼음", count: 1,
                         style: .texturedCard(fill: DSColor.Primitive.cyan100, texture: texture)) {
             ShelfLayout {
                 IngredientIllustration(name: "아이스크림", cell: .init(width: 2, height: 2)).shelfCell(2, 2)
             }
         }
-        CompartmentCard(title: "밥·빵", count: 0,
+        CompartmentCard(title: "밥, 빵", count: 0,
                         style: .texturedCard(fill: DSColor.Primitive.cyan100, texture: texture)) { EmptyView() }
     }
     .frame(width: 362, height: 153)
@@ -116,14 +116,14 @@ public struct CompartmentCard<Shelf: View>: View {
 
 #Preview("Compartment Card — Plank") {
     VStack(spacing: DSSpacing.s2) {
-        CompartmentCard(title: "간식·차", count: 2, style: .plank) {
+        CompartmentCard(title: "간식, 차", count: 2, style: .plank) {
             ShelfLayout {
                 IngredientIllustration(name: "과자", cell: .init(width: 2, height: 2)).shelfCell(2, 2)
                 IngredientIllustration(name: "초콜릿", cell: .init(width: 1, height: 2)).shelfCell(1, 2)
             }
         }
         .frame(width: 362, height: 153)
-        CompartmentCard(title: "단맛·시럽", count: 0, style: .plank) { EmptyView() }
+        CompartmentCard(title: "단맛, 시럽", count: 0, style: .plank) { EmptyView() }
             .frame(width: 362, height: 153)
     }
     .padding()

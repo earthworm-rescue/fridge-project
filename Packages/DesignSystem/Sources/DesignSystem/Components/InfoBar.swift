@@ -80,11 +80,11 @@ public struct InfoBar<MoveControl: View>: View {
 #Preview("Info Bar") {
     @Previewable @State var percent = 50
     VStack(spacing: DSSpacing.s4) {
-        InfoBar(title: "버터", subtitle: "유제품·계란", quantity: $percent,
+        InfoBar(title: "버터", subtitle: "유제품, 계란", quantity: $percent,
                 onDelete: {}, onClose: {}, onUsedUp: {}) {
             Menu { Button("기타") {} } label: { IconPairLabel(.move) }
         }
-        InfoBar(title: "고추장", subtitle: "장류·소스", quantity: nil,
+        InfoBar(title: "고추장", subtitle: "장류, 소스", quantity: nil,
                 onDelete: {}, onClose: {}, onUsedUp: {}) {
             Menu { Button("기타") {} } label: { IconPairLabel(.move) }
         }

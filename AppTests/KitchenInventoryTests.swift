@@ -29,7 +29,7 @@ struct KitchenInventoryTests {
         }
         #expect(inventory.compartments(in: .fridge).map(\.key)
                 == ["dairyEgg", "drinks", "meatFish", "vegetablesFruit", "others"])
-        #expect(inventory.compartments(in: .fridge).first?.displayName == "유제품·계란")
+        #expect(inventory.compartments(in: .fridge).first?.displayName == "유제품, 계란")
     }
 
     @Test("시드를 여러 번 해도 늘어나지 않아요")
@@ -38,6 +38,24 @@ struct KitchenInventoryTests {
         try KitchenSeeder.seed(into: context)
         #expect(try context.fetchCount(FetchDescriptor<KitchenSpace>()) == 4)
         #expect(try context.fetchCount(FetchDescriptor<KitchenCompartment>()) == 19)
+    }
+
+    @Test("동기화 중복 칸: 예전 기본 이름(가운뎃점 · 붙인 쉼표)은 기본값으로 쳐서 지우고, 남은 칸은 쉼표+띄어쓰기 이름")
+    func syncDuplicatesWithRetiredCompartmentNames() throws {
+        let other = ModelContext(container)
+        other.insert(KitchenCompartment(spaceKey: "fridge", key: "dairyEgg", displayName: "유제품·계란", sortIndex: 0))
+        other.insert(KitchenCompartment(spaceKey: "freezer", key: "snacksIce", displayName: "간식,얼음", sortIndex: 0))
+        other.insert(KitchenCompartment(spaceKey: "freezer", key: "riceBread", displayName: "우리 밥칸", sortIndex: 1))
+        try other.save()
+
+        try KitchenSeeder.removeDuplicates(in: context)
+        try KitchenSeeder.seed(into: context)
+
+        #expect(try context.fetchCount(FetchDescriptor<KitchenCompartment>()) == 19)
+        #expect(inventory.compartments(in: .fridge).first?.displayName == "유제품, 계란")
+        let freezer = inventory.compartments(in: .freezer).map(\.displayName)
+        #expect(freezer.contains("간식, 얼음") && freezer.contains("우리 밥칸"))
+        #expect(!freezer.contains("밥, 면, 빵"))
     }
 
     @Test("동기화로 생긴 중복 공간·칸·재료는 하나만 남아요 (바꾼 이름 · 먼저 넣은 재료 우선)")

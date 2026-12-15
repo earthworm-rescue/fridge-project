@@ -69,3 +69,13 @@ struct IngredientCatalog: Decodable, Sendable {
         catch { fatalError("Data/ingredients.json을 읽지 못했어요: \(error)") }
     }()
 }
+
+/// 칸 표시 이름 글자 규칙 (결정 2026-12-15 "칸 상세 제목만 쉼표 후 붙여쓰기 하고 다른 문법들은 모두 쉼표 후 띄어쓰기").
+/// 저장 · 카탈로그 이름은 쉼표 뒤 한 칸(`유제품, 계란`)이 기본이고, 그대로 쓰면 돼요.
+/// 칸 상세 화면 제목(Figma `Sheet Header` Title)처럼 붙여 써야 하는 곳만 `compact(_:)`를 써요.
+enum CompartmentName {
+    /// 쉼표 뒤 띄어쓰기를 없애요: `유제품, 계란` → `유제품,계란`. 쉼표가 없으면 그대로.
+    static func compact(_ name: String) -> String {
+        name.replacingOccurrences(of: ", ", with: ",")
+    }
+}
