@@ -112,3 +112,13 @@ MCP `download_assets` 벡터 PDF (`preserves-vector`). Figma는 바꾸지 않았
 | `icon_cart_mono` (앱 `Assets.xcassets/Icons`) | 위 바 `정리` 꺼짐 아이콘 (`Icon/illust/cart_mono`) | `1678:27709` | 원래 색 |
 
 켜진 `정리・n` 아이콘은 이미 있는 `tab_shopping_on`(`Icon/tab/cart_on` `962:4215`)을 써요.
+
+### 칸 고르기 시트 (2026-12-15)
+
+Figma 화면 `1756:34571` 안 인스턴스 SVG를 그대로 에셋 카탈로그 **SVG**(벡터 보존, 템플릿)로 넣었어요. 색은 놓인 곳 토큰으로 칠해요. Figma는 바꾸지 않았어요.
+
+| 에셋 | 쓰는 곳 | 크기 | 칠 |
+|---|---|---|---|
+| `icon_caret_down` (`DSIcon.caretDown`, DS) | `ListGroupHeader` 접힘 꺾쇠 (`Icon/stroke/caret-down`) | 20×20 | 템플릿 `icon/secondary` |
+| `icon_caret_up` (`DSIcon.caretUp`, DS) | `ListGroupHeader` 펼침 꺾쇠 (`Icon/stroke/caret-up`) | 20×20 | 템플릿 `icon/secondary` |
+| `list_branch_middle` · `list_branch_last` (DS) | `ListOptionRow` 가지 선 (`List Row/Option` `Branch` Middle `1130:16416` · Last `1130:16508`) | 16×40 | 템플릿 `border/default` |

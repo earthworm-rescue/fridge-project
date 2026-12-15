@@ -14,6 +14,8 @@ public enum DSIcon: String, CaseIterable, Sendable {
     case arrowCurlLeft = "icon_arrow_curl_left" // 1598:32187 (선택한 메뉴 보기 뒤로)
     case caretRight = "icon_caret_right" // 962:4254
     case check = "icon_check"            // 962:4249
+    case caretDown = "icon_caret_down"   // List Row/Group Header 접힘 (칸 고르기 `1756:34571`, 20×20 SVG)
+    case caretUp = "icon_caret_up"       // List Row/Group Header 펼침 (칸 고르기 `1756:34571`, 20×20 SVG)
     // Icon/fill/* — 템플릿 (한 색 채운 아이콘)
     case sort = "icon_sort"              // 1678:27258 (장보기 목록 머리 정렬 바꾸기)
     // Icon/illust/* — 원래 색
@@ -45,9 +47,10 @@ public enum DSIcon: String, CaseIterable, Sendable {
         return all[weekday - 1]
     }
 
-    /// Figma 원본 그림 크기 (PDF 판 크기). 요일 Badge 그림은 12, 나머지는 24.
+    /// Figma 원본 그림 크기 (PDF 판 크기). 요일 Badge 그림은 12, 꺾쇠(caret)는 화면 인스턴스 그대로 받은 20, 나머지는 24.
     public var nativeSide: CGFloat {
         switch self {
+        case .caretDown, .caretUp: DSSize.s5
         case .weekdayMon, .weekdayTue, .weekdayWed, .weekdayThu, .weekdayFri, .weekdaySat, .weekdaySun: DSSize.s3
         default: DSSize.s6
         }
@@ -59,7 +62,7 @@ public enum DSIcon: String, CaseIterable, Sendable {
     /// 한 색 선 아이콘이라 색 토큰으로 칠하는지 (`Icon/stroke/*`).
     public var isTemplate: Bool {
         switch self {
-        case .plus, .close, .back, .arrowCurl, .arrowCurlLeft, .caretRight, .check, .sort: true
+        case .plus, .close, .back, .arrowCurl, .arrowCurlLeft, .caretRight, .caretDown, .caretUp, .check, .sort: true
         default: false
         }
     }

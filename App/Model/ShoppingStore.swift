@@ -33,6 +33,8 @@ struct ShoppingStore {
         let strokeSeed: Int?
         let storedAt: Date?
         let importedFromID: UUID?
+        var customSpaceKey: String? = nil
+        var customCompartmentKey: String? = nil
     }
 
     // MARK: 규칙
@@ -54,8 +56,18 @@ struct ShoppingStore {
     static func countRows(_ list: [ShoppingItem], catalog: IngredientCatalog = .bundled) -> [ShoppingRules.CountRow] {
         list.map {
             ShoppingRules.CountRow(isNamed: counts($0), isBought: $0.isBought, isStored: $0.isStored,
-                                   hasCategory: ShoppingRules.space(of: $0.ingredientKey, in: catalog) != nil)
+                                   hasCategory: space(of: $0, catalog: catalog) != nil)
         }
+    }
+
+    /// 줄의 분류(공간): 앱 재료면 카탈로그 공간, 아니면 칸 고르기로 정한 공간, 둘 다 없으면 nil.
+    static func space(of item: ShoppingItem, catalog: IngredientCatalog = .bundled) -> SpaceKey? {
+        ShoppingRules.space(of: item.ingredientKey, in: catalog) ?? item.customSpace
+    }
+
+    /// 분류 칸을 눌러 `칸 고르기` 시트를 띄울 수 있는 줄: 이름 있고 · 앱에 없고 · 안 넣은 줄 (결정 2026-12-14 ①).
+    static func canPickCompartment(_ item: ShoppingItem) -> Bool {
+        counts(item) && item.ingredientKey == nil && !item.isStored
     }
 
     /// 저장할 재료 키 (4-2): 추천 목록에서 고른 키가 있고 이름이 그 재료 이름 그대로면 그 키,
@@ -148,6 +160,10 @@ struct ShoppingStore {
         guard name != item.name || key != item.ingredientKey else { return }
         item.name = name
         item.ingredientKey = key
+        if key != nil || name.isEmpty { // 앱 재료로 맞춰졌거나 글자를 다 지움 → 고른 칸은 지워요
+            item.customSpaceKey = nil
+            item.customCompartmentKey = nil
+        }
         item.updatedAt = date
         try context.save()
     }
@@ -174,6 +190,17 @@ struct ShoppingStore {
         try context.save()
     }
 
+    /// `칸 고르기`로 고른 공간 · 칸을 저장해요 (앱에 없는 재료 줄만, 카탈로그에 있는 칸만). 같은 값이면 그대로.
+    func setCustomCompartment(_ item: ShoppingItem, space: SpaceKey, compartment: String, at date: Date = .now) throws {
+        guard Self.canPickCompartment(item),
+              catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == compartment }) ?? false else { return }
+        guard item.customSpaceKey != space.rawValue || item.customCompartmentKey != compartment else { return }
+        item.customSpaceKey = space.rawValue
+        item.customCompartmentKey = compartment
+        item.updatedAt = date
+        try context.save()
+    }
+
     /// 그 주의 빈 줄(이름 없음)을 모두 지워요 — 키보드를 닫을 때 (결정 2026-12-14 "추천대로": 글자를 다 지운 줄은
     /// 식단표처럼 편집이 끝날 때 정리, 목록 중간에 빈 `[  ]`을 남기지 않아요). 빈 줄은 세지 않는 줄이라 99개 상한 ·
     /// `정리` 수 · 실행취소(지운 이름 있는 줄만 되살림)와 겹치지 않아요. 지운 줄 수를 돌려줘요.
@@ -192,7 +219,8 @@ struct ShoppingStore {
             id: item.id, ingredientKey: item.ingredientKey, name: item.name, addedAt: item.addedAt,
             weekKey: item.weekKey, weekStart: item.weekStart, order: item.order, isBought: item.isBought,
             boughtAt: item.boughtAt, strokeSeed: item.strokeSeed, storedAt: item.storedAt,
-            importedFromID: item.importedFromID)
+            importedFromID: item.importedFromID, customSpaceKey: item.customSpaceKey,
+            customCompartmentKey: item.customCompartmentKey)
         context.delete(item)
         try context.save()
         return removed
@@ -208,6 +236,8 @@ struct ShoppingStore {
         item.boughtAt = removed.boughtAt
         item.strokeSeed = removed.strokeSeed
         item.storedAt = removed.storedAt
+        item.customSpaceKey = removed.customSpaceKey
+        item.customCompartmentKey = removed.customCompartmentKey
         item.updatedAt = date
         context.insert(item)
         try context.save()
@@ -252,15 +282,23 @@ struct ShoppingStore {
 
     /// 내 주방 `다 썼어요` → `장보기 목록에 추가하고 삭제` (결정 ⑦): 이번 주 장에 안 그은 같은 재료가 있으면 그대로,
     /// 없으면 맨 아래에 한 줄. 99개가 차 있으면 넣지 않아요 (임시). 저장은 부르는 쪽이 해요.
-    func insertFromKitchen(ingredientKey: String?, name: String, at date: Date = .now) {
+    /// 앱에 없는 재료면 놓여 있던 공간 · 칸(`customSpaceKey` · `customCompartmentKey`)을 줄에 남겨요.
+    func insertFromKitchen(ingredientKey: String?, name: String, customSpaceKey: String? = nil,
+                           customCompartmentKey: String? = nil, at date: Date = .now) {
         let list = items(inWeekOf: date)
         if let ingredientKey, list.contains(where: { !$0.isBought && $0.ingredientKey == ingredientKey }) { return }
         let name = Self.normalizedName(name)
         guard !Self.isFull(list), !name.isEmpty else { return }
-        context.insert(ShoppingItem(ingredientKey: ingredientKey, name: name, addedAt: date,
-                                    weekKey: weekKey(for: date),
-                                    weekStart: MealWeek.start(of: date, calendar: calendar),
-                                    order: (list.map(\.order).max() ?? -1) + 1))
+        let item = ShoppingItem(ingredientKey: ingredientKey, name: name, addedAt: date,
+                                weekKey: weekKey(for: date),
+                                weekStart: MealWeek.start(of: date, calendar: calendar),
+                                order: (list.map(\.order).max() ?? -1) + 1)
+        if ingredientKey == nil, let space = customSpaceKey.flatMap(SpaceKey.init(rawValue:)), let customCompartmentKey,
+           catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == customCompartmentKey }) ?? false {
+            item.customSpaceKey = space.rawValue
+            item.customCompartmentKey = customCompartmentKey
+        }
+        context.insert(item)
     }
 
     // MARK: 정리 (4-6)
@@ -282,13 +320,26 @@ struct ShoppingStore {
 
     /// 이번 주 장의 그었고 · 안 넣었고 · 분류 있는 줄을 내 주방에 넣어요. 묻지 않아요.
     /// 그 공간에 같은 재료가 있으면 양을 100으로 (양념이면 그대로).
+    /// 앱에 없는 재료(칸 고르기로 정한 줄)는 고른 공간 · 칸에 이름으로 넣어요 (`KitchenInventory.addCustom`) — 같은 공간에 같은 이름이 있으면 양만 채워요.
     @discardableResult
     func tidy(at date: Date = .now) throws -> TidyResult {
         let inventory = KitchenInventory(context: context, catalog: catalog)
         var changes: [TidyResult.Change] = []
         for item in items(inWeekOf: date) where item.isBought && !item.isStored && Self.counts(item) {
-            guard let key = item.ingredientKey, let home = inventory.home(of: key) else { continue }
-            if let existing = inventory.items(in: home.space).first(where: { $0.ingredientKey == key }) {
+            let target: (space: SpaceKey, compartment: String)
+            let existing: OwnedItem?
+            if let key = item.ingredientKey {
+                guard let home = inventory.home(of: key) else { continue }
+                target = home
+                existing = inventory.items(in: home.space).first(where: { $0.ingredientKey == key })
+            } else if let space = item.customSpace, let compartment = item.customCompartmentKey {
+                target = (space, compartment)
+                existing = inventory.customItem(named: item.name, in: space)
+            } else {
+                continue
+            }
+            let home = target
+            if let existing {
                 let previous = existing.amountPercent
                 let previousUpdatedAt = existing.updatedAt
                 if home.space.tracksAmount, existing.amountPercent != Amount.defaultPercent {
@@ -298,8 +349,13 @@ struct ShoppingStore {
                 changes.append(.init(itemID: item.id, createdOwnedID: nil, filledOwnedID: existing.id,
                                      previousPercent: previous, previousUpdatedAt: previousUpdatedAt))
             } else {
-                guard let created = try inventory.add(ingredientKey: key, to: home.space,
-                                                      compartmentKey: home.compartment, at: date) else { continue }
+                let created: OwnedItem?
+                if let key = item.ingredientKey {
+                    created = try inventory.add(ingredientKey: key, to: home.space, compartmentKey: home.compartment, at: date)
+                } else {
+                    created = try inventory.addCustom(name: item.name, space: home.space, compartment: home.compartment, at: date)
+                }
+                guard let created else { continue }
                 changes.append(.init(itemID: item.id, createdOwnedID: created.id, filledOwnedID: nil,
                                      previousPercent: nil, previousUpdatedAt: nil))
             }
@@ -364,6 +420,8 @@ struct ShoppingStore {
             item.isBought = source.isBought
             item.boughtAt = source.boughtAt
             item.strokeSeed = source.strokeSeed
+            item.customSpaceKey = source.customSpaceKey
+            item.customCompartmentKey = source.customCompartmentKey
             context.insert(item)
             inserted.append(item)
             order += 1

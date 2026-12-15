@@ -57,11 +57,19 @@ struct ShoppingView: View {
     @State private var toolHeld = false
     @State private var listTop: CGFloat?
     @State private var showsSheet = false
+    /// `칸 고르기` 시트를 띄운 줄 (앱에 없는 재료의 빈 분류 칸 · 결정 2026-12-14 · 12-15).
+    @State private var pickerTarget: PickerTarget?
     @State private var arrival: MealArrival?
     @State private var arrivalLit = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.scenePhase) private var scenePhase
+
+    /// 칸 고르기 시트를 띄운 줄과 그때의 고른 칸.
+    struct PickerTarget: Equatable {
+        let id: UUID
+        let current: CompartmentPickerState.Choice?
+    }
 
     struct OpenSwipe: Equatable {
         let id: UUID
@@ -137,7 +145,7 @@ struct ShoppingView: View {
     /// 보이는 순서 (정렬). 줄 데이터 `order`는 그대로예요.
     private var displayItems: [ShoppingItem] {
         let keys = items.map {
-            ShoppingRules.SortKey(id: $0.id, order: $0.order, space: ShoppingRules.space(of: $0.ingredientKey),
+            ShoppingRules.SortKey(id: $0.id, order: $0.order, space: ShoppingStore.space(of: $0),
                                   isBlank: $0.name.isEmpty)
         }
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
@@ -161,6 +169,13 @@ struct ShoppingView: View {
             AddIngredientView(space: .fridge, purpose: .shopping(added: store.unboughtKeys(inWeekOf: now),
                                                                   onAdd: addFromSheet))
                 .presentationDragIndicator(.hidden)
+                .appTextSizeLimit()
+        }
+        .dsFloatingSheet(item: $pickerTarget, onDismiss: { pickerTarget = nil }) { target in
+            CompartmentPickerSheet(title: Self.pickerTitle, confirmTitle: Self.pickerConfirmTitle,
+                                   groups: pickerGroups, current: target.current,
+                                   onConfirm: { choice in confirmPicker(target.id, choice) },
+                                   onCancel: { pickerTarget = nil })
                 .appTextSizeLimit()
         }
         .onAppear {
@@ -313,8 +328,65 @@ struct ShoppingView: View {
     }
 
     private func categoryName(_ key: String?) -> String? {
-        guard let space = ShoppingRules.space(of: key) else { return nil }
-        return spaces.first { $0.key == space.rawValue }?.displayName ?? space.defaultName
+        ShoppingRules.space(of: key).map(spaceName)
+    }
+
+    /// 줄의 분류 칸 글자: 앱 재료면 카탈로그 공간, 아니면 칸 고르기로 정한 공간 (결정 12-14 ⑤).
+    private func categoryName(_ item: ShoppingItem) -> String? {
+        ShoppingStore.space(of: item).map(spaceName)
+    }
+
+    private func spaceName(_ space: SpaceKey) -> String {
+        spaces.first { $0.key == space.rawValue }?.displayName ?? space.defaultName
+    }
+
+    // MARK: 칸 고르기 (결정 2026-12-14 · 12-15, Figma `1756:33998` · `1756:34571` · `1756:35001`)
+
+    static let pickerTitle = "칸 고르기"
+    static let pickerConfirmTitle = "이 칸으로 정하기"
+    /// 빈 분류 칸의 흐린 안내 글자 (Figma `1756:33998`).
+    static let categoryPlaceholder = "분류"
+
+    /// 공간 4개(냉장 · 냉동 · 실온 · 양념) + 칸(카탈로그 순서, 표시 이름은 저장된 이름 → 카탈로그 이름).
+    private var pickerGroups: [CompartmentPickerSheet.Group] {
+        ShoppingRules.spaceOrder.map { space in
+            let options = (IngredientCatalog.bundled.space(space.rawValue)?.compartments ?? []).map { compartment in
+                CompartmentPickerSheet.Option(id: compartment.key,
+                                              title: compartmentName(compartment.key, in: space) ?? compartment.name)
+            }
+            return CompartmentPickerSheet.Group(id: space.rawValue, title: spaceName(space),
+                                                icon: Image(space.iconAsset), options: options)
+        }
+    }
+
+    private func compartmentName(_ key: String, in space: SpaceKey) -> String? {
+        spaces.first { $0.key == space.rawValue }?.compartments?.first { $0.key == key }?.displayName
+    }
+
+    /// 분류 칸 누르기 → 칸 고르기 시트. 쓰는 중이면 저장하고 키보드를 내려요.
+    private func openPicker(_ id: UUID) {
+        advanceTooltip()
+        if closeSwipe() { return }
+        if editing != nil { endEditing() }
+        guard let item = items.first(where: { $0.id == id }), ShoppingStore.canPickCompartment(item) else { return }
+        pickerTarget = PickerTarget(id: id, current: Self.pickerCurrent(item))
+    }
+
+    /// 이미 고른 줄이면 그 칸 (`현재칸`).
+    static func pickerCurrent(_ item: ShoppingItem) -> CompartmentPickerState.Choice? {
+        guard let space = item.customSpace, let compartment = item.customCompartmentKey else { return nil }
+        return .init(group: space.rawValue, option: compartment)
+    }
+
+    private func confirmPicker(_ id: UUID, _ choice: CompartmentPickerState.Choice) {
+        pickerTarget = nil
+        guard let item = items.first(where: { $0.id == id }), let space = SpaceKey(rawValue: choice.group) else { return }
+        try? store.setCustomCompartment(item, space: space, compartment: choice.option)
+    }
+
+    /// VoiceOver 분류 동작 이름: 비었으면 "분류 고르기", 골랐으면 "냉장, 분류 바꾸기".
+    static func pickerActionName(category: String?) -> String {
+        category.map { "\($0), 분류 바꾸기" } ?? "분류 고르기"
     }
 
     private func rowState(_ item: ShoppingItem) -> ShoppingRowItem.State {
@@ -327,8 +399,12 @@ struct ShoppingView: View {
         let id = item.id
         let frames = rowFrames
         let checkTap = Self.checkTapAction(item)
-        return ShoppingRow(category: categoryName(item.ingredientKey), isChecked: item.isBought,
-                           onCheckTap: checkTap.map { _ in { checkTapped(id) } }) {
+        let canPick = ShoppingStore.canPickCompartment(item)
+        return ShoppingRow(category: categoryName(item),
+                           categoryPlaceholder: canPick ? Self.categoryPlaceholder : nil,
+                           isChecked: item.isBought,
+                           onCheckTap: checkTap.map { _ in { checkTapped(id) } },
+                           onCategoryTap: canPick ? { openPicker(id) } : nil) {
             // 줄 밀기는 재료 칸만 (Figma `1680:30813` 삭제 · `1680:31759` 샀음): 오른쪽 → 샀음, 왼쪽 → 삭제.
             SwipeActionsRow(
                 openEdge: openSwipe?.id == id ? openSwipe?.edge : nil,
@@ -362,13 +438,15 @@ struct ShoppingView: View {
         .onTapGesture { location in rowTapped(item, x: location.x - ReceiptColumns.checkWidth - ReceiptColumns.checkToName) }
         .onDisappear { frames.frames[id] = nil }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.rowLabel(name: item.name, category: categoryName(item.ingredientKey),
+        .accessibilityLabel(Self.rowLabel(name: item.name, category: categoryName(item),
                                           bought: item.isBought, stored: item.isStored))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { startEditing(item) }
         .accessibilityHint(item.isBought ? "산 재료는 고칠 수 없어요" : "두 번 탭하면 고쳐 써요")
         .modifier(BoughtAction(item: item, toggle: { toggleBought(item) }))
         .accessibilityAction(named: "삭제") { delete([id]) }
+        .modifier(PickerAction(name: canPick ? Self.pickerActionName(category: categoryName(item)) : nil,
+                               open: { openPicker(id) }))
     }
 
     /// VoiceOver 줄 이름 (명세 6장): "당근, 냉장" · ", 샀어요" · ", 내 주방에 넣었어요". 빈 줄은 "빈 줄".
@@ -487,8 +565,14 @@ struct ShoppingView: View {
     /// 쓰는 줄: `[  ]` · 입력 칸 · (똑같은 이름이면) 분류. 바로 아래 추천 목록 (결정 12-13 ②, `Dropdown`).
     private var editorRow: some View {
         let key = ShoppingStore.resolvedKey(name: draft, picked: pickedKey)
+        // 고쳐 쓰는 줄이 앱에 없는 재료로 칸을 골라 둔 줄이면 그 공간을 그대로 보여요 (앱 재료로 맞춰지면 카탈로그 공간).
+        var category = categoryName(key)
+        if category == nil, case .item(let id) = editing, let item = items.first(where: { $0.id == id }),
+           let space = item.customSpace {
+            category = spaceName(space)
+        }
         // 쓰는 줄 자신의 `[  ]`도 체크 칸 (QA B3): 저장한 뒤 그 줄을 샀어요. 쓰던 글자가 비면 저장(빈 줄)만.
-        return ShoppingRow(category: categoryName(key), onCheckTap: { editorCheckTapped() }) {
+        return ShoppingRow(category: category, onCheckTap: { editorCheckTapped() }) {
             MealLineField(text: $draft,
                           reset: editorReset,
                           placeholder: editorPrompt,
@@ -1144,6 +1228,9 @@ struct ShoppingView: View {
     #if DEBUG
     private func applyDebugState() {
         if DebugLaunchOptions.opensShoppingSheet { showsSheet = true }
+        if let index = DebugLaunchOptions.shoppingPickerRow, displayItems.indices.contains(index) {
+            openPicker(displayItems[index].id)
+        }
         if let open = DebugLaunchOptions.shoppingSwipeOpen, displayItems.indices.contains(open.index) {
             openSwipe = OpenSwipe(id: displayItems[open.index].id, edge: open.leading ? .leading : .trailing)
         }
@@ -1158,6 +1245,20 @@ struct ShoppingView: View {
         }
     }
     #endif
+}
+
+/// VoiceOver 분류 동작 ("분류 고르기" / "냉장, 분류 바꾸기") — 앱에 없는 재료의 안 넣은 줄만.
+private struct PickerAction: ViewModifier {
+    let name: String?
+    let open: () -> Void
+
+    func body(content: Content) -> some View {
+        if let name {
+            content.accessibilityAction(named: name, open)
+        } else {
+            content
+        }
+    }
 }
 
 /// VoiceOver "샀어요" / "안 산 걸로" 동작 — 넣은 줄 · 빈 줄엔 없어요.

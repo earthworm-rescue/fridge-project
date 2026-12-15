@@ -6,7 +6,9 @@ import SwiftData
 /// - `-shoppingSeed <empty|list|struck|stored|full|long|lastWeek>`: 이번 주 · 지난주 장을 지우고 샘플을 넣어요.
 ///   `list` = Figma 목록 7줄(당근 · 토마토 · 사과 · 바나나 · 브로콜리 · 밀가루 (박력분) · 굴소스), `struck` = 그중 4줄 그음(`1680:32492`),
 ///   `stored` = 2줄 넣음 + 2줄 그음(`1687:32414`), `full` = 99줄, `long` = 30자 이름 한 줄 + 분류 없는 줄,
-///   `lastWeek` = 이번 주 비움 · 지난주 남은 줄 3개(가져오기 데이터 확인용 — 시트 화면은 아직 없음), `empty` = 비움.
+///   `lastWeek` = 이번 주 비움 · 지난주 남은 줄 3개(가져오기 데이터 확인용 — 시트 화면은 아직 없음), `empty` = 비움,
+///   `picker` = 오렌지주스 + 앱에 없는 곤드레나물(분류 비움, 칸 고르기 `1756:33998`), `pickerDone` = 곤드레나물을 냉동 간식·얼음으로 고른 뒤(`1756:35001`).
+/// - `-openShoppingPicker <줄 번호>`: 그 줄(보이는 순서, 0부터)의 `칸 고르기` 시트를 띄워요.
 /// - `-resetShoppingTips`: 빈 화면 툴팁 기록 · 정렬 기억 · 가져오기 시트 닫음 기록을 지워요.
 /// - `-shoppingSort <written|category>`: 정렬을 그 값으로 저장하고 켜요.
 /// - `-shoppingSwipeOpen <줄 번호>:<leading|trailing>`: 그 줄(보이는 순서, 0부터)의 밀기 버튼을 열어 둬요 (화면 캡처용).
@@ -21,6 +23,7 @@ extension DebugLaunchOptions {
     }
 
     static var opensShoppingSheet: Bool { arguments.contains("-openShoppingSheet") }
+    static var shoppingPickerRow: Int? { value(after: "-openShoppingPicker").flatMap { Int($0) } }
     static var shoppingEdit: String? { value(after: "-shoppingEdit") }
     static var shoppingDraft: String? { value(after: "-shoppingDraft") }
 
@@ -68,6 +71,11 @@ extension DebugLaunchOptions {
         case "lastWeek":
             let rows = add(["카레 가루", "우유", "계란"], at: lastWeek)
             if let milk = rows.dropFirst().first { try? store.setBought(milk, true, at: lastWeek) }
+        case "picker", "pickerDone":
+            let rows = add(["오렌지주스", "곤드레나물"], at: now)
+            if seed == "pickerDone", let custom = rows.last {
+                try? store.setCustomCompartment(custom, space: .freezer, compartment: "snacksIce")
+            }
         default: break
         }
     }

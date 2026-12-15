@@ -105,7 +105,8 @@ final class OwnedItem {
 /// 장보기 영수증 한 줄 (명세 `docs/features/shopping.md` 5장).
 /// 한 장 = 한 주 — 장은 따로 저장하지 않고 `weekKey`가 같은 줄의 묶음이에요 (식단표 `MealPlanEntry`와 같은 방식).
 /// `다 썼어요` → `장보기 목록에 추가하고 삭제`로도 담겨요 (결정 2026-12-04 · 장보기 ⑦).
-/// 분류 칸(냉장 · 냉동 · 실온 · 양념)은 저장하지 않고 `ingredientKey`로 카탈로그 공간을 찾아 보여요.
+/// 분류 칸(냉장 · 냉동 · 실온 · 양념)은 `ingredientKey`로 카탈로그 공간을 찾아 보여요. 앱에 없는 재료(키 nil)는
+/// `칸 고르기` 시트에서 고른 `customSpaceKey` · `customCompartmentKey`를 써요 (결정 2026-12-14 · 12-15).
 /// 2026-12-14에 `weekKey` 아래 필드가 생겼어요. 옛 줄(`weekKey` 빈 값)은 켤 때 `ShoppingStore.migrateLegacy`가 채워요.
 @Model
 final class ShoppingItem {
@@ -131,6 +132,10 @@ final class ShoppingItem {
     var storedAt: Date?
     /// 지난주 가져오기로 옮긴 줄이면 원래 줄 `id`.
     var importedFromID: UUID?
+    /// 앱에 없는 재료(`ingredientKey` nil)를 `칸 고르기`로 정한 공간 키. 앱 재료로 이름이 맞춰지면 지워요. 2026-12-15에 생긴 필드(옛 줄 nil).
+    var customSpaceKey: String?
+    /// 위와 같이 정한 칸 키 (`정리` 때 그 칸에 넣어요).
+    var customCompartmentKey: String?
     /// 바꿀 때마다 갱신 — 두 기기 충돌은 늦게 바꾼 쪽.
     var updatedAt: Date = Date.now
 
@@ -149,4 +154,10 @@ final class ShoppingItem {
 
     /// 넣은 줄 (`정리` 뒤 회색 `넣음`).
     var isStored: Bool { storedAt != nil }
+
+    /// 칸 고르기로 정한 공간 (앱 재료면 nil — 카탈로그를 써요).
+    var customSpace: SpaceKey? {
+        guard ingredientKey == nil, customCompartmentKey != nil else { return nil }
+        return customSpaceKey.flatMap(SpaceKey.init(rawValue:))
+    }
 }

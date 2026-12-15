@@ -21,6 +21,8 @@ public enum ReceiptColumns {
 /// - Placeholder `1678:38727` · 쓰는 줄: 재료 칸에 안내 글자 · 입력 칸을 넣어요.
 /// - 줄 밀기는 재료 칸만 움직여요 (Figma `1680:30813` · `1680:31759`: 체크 · 분류는 제자리) — 쓰는 쪽이 재료 칸을 `SwipeActionsRow`로 감싸요.
 /// 분류: `Round/Body Large` 18/28, 오른쪽 맞춤, 모르면 비움, 선 없음. VoiceOver 이름 · 동작은 쓰는 쪽이 붙여요.
+/// 분류가 없을 때 흐린 안내 글자(`categoryPlaceholder`, `text/placeholder` — 장보기 `분류`, Figma `1756:33998`)를 보일 수 있고,
+/// `onCategoryTap`을 주면 분류 칸이 눌려요 (누르는 자리 64 × 44, 칸 고르기 시트).
 public struct ShoppingRow<Item: View>: View {
     /// 줄 높이 28 (줄 사이 16을 더하면 한 칸 44 — 결정 2026-12-14).
     public static var height: CGFloat { ReceiptColumns.rowHeight }
@@ -30,21 +32,36 @@ public struct ShoppingRow<Item: View>: View {
     public static var dotOrigin: CGPoint { CheckBox.dotOrigin }
 
     let category: String?
+    let categoryPlaceholder: String?
     let isChecked: Bool
     let onCheckTap: (() -> Void)?
+    let onCategoryTap: (() -> Void)?
     let item: Item
 
     /// - Parameters:
     ///   - isChecked: 체크 칸 `[●]`.
     ///   - onCheckTap: 체크 칸을 눌렀을 때 (누르는 자리 `ReceiptColumns.checkHitSize` 44 × 44). `nil`이면 체크 칸은 누르는 자리가 없어요
     ///     (탭은 줄로 가요).
+    ///   - categoryPlaceholder: 분류가 없을 때 흐린 안내 글자 (`text/placeholder`). nil이면 비움.
+    ///   - onCategoryTap: 분류 칸을 눌렀을 때 (누르는 자리 분류 칸 64 × 44). nil이면 탭은 줄로 가요.
     ///   - item: 재료 칸 내용 (남는 폭을 다 받아요).
-    public init(category: String?, isChecked: Bool = false, onCheckTap: (() -> Void)? = nil,
+    public init(category: String?, categoryPlaceholder: String? = nil, isChecked: Bool = false,
+                onCheckTap: (() -> Void)? = nil, onCategoryTap: (() -> Void)? = nil,
                 @ViewBuilder item: () -> Item) {
         self.category = category
+        self.categoryPlaceholder = categoryPlaceholder
         self.isChecked = isChecked
         self.onCheckTap = onCheckTap
+        self.onCategoryTap = onCategoryTap
         self.item = item()
+    }
+
+    /// 분류 칸 누르는 자리를 위아래로 넓히는 값 8 (28 → 44).
+    public static var categoryHitOutset: CGFloat { (ReceiptColumns.checkHitSize - ReceiptColumns.rowHeight) / 2 }
+
+    /// 분류 칸 글자 색 — 분류가 있으면 `text/primary`, 안내 글자면 `text/placeholder`.
+    public static func categoryColor(hasCategory: Bool) -> Color {
+        hasCategory ? DSColor.Text.primary : DSColor.Text.placeholder
     }
 
     public var body: some View {
@@ -54,16 +71,32 @@ public struct ShoppingRow<Item: View>: View {
                 .padding(.trailing, ReceiptColumns.checkToName)
             item
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(category ?? "")
-                .dsFont(DSFont.bodyLarge)
-                .foregroundStyle(DSColor.Text.primary)
-                .lineLimit(1)
-                .frame(width: ReceiptColumns.categoryWidth, alignment: .trailing)
+            categoryCell
                 .padding(.leading, ReceiptColumns.nameToCategory)
-                .accessibilityHidden(category == nil)
         }
         // 높이 28 — 안내 글자(Headline 32)를 넣으면 그만큼 커져요.
         .frame(maxWidth: .infinity, minHeight: Self.height)
+    }
+
+    @ViewBuilder
+    private var categoryCell: some View {
+        let text = Text(category ?? categoryPlaceholder ?? "")
+            .dsFont(DSFont.bodyLarge)
+            .foregroundStyle(Self.categoryColor(hasCategory: category != nil))
+            .lineLimit(1)
+            .frame(width: ReceiptColumns.categoryWidth, alignment: .trailing)
+        if let onCategoryTap {
+            Button(action: onCategoryTap) {
+                // 칸 64 × 28에서 위아래 8씩 넓혀 44 (줄 사이 16의 반 — 체크 칸과 같은 방식). 그림 · 자리는 그대로.
+                text.padding(.vertical, Self.categoryHitOutset)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -Self.categoryHitOutset)
+            }
+            .buttonStyle(.plain)
+                .accessibilityHidden(true) // VoiceOver는 줄의 사용자 지정 동작으로 ("분류 고르기")
+        } else {
+            text.accessibilityHidden(category == nil)
+        }
     }
 }
 

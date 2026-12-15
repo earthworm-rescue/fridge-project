@@ -1,0 +1,201 @@
+import SwiftUI
+
+/// 칸 고르기 시트의 상태 (순수 값 — 테스트로 확인해요). 명세 `kitchen-space.md` 4-12 · `shopping.md` 3-4 (결정 2026-12-14 · 12-15).
+/// - 한 번에 한 무리(공간)만 펼쳐요. 다른 무리를 펴면 앞 무리는 접혀요. 펼친 무리를 다시 누르면 접혀요.
+/// - 고른 칸은 무리를 접어도 남아요 (하나만).
+/// - 처음: `current`가 없으면 모두 접힘 · 고른 칸 없음 · 버튼 꺼짐. 있으면 그 무리 펼침 + 그 칸에 `현재칸` 태그,
+///   고를 수 있는 칸이면(= `disabled`에 없으면) 그 칸을 고른 채로 시작해요 (임시 — `docs/decisions.md` 미정).
+/// - `disabled` 칸은 흐린 `Radio`(Disabled)이고 고를 수 없어요 (내 주방 칸 옮기기의 지금 칸). 장보기는 빈 값.
+public struct CompartmentPickerState: Equatable, Sendable {
+    /// 고른 칸 = 무리 id + 칸 id.
+    public struct Choice: Hashable, Sendable {
+        public var group: String
+        public var option: String
+
+        public init(group: String, option: String) {
+            self.group = group
+            self.option = option
+        }
+    }
+
+    public private(set) var expandedGroup: String?
+    public private(set) var selection: Choice?
+    public let current: Choice?
+    public let disabled: Set<Choice>
+
+    public init(current: Choice? = nil, disabled: Set<Choice> = []) {
+        self.current = current
+        self.disabled = disabled
+        expandedGroup = current?.group
+        selection = current.flatMap { disabled.contains($0) ? nil : $0 }
+    }
+
+    public func isExpanded(_ group: String) -> Bool { expandedGroup == group }
+
+    /// 무리 머리 누르기.
+    public mutating func toggle(group: String) {
+        expandedGroup = expandedGroup == group ? nil : group
+    }
+
+    /// 칸 누르기. 고를 수 없는 칸이면 그대로 두고 false.
+    @discardableResult
+    public mutating func select(_ choice: Choice) -> Bool {
+        guard !disabled.contains(choice) else { return false }
+        selection = choice
+        return true
+    }
+
+    /// 아래 버튼이 켜지는지 — 칸을 하나 골랐을 때.
+    public var canConfirm: Bool { selection != nil }
+
+    public func radio(for choice: Choice) -> Radio.State {
+        if disabled.contains(choice) { return .disabled }
+        return selection == choice ? .on : .off
+    }
+
+    public func isCurrent(_ choice: Choice) -> Bool { current == choice }
+}
+
+/// 공용 `칸 고르기` 시트 (Figma 장보기 `1756:33998` 처음 · `1756:34571` 고르는 중, 내 주방 칸 옮기기 `1116:36922` · `1116:40360`).
+/// 흰 판(모서리 32 `Radius/8`, 그림자 `Shadow/Float`) 안: `SheetHeader`(손잡이 + 제목 + 닫기 `Button/Icon` Subtle)
+/// · 내용(위 12 · 좌우 20 · 사이 20): 무리 목록(`ListGroupHeader` + 펼친 무리의 `ListOptionRow`) · `ButtonGroup`(Primary) · 아래 24.
+/// 화면에 띄우기(뒤 어둡게 · 아래 20 · 좌우 20)는 `dsFloatingSheet`가 맡아요.
+public struct CompartmentPickerSheet: View {
+    /// 무리 (공간).
+    public struct Group: Identifiable {
+        public var id: String
+        public var title: String
+        /// 머리 앞 아이콘 (24, 원래 색).
+        public var icon: Image?
+        public var options: [Option]
+
+        public init(id: String, title: String, icon: Image? = nil, options: [Option]) {
+            self.id = id
+            self.title = title
+            self.icon = icon
+            self.options = options
+        }
+    }
+
+    /// 고르는 줄 (칸).
+    public struct Option: Identifiable {
+        public var id: String
+        public var title: String
+
+        public init(id: String, title: String) {
+            self.id = id
+            self.title = title
+        }
+    }
+
+    /// `현재칸` 태그 글자 (Figma `Current Tag`).
+    public static let currentTagTitle = "현재칸"
+
+    let title: String
+    let confirmTitle: String
+    let groups: [Group]
+    let onConfirm: (CompartmentPickerState.Choice) -> Void
+    let onCancel: () -> Void
+    @State private var state: CompartmentPickerState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// - Parameters:
+    ///   - current: 지금 고른 · 놓인 칸 (`현재칸`). 없으면 처음 모양(모두 접힘 · 버튼 꺼짐).
+    ///   - disabled: 고를 수 없는 칸 (흐림).
+    public init(title: String, confirmTitle: String, groups: [Group],
+                current: CompartmentPickerState.Choice? = nil, disabled: Set<CompartmentPickerState.Choice> = [],
+                onConfirm: @escaping (CompartmentPickerState.Choice) -> Void, onCancel: @escaping () -> Void) {
+        self.title = title
+        self.confirmTitle = confirmTitle
+        self.groups = groups
+        self.onConfirm = onConfirm
+        self.onCancel = onCancel
+        _state = State(initialValue: CompartmentPickerState(current: current, disabled: disabled))
+    }
+
+    /// 무리 펴기 · 접기 움직임 (임시 0.2초, 손 움직임 줄이기면 없음).
+    static let expandAnimation: Animation = .easeInOut(duration: 0.2)
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            SheetHeader(title) {
+                IconButton(.close, label: "닫기", action: onCancel)
+                    .padding(.trailing, -SheetHeader<EmptyView>.touchOutset) // 그리는 28pt를 Figma 자리(오른쪽 20)에
+            }
+            VStack(spacing: DSSpacing.s5) {
+                ViewThatFits(in: .vertical) {
+                    list
+                    ScrollView { list }.scrollBounceBehavior(.basedOnSize)
+                }
+                ButtonGroup(primary: .init(confirmTitle, icon: .arrowCurl) {
+                    if let selection = state.selection { onConfirm(selection) }
+                }, isPrimaryEnabled: state.canConfirm)
+            }
+            .padding(.top, DSSpacing.s3)
+            .padding(.horizontal, DSSpacing.s5)
+            .padding(.bottom, DSSpacing.s6)
+        }
+        .background(DSColor.Background.default)
+        .clipShape(RoundedRectangle(cornerRadius: DSRadius.s8))
+        .background(
+            RoundedRectangle(cornerRadius: DSRadius.s8)
+                .fill(DSColor.Background.default)
+                .dsShadow(DSShadow.float) // Figma `Shadow/Float` — 판에만
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape, onCancel)
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            ForEach(groups) { group in
+                ListGroupHeader(group.title, isExpanded: state.isExpanded(group.id), action: {
+                    withAnimation(reduceMotion ? nil : Self.expandAnimation) { state.toggle(group: group.id) }
+                }) {
+                    if let icon = group.icon { icon.resizable().scaledToFit() }
+                }
+                if state.isExpanded(group.id) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(group.options.enumerated()), id: \.element.id) { index, option in
+                            optionRow(option, in: group, isLast: index == group.options.count - 1)
+                        }
+                    }
+                    .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    private func optionRow(_ option: Option, in group: Group, isLast: Bool) -> some View {
+        let choice = CompartmentPickerState.Choice(group: group.id, option: option.id)
+        let radio = state.radio(for: choice)
+        let isCurrent = state.isCurrent(choice)
+        return Button {
+            state.select(choice)
+        } label: {
+            ListOptionRow(option.title, branch: isLast ? .last : .middle,
+                          tag: isCurrent ? Self.currentTagTitle : nil, radio: radio)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(radio == .disabled)
+        .accessibilityLabel(isCurrent ? "\(group.title) \(option.title), \(Self.currentTagTitle)" : "\(group.title) \(option.title)")
+        .accessibilityAddTraits(radio == .on ? .isSelected : [])
+    }
+}
+
+#Preview("칸 고르기 시트") {
+    let groups: [CompartmentPickerSheet.Group] = [
+        .init(id: "fridge", title: "냉장", icon: DSIcon.energy.image,
+              options: [.init(id: "a", title: "유제품·계란"), .init(id: "b", title: "음료")]),
+        .init(id: "freezer", title: "냉동", icon: DSIcon.energy.image,
+              options: [.init(id: "c", title: "간식·얼음"), .init(id: "d", title: "밥·면·빵")]),
+    ]
+    ZStack(alignment: .bottom) {
+        DSColor.Background.dimSheet.ignoresSafeArea()
+        CompartmentPickerSheet(title: "칸 고르기", confirmTitle: "이 칸으로 정하기", groups: groups,
+                               onConfirm: { _ in }, onCancel: {})
+            .padding(DSSpacing.s5)
+    }
+}
