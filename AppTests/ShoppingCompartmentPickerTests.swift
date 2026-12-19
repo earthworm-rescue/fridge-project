@@ -26,12 +26,14 @@ struct ShoppingCompartmentPickerTests {
 
     private var inventory: KitchenInventory { KitchenInventory(context: context) }
 
-    @Test("고를 수 있는 줄: 이름 있고 · 앱에 없고 · 안 넣은 줄만")
+    @Test("고를 수 있는 줄: 이름 있고 · 안 넣은 줄 (앱 재료 줄도, 결정 2026-12-15)")
     func canPick() throws {
         let custom = try store.add(name: "곤드레나물", at: now)
         let known = try store.add(name: "오렌지주스", at: now)
         let blank = try store.add(name: "", at: now)
         #expect(ShoppingStore.canPickCompartment(custom))
+        #expect(ShoppingStore.canPickCompartment(known))
+        known.storedAt = now
         #expect(!ShoppingStore.canPickCompartment(known))
         #expect(!ShoppingStore.canPickCompartment(blank))
         custom.storedAt = now
@@ -145,6 +147,112 @@ struct ShoppingCompartmentPickerTests {
         #expect(ShoppingView.pickerCurrent(item) == nil)
         try store.setCustomCompartment(item, space: .freezer, compartment: "snacksIce", at: now)
         #expect(ShoppingView.pickerCurrent(item) == .init(group: "freezer", option: "snacksIce"))
+    }
+
+    // MARK: 앱 재료 줄의 칸 바꾸기 (결정 2026-12-15 "이번 장보기 줄에만 적용")
+
+    @Test("앱 재료 줄: 처음 열면 기본 칸이 현재칸, 다른 칸을 고르면 그 줄에만 저장 → 분류 · 정렬이 따라가요")
+    func knownRowOverride() throws {
+        let milk = try store.add(name: "우유", at: now)
+        let carrot = try store.add(name: "당근", at: now)
+        #expect(milk.ingredientKey == "milk")
+        #expect(ShoppingView.pickerCurrent(milk) == .init(group: "fridge", option: "dairyEgg"))
+        #expect(ShoppingView.pickerDisabled(ShoppingView.pickerCurrent(milk)) == [.init(group: "fridge", option: "dairyEgg")])
+        try store.setCustomCompartment(milk, space: .freezer, compartment: "snacksIce", at: now)
+        #expect(milk.customSpaceKey == "freezer" && milk.customCompartmentKey == "snacksIce")
+        #expect(ShoppingStore.space(of: milk) == .freezer)
+        #expect(ShoppingView.pickerCurrent(milk) == .init(group: "freezer", option: "snacksIce"))
+        let keys = store.items(inWeekOf: now).map {
+            ShoppingRules.SortKey(id: $0.id, order: $0.order, space: ShoppingStore.space(of: $0), isBlank: $0.name.isEmpty)
+        }
+        #expect(ShoppingRules.displayOrder(keys, by: .category) == [carrot.id, milk.id])
+        // 재료의 기본 칸(카탈로그)은 그대로
+        #expect(inventory.home(of: "milk")?.space == .fridge)
+    }
+
+    @Test("앱 재료 줄: 기본 칸으로 다시 고르면 저장 값을 지워요 (기본으로)")
+    func knownRowBackToHome() throws {
+        let milk = try store.add(name: "우유", at: now)
+        try store.setCustomCompartment(milk, space: .fridge, compartment: "dairyEgg", at: now)
+        #expect(milk.customSpaceKey == nil && milk.customCompartmentKey == nil)
+        try store.setCustomCompartment(milk, space: .fridge, compartment: "others", at: now)
+        #expect(milk.customCompartmentKey == "others")
+        try store.setCustomCompartment(milk, space: .fridge, compartment: "dairyEgg", at: now)
+        #expect(milk.customSpaceKey == nil && milk.customCompartmentKey == nil)
+        #expect(ShoppingStore.space(of: milk) == .fridge)
+    }
+
+    @Test("앱 재료 줄: 이름을 다른 재료로 고치면 바꾼 칸을 지우고, 같은 재료로 다시 쓰면 그대로")
+    func knownRowRenameClears() throws {
+        let milk = try store.add(name: "우유", at: now)
+        try store.setCustomCompartment(milk, space: .freezer, compartment: "snacksIce", at: now)
+        try store.update(milk, name: "우유", pickedKey: "milk", at: now)
+        #expect(milk.customCompartmentKey == "snacksIce")
+        try store.update(milk, name: "당근", at: now)
+        #expect(milk.ingredientKey == "carrot" && milk.customCompartmentKey == nil)
+        let juice = try store.add(name: "오렌지주스", at: now)
+        try store.setCustomCompartment(juice, space: .freezer, compartment: "snacksIce", at: now)
+        try store.update(juice, name: "우리집 주스", at: now)
+        #expect(juice.ingredientKey == nil && juice.customCompartmentKey == nil)
+    }
+
+    @Test("앱 재료 줄 정리: 바꾼 칸에 앱 재료(일러스트 그대로)로 넣고 · 되돌리면 지워요, 다음 장보기는 다시 기본 칸")
+    func knownRowTidy() throws {
+        let milk = try store.add(name: "우유", at: now)
+        try store.setCustomCompartment(milk, space: .freezer, compartment: "snacksIce", at: now)
+        try store.setBought(milk, true, at: now)
+        let result = try store.tidy(at: now)
+        #expect(result.count == 1)
+        let owned = try #require(inventory.items(in: .freezer).first { $0.ingredientKey == "milk" })
+        #expect(owned.compartmentKey == "snacksIce" && owned.customName == nil)
+        #expect(!inventory.items(in: .fridge).contains { $0.ingredientKey == "milk" })
+        try store.undoTidy(result, at: now)
+        #expect(!inventory.items(in: .freezer).contains { $0.ingredientKey == "milk" })
+        let next = try store.add(name: "우유", at: now.addingTimeInterval(7 * 86_400))
+        #expect(next.customCompartmentKey == nil && ShoppingStore.space(of: next) == .fridge)
+    }
+
+    @Test("앱 재료 줄 정리: 바꾼 공간에 같은 재료가 있으면 양만 채워요 (기존 규칙)")
+    func knownRowTidyFills() throws {
+        let existing = try #require(try inventory.add(ingredientKey: "milk", to: .freezer, compartmentKey: "riceBread", at: now))
+        existing.setAmountPercent(20)
+        let milk = try store.add(name: "우유", at: now)
+        try store.setCustomCompartment(milk, space: .freezer, compartment: "snacksIce", at: now)
+        try store.setBought(milk, true, at: now)
+        let result = try store.tidy(at: now)
+        #expect(inventory.items(in: .freezer).filter { $0.ingredientKey == "milk" }.count == 1)
+        #expect(existing.amountPercent == 100 && existing.compartmentKey == "riceBread")
+        try store.undoTidy(result, at: now)
+        #expect(existing.amountPercent == 20)
+    }
+
+    @Test("앱 재료 줄: 지우기 · 실행취소 · 지난주 가져오기는 바꾼 칸도 같이 (수기 재료와 같음)")
+    func knownRowDeleteImport() throws {
+        let milk = try store.add(name: "우유", at: lastWeek)
+        try store.setCustomCompartment(milk, space: .freezer, compartment: "snacksIce", at: lastWeek)
+        let restored = try store.restore(try store.delete(milk), at: lastWeek)
+        #expect(restored.customCompartmentKey == "snacksIce")
+        let imported = try store.importLastWeek(now: now)
+        #expect(imported.first?.ingredientKey == "milk" && imported.first?.customSpaceKey == "freezer")
+    }
+
+    @Test("내 주방 `장보기로 옮기기`: 앱 재료도 놓여 있던 칸을 남기되, 기본 칸이었으면 남기지 않아요")
+    func knownMoveBackFromKitchen() throws {
+        let moved = try #require(try inventory.add(ingredientKey: "milk", to: .freezer, compartmentKey: "snacksIce", at: now))
+        try inventory.moveToShoppingList(moved, at: now)
+        let row = try #require(store.items(inWeekOf: now).first { $0.ingredientKey == "milk" })
+        #expect(row.customSpace == .freezer && row.customCompartmentKey == "snacksIce")
+        let home = try #require(try inventory.add(ingredientKey: "carrot", to: .fridge, compartmentKey: "vegetablesFruit", at: now))
+        try inventory.moveToShoppingList(home, at: now)
+        let carrot = try #require(store.items(inWeekOf: now).first { $0.ingredientKey == "carrot" })
+        #expect(carrot.customSpaceKey == nil && carrot.customCompartmentKey == nil)
+    }
+
+    @Test("VoiceOver: 앱 재료 줄도 \"냉장, 분류 바꾸기\"")
+    func knownRowVoiceOver() throws {
+        let milk = try store.add(name: "우유", at: now)
+        #expect(ShoppingStore.canPickCompartment(milk))
+        #expect(ShoppingView.pickerActionName(category: "냉장") == "냉장, 분류 바꾸기")
     }
 
     @Test("다시 열기: 지금 칸은 현재칸 + 회색(Disabled), 고르지 않은 채 시작 · 버튼 꺼짐 → 다른 칸을 고르면 켜짐 (Figma 1116:36922)")

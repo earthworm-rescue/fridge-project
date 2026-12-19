@@ -373,10 +373,9 @@ struct ShoppingView: View {
         pickerTarget = PickerTarget(id: id, current: Self.pickerCurrent(item))
     }
 
-    /// 이미 고른 줄이면 그 칸 (`현재칸`).
+    /// 줄의 지금 칸 (`현재칸`): 고른 칸, 앱 재료면 고른 칸이 없을 때 기본 칸(자동 배정, 결정 2026-12-15). 수기 재료를 처음 열면 nil.
     static func pickerCurrent(_ item: ShoppingItem) -> CompartmentPickerState.Choice? {
-        guard let space = item.customSpace, let compartment = item.customCompartmentKey else { return nil }
-        return .init(group: space.rawValue, option: compartment)
+        ShoppingStore.compartment(of: item).map { .init(group: $0.space.rawValue, option: $0.compartment) }
     }
 
     /// 지금 칸은 고를 수 없어요 — 내 주방 `칸 옮기기`(Figma `1116:36922`)와 같게 회색 `Radio`(Disabled) · 고르지 않은 채 시작 · 버튼 꺼짐
@@ -572,10 +571,11 @@ struct ShoppingView: View {
     /// 쓰는 줄: `[  ]` · 입력 칸 · (똑같은 이름이면) 분류. 바로 아래 추천 목록 (결정 12-13 ②, `Dropdown`).
     private var editorRow: some View {
         let key = ShoppingStore.resolvedKey(name: draft, picked: pickedKey)
-        // 고쳐 쓰는 줄이 앱에 없는 재료로 칸을 골라 둔 줄이면 그 공간을 그대로 보여요 (앱 재료로 맞춰지면 카탈로그 공간).
+        // 고쳐 쓰는 줄이 칸을 정해 둔 줄이고 같은 재료(앱에 없는 재료끼리 포함)면 그 공간을 그대로 보여요.
+        // 다른 재료가 되면 정한 칸은 지워지니 그 재료의 카탈로그 공간 (`ShoppingStore.update`).
         var category = categoryName(key)
-        if category == nil, case .item(let id) = editing, let item = items.first(where: { $0.id == id }),
-           let space = item.customSpace {
+        if case .item(let id) = editing, let item = items.first(where: { $0.id == id }),
+           key == item.ingredientKey, let space = item.customSpace {
             category = spaceName(space)
         }
         // 쓰는 줄 자신의 `[  ]`도 체크 칸 (QA B3): 저장한 뒤 그 줄을 샀어요. 쓰던 글자가 비면 저장(빈 줄)만.
