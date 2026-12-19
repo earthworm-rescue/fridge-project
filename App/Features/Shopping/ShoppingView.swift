@@ -59,6 +59,8 @@ struct ShoppingView: View {
     @State private var showsSheet = false
     /// `칸 고르기` 시트를 띄운 줄 (앱에 없는 재료의 빈 분류 칸 · 결정 2026-12-14 · 12-15).
     @State private var pickerTarget: PickerTarget?
+    /// 정리 얼럿 캐러셀 (결정 2026-12-19). 다 고르기 전엔 아무것도 저장하지 않아요.
+    @State private var tidyDialog: TidyDialogState?
     @State private var arrival: MealArrival?
     @State private var arrivalLit = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -179,6 +181,8 @@ struct ShoppingView: View {
                                    onCancel: { pickerTarget = nil })
                 .appTextSizeLimit()
         }
+        // 바깥 눌러 닫기 없음 (결정 2026-12-19) — 마지막 장까지 골라야 닫혀요.
+        .dsDialog(item: $tidyDialog, onDismiss: {}) { state in tidyDialogView(state) }
         .onAppear {
             store.migrateLegacy()
             Self.clearLeftoverBlankRows(store: store, now: now, editing: editing != nil)
@@ -854,9 +858,81 @@ struct ShoppingView: View {
         advanceTooltip()
         openSwipe = nil
         if editing != nil { endEditing() }
-        guard let result = try? store.tidy(), result.count > 0 else { return }
+        if let dialog = TidyDialogState(questions: store.tidyQuestions()) {
+            tidyDialog = dialog
+            return
+        }
+        finishTidy(answers: [:])
+    }
+
+    private func finishTidy(answers: [UUID: ShoppingStore.TidyChoice]) {
+        guard let result = try? store.tidy(answers: answers), result.count > 0 else { return }
         show(ShoppingToast(message: Self.tidyMessage(count: result.count), icon: .ds(.checkCircle),
                            undo: [.tidied(result)]))
+    }
+
+    // MARK: 정리 얼럿 (결정 2026-12-19) — 화면은 기존 DS `Dialog` 임시 연결. 시안(Dialog 내용 Slot + `1/3`) 오면 값 맞춰요.
+
+    static let tidyMoveTitle = "바꾼 칸으로 옮기기"
+    static let tidyKeepTitle = "원래 칸에 두기"
+
+    /// 장 문구 예: "오렌지주스가 냉장 음료 칸에 있어요. 장보기에서 고른 냉장 기타 칸으로 옮길까요?"
+    static func tidyQuestionMessage(name: String, from: String, to: String) -> String {
+        "\(name)\(subjectParticle(after: name)) \(from) 칸에 있어요. 장보기에서 고른 \(to) 칸으로 옮길까요?"
+    }
+
+    /// 이/가: 마지막 글자에 받침이 있으면 "이", 없으면 "가". 한글이 아니면 "이(가)".
+    static func subjectParticle(after word: String) -> String {
+        guard let scalar = word.trimmingCharacters(in: .whitespaces).unicodeScalars.last,
+              (0xAC00...0xD7A3).contains(scalar.value) else { return "이(가)" }
+        return (scalar.value - 0xAC00) % 28 == 0 ? "가" : "이"
+    }
+
+    private func placeName(_ place: ShoppingStore.TidyQuestion.Place) -> String {
+        let compartment = compartmentName(place.compartment, in: place.space)
+            ?? IngredientCatalog.bundled.space(place.space.rawValue)?.compartments.first { $0.key == place.compartment }?.name
+            ?? place.compartment
+        return "\(spaceName(place.space)) \(compartment)"
+    }
+
+    private func tidyDialogView(_ state: TidyDialogState) -> some View {
+        let question = state.current
+        return Dialog(message: Self.tidyQuestionMessage(name: question.name, from: placeName(question.from),
+                                                        to: placeName(question.to)),
+                      primaryTitle: Self.tidyMoveTitle, secondaryTitle: Self.tidyKeepTitle,
+                      onPrimary: { chooseTidy(.move) }, onSecondary: { chooseTidy(.keep) })
+            .overlay(alignment: .top) {
+                // 쪽 표시 `1/3` — 임시 자리 (시안 전).
+                if let page = state.pageText {
+                    Text(page)
+                        .dsFont(DSFont.caption)
+                        .foregroundStyle(DSColor.Text.tertiary)
+                        .padding(.top, DSSpacing.s2)
+                        .accessibilityLabel("\(state.questions.count)개 중 \(state.index + 1)번째")
+                }
+            }
+            .id(question.id)
+            .gesture(DragGesture(minimumDistance: 20).onEnded { value in
+                if value.translation.width > 60, abs(value.translation.height) < value.translation.width { tidyGoBack() }
+            })
+            .accessibilityAction(named: "앞 재료") { tidyGoBack() }
+    }
+
+    private func chooseTidy(_ choice: ShoppingStore.TidyChoice) {
+        guard var state = tidyDialog else { return }
+        state.choose(choice)
+        if state.isFinished {
+            tidyDialog = nil
+            finishTidy(answers: state.answers)
+        } else {
+            tidyDialog = state
+        }
+    }
+
+    private func tidyGoBack() {
+        guard var state = tidyDialog else { return }
+        state.goBack()
+        tidyDialog = state
     }
 
     private func toggleSort() {
@@ -1247,6 +1323,7 @@ struct ShoppingView: View {
     #if DEBUG
     private func applyDebugState() {
         if DebugLaunchOptions.opensShoppingSheet { showsSheet = true }
+        if DebugLaunchOptions.opensShoppingTidy { tidy() }
         if let index = DebugLaunchOptions.shoppingPickerRow, displayItems.indices.contains(index) {
             openPicker(displayItems[index].id)
         }

@@ -7,7 +7,8 @@ import SwiftData
 ///   `list` = Figma 목록 7줄(당근 · 토마토 · 사과 · 바나나 · 브로콜리 · 밀가루 (박력분) · 굴소스), `struck` = 그중 4줄 그음(`1680:32492`),
 ///   `stored` = 2줄 넣음 + 2줄 그음(`1687:32414`), `full` = 99줄, `long` = 30자 이름 한 줄 + 분류 없는 줄,
 ///   `lastWeek` = 이번 주 비움 · 지난주 남은 줄 3개(가져오기 데이터 확인용 — 시트 화면은 아직 없음), `empty` = 비움,
-///   `picker` = 오렌지주스 + 앱에 없는 곤드레나물(분류 비움, 칸 고르기 `1756:33998`), `pickerDone` = 곤드레나물을 냉동 간식·얼음으로 고른 뒤(`1756:35001`).
+///   `picker` = 오렌지주스 + 앱에 없는 곤드레나물(분류 비움, 칸 고르기 `1756:33998`), `pickerDone` = 곤드레나물을 냉동 간식·얼음으로 고른 뒤(`1756:35001`),
+///   `tidyMove` = 내 주방 냉장 음료 오렌지주스 · 냉장 유제품 우유가 있고, 장보기에서 냉장 기타 · 냉동 간식·얼음으로 바꿔 그은 두 줄 + 당근(정리 얼럿 2장).
 /// - `-openShoppingPicker <줄 번호>`: 그 줄(보이는 순서, 0부터)의 `칸 고르기` 시트를 띄워요.
 /// - `-resetShoppingTips`: 빈 화면 툴팁 기록 · 정렬 기억 · 가져오기 시트 닫음 기록을 지워요.
 /// - `-shoppingSort <written|category>`: 정렬을 그 값으로 저장하고 켜요.
@@ -23,6 +24,8 @@ extension DebugLaunchOptions {
     }
 
     static var opensShoppingSheet: Bool { arguments.contains("-openShoppingSheet") }
+    /// `-openShoppingTidy`: 장보기 탭을 열면 바로 `정리`를 눌러요 (정리 얼럿 캡처용, `-shoppingSeed tidyMove`와 같이).
+    static var opensShoppingTidy: Bool { arguments.contains("-openShoppingTidy") }
     static var shoppingPickerRow: Int? { value(after: "-openShoppingPicker").flatMap { Int($0) } }
     static var shoppingEdit: String? { value(after: "-shoppingEdit") }
     static var shoppingDraft: String? { value(after: "-shoppingDraft") }
@@ -76,6 +79,16 @@ extension DebugLaunchOptions {
             if seed == "pickerDone", let custom = rows.last {
                 try? store.setCustomCompartment(custom, space: .freezer, compartment: "snacksIce")
             }
+        case "tidyMove":
+            let inventory = KitchenInventory(context: context)
+            for (key, space, compartment) in [("orange_juice", SpaceKey.fridge, "drinks"), ("milk", .fridge, "dairyEgg")]
+            where !SpaceKey.allCases.contains(where: { inventory.contains(ingredientKey: key, in: $0) }) {
+                _ = try? inventory.add(ingredientKey: key, to: space, compartmentKey: compartment)
+            }
+            let rows = add(["오렌지주스", "우유", "당근"], at: now)
+            let picks: [(SpaceKey, String)] = [(.fridge, "others"), (.freezer, "snacksIce")]
+            for (row, pick) in zip(rows, picks) { try? store.setCustomCompartment(row, space: pick.0, compartment: pick.1) }
+            for row in rows { try? store.setBought(row, true) }
         default: break
         }
     }
