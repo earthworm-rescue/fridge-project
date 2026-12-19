@@ -314,52 +314,19 @@ struct ShoppingCompartmentPickerTests {
                 == "냉장 음료 칸으로 바꿨어요.")
     }
 
-    @Test("수기 재료 줄: 처음 정하면 \"정했어요\" · 실행취소로 빈 분류, 다시 바꾸면 \"바꿨어요\" · 실행취소로 전 칸")
-    func customChangeUndo() throws {
+    @Test("칸 토스트 결과: 처음 정하면 assigned, 칸이 있었으면 changed(앱 자동 칸 포함), 같은 칸이면 nil")
+    func compartmentResult() throws {
         let custom = try store.add(name: "곤드레나물", at: now)
-        let first = try #require(try store.setCustomCompartment(custom, space: .freezer, compartment: "meatFish", at: now))
-        #expect(!first.wasAssigned)
-        ShoppingUndo.undoAll([.compartment(first)], in: store)
-        #expect(custom.customSpaceKey == nil && custom.customCompartmentKey == nil)
-        #expect(ShoppingStore.space(of: custom) == nil)
-
-        try store.setCustomCompartment(custom, space: .freezer, compartment: "meatFish", at: now)
-        let second = try #require(try store.setCustomCompartment(custom, space: .fridge, compartment: "others", at: now))
-        #expect(second.wasAssigned)
-        ShoppingUndo.undoAll([.compartment(second)], in: store)
-        #expect(custom.customSpaceKey == "freezer" && custom.customCompartmentKey == "meatFish")
-        // 같은 칸을 다시 고르면 바뀐 게 없어 토스트 없음
-        #expect(try store.setCustomCompartment(custom, space: .freezer, compartment: "meatFish", at: now) == nil)
-    }
-
-    @Test("앱 재료 줄: 자동 칸에서 바꾸면 \"바꿨어요\" · 실행취소로 자동 칸, 바꾼 칸에서 기본 칸으로 돌아가도 되돌리기 가능")
-    func knownChangeUndo() throws {
+        #expect(try store.setCustomCompartment(custom, space: .freezer, compartment: "meatFish", at: now) == .assigned)
+        #expect(try store.setCustomCompartment(custom, space: .fridge, compartment: "others", at: now) == .changed)
+        #expect(try store.setCustomCompartment(custom, space: .fridge, compartment: "others", at: now) == nil)
         let milk = try store.add(name: "우유", at: now)
-        let change = try #require(try store.setCustomCompartment(milk, space: .freezer, compartment: "snacksIce", at: now))
-        #expect(change.wasAssigned)
-        ShoppingUndo.undoAll([.compartment(change)], in: store)
-        #expect(milk.customSpaceKey == nil && milk.customCompartmentKey == nil)
-        #expect(ShoppingView.pickerCurrent(milk) == .init(group: "fridge", option: "dairyEgg"))
-
-        try store.setCustomCompartment(milk, space: .freezer, compartment: "snacksIce", at: now)
-        let back = try #require(try store.setCustomCompartment(milk, space: .fridge, compartment: "dairyEgg", at: now))
-        #expect(back.wasAssigned)
-        ShoppingUndo.undoAll([.compartment(back)], in: store)
-        #expect(milk.customSpaceKey == "freezer" && milk.customCompartmentKey == "snacksIce")
+        #expect(try store.setCustomCompartment(milk, space: .freezer, compartment: "snacksIce", at: now) == .changed)
+        #expect(try store.setCustomCompartment(milk, space: .fridge, compartment: "dairyEgg", at: now) == .changed)
     }
 
-    @Test("칸 실행취소: 그 사이 다른 재료로 고쳤거나 · 넣었거나 · 지웠으면 그대로 둬요")
-    func compartmentUndoStale() throws {
-        let custom = try store.add(name: "곤드레나물", at: now)
-        let change = try #require(try store.setCustomCompartment(custom, space: .freezer, compartment: "meatFish", at: now))
-        try store.update(custom, name: "당근", at: now)
-        ShoppingUndo.undoAll([.compartment(change)], in: store)
-        #expect(custom.ingredientKey == "carrot")
-
-        let other = try store.add(name: "고사리", at: now)
-        let moved = try #require(try store.setCustomCompartment(other, space: .freezer, compartment: "meatFish", at: now))
-        try store.delete(other)
-        ShoppingUndo.undoAll([.compartment(moved)], in: store) // 지운 줄 — 아무 일 없음
-        #expect(store.item(id: moved.id) == nil)
+    @Test("칸 토스트는 버튼 없이 3초 (12-19 고침)")
+    func compartmentToastNoAction() {
+        #expect(Toast.displayDuration(hasAction: false, voiceOver: false) == .seconds(3))
     }
 }
