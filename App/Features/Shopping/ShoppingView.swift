@@ -386,8 +386,19 @@ struct ShoppingView: View {
 
     private func confirmPicker(_ id: UUID, _ choice: CompartmentPickerState.Choice) {
         pickerTarget = nil
-        guard let item = items.first(where: { $0.id == id }), let space = SpaceKey(rawValue: choice.group) else { return }
-        try? store.setCustomCompartment(item, space: space, compartment: choice.option)
+        guard let item = items.first(where: { $0.id == id }), let space = SpaceKey(rawValue: choice.group),
+              let change = try? store.setCustomCompartment(item, space: space, compartment: choice.option) else { return }
+        let name = compartmentName(choice.option, in: space)
+            ?? IngredientCatalog.bundled.space(space.rawValue)?.compartments.first { $0.key == choice.option }?.name
+            ?? choice.option
+        show(ShoppingToast(message: Self.compartmentMessage(space: spaceName(space), compartment: name,
+                                                            changed: change.wasAssigned),
+                           icon: .ds(.move), undo: [.compartment(change)]))
+    }
+
+    /// 칸 지정 · 변경 토스트 (결정 2026-12-19, 명세 3-7): 처음 정하면 "정했어요", 칸이 있었으면(앱 자동 칸 포함) "바꿨어요".
+    static func compartmentMessage(space: String, compartment: String, changed: Bool) -> String {
+        "\(space) \(compartment) 칸으로 \(changed ? "바꿨어요" : "정했어요")."
     }
 
     /// VoiceOver 분류 동작 이름: 비었으면 "분류 고르기", 골랐으면 "냉장, 분류 바꾸기".
@@ -1322,6 +1333,7 @@ enum ShoppingUndo: Equatable {
     case bought(UUID)
     case inserted(UUID)
     case tidied(ShoppingStore.TidyResult)
+    case compartment(ShoppingStore.CompartmentChange)
 
     @MainActor
     static func undoAll(_ changes: [ShoppingUndo], in store: ShoppingStore) {
@@ -1331,6 +1343,7 @@ enum ShoppingUndo: Equatable {
             case .bought(let id): if let item = store.item(id: id) { try? store.setBought(item, false) }
             case .inserted(let id): if let item = store.item(id: id) { _ = try? store.delete(item) }
             case .tidied(let result): try? store.undoTidy(result)
+            case .compartment(let change): try? store.undoCompartment(change)
             }
         }
     }

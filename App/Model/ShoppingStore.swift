@@ -221,13 +221,44 @@ struct ShoppingStore {
 
     /// `칸 고르기`로 고른 공간 · 칸을 이 줄에 저장해요 (카탈로그에 있는 칸만). 같은 값이면 그대로.
     /// 앱 재료 줄이 기본 칸(카탈로그)을 고르면 저장 값을 지워 기본으로 돌아가요 (결정 2026-12-15).
-    func setCustomCompartment(_ item: ShoppingItem, space: SpaceKey, compartment: String, at date: Date = .now) throws {
+    /// 바뀌었으면 실행취소용 `CompartmentChange`를 돌려줘요 (토스트, 결정 2026-12-19).
+    @discardableResult
+    func setCustomCompartment(_ item: ShoppingItem, space: SpaceKey, compartment: String,
+                              at date: Date = .now) throws -> CompartmentChange? {
         guard Self.canPickCompartment(item),
-              catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == compartment }) ?? false else { return }
+              catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == compartment }) ?? false else { return nil }
         let value = overrideValue(ingredientKey: item.ingredientKey, space: space, compartment: compartment)
-        guard item.customSpaceKey != value?.space.rawValue || item.customCompartmentKey != value?.compartment else { return }
-        item.customSpaceKey = value?.space.rawValue
-        item.customCompartmentKey = value?.compartment
+        guard item.customSpaceKey != value?.space.rawValue || item.customCompartmentKey != value?.compartment else { return nil }
+        let change = CompartmentChange(
+            id: item.id, ingredientKey: item.ingredientKey,
+            oldSpaceKey: item.customSpaceKey, oldCompartmentKey: item.customCompartmentKey,
+            newSpaceKey: value?.space.rawValue, newCompartmentKey: value?.compartment,
+            wasAssigned: Self.compartment(of: item, catalog: catalog) != nil)
+        item.customSpaceKey = change.newSpaceKey
+        item.customCompartmentKey = change.newCompartmentKey
+        item.updatedAt = date
+        try context.save()
+        return change
+    }
+
+    /// `칸 고르기` 한 번의 바꿈 — 토스트 `실행취소`로 전 값(빈 `분류` · 전 칸 · 앱 재료면 기본 칸)으로 돌려요.
+    struct CompartmentChange: Equatable, Sendable {
+        let id: UUID
+        let ingredientKey: String?
+        let oldSpaceKey: String?
+        let oldCompartmentKey: String?
+        let newSpaceKey: String?
+        let newCompartmentKey: String?
+        /// 바꾸기 전에도 칸이 있었는지(고른 칸 · 앱 자동 칸) — 토스트 "정했어요" / "바꿨어요".
+        let wasAssigned: Bool
+    }
+
+    /// `CompartmentChange` 되돌리기. 그 사이 줄이 지워졌거나 · 다른 재료로 고쳐졌거나 · 칸이 또 바뀌었으면 그대로 둬요.
+    func undoCompartment(_ change: CompartmentChange, at date: Date = .now) throws {
+        guard let item = item(id: change.id), !item.isStored, item.ingredientKey == change.ingredientKey,
+              item.customSpaceKey == change.newSpaceKey, item.customCompartmentKey == change.newCompartmentKey else { return }
+        item.customSpaceKey = change.oldSpaceKey
+        item.customCompartmentKey = change.oldCompartmentKey
         item.updatedAt = date
         try context.save()
     }
