@@ -178,12 +178,25 @@ struct ShoppingTidyDialogTests {
         #expect(state.isFinished)
     }
 
-    @Test("장 문구: 이/가 붙이기")
-    func questionMessage() {
-        #expect(ShoppingView.tidyQuestionMessage(name: "오렌지주스", from: "냉장 음료", to: "냉장 기타")
-                == "오렌지주스가 냉장 음료 칸에 있어요. 장보기에서 고른 냉장 기타 칸으로 옮길까요?")
-        #expect(ShoppingView.subjectParticle(after: "우유") == "가")
-        #expect(ShoppingView.subjectParticle(after: "당근") == "이")
-        #expect(ShoppingView.subjectParticle(after: "Tofu") == "이(가)")
+    @Test("문구: 제목은 모든 장 같음, 자리 글자 `공간>칸`, 라벨 · 버튼 (시안 1775:34266)")
+    func dialogCopy() {
+        #expect(ShoppingView.tidyTitle == "이 재료는 어디에 옮길까요?")
+        #expect(ShoppingView.tidyFromLabel == "원래 칸" && ShoppingView.tidyToLabel == "바꾼 칸")
+        #expect(ShoppingView.tidyMoveTitle == "바꾼 칸으로 옮기기" && ShoppingView.tidyKeepTitle == "원래 칸에 두기")
+        #expect(ShoppingView.tidyPlaceText(space: "냉장", compartment: "음료") == "냉장>음료")
+        #expect(ShoppingView.tidyPlaceText(space: "냉동", compartment: "밥, 면, 빵") == "냉동>밥, 면, 빵")
+    }
+
+    @Test("카드 값: 재료 이름 · 쪽 배지(하나면 숨김) · 원래 칸 → 바꾼 칸을 상태에서 바로")
+    func cardValues() throws {
+        let qs = questions(2)
+        var state = try #require(TidyDialogState(questions: qs))
+        #expect(state.card == .init(id: qs[0].id, name: "우유", page: "1/2",
+                                    from: .init(space: .fridge, compartment: "dairyEgg"),
+                                    to: .init(space: .freezer, compartment: "snacksIce")))
+        state.choose(.move)
+        #expect(state.card.id == qs[1].id && state.card.page == "2/2")
+        let single = try #require(TidyDialogState(questions: questions(1)))
+        #expect(single.card.page == nil)
     }
 }

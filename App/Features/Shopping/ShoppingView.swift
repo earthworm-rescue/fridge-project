@@ -871,39 +871,41 @@ struct ShoppingView: View {
                            undo: [.tidied(result)]))
     }
 
-    // MARK: 정리 얼럿 (결정 2026-12-19) — 화면은 기존 DS `Dialog` 임시 연결. 시안(Dialog 내용 Slot + `1/3`) 오면 값 맞춰요.
+    // MARK: 정리 얼럿 (결정 2026-12-19, 시안 `장보기/메인/재료입력완료_정리_칸확인` 1775:34266)
+    // 화면은 기존 DS `Dialog` 임시 연결 — Dialog에 Content Slot이 들어오면 회색 카드로 맞춰요. 문구는 여기 한 곳에.
 
+    /// 제목 — 모든 장에서 같아요.
+    static let tidyTitle = "이 재료는 어디에 옮길까요?"
+    static let tidyFromLabel = "원래 칸"
+    static let tidyToLabel = "바꾼 칸"
     static let tidyMoveTitle = "바꾼 칸으로 옮기기"
     static let tidyKeepTitle = "원래 칸에 두기"
 
-    /// 장 문구 예: "오렌지주스가 냉장 음료 칸에 있어요. 장보기에서 고른 냉장 기타 칸으로 옮길까요?"
-    static func tidyQuestionMessage(name: String, from: String, to: String) -> String {
-        "\(name)\(subjectParticle(after: name)) \(from) 칸에 있어요. 장보기에서 고른 \(to) 칸으로 옮길까요?"
+    /// 카드의 자리 글자 `공간>칸` (예: `냉장>음료`).
+    static func tidyPlaceText(space: String, compartment: String) -> String {
+        "\(space)>\(compartment)"
     }
 
-    /// 이/가: 마지막 글자에 받침이 있으면 "이", 없으면 "가". 한글이 아니면 "이(가)".
-    static func subjectParticle(after word: String) -> String {
-        guard let scalar = word.trimmingCharacters(in: .whitespaces).unicodeScalars.last,
-              (0xAC00...0xD7A3).contains(scalar.value) else { return "이(가)" }
-        return (scalar.value - 0xAC00) % 28 == 0 ? "가" : "이"
+    /// 임시 문구 (카드 자리가 생기기 전): 제목 + "오렌지주스  냉장>음료 → 냉장>기타".
+    static func tidyTemporaryMessage(name: String, from: String, to: String) -> String {
+        "\(tidyTitle)\n\(name)  \(from) → \(to)"
     }
 
-    private func placeName(_ place: ShoppingStore.TidyQuestion.Place) -> String {
+    private func placeText(_ place: ShoppingStore.TidyQuestion.Place) -> String {
         let compartment = compartmentName(place.compartment, in: place.space)
             ?? IngredientCatalog.bundled.space(place.space.rawValue)?.compartments.first { $0.key == place.compartment }?.name
             ?? place.compartment
-        return "\(spaceName(place.space)) \(compartment)"
+        return Self.tidyPlaceText(space: spaceName(place.space), compartment: compartment)
     }
 
     private func tidyDialogView(_ state: TidyDialogState) -> some View {
-        let question = state.current
-        return Dialog(message: Self.tidyQuestionMessage(name: question.name, from: placeName(question.from),
-                                                        to: placeName(question.to)),
+        let card = state.card
+        return Dialog(message: Self.tidyTemporaryMessage(name: card.name, from: placeText(card.from), to: placeText(card.to)),
                       primaryTitle: Self.tidyMoveTitle, secondaryTitle: Self.tidyKeepTitle,
                       onPrimary: { chooseTidy(.move) }, onSecondary: { chooseTidy(.keep) })
             .overlay(alignment: .top) {
                 // 쪽 표시 `1/3` — 임시 자리 (시안 전).
-                if let page = state.pageText {
+                if let page = card.page {
                     Text(page)
                         .dsFont(DSFont.caption)
                         .foregroundStyle(DSColor.Text.tertiary)
@@ -911,7 +913,7 @@ struct ShoppingView: View {
                         .accessibilityLabel("\(state.questions.count)개 중 \(state.index + 1)번째")
                 }
             }
-            .id(question.id)
+            .id(card.id)
             .gesture(DragGesture(minimumDistance: 20).onEnded { value in
                 if value.translation.width > 60, abs(value.translation.height) < value.translation.width { tidyGoBack() }
             })

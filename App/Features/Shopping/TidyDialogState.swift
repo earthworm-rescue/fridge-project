@@ -17,6 +17,20 @@ struct TidyDialogState: Equatable, Identifiable {
 
     var current: ShoppingStore.TidyQuestion { questions[index] }
 
+    /// 지금 장의 회색 카드 값 (시안 1775:34266): 재료 이름 · 쪽 배지 · 원래 칸 → 바꾼 칸. 표시 이름은 화면이 `공간>칸`으로 붙여요.
+    struct Card: Equatable {
+        let id: UUID
+        let name: String
+        /// 쪽 배지 `1/3` — 재료가 하나뿐이면 nil(숨김).
+        let page: String?
+        let from: ShoppingStore.TidyQuestion.Place
+        let to: ShoppingStore.TidyQuestion.Place
+    }
+
+    var card: Card {
+        Card(id: current.id, name: current.name, page: pageText, from: current.from, to: current.to)
+    }
+
     /// 쪽 표시 `1/3` — 재료가 하나뿐이면 nil(숨김).
     var pageText: String? {
         questions.count > 1 ? "\(index + 1)/\(questions.count)" : nil
