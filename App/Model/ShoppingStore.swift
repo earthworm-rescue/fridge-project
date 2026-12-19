@@ -60,14 +60,40 @@ struct ShoppingStore {
         }
     }
 
-    /// 줄의 분류(공간): 앱 재료면 카탈로그 공간, 아니면 칸 고르기로 정한 공간, 둘 다 없으면 nil.
+    /// 줄의 분류(공간): 칸 고르기로 정한 칸이 있으면 그 공간, 아니면 앱 재료의 카탈로그 공간, 둘 다 없으면 nil.
     static func space(of item: ShoppingItem, catalog: IngredientCatalog = .bundled) -> SpaceKey? {
-        ShoppingRules.space(of: item.ingredientKey, in: catalog) ?? item.customSpace
+        item.customSpace ?? ShoppingRules.space(of: item.ingredientKey, in: catalog)
     }
 
-    /// 분류 칸을 눌러 `칸 고르기` 시트를 띄울 수 있는 줄: 이름 있고 · 앱에 없고 · 안 넣은 줄 (결정 2026-12-14 ①).
+    /// 줄의 칸 (`정리` 때 넣는 곳 · 칸 고르기의 `현재칸`): 정한 칸, 없으면 앱 재료의 카탈로그 기본 칸, 둘 다 없으면 nil.
+    static func compartment(of item: ShoppingItem,
+                            catalog: IngredientCatalog = .bundled) -> (space: SpaceKey, compartment: String)? {
+        if let space = item.customSpace, let compartment = item.customCompartmentKey { return (space, compartment) }
+        return item.ingredientKey.flatMap { homeCompartment(of: $0, catalog: catalog) }
+    }
+
+    /// 앱 재료의 카탈로그 기본 공간 · 칸.
+    static func homeCompartment(of ingredientKey: String,
+                                catalog: IngredientCatalog = .bundled) -> (space: SpaceKey, compartment: String)? {
+        guard let ingredient = catalog.ingredient(forKey: ingredientKey),
+              let space = SpaceKey(rawValue: ingredient.space) else { return nil }
+        return (space, ingredient.compartment)
+    }
+
+    /// 분류 칸을 눌러 `칸 고르기` 시트를 띄울 수 있는 줄: 이름 있고 · 안 넣은 줄 (결정 2026-12-14 ①,
+    /// 앱 재료 줄도 2026-12-15 "원래 있던 카테고리들도 칸 옮기기 기능 있어도 될 것 같은데").
     static func canPickCompartment(_ item: ShoppingItem) -> Bool {
-        counts(item) && item.ingredientKey == nil && !item.isStored
+        counts(item) && !item.isStored
+    }
+
+    /// 줄에 남길 칸: 카탈로그에 있는 칸이고, 앱 재료면 기본 칸과 다를 때만 (기본 칸이면 nil = 기본).
+    private func overrideValue(ingredientKey: String?, space: SpaceKey?,
+                               compartment: String?) -> (space: SpaceKey, compartment: String)? {
+        guard let space, let compartment,
+              catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == compartment }) ?? false else { return nil }
+        if let ingredientKey, let home = Self.homeCompartment(of: ingredientKey, catalog: catalog),
+           home.space == space, home.compartment == compartment { return nil }
+        return (space, compartment)
     }
 
     /// 저장할 재료 키 (4-2): 추천 목록에서 고른 키가 있고 이름이 그 재료 이름 그대로면 그 키,
@@ -158,9 +184,12 @@ struct ShoppingStore {
         }
         let key = Self.resolvedKey(name: name, picked: pickedKey, catalog: catalog)
         guard name != item.name || key != item.ingredientKey else { return }
+        let keyChanged = key != item.ingredientKey
         item.name = name
         item.ingredientKey = key
-        if key != nil || name.isEmpty { // 앱 재료로 맞춰졌거나 글자를 다 지움 → 고른 칸은 지워요
+        // 다른 재료가 됐거나(앱 재료로 맞춰짐 · 다른 앱 재료 · 앱 재료가 모르는 이름) 글자를 다 지움 → 정한 칸은 지워요.
+        // 모르는 이름끼리 고친 줄은 그대로 (수기 재료 규칙 12-15).
+        if keyChanged || name.isEmpty {
             item.customSpaceKey = nil
             item.customCompartmentKey = nil
         }
@@ -190,15 +219,28 @@ struct ShoppingStore {
         try context.save()
     }
 
-    /// `칸 고르기`로 고른 공간 · 칸을 저장해요 (앱에 없는 재료 줄만, 카탈로그에 있는 칸만). 같은 값이면 그대로.
-    func setCustomCompartment(_ item: ShoppingItem, space: SpaceKey, compartment: String, at date: Date = .now) throws {
+    /// `칸 고르기`로 고른 공간 · 칸을 이 줄에 저장해요 (카탈로그에 있는 칸만). 같은 값이면 그대로.
+    /// 앱 재료 줄이 기본 칸(카탈로그)을 고르면 저장 값을 지워 기본으로 돌아가요 (결정 2026-12-15).
+    /// 바뀌었으면 토스트 문구용 결과를 돌려줘요 (결정 2026-12-19): 전에 칸이 없었으면 `.assigned`, 있었으면(앱 자동 칸 포함) `.changed`.
+    @discardableResult
+    func setCustomCompartment(_ item: ShoppingItem, space: SpaceKey, compartment: String,
+                              at date: Date = .now) throws -> CompartmentResult? {
         guard Self.canPickCompartment(item),
-              catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == compartment }) ?? false else { return }
-        guard item.customSpaceKey != space.rawValue || item.customCompartmentKey != compartment else { return }
-        item.customSpaceKey = space.rawValue
-        item.customCompartmentKey = compartment
+              catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == compartment }) ?? false else { return nil }
+        let value = overrideValue(ingredientKey: item.ingredientKey, space: space, compartment: compartment)
+        guard item.customSpaceKey != value?.space.rawValue || item.customCompartmentKey != value?.compartment else { return nil }
+        let result: CompartmentResult = Self.compartment(of: item, catalog: catalog) == nil ? .assigned : .changed
+        item.customSpaceKey = value?.space.rawValue
+        item.customCompartmentKey = value?.compartment
         item.updatedAt = date
         try context.save()
+        return result
+    }
+
+    /// `칸 고르기` 결과 — 토스트 "정했어요"(빈 `분류` → 칸) / "바꿨어요"(칸 → 다른 칸).
+    enum CompartmentResult: Equatable, Sendable {
+        case assigned
+        case changed
     }
 
     /// 그 주의 빈 줄(이름 없음)을 모두 지워요 — 키보드를 닫을 때 (결정 2026-12-14 "추천대로": 글자를 다 지운 줄은
@@ -282,7 +324,7 @@ struct ShoppingStore {
 
     /// 내 주방 `다 썼어요` → `장보기 목록에 추가하고 삭제` (결정 ⑦): 이번 주 장에 안 그은 같은 재료가 있으면 그대로,
     /// 없으면 맨 아래에 한 줄. 99개가 차 있으면 넣지 않아요 (임시). 저장은 부르는 쪽이 해요.
-    /// 앱에 없는 재료면 놓여 있던 공간 · 칸(`customSpaceKey` · `customCompartmentKey`)을 줄에 남겨요.
+    /// 놓여 있던 공간 · 칸을 줄의 칸으로 남겨요 — 앱에 없는 재료는 늘, 앱 재료는 기본 칸과 다를 때만(다시 `정리`하면 같은 칸).
     func insertFromKitchen(ingredientKey: String?, name: String, customSpaceKey: String? = nil,
                            customCompartmentKey: String? = nil, at date: Date = .now) {
         let list = items(inWeekOf: date)
@@ -293,10 +335,10 @@ struct ShoppingStore {
                                 weekKey: weekKey(for: date),
                                 weekStart: MealWeek.start(of: date, calendar: calendar),
                                 order: (list.map(\.order).max() ?? -1) + 1)
-        if ingredientKey == nil, let space = customSpaceKey.flatMap(SpaceKey.init(rawValue:)), let customCompartmentKey,
-           catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == customCompartmentKey }) ?? false {
-            item.customSpaceKey = space.rawValue
-            item.customCompartmentKey = customCompartmentKey
+        if let value = overrideValue(ingredientKey: ingredientKey, space: customSpaceKey.flatMap(SpaceKey.init(rawValue:)),
+                                     compartment: customCompartmentKey) {
+            item.customSpaceKey = value.space.rawValue
+            item.customCompartmentKey = value.compartment
         }
         context.insert(item)
     }
@@ -320,25 +362,20 @@ struct ShoppingStore {
 
     /// 이번 주 장의 그었고 · 안 넣었고 · 분류 있는 줄을 내 주방에 넣어요. 묻지 않아요.
     /// 그 공간에 같은 재료가 있으면 양을 100으로 (양념이면 그대로).
-    /// 앱에 없는 재료(칸 고르기로 정한 줄)는 고른 공간 · 칸에 이름으로 넣어요 (`KitchenInventory.addCustom`) — 같은 공간에 같은 이름이 있으면 양만 채워요.
+    /// 넣는 칸은 줄의 칸(`compartment(of:)`): 칸 고르기로 정한 칸, 없으면 앱 재료의 기본 칸.
+    /// 앱에 없는 재료는 그 칸에 이름으로 넣어요 (`KitchenInventory.addCustom`) — 같은 공간에 같은 이름이 있으면 양만 채워요.
     @discardableResult
     func tidy(at date: Date = .now) throws -> TidyResult {
         let inventory = KitchenInventory(context: context, catalog: catalog)
         var changes: [TidyResult.Change] = []
         for item in items(inWeekOf: date) where item.isBought && !item.isStored && Self.counts(item) {
-            let target: (space: SpaceKey, compartment: String)
+            guard let home = Self.compartment(of: item, catalog: catalog) else { continue }
             let existing: OwnedItem?
             if let key = item.ingredientKey {
-                guard let home = inventory.home(of: key) else { continue }
-                target = home
                 existing = inventory.items(in: home.space).first(where: { $0.ingredientKey == key })
-            } else if let space = item.customSpace, let compartment = item.customCompartmentKey {
-                target = (space, compartment)
-                existing = inventory.customItem(named: item.name, in: space)
             } else {
-                continue
+                existing = inventory.customItem(named: item.name, in: home.space)
             }
-            let home = target
             if let existing {
                 let previous = existing.amountPercent
                 let previousUpdatedAt = existing.updatedAt

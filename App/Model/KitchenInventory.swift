@@ -164,11 +164,10 @@ struct KitchenInventory {
     /// 이번 주 장에 **안 그은** 같은 재료가 이미 있으면 그대로, 없으면 맨 아래에 새 줄 (결정 2026-12-13 ⑦, `ShoppingStore.insertFromKitchen`).
     /// 실행취소는 없어요 (임시, Figma `1116:49102`).
     func moveToShoppingList(_ item: OwnedItem, at date: Date = .now) throws {
-        // 앱에 없는 재료는 놓여 있던 공간 · 칸을 장보기 줄의 칸 고르기 값으로 돌려줘요 (다시 `정리`하면 같은 칸으로).
-        let custom = item.ingredientKey == nil ? (space: item.spaceKey, compartment: item.compartmentKey) : nil
+        // 놓여 있던 공간 · 칸을 장보기 줄의 칸으로 돌려줘요 (다시 `정리`하면 같은 칸으로). 앱 재료가 기본 칸에 있었으면 남기지 않아요.
         ShoppingStore(context: context, catalog: catalog)
             .insertFromKitchen(ingredientKey: item.ingredientKey, name: item.displayName,
-                               customSpaceKey: custom?.space, customCompartmentKey: custom?.compartment, at: date)
+                               customSpaceKey: item.spaceKey, customCompartmentKey: item.compartmentKey, at: date)
         context.delete(item)
         try context.save()
     }
