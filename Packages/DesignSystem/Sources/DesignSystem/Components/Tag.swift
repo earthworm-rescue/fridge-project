@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// `Tag` (Figma `1058:1835`) — 요일 · 끼니 태그.
-/// `Style=Neutral` `1058:1801`: 바탕 `bg/subtle`, 둥근 끝, 안쪽 좌우 8 · 위아래 4, 아이콘(12, 선택) · 글자 간격 2,
+/// `Style=Neutral` `1058:1801`: 바탕 `primitive/black-8`, 둥근 끝, 안쪽 좌우 8 · 위아래 4, 아이콘(12, 선택) · 글자 간격 2,
 /// 글자 `Round/Caption` `text/secondary`.
 /// `Style=Accent`(분홍, 요리 종류)는 아직 쓰는 화면이 없어 만들지 않았어요 (쓸 때 `Style`에 더해요).
 public struct Tag: View {
@@ -32,7 +32,7 @@ public struct Tag: View {
         }
         .padding(.horizontal, DSSpacing.s2)
         .padding(.vertical, DSSpacing.s1)
-        .background(Capsule().fill(DSColor.Background.subtle))
+        .background(Capsule().fill(DSColor.Primitive.black8))
         .fixedSize()
     }
 }

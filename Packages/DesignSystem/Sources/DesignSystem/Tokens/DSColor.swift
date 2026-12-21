@@ -107,6 +107,7 @@ public enum DSColor {
         public static let brown700 = Color(hex: 0x673022)  // primitive/brown/700
         public static let brown800 = Color(hex: 0x472218)  // primitive/brown/800
         public static let brown900 = Color(hex: 0x2A130D)  // primitive/brown/900
+        public static let black8 = Color(hex: 0x000000, opacity: 0.08)  // primitive/black-8
         public static let black12 = Color(hex: 0x000000, opacity: 0.12)  // primitive/black-12
         public static let black20 = Color(hex: 0x000000, opacity: 0.2)  // primitive/black-20
         public static let black50 = Color(hex: 0x000000, opacity: 0.5)  // primitive/black-50
