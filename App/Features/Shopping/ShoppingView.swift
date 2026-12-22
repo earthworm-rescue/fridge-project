@@ -181,8 +181,8 @@ struct ShoppingView: View {
                                    onCancel: { pickerTarget = nil })
                 .appTextSizeLimit()
         }
-        // 바깥 눌러 닫기 없음 (결정 2026-12-19) — 마지막 장까지 골라야 닫혀요.
-        .dsDialog(item: $tidyDialog, onDismiss: {}) { state in tidyDialogView(state) }
+        // 어두운 곳 누르기 · VoiceOver 닫기로 중간에 닫을 수 있어요 (결정 2026-12-22, 12-19 "바깥 눌러 닫기 없음"을 바꿈) — `dismissTidy`.
+        .dsDialog(item: $tidyDialog, onDismiss: dismissTidy) { state in tidyDialogView(state) }
         .onAppear {
             store.migrateLegacy()
             Self.clearLeftoverBlankRows(store: store, now: now, editing: editing != nil)
@@ -865,8 +865,8 @@ struct ShoppingView: View {
         finishTidy(answers: [:])
     }
 
-    private func finishTidy(answers: [UUID: ShoppingStore.TidyChoice]) {
-        guard let result = try? store.tidy(answers: answers), result.count > 0 else { return }
+    private func finishTidy(answers: [UUID: ShoppingStore.TidyChoice], skipUnanswered: Bool = false) {
+        guard let result = try? store.tidy(answers: answers, skipUnanswered: skipUnanswered), result.count > 0 else { return }
         show(ShoppingToast(message: Self.tidyMessage(count: result.count), icon: .ds(.checkCircle),
                            undo: [.tidied(result)]))
     }
@@ -936,6 +936,15 @@ struct ShoppingView: View {
         } else {
             tidyDialog = state
         }
+    }
+
+    /// 정리 얼럿을 중간에 닫기 — 어두운 곳 누르기 · VoiceOver 닫기 (결정 2026-12-22, 사용자 "벌써 정리 한 건 반영 하게끔"
+    /// + 답 안 한 장은 "장보기에 남기기"). 답한 장 · 묻지 않는 줄은 정리하고 토스트(실행취소 포함)는 끝까지 고른 때와 같아요.
+    /// 답 안 한 줄은 장보기에 남고, 다음 `정리` 때 그 줄만 1쪽부터 다시 물어요.
+    private func dismissTidy() {
+        guard let state = tidyDialog else { return }
+        tidyDialog = nil
+        finishTidy(answers: state.answers, skipUnanswered: true)
     }
 
     private func tidyGoBack() {

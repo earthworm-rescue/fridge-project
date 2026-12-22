@@ -442,8 +442,11 @@ struct ShoppingStore {
     /// - 칸을 정한 줄: 같은 칸에 있으면 양만, 다른 칸에 있으면 답대로 — `.move`는 그 재료를 고른 칸으로 옮기고 양 100
     ///   (양념 공간이면 nil, `addedAt` 그대로), `.keep`(답이 없을 때도)은 원래 칸에서 양만 채워요. 없으면 고른 칸에 새로.
     /// 앱에 없는 재료는 이름으로 넣어요 (`KitchenInventory.addCustom`).
+    /// - `skipUnanswered`: 정리 얼럿을 중간에 닫았을 때(결정 2026-12-22) — 답한 장과 묻지 않는 줄은 정리하고,
+    ///   아직 답하지 않은 묻는 줄은 넣지 않고 장보기에 남겨요. 다음 `정리` 때 그 줄만 다시 물어요.
     @discardableResult
-    func tidy(answers: [UUID: TidyChoice] = [:], at date: Date = .now) throws -> TidyResult {
+    func tidy(answers: [UUID: TidyChoice] = [:], skipUnanswered: Bool = false,
+              at date: Date = .now) throws -> TidyResult {
         let inventory = KitchenInventory(context: context, catalog: catalog)
         var changes: [TidyResult.Change] = []
         for item in tidyTargets(at: date) {
@@ -452,6 +455,7 @@ struct ShoppingStore {
             case .fill(let existing):
                 changes.append(fill(existing, for: item, at: date))
             case .ask(let question, let existing):
+                if skipUnanswered, answers[item.id] == nil { continue }
                 if answers[item.id] == .move {
                     let change = TidyResult.Change(
                         itemID: item.id, createdOwnedID: nil, filledOwnedID: existing.id,

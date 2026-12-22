@@ -92,7 +92,9 @@ public extension Dialog where Content == EmptyView {
     }
 }
 
-/// 화면 전체를 어둡게 덮고 화면 전체(안전 영역 무시)의 가운데에 `Dialog`를 띄워요. 어두운 곳을 누르면 `onDismiss`.
+/// 화면 전체를 어둡게 덮고 화면 전체(안전 영역 무시)의 가운데에 `Dialog`를 띄워요. 어두운 곳을 누르면 `onDismiss`
+/// — 버튼 동작은 실행하지 않고 닫기만 해요 (결정 2026-12-22). 창 안을 누르면 닫히지 않아요.
+/// VoiceOver 닫기 동작(escape)도 `onDismiss` — 어두운 곳과 창 둘 다에 붙어 있어요.
 /// 뒤 어둡게는 Figma `bg/dim` (검정 50%) = `DSColor.Background.dim`.
 /// 시트 안에서 띄우면 시트 위 띠까지 덮지 못해요 — 그땐 `dsDialog(item:onDismiss:content:)`를 써요.
 public struct DialogOverlay<Content: View>: View {
@@ -110,8 +112,12 @@ public struct DialogOverlay<Content: View>: View {
                 .onTapGesture(perform: onDismiss)
                 .accessibilityLabel("닫기")
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default, onDismiss) // 누르기와 같은 닫기 (`onTapGesture`만으로는 접근성 누르기가 안 돼요)
                 .accessibilityAction(.escape, onDismiss)
             content
+                // VoiceOver 두 손가락 Z 문지르기: 초점이 창 안 버튼에 있을 때도 닫혀요. 창(`Dialog`)이 `isModal`이라
+                // 초점이 어두운 곳으로 못 가서, 어두운 곳에만 붙이면 창 안에서는 받을 곳이 없어요.
+                .accessibilityAction(.escape, onDismiss)
         }
         // Figma는 창을 화면 전체(상태 막대 포함) 가운데에 놓아요 — 어둡게도 창 자리도 안전 영역을 무시해요.
         .ignoresSafeArea()
