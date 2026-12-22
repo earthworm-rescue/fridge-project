@@ -98,10 +98,12 @@ struct CompartmentDetailView: View {
                        isSelected: item.id == selectedID) {
             withAnimation(.snappy(duration: 0.2)) { selectedID = item.id }
         } illustration: {
+            // 앱에 없는 재료는 Etc 그림 — 다른 재료처럼 긴 변 52 → 52×26 (결정 2026-12-22).
             IngredientIllustration(
-                name: item.displayName, assetName: item.ingredientKey,
-                cell: ShelfCellSize(width: item.ingredient?.cellWidth ?? 1,
-                                    height: item.ingredient?.cellHeight ?? 1),
+                name: item.displayName,
+                assetName: item.ingredient == nil ? IngredientCatalog.Unknown.assetName : item.ingredientKey,
+                cell: ShelfCellSize(width: item.ingredient?.cellWidth ?? IngredientCatalog.Unknown.cellWidth,
+                                    height: item.ingredient?.cellHeight ?? IngredientCatalog.Unknown.cellHeight),
                 fitSide: IngredientItem<EmptyView>.illustrationSide)
         }
     }

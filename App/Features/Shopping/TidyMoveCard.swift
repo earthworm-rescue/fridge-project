@@ -21,6 +21,10 @@ struct TidyMoveCard<Illustration: View>: View {
     static var illustrationSide: CGFloat { DSSize.s8 }
     /// 화살표 동그라미 24 = 아이콘 16 + 사방 4 (`Size/4` + `Spacing/1`), 모서리 12.
     static var arrowIconSide: CGFloat { DSSize.s4 }
+    /// 화살표 동그라미 지름 24 (`Size/6`) = 아이콘 16 + 사방 4.
+    static var arrowSide: CGFloat { DSSize.s6 }
+    /// 원래 칸 · 바꾼 칸 세로 맞춤.
+    static var columnAlignment: VerticalAlignment { .top }
 
     var body: some View {
         VStack(spacing: DSSpacing.s4) {
@@ -32,13 +36,18 @@ struct TidyMoveCard<Illustration: View>: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            HStack(spacing: 0) {
+            // 두 칸은 위쪽 맞춤 (사용자 2026-12-22 "두 칸 위쪽 맞춤") — 한쪽 이름만 두 줄이어도 라벨 높이가 같아요.
+            // 화살표는 지금처럼 줄 높이의 세로 가운데.
+            // 칸 사이 24 = 화살표 동그라미 자리, 화살표는 겹쳐서 가운데.
+            HStack(alignment: Self.columnAlignment, spacing: Self.arrowSide) {
                 place(label: ShoppingView.tidyFromLabel, value: from)
+                place(label: ShoppingView.tidyToLabel, value: to)
+            }
+            .overlay {
                 DSIcon.arrow.view(side: Self.arrowIconSide)
                     .foregroundStyle(DSColor.Icon.inverse)
                     .padding(DSSpacing.s1)
                     .background(Circle().fill(DSColor.Background.inverseStrong))
-                place(label: ShoppingView.tidyToLabel, value: to)
             }
             if !dots.isEmpty {
                 TidyPageDotsView(dots: dots)

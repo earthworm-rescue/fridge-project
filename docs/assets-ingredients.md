@@ -77,4 +77,4 @@ Figma 파일은 **읽기만** 해요.
 ## 앱에 없는 재료 그림 `etc` (2026-12-22, 사용자 결정 (가))
 
 - Figma `Illust/Ingredient/Etc` `1791:34798` (36×18)을 MCP `download_assets` PDF 그대로 `Assets/Ingredients/etc.pdf`에 두고, `tools/export_ingredients.py`의 `EXTRAS`(재료 목록 밖 그림, cell 1.5 × 0.75)가 `Ingredients/etc` · `Card/etc` PNG를 만들어요. `Data/ingredients.json`은 바꾸지 않아요.
-- 코드: `IngredientCatalog.Unknown`. 지금 쓰는 곳은 장보기 정리 얼럿 카드(32×16)뿐이에요. 선반 · 칸 상세의 글자 상자는 Figma에 Etc 크기가 없어 사용자 답 대기.
+- 코드: `IngredientCatalog.Unknown`. 쓰는 곳(사용자 결정 2026-12-22): 장보기 정리 얼럿 카드 32×16 · 칸 상세 카드 52×26(긴 변 52, 가운데) · 선반 24×12(배치 칸은 1×1 그대로, 그림은 칸 아래 — 선반 바닥 정렬 규칙). 선반은 36×18 PNG를 줄여 그려요.
