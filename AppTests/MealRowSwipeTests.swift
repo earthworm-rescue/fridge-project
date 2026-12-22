@@ -88,9 +88,10 @@ struct MealRowSwipeTests {
 @MainActor
 @Suite("Meal row name wrap")
 struct MealRowNameWrapTests {
-    @Test("목록 아래 빈 곳 계산: 두 줄 이름은 28 더, 한 줄 · 빈 줄은 그대로")
+    @Test("목록 아래 빈 곳 계산: 두 줄 이름 · 내려간 태그는 공책 줄 하나(44)씩 더, 한 줄 · 빈 줄은 그대로")
     func wrappedExtraHeight() {
         #expect(MealPlanView.wrappedExtraHeight(["치킨샌드위치", "", "김치치즈밥"]) == 0)
-        #expect(MealPlanView.wrappedExtraHeight(["소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", "카레"]) == 28)
+        #expect(MealPlanView.wrappedExtraHeight(["소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", "카레"]) == 44)
+        #expect(MealPlanView.wrappedExtraHeight(["소불고기 버섯 전골과 부드러운 계란찜 한 상 차림"], tagDrops: 1) == 88)
     }
 }

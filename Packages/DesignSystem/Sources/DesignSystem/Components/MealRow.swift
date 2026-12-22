@@ -3,9 +3,11 @@ import UIKit
 
 /// `List Row/Meal` (Figma `1059:1888`) — 식단표 한 줄.
 /// 요리 이름(`Round/Body Large` 18/28, `text/primary`) + 간격 8 + 태그 Slot(`Show tag`, 보통 `Tag` Neutral 요일).
-/// 이름은 '…'로 줄이지 않고 **줄바꿈**해요 (결정 2026-12-22): `Name` 최대 너비 280, 줄 높이 28씩 행이 늘어나요(위쪽 맞춤).
+/// 이름은 '…'로 줄이지 않고 **줄바꿈**해요 (결정 2026-12-22): `Name` 최대 너비 280, 행은 위쪽 맞춤이고 내용만큼 늘어나요.
+/// 줄 간격 `linePitch`: 기본은 줄 높이 28(줄이 붙어서), 공책 화면은 공책 줄 간격 44를 줘서 둘째 줄도 다음 공책 줄에 와요
+/// (사용자 결정 2026-12-22 "추천대로") → 행 높이 = (줄 수 − 1) × 44 + 28.
 /// 태그는 마지막 줄 글자 바로 뒤 8에 붙고, 그 줄 세로 가운데(기본 글자 크기에서 줄 위 2 — Figma 태그 묶음 위 여백 2)에 와요
-/// (Figma 시안 `1842:36356`). 한 줄이면 전과 같은 모양이에요.
+/// (Figma 시안 `1842:36356`). 마지막 줄 뒤에 안 들어가면 다음 줄(한 `linePitch` 아래) 맨 앞으로 내려가요. 한 줄이면 전과 같은 모양이에요.
 /// 다 만든 줄은 이름 위에 `HandDrawnStroke` Strike를 **줄마다** 그 줄 글자 폭만큼 얹어요 (Figma `657:22242` `Pencil Strike`:
 /// 줄 왼쪽 끝에서 시작, 줄 위에서 10 → 선 가운데가 줄 가운데보다 2 위).
 public struct MealRow<TagContent: View>: View {
@@ -21,6 +23,8 @@ public struct MealRow<TagContent: View>: View {
     let name: String
     let strikeSeed: Int?
     let onNameFrame: ((CGRect) -> Void)?
+    let onLineFrame: ((MealRowLineFrame) -> Void)?
+    let linePitch: CGFloat?
     let erasure: MealRowErasure?
     let tag: TagContent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -28,12 +32,17 @@ public struct MealRow<TagContent: View>: View {
     /// - Parameters:
     ///   - strikeSeed: 다 만든 줄이면 선 모양 값(`strokeSeed`), 아니면 `nil`.
     ///   - onNameFrame: 이름 글자(여러 줄이면 모든 줄을 감싼 네모)가 화면(`.global`)에서 차지하는 자리 (연필 · 지우개 판정용).
+    ///   - onLineFrame: 글자 줄마다 화면(`.global`)에서 차지하는 자리 (줄마다 따로 판정할 때).
+    ///   - linePitch: 줄 위 끝 사이 간격. `nil`이면 줄 높이(28). 공책 화면은 공책 줄 간격 44.
     ///   - erasure: 지우개가 지나간 자리 — 이름 글자 · 긋기 선을 그 길만큼 지워 보여요 (태그는 그대로).
-    public init(_ name: String, strikeSeed: Int? = nil, onNameFrame: ((CGRect) -> Void)? = nil,
+    public init(_ name: String, strikeSeed: Int? = nil, linePitch: CGFloat? = nil,
+                onNameFrame: ((CGRect) -> Void)? = nil, onLineFrame: ((MealRowLineFrame) -> Void)? = nil,
                 erasure: MealRowErasure? = nil, @ViewBuilder tag: () -> TagContent) {
         self.name = name
         self.strikeSeed = strikeSeed
+        self.linePitch = linePitch
         self.onNameFrame = onNameFrame
+        self.onLineFrame = onLineFrame
         self.erasure = erasure
         self.tag = tag()
     }
@@ -41,10 +50,14 @@ public struct MealRow<TagContent: View>: View {
     public var body: some View {
         let lines = MealNameLines.lines(name, dynamicTypeSize: dynamicTypeSize)
         let lineHeight = DSFont.bodyLarge.lineMetrics(for: dynamicTypeSize).lineHeight
-        MealRowLayout(lineHeight: lineHeight, gap: Self.tagGap) {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+        let pitch = max(linePitch ?? lineHeight, lineHeight)
+        MealRowLayout(lineHeight: lineHeight, pitch: pitch, gap: Self.tagGap) {
+            VStack(alignment: .leading, spacing: pitch - lineHeight) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
                     lineText(line)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            onLineFrame?(MealRowLineFrame(index: index, count: lines.count, frame: $0))
+                        }
                         .overlay(alignment: .topLeading) {
                             if let strikeSeed {
                                 HandDrawnStroke(.strike(seed: strikeSeed))
@@ -118,10 +131,21 @@ public enum MealNameLines {
     }
 }
 
+/// `MealRow` 글자 줄 하나의 자리 (`onLineFrame`).
+public struct MealRowLineFrame: Equatable, Sendable {
+    /// 몇 번째 줄 (0부터).
+    public let index: Int
+    /// 이름 줄 수.
+    public let count: Int
+    /// 화면(`.global`) 자리 — 그 줄 글자 폭 × 줄 높이.
+    public let frame: CGRect
+}
+
 /// `MealRow` 배치: 이름 묶음(줄들) · 마지막 줄 폭 재기(보이지 않음) · 태그.
-/// 태그는 마지막 줄 끝 + 8, 그 줄 세로 가운데. 행 폭에 안 들어가면 다음 줄 맨 앞으로 내려가요 (행이 한 줄 늘어요).
+/// 태그는 마지막 줄 끝 + 8, 그 줄 세로 가운데. 행 폭에 안 들어가면 다음 줄(한 `pitch` 아래) 맨 앞으로 내려가요 (행이 한 줄 늘어요).
 struct MealRowLayout: Layout {
     let lineHeight: CGFloat
+    var pitch: CGFloat? = nil
     let gap: CGFloat
 
     struct Placement: Equatable {
@@ -131,7 +155,7 @@ struct MealRowLayout: Layout {
 
     /// 순수 계산 (테스트용). `nameSize`: 이름 묶음, `lastLineWidth`: 마지막 줄 글자 폭, `tagSize`: 태그 (없으면 nil).
     static func place(width: CGFloat?, nameSize: CGSize, lastLineWidth: CGFloat, tagSize: CGSize?,
-                      lineHeight: CGFloat, gap: CGFloat) -> Placement {
+                      lineHeight: CGFloat, pitch: CGFloat? = nil, gap: CGFloat) -> Placement {
         let nameHeight = max(nameSize.height, lineHeight)
         guard let tagSize else {
             return Placement(tag: .zero, size: CGSize(width: width ?? nameSize.width, height: nameHeight))
@@ -141,7 +165,7 @@ struct MealRowLayout: Layout {
         var top = lastTop
         if let width, x + tagSize.width > width {
             x = 0
-            top = nameHeight
+            top = lastTop + max(pitch ?? lineHeight, lineHeight)
         }
         let tag = CGPoint(x: x, y: top + (lineHeight - tagSize.height) / 2)
         let height = max(nameHeight, top + lineHeight)
@@ -154,7 +178,7 @@ struct MealRowLayout: Layout {
         let tagSize = subviews.count > 2 ? subviews[2].sizeThatFits(.unspecified) : nil
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil }
         return (Self.place(width: width, nameSize: nameSize, lastLineWidth: lastWidth, tagSize: tagSize,
-                           lineHeight: lineHeight, gap: gap), nameSize)
+                           lineHeight: lineHeight, pitch: pitch, gap: gap), nameSize)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -178,9 +202,10 @@ struct MealRowLayout: Layout {
 
 public extension MealRow where TagContent == EmptyView {
     /// 태그 없는 줄 (`Show tag` 끔).
-    init(_ name: String, strikeSeed: Int? = nil, onNameFrame: ((CGRect) -> Void)? = nil,
-         erasure: MealRowErasure? = nil) {
-        self.init(name, strikeSeed: strikeSeed, onNameFrame: onNameFrame, erasure: erasure) { EmptyView() }
+    init(_ name: String, strikeSeed: Int? = nil, linePitch: CGFloat? = nil, onNameFrame: ((CGRect) -> Void)? = nil,
+         onLineFrame: ((MealRowLineFrame) -> Void)? = nil, erasure: MealRowErasure? = nil) {
+        self.init(name, strikeSeed: strikeSeed, linePitch: linePitch, onNameFrame: onNameFrame, onLineFrame: onLineFrame,
+                  erasure: erasure) { EmptyView() }
     }
 }
 
@@ -248,6 +273,9 @@ struct MealRowEraseMask: View, Animatable {
                 erasure: MealRowErasure(strokes: [[CGPoint(x: 10, y: 6), CGPoint(x: 40, y: 22), CGPoint(x: 20, y: 8)]],
                                         lineWidth: 22))
         MealRow("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", strikeSeed: 2) { Tag("토요일") } // 줄바꿈 (Figma 1842:36356)
+        MealRow("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", linePitch: NotebookPaper.Notebook.lineSpacing) {
+            Tag("토요일") // 공책 화면: 둘째 줄도 다음 공책 줄(44)
+        }
         MealRow("아주 긴 요리 이름을 서른 글자까지 쓰면 이렇게 줄바꿈 돼요") { Tag("일요일") }
     }
     .frame(width: 346)

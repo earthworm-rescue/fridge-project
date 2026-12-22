@@ -6,11 +6,20 @@ import DesignSystem
 /// 좌표는 모두 같은 공간(화면은 `.global`)이에요.
 enum MealStrokeJudge {
     /// 판정에 쓰는 줄 하나: 요리 이름 글자가 차지하는 자리.
+    /// 이름이 여러 줄로 바뀌면 글자 줄마다 하나씩 (같은 `id`, `line` 0, 1, …) — 줄마다 따로 판정해요 (사용자 결정 2026-12-22 "추천대로").
     struct RowFrame: Equatable {
         let id: UUID
+        /// 이 글자 줄의 자리 (그 줄 글자 폭 × 줄 높이).
         let name: CGRect
         /// 이름 없는 빈 줄 (연필이 닿아도 "빈 곳"으로 봐요).
         var isBlank: Bool = false
+        /// 몇 번째 글자 줄 (0부터).
+        var line: Int = 0
+        /// 이름 묶음(모든 줄) 왼쪽 위 — 지우개 자국 좌표의 기준. `nil`이면 이 줄 왼쪽 위.
+        var origin: CGPoint? = nil
+
+        /// 지우개 자국 좌표 기준 (이름 묶음 왼쪽 위).
+        var nameOrigin: CGPoint { origin ?? name.origin }
     }
 
     /// 줄 판정 띠: 이름 글자(28) 위아래로 6씩 더 → 40. 공책 줄 간격(44)보다 좁아서 두 줄 사이 4pt는 어느 줄도 아니에요 (임시).
@@ -44,7 +53,9 @@ enum MealStrokeJudge {
 
     /// 손을 뗀 선(이번 끌기에서 연필 끝이 지나간 길 전부)이 그은 줄들. 입력 순서대로.
     static func struckRows(stroke: [CGPoint], rows: [RowFrame]) -> [UUID] {
-        rows.filter { isStruck(stroke, $0) }.map(\.id)
+        var ids: [UUID] = []
+        for row in rows where !ids.contains(row.id) && isStruck(stroke, row) { ids.append(row.id) }
+        return ids
     }
 
     /// 규칙 3 · 4를 모두 넘은 줄.
@@ -278,7 +289,13 @@ enum MealStrokeJudge {
             var reversals = 0
         }
 
-        private var states: [UUID: State] = [:]
+        /// 셈은 글자 줄마다 따로 (여러 줄 이름).
+        private struct Key: Hashable {
+            let id: UUID
+            let line: Int
+        }
+
+        private var states: [Key: State] = [:]
         private(set) var rubbed: [UUID] = []
 
         init() {}
@@ -288,15 +305,16 @@ enum MealStrokeJudge {
         mutating func move(to point: CGPoint, rows: [RowFrame]) -> [UUID] {
             var finished: [UUID] = []
             for row in rows where Self.isRubbable(row) && !rubbed.contains(row.id) {
+                let key = Key(id: row.id, line: row.line)
                 let zone = Self.zone(of: row)
                 guard (zone.minY...zone.maxY).contains(point.y) else {
-                    states[row.id] = nil
+                    states[key] = nil
                     continue
                 }
                 // 글자 밖 가로 움직임은 0으로 (글자 범위로 눌러 담기).
                 let x = min(max(point.x, zone.minX), zone.maxX)
-                guard var state = states[row.id], abs(state.rowMinY - row.name.minY) < 1 else {
-                    states[row.id] = State(lastX: x, rowMinY: row.name.minY)
+                guard var state = states[key], abs(state.rowMinY - row.name.minY) < 1 else {
+                    states[key] = State(lastX: x, rowMinY: row.name.minY)
                     continue
                 }
                 let dx = x - state.lastX
@@ -320,9 +338,9 @@ enum MealStrokeJudge {
                 if state.reversals >= Self.reversalsNeeded, state.sweep >= Self.minSweep {
                     rubbed.append(row.id)
                     finished.append(row.id)
-                    states[row.id] = nil
+                    states[key] = nil
                 } else {
-                    states[row.id] = state
+                    states[key] = state
                 }
             }
             return finished
@@ -391,21 +409,32 @@ enum MealStrokeJudge {
     /// 글자 · 태그 끝에서 이만큼까지는 글자 · 태그를 누른 걸로 봐요 (손가락 끝 여유, 임시).
     static let rowTapSlack: CGFloat = 8
 
-    /// 줄 안 가로 자리 `x`(줄 왼쪽 끝 = 0)를 눌렀어요.
+    /// 줄 안 가로 자리 `x`(줄 왼쪽 끝 = 0)를 눌렀어요. `contentEnd`: 누른 글자 줄의 글자 · 태그 오른쪽 끝 (`contentEnd(atY:…)`).
     /// - 이름 없는 빈 줄(태그만 있는 줄 포함)은 어디를 눌러도 그 줄에 써요.
     /// - 글자 · 태그(+ 여유 8)를 누르면 그 줄을 고쳐 써요.
     /// - 그 오른쪽 남은 공간: 키보드가 올라와 있으면 내려요(12-11 결정 그대로, 사용자 "지금처럼 내리기").
     ///   키보드가 내려가 있으면 그 줄을 글자 끝에서 고쳐 써요 (사용자 결정 2026-12-13 "여백 눌렀을 때도 키보드 올라오게").
     ///   그은 줄이면 화면이 "다 만든 요리는 고칠 수 없어요" 토스트를 띄워요 (`.edit`과 같은 길).
-    static func rowTap(x: CGFloat, nameWidth: CGFloat, tagWidth: CGFloat?, isBlank: Bool, keyboardUp: Bool) -> RowTap {
+    static func rowTap(x: CGFloat, contentEnd: CGFloat, isBlank: Bool, keyboardUp: Bool) -> RowTap {
         if isBlank { return .edit }
-        let contentEnd = nameWidth + (tagWidth.map { MealRowLayout.tagGap + $0 } ?? 0)
         if x <= contentEnd + rowTapSlack { return .edit }
         return keyboardUp ? .dismiss : .edit
     }
-}
 
-/// `MealRow` 안 이름과 태그 사이 (Figma 8).
-enum MealRowLayout {
-    static let tagGap: CGFloat = DSSpacing.s2
+    /// 누른 높이 `y`(줄 위 끝 = 0)의 글자 줄에서 글자 · 태그 오른쪽 끝 (사용자 결정 2026-12-22 "추천대로": 여러 줄 이름은 글자 줄마다).
+    /// `lines`: 글자 줄 자리, `tag`: 태그 자리 (둘 다 줄 왼쪽 위 = 0 기준). 누른 높이에서 가장 가까운 글자 줄(태그만 내려간 줄 포함)을 골라요.
+    static func contentEnd(atY y: CGFloat, lines: [CGRect], tag: CGRect?) -> CGFloat {
+        var slots = lines
+        if let tag, !lines.contains(where: { $0.minY <= tag.midY && tag.midY <= $0.maxY }) {
+            slots.append(CGRect(x: tag.minX, y: tag.midY - 0.5, width: 0, height: 1)) // 태그만 있는 줄
+        }
+        guard let slot = slots.min(by: { distance(y, $0) < distance(y, $1) }) else { return tag?.maxX ?? 0 }
+        var end = slot.maxX
+        if let tag, slot.minY <= tag.midY, tag.midY <= slot.maxY { end = max(end, tag.maxX) }
+        return end
+    }
+
+    private static func distance(_ y: CGFloat, _ rect: CGRect) -> CGFloat {
+        y < rect.minY ? rect.minY - y : (y > rect.maxY ? y - rect.maxY : 0)
+    }
 }

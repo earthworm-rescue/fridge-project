@@ -233,7 +233,10 @@ struct MealStrokeJudgeTests {
     func rowTapRegions() {
         // 이름 100, 태그 70 → 글자 · 태그 끝 = 100 + 8 + 70 = 178, 여유 8 → 186.
         func tap(_ x: CGFloat, tag: CGFloat? = 70, blank: Bool = false, keyboard: Bool) -> MealStrokeJudge.RowTap {
-            MealStrokeJudge.rowTap(x: x, nameWidth: blank ? 0 : 100, tagWidth: tag, isBlank: blank, keyboardUp: keyboard)
+            let name = CGRect(x: 0, y: 0, width: blank ? 0 : 100, height: 28)
+            let tagRect = tag.map { CGRect(x: name.maxX + 8, y: 2, width: $0, height: 24) }
+            let end = MealStrokeJudge.contentEnd(atY: 14, lines: [name], tag: tagRect)
+            return MealStrokeJudge.rowTap(x: x, contentEnd: end, isBlank: blank, keyboardUp: keyboard)
         }
         #expect(tap(10, keyboard: true) == .edit)       // 글자
         #expect(tap(150, keyboard: true) == .edit)      // 태그
@@ -522,5 +525,62 @@ extension MealStrokeJudgeTests {
         #expect(abs(Layer.returnRemaining(at: 0) - 1) < 0.0001)
         #expect(abs(Layer.returnRemaining(at: 0.4)) < 0.05)
         #expect(abs(Layer.returnRemaining(at: Layer.returnDuration)) < 0.005)
+    }
+}
+
+// MARK: 여러 줄 이름 — 글자 줄마다 따로 판정 (사용자 결정 2026-12-22 "추천대로")
+
+extension MealStrokeJudgeTests {
+    /// 두 줄 이름: 첫 줄 x 32 폭 270 (y 138), 둘째 줄 폭 48 (다음 공책 줄 y 182). 같은 요리 id.
+    var wrapped: [Row] {
+        let id = UUID()
+        let origin = CGPoint(x: 32, y: 138)
+        return [Row(id: id, name: CGRect(x: 32, y: 138, width: 270, height: 28), line: 0, origin: origin),
+                Row(id: id, name: CGRect(x: 32, y: 182, width: 48, height: 28), line: 1, origin: origin)]
+    }
+
+    @Test("짧은 마지막 줄만 그 줄 글자 폭 절반 넘게 그어도 그어져요")
+    func lastLineAloneStrikes() {
+        let rows = wrapped
+        // 둘째 줄 32–80 중 32–60 (58%) — 두 줄을 감싼 네모(폭 270) 기준이면 10%라 못 그었어요.
+        #expect(MealStrokeJudge.struckRows(stroke: line(20, 60, y: 196), rows: rows) == [rows[0].id])
+        #expect(MealStrokeJudge.judgePencil(stroke: line(20, 60, y: 196), rows: rows) == .struck([rows[0].id]))
+        // 둘째 줄 오른쪽 빈 곳(글자 없음)을 그으면 그 줄 글자는 안 덮어요.
+        #expect(MealStrokeJudge.judgePencil(stroke: line(120, 300, y: 196), rows: rows) == .missedEmpty)
+    }
+
+    @Test("두 줄을 다 그어도 요리 하나로 한 번만")
+    func bothLinesOnce() {
+        let rows = wrapped
+        let stroke = line(20, 310, y: 152) + line(20, 90, y: 196)
+        #expect(MealStrokeJudge.struckRows(stroke: stroke, rows: rows) == [rows[0].id])
+    }
+
+    @Test("지우개 문지르기도 줄마다 — 둘째 줄만 문질러도 지워져요")
+    func rubSecondLine() {
+        let rows = wrapped
+        var tracker = MealStrokeJudge.EraserTracker()
+        var erased: [UUID] = []
+        for x in [36, 60, 76, 60, 36, 60, 76] as [CGFloat] {
+            erased += tracker.move(to: CGPoint(x: x, y: 196), rows: rows)
+        }
+        #expect(erased == [rows[0].id])
+    }
+
+    @Test("줄 누르기: 둘째 줄 짧은 글자 · 태그 오른쪽 빈 곳은 글자가 아니에요")
+    func rowTapWrapped() {
+        // 줄 기준 좌표: 첫 줄 (0,0,270,28), 둘째 줄 (0,44,48,28), 태그 48+8 = 56 · 폭 58, y 46.
+        let lines = [CGRect(x: 0, y: 0, width: 270, height: 28), CGRect(x: 0, y: 44, width: 48, height: 28)]
+        let tag = CGRect(x: 56, y: 46, width: 58, height: 24)
+        #expect(MealStrokeJudge.contentEnd(atY: 14, lines: lines, tag: tag) == 270)
+        #expect(MealStrokeJudge.contentEnd(atY: 58, lines: lines, tag: tag) == 114)
+        #expect(MealStrokeJudge.contentEnd(atY: 36, lines: lines, tag: tag) == 270) // 줄 사이 — 가까운 첫 줄
+        let end = MealStrokeJudge.contentEnd(atY: 58, lines: lines, tag: tag)
+        #expect(MealStrokeJudge.rowTap(x: 200, contentEnd: end, isBlank: false, keyboardUp: true) == .dismiss)
+        #expect(MealStrokeJudge.rowTap(x: 100, contentEnd: end, isBlank: false, keyboardUp: true) == .edit)
+        // 태그가 다음 줄로 내려간 경우: 태그만 있는 줄.
+        let dropped = CGRect(x: 0, y: 90, width: 58, height: 24)
+        #expect(MealStrokeJudge.contentEnd(atY: 100, lines: lines, tag: dropped) == 58)
+        #expect(MealStrokeJudge.contentEnd(atY: 58, lines: lines, tag: dropped) == 48)
     }
 }

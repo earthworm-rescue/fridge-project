@@ -99,6 +99,27 @@ struct MealRowWrapTests {
         #expect(placed.size.height == 56)
     }
 
+    @Test("공책 줄 간격 44: 둘째 줄은 다음 공책 줄 — 행 높이 (줄 수 − 1) × 44 + 28, 한 줄은 28 그대로")
+    func notebookPitchHeight() {
+        let pitch = NotebookPaper.Notebook.lineSpacing
+        #expect(height(MealRow("치킨샌드위치", linePitch: pitch) { Tag("월요일") }) == 28)
+        #expect(height(MealRow("", linePitch: pitch)) == 28)
+        #expect(height(MealRow("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", linePitch: pitch) { Tag("토요일") }) == 72)
+        #expect(height(MealRow("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", strikeSeed: 1, linePitch: pitch)) == 72)
+    }
+
+    @Test("공책 줄 간격 44: 태그는 둘째 줄 위에서 2 (Figma 시안 1842:36356 태그 y 46), 안 들어가면 다음 공책 줄 (행 +44)")
+    func notebookPitchTag() {
+        let two = MealRowLayout.place(width: 346, nameSize: CGSize(width: 270, height: 72), lastLineWidth: 48.33,
+                                      tagSize: CGSize(width: 49, height: 24), lineHeight: 28, pitch: 44, gap: 8)
+        #expect(two.tag == CGPoint(x: 56.33, y: 46))
+        #expect(two.size.height == 72)
+        let dropped = MealRowLayout.place(width: 319, nameSize: CGSize(width: 278, height: 72), lastLineWidth: 278,
+                                          tagSize: CGSize(width: 58, height: 24), lineHeight: 28, pitch: 44, gap: 8)
+        #expect(dropped.tag == CGPoint(x: 0, y: 90))
+        #expect(dropped.size.height == 116)
+    }
+
     @Test("이름 폭은 280을 넘지 않아요")
     func maxWidth() throws {
         let font = try #require(MealNameLines.font(for: .large))
