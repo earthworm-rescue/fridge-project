@@ -11,6 +11,7 @@ public enum DSIcon: String, CaseIterable, Sendable {
     case close = "icon_close"            // 962:4248
     case back = "icon_back"              // 1095:8809
     case arrowCurl = "icon_arrow_curl"   // 962:4251
+    case arrow = "icon_arrow"            // 962:4250 (Icon/stroke/arrow, 정리 얼럿 카드 원래 칸 → 바꾼 칸)
     case arrowCurlLeft = "icon_arrow_curl_left" // 1598:32187 (선택한 메뉴 보기 뒤로)
     case caretRight = "icon_caret_right" // 962:4254
     case check = "icon_check"            // 962:4249
@@ -62,7 +63,7 @@ public enum DSIcon: String, CaseIterable, Sendable {
     /// 한 색 선 아이콘이라 색 토큰으로 칠하는지 (`Icon/stroke/*`).
     public var isTemplate: Bool {
         switch self {
-        case .plus, .close, .back, .arrowCurl, .arrowCurlLeft, .caretRight, .caretDown, .caretUp, .check, .sort: true
+        case .plus, .close, .back, .arrow, .arrowCurl, .arrowCurlLeft, .caretRight, .caretDown, .caretUp, .check, .sort: true
         default: false
         }
     }

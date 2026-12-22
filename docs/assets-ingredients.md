@@ -73,3 +73,8 @@ Figma 파일은 **읽기만** 해요.
   - 비교 그림 (왼쪽 PDF 시절 · 가운데 지금 · 오른쪽 빨강 = 1/255라도 다른 픽셀): `docs/qa/screenshots/2026-12-09-png-shelf-3x.png`, `2026-12-09-png-card-3x.png`, `2026-12-09-png-shelf-2x.png`.
 - **크기 (Release, `docs/asset-size-comparison.md` 5장과 같은 방법, iPhone 17용):** `.app` 47.6 → 31.7MB · iPhone 17용 `Assets.car` 34.5 → 17.3MB · **설치 크기 44.5 → 27.3MB** · 다운로드(zip 어림) 36.5 → 19.9MB. 비교 문서의 C′ 어림(25.7MB)보다 1.6MB 큰 건 선반용과 카드용을 두 벌 넣었기 때문이에요.
 - 회색 자리 그림 5개(탄산수 · 김치 · 두부 · 곤약 · 떡)는 그대로 (`AppTests/IngredientArtTests.swift`).
+
+## 앱에 없는 재료 그림 `etc` (2026-12-22, 사용자 결정 (가))
+
+- Figma `Illust/Ingredient/Etc` `1791:34798` (36×18)을 MCP `download_assets` PDF 그대로 `Assets/Ingredients/etc.pdf`에 두고, `tools/export_ingredients.py`의 `EXTRAS`(재료 목록 밖 그림, cell 1.5 × 0.75)가 `Ingredients/etc` · `Card/etc` PNG를 만들어요. `Data/ingredients.json`은 바꾸지 않아요.
+- 코드: `IngredientCatalog.Unknown`. 쓰는 곳(사용자 결정 2026-12-22): 장보기 정리 얼럿 카드 32×16 · 칸 상세 카드 52×26(긴 변 52, 가운데) · 선반 24×12(배치 칸은 1×1 그대로, 그림은 칸 아래 — 선반 바닥 정렬 규칙). 선반은 36×18 PNG를 줄여 그려요.

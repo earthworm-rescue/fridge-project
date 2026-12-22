@@ -79,3 +79,18 @@ enum CompartmentName {
         name.replacingOccurrences(of: ", ", with: ",")
     }
 }
+
+extension IngredientCatalog {
+    /// 앱 재료 목록에 없는 재료(이름으로 넣은 재료)의 그림 — Figma `Illust/Ingredient/Etc` `1791:34798` (36×18, 사용자 결정 2026-12-22 (가)).
+    /// 에셋은 `tools/export_ingredients.py`의 `EXTRAS`가 만들어요. 칸 크기는 Figma 컴포넌트 ÷ 24 = 1.5 × 0.75.
+    /// 화면마다 크기 (사용자 결정 2026-12-22): 정리 카드 32×16 · 칸 상세 52×26(다른 재료처럼 긴 변 52) ·
+    /// 선반 24×12 — 선반 배치 칸은 지금처럼 1×1(24)이라 다른 재료 자리는 그대로, 그림은 칸 아래에 붙여요(선반 바닥 정렬 규칙).
+    enum Unknown {
+        static let assetName = "etc"
+        static let cellWidth = 1.5
+        static let cellHeight = 0.75
+        /// 선반 그림 크기 (칸 단위) — 1×0.5 = 24×12, 선반 칸 1×1 안 아래.
+        static let shelfArtWidth = 1.0
+        static let shelfArtHeight = 0.5
+    }
+}

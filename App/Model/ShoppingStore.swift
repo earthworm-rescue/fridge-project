@@ -351,46 +351,126 @@ struct ShoppingStore {
             let itemID: UUID
             /// 새로 만든 내 주방 재료 (되돌리면 지워요).
             let createdOwnedID: UUID?
-            /// 양을 채운 재료와 전 양 (되돌리면 전 양으로).
+            /// 양을 채운(옮긴) 재료와 전 양 (되돌리면 전 양으로).
             let filledOwnedID: UUID?
             let previousPercent: Int?
             let previousUpdatedAt: Date?
+            /// `바꾼 칸으로 옮기기`로 옮긴 재료의 전 공간 · 칸 (되돌리면 그 자리로). 안 옮겼으면 nil.
+            var previousSpaceKey: String? = nil
+            var previousCompartmentKey: String? = nil
         }
         let changes: [Change]
         var count: Int { changes.count }
     }
 
-    /// 이번 주 장의 그었고 · 안 넣었고 · 분류 있는 줄을 내 주방에 넣어요. 묻지 않아요.
-    /// 그 공간에 같은 재료가 있으면 양을 100으로 (양념이면 그대로).
-    /// 넣는 칸은 줄의 칸(`compartment(of:)`): 칸 고르기로 정한 칸, 없으면 앱 재료의 기본 칸.
-    /// 앱에 없는 재료는 그 칸에 이름으로 넣어요 (`KitchenInventory.addCustom`) — 같은 공간에 같은 이름이 있으면 양만 채워요.
+    /// 정리 얼럿 한 장 (결정 2026-12-19): 내 주방에 이미 있는 재료인데 장보기에서 다른 칸으로 바꾼 줄.
+    struct TidyQuestion: Identifiable, Equatable, Sendable {
+        /// 장보기 줄 id.
+        let id: UUID
+        let name: String
+        /// 지금 내 주방에 있는 재료와 그 자리 (원래 칸).
+        let ownedID: UUID
+        let from: Place
+        /// 장보기에서 고른 자리 (바꾼 칸).
+        let to: Place
+        /// 앱 재료 키 (그림). 앱에 없는 재료면 nil.
+        var ingredientKey: String? = nil
+
+        struct Place: Equatable, Sendable {
+            let space: SpaceKey
+            let compartment: String
+        }
+    }
+
+    /// 얼럿에서 고른 것: `바꾼 칸으로 옮기기` / `원래 칸에 두기`.
+    enum TidyChoice: Equatable, Sendable {
+        case move
+        case keep
+    }
+
+    /// 정리할 줄: 그었고 · 안 넣었고 · 이름 있는 줄.
+    private func tidyTargets(at date: Date) -> [ShoppingItem] {
+        items(inWeekOf: date).filter { $0.isBought && !$0.isStored && Self.counts($0) }
+    }
+
+    /// 줄 하나를 어떻게 넣을지 — 저장하지 않고 정하기만 해요.
+    private enum TidyStep {
+        case create(space: SpaceKey, compartment: String)
+        case fill(OwnedItem)
+        case ask(TidyQuestion, OwnedItem)
+    }
+
+    private func tidyStep(for item: ShoppingItem, inventory: KitchenInventory) -> TidyStep? {
+        guard let target = Self.compartment(of: item, catalog: catalog) else { return nil }
+        let same: (OwnedItem) -> Bool = { owned in
+            if let key = item.ingredientKey { return owned.ingredientKey == key }
+            return owned.ingredientKey == nil && owned.customName == item.name
+        }
+        // 칸을 안 바꾼 줄(앱 재료 기본 칸): 지금 규칙 — 같은 공간에 있으면 양만 채움.
+        guard item.customCompartmentKey != nil else {
+            if let existing = inventory.items(in: target.space).first(where: same) { return .fill(existing) }
+            return .create(space: target.space, compartment: target.compartment)
+        }
+        // 장보기에서 칸을 정한 줄: 같은 칸에 있으면 양만, 다른 칸(다른 공간 포함)에 있으면 묻기.
+        let owned = ShoppingRules.spaceOrder.flatMap { inventory.items(in: $0) }.filter(same)
+        if let exact = owned.first(where: { $0.spaceKey == target.space.rawValue && $0.compartmentKey == target.compartment }) {
+            return .fill(exact)
+        }
+        // 여러 곳에 있으면 같은 공간에 있는 것 먼저, 그다음 공간 순서(냉장 · 냉동 · 실온 · 양념) · 최근에 넣은 것.
+        guard let existing = owned.first(where: { $0.spaceKey == target.space.rawValue }) ?? owned.first,
+              let from = existing.space else {
+            return .create(space: target.space, compartment: target.compartment)
+        }
+        let question = TidyQuestion(id: item.id, name: item.name, ownedID: existing.id,
+                                    from: .init(space: from, compartment: existing.compartmentKey),
+                                    to: .init(space: target.space, compartment: target.compartment),
+                                    ingredientKey: item.ingredientKey)
+        return .ask(question, existing)
+    }
+
+    /// `정리`를 누르면 먼저 물어볼 줄 (목록 순서). 비어 있으면 바로 `tidy`. 아무것도 저장하지 않아요.
+    func tidyQuestions(at date: Date = .now) -> [TidyQuestion] {
+        let inventory = KitchenInventory(context: context, catalog: catalog)
+        return tidyTargets(at: date).compactMap {
+            if case .ask(let question, _) = tidyStep(for: $0, inventory: inventory) { return question }
+            return nil
+        }
+    }
+
+    /// 이번 주 장의 그었고 · 안 넣었고 · 분류 있는 줄을 내 주방에 넣어요 — 얼럿 답(`answers`)을 다 받은 뒤 한 번에.
+    /// - 칸을 안 바꾼 줄: 그 공간에 같은 재료가 있으면 양을 100으로 (양념이면 그대로), 없으면 기본 칸에 새로.
+    /// - 칸을 정한 줄: 같은 칸에 있으면 양만, 다른 칸에 있으면 답대로 — `.move`는 그 재료를 고른 칸으로 옮기고 양 100
+    ///   (양념 공간이면 nil, `addedAt` 그대로), `.keep`(답이 없을 때도)은 원래 칸에서 양만 채워요. 없으면 고른 칸에 새로.
+    /// 앱에 없는 재료는 이름으로 넣어요 (`KitchenInventory.addCustom`).
     @discardableResult
-    func tidy(at date: Date = .now) throws -> TidyResult {
+    func tidy(answers: [UUID: TidyChoice] = [:], at date: Date = .now) throws -> TidyResult {
         let inventory = KitchenInventory(context: context, catalog: catalog)
         var changes: [TidyResult.Change] = []
-        for item in items(inWeekOf: date) where item.isBought && !item.isStored && Self.counts(item) {
-            guard let home = Self.compartment(of: item, catalog: catalog) else { continue }
-            let existing: OwnedItem?
-            if let key = item.ingredientKey {
-                existing = inventory.items(in: home.space).first(where: { $0.ingredientKey == key })
-            } else {
-                existing = inventory.customItem(named: item.name, in: home.space)
-            }
-            if let existing {
-                let previous = existing.amountPercent
-                let previousUpdatedAt = existing.updatedAt
-                if home.space.tracksAmount, existing.amountPercent != Amount.defaultPercent {
-                    existing.setAmountPercent(Amount.defaultPercent)
+        for item in tidyTargets(at: date) {
+            guard let step = tidyStep(for: item, inventory: inventory) else { continue }
+            switch step {
+            case .fill(let existing):
+                changes.append(fill(existing, for: item, at: date))
+            case .ask(let question, let existing):
+                if answers[item.id] == .move {
+                    let change = TidyResult.Change(
+                        itemID: item.id, createdOwnedID: nil, filledOwnedID: existing.id,
+                        previousPercent: existing.amountPercent, previousUpdatedAt: existing.updatedAt,
+                        previousSpaceKey: existing.spaceKey, previousCompartmentKey: existing.compartmentKey)
+                    existing.spaceKey = question.to.space.rawValue
+                    existing.compartmentKey = question.to.compartment
+                    existing.setAmountPercent(question.to.space.tracksAmount ? Amount.defaultPercent : nil)
                     existing.updatedAt = date
+                    changes.append(change)
+                } else {
+                    changes.append(fill(existing, for: item, at: date))
                 }
-                changes.append(.init(itemID: item.id, createdOwnedID: nil, filledOwnedID: existing.id,
-                                     previousPercent: previous, previousUpdatedAt: previousUpdatedAt))
-            } else {
+            case .create(let space, let compartment):
                 let created: OwnedItem?
                 if let key = item.ingredientKey {
-                    created = try inventory.add(ingredientKey: key, to: home.space, compartmentKey: home.compartment, at: date)
+                    created = try inventory.add(ingredientKey: key, to: space, compartmentKey: compartment, at: date)
                 } else {
-                    created = try inventory.addCustom(name: item.name, space: home.space, compartment: home.compartment, at: date)
+                    created = try inventory.addCustom(name: item.name, space: space, compartment: compartment, at: date)
                 }
                 guard let created else { continue }
                 changes.append(.init(itemID: item.id, createdOwnedID: created.id, filledOwnedID: nil,
@@ -403,13 +483,28 @@ struct ShoppingStore {
         return TidyResult(changes: changes)
     }
 
-    /// 정리 실행취소: 새로 만든 재료는 지우고, 양을 채운 재료는 전 양으로, 줄은 안 넣은 걸로.
+    /// 있던 자리에서 양만 100으로 (양념 공간이면 그대로).
+    private func fill(_ existing: OwnedItem, for item: ShoppingItem, at date: Date) -> TidyResult.Change {
+        let change = TidyResult.Change(itemID: item.id, createdOwnedID: nil, filledOwnedID: existing.id,
+                                       previousPercent: existing.amountPercent, previousUpdatedAt: existing.updatedAt)
+        if existing.space?.tracksAmount ?? false, existing.amountPercent != Amount.defaultPercent {
+            existing.setAmountPercent(Amount.defaultPercent)
+            existing.updatedAt = date
+        }
+        return change
+    }
+
+    /// 정리 실행취소: 새로 만든 재료는 지우고, 옮긴 재료는 전 자리로, 양을 채운 재료는 전 양으로, 줄은 안 넣은 걸로.
     func undoTidy(_ result: TidyResult, at date: Date = .now) throws {
         for change in result.changes {
             if let id = change.createdOwnedID, let owned = owned(id: id) {
                 context.delete(owned)
             }
             if let id = change.filledOwnedID, let owned = owned(id: id) {
+                if let space = change.previousSpaceKey, let compartment = change.previousCompartmentKey {
+                    owned.spaceKey = space
+                    owned.compartmentKey = compartment
+                }
                 owned.setAmountPercent(change.previousPercent)
                 owned.updatedAt = change.previousUpdatedAt ?? date
             }

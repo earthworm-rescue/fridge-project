@@ -40,6 +40,12 @@ SEED = os.path.join(ROOT, "Data", "ingredients.json")
 RENDERER = os.path.join(ROOT, "tools", "render_ingredients.swift")
 MIN_IOS = "17.0"
 
+# 재료 목록(Data/ingredients.json)에 없는 그림 — 앱에 없는 재료(이름으로 넣은 재료)의 그림 (사용자 결정 2026-12-22 (가)).
+# key → (Figma 컴포넌트 경로, cell). cell은 Figma 컴포넌트 크기 ÷ 24 (Etc 36×18 → 1.5 × 0.75).
+EXTRAS = {
+    "etc": ("Illust/Ingredient/Etc", [1.5, 0.75]),
+}
+
 UNIT = 24      # 선반 한 칸 (pt)
 CARD = 52      # 카드 그림 정사각 한 변 (pt) — IngredientIllustration.cardSide 와 같아야 해요
 SCALES = (2, 3)
@@ -145,6 +151,8 @@ def main():
     nodes = json.load(open(NODES))["nodes"]
     seed = json.load(open(SEED))["ingredients"]
     by_asset = {x["asset"]: x for x in seed if x["asset"]}
+    for key, (asset, cell) in EXTRAS.items():
+        by_asset[asset] = {"key": key, "asset": asset, "cell": cell}
 
     no_key = sorted(a for a in nodes if a not in by_asset)
     no_component = [x for x in seed if x["asset"] not in nodes]

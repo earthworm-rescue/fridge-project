@@ -59,6 +59,8 @@ struct ShoppingView: View {
     @State private var showsSheet = false
     /// `칸 고르기` 시트를 띄운 줄 (앱에 없는 재료의 빈 분류 칸 · 결정 2026-12-14 · 12-15).
     @State private var pickerTarget: PickerTarget?
+    /// 정리 얼럿 캐러셀 (결정 2026-12-19). 다 고르기 전엔 아무것도 저장하지 않아요.
+    @State private var tidyDialog: TidyDialogState?
     @State private var arrival: MealArrival?
     @State private var arrivalLit = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -179,6 +181,8 @@ struct ShoppingView: View {
                                    onCancel: { pickerTarget = nil })
                 .appTextSizeLimit()
         }
+        // 바깥 눌러 닫기 없음 (결정 2026-12-19) — 마지막 장까지 골라야 닫혀요.
+        .dsDialog(item: $tidyDialog, onDismiss: {}) { state in tidyDialogView(state) }
         .onAppear {
             store.migrateLegacy()
             Self.clearLeftoverBlankRows(store: store, now: now, editing: editing != nil)
@@ -854,9 +858,90 @@ struct ShoppingView: View {
         advanceTooltip()
         openSwipe = nil
         if editing != nil { endEditing() }
-        guard let result = try? store.tidy(), result.count > 0 else { return }
+        if let dialog = TidyDialogState(questions: store.tidyQuestions()) {
+            tidyDialog = dialog
+            return
+        }
+        finishTidy(answers: [:])
+    }
+
+    private func finishTidy(answers: [UUID: ShoppingStore.TidyChoice]) {
+        guard let result = try? store.tidy(answers: answers), result.count > 0 else { return }
         show(ShoppingToast(message: Self.tidyMessage(count: result.count), icon: .ds(.checkCircle),
                            undo: [.tidied(result)]))
+    }
+
+    // MARK: 정리 얼럿 (결정 2026-12-19, 시안 `장보기/메인/재료입력완료_정리_칸확인` 1775:34266)
+    // 화면은 기존 DS `Dialog` 임시 연결 — Dialog에 Content Slot이 들어오면 회색 카드로 맞춰요. 문구는 여기 한 곳에.
+
+    /// 제목 — 모든 장 같은 문구, 끝에 쪽 번호 (`TidyDialogState.title`).
+    static let tidyTitle = TidyDialogState.baseTitle
+    static let tidyFromLabel = "원래 칸"
+    static let tidyToLabel = "바꾼 칸"
+    static let tidyMoveTitle = "바꾼 칸으로 옮기기"
+    static let tidyKeepTitle = "원래 칸에 두기"
+
+    /// 카드의 자리 글자 `공간>칸` (예: `냉장>음료`).
+    static func tidyPlaceText(space: String, compartment: String) -> String {
+        "\(space)>\(compartment)"
+    }
+
+    private func placeText(_ place: ShoppingStore.TidyQuestion.Place) -> String {
+        let compartment = compartmentName(place.compartment, in: place.space)
+            ?? IngredientCatalog.bundled.space(place.space.rawValue)?.compartments.first { $0.key == place.compartment }?.name
+            ?? place.compartment
+        return Self.tidyPlaceText(space: spaceName(place.space), compartment: compartment)
+    }
+
+    private func tidyDialogView(_ state: TidyDialogState) -> some View {
+        let card = state.card
+        // Figma `Dialog` `Content` Slot(1857:37403)에 회색 카드 + 쪽 점 (시안 `장보기 indicator` 1791:36614).
+        return Dialog(message: state.title, primaryTitle: Self.tidyMoveTitle, primaryIcon: .arrowCurl,
+                      secondaryTitle: Self.tidyKeepTitle,
+                      onPrimary: { chooseTidy(.move) }, onSecondary: { chooseTidy(.keep) }) {
+            TidyMoveCard(name: card.name, from: placeText(card.from), to: placeText(card.to), dots: state.dots) {
+                tidyIllustration(card)
+            }
+        }
+            .id(card.id)
+            .gesture(DragGesture(minimumDistance: 20).onEnded { value in
+                if value.translation.width > 60, abs(value.translation.height) < value.translation.width { tidyGoBack() }
+            })
+            .accessibilityAction(named: "앞 재료") { tidyGoBack() }
+    }
+
+    /// 카드 재료 그림 — 긴 변 32. 앱에 없는 재료는 Figma `Illust/Ingredient/Etc` (32×16, 시안 1791:36614).
+    private func tidyIllustration(_ card: TidyDialogState.Card) -> some View {
+        let (asset, cell) = Self.tidyIllustrationAsset(ingredientKey: card.ingredientKey)
+        return IngredientIllustration(name: card.name, assetName: asset, cell: cell,
+                                      fitSide: TidyMoveCard<EmptyView>.illustrationSide)
+    }
+
+    /// 카드 그림 에셋과 칸 크기: 앱 재료면 그 재료, 아니면 Etc 그림.
+    static func tidyIllustrationAsset(ingredientKey: String?,
+                                      catalog: IngredientCatalog = .bundled) -> (String, ShelfCellSize) {
+        if let ingredient = ingredientKey.flatMap({ catalog.ingredient(forKey: $0) }) {
+            return (ingredient.key, ShelfCellSize(width: ingredient.cellWidth, height: ingredient.cellHeight))
+        }
+        return (IngredientCatalog.Unknown.assetName,
+                ShelfCellSize(width: IngredientCatalog.Unknown.cellWidth, height: IngredientCatalog.Unknown.cellHeight))
+    }
+
+    private func chooseTidy(_ choice: ShoppingStore.TidyChoice) {
+        guard var state = tidyDialog else { return }
+        state.choose(choice)
+        if state.isFinished {
+            tidyDialog = nil
+            finishTidy(answers: state.answers)
+        } else {
+            tidyDialog = state
+        }
+    }
+
+    private func tidyGoBack() {
+        guard var state = tidyDialog else { return }
+        state.goBack()
+        tidyDialog = state
     }
 
     private func toggleSort() {
@@ -1247,6 +1332,10 @@ struct ShoppingView: View {
     #if DEBUG
     private func applyDebugState() {
         if DebugLaunchOptions.opensShoppingSheet { showsSheet = true }
+        if DebugLaunchOptions.opensShoppingTidy {
+            tidy()
+            for _ in 1..<max(DebugLaunchOptions.tidyPage ?? 1, 1) { chooseTidy(.keep) }
+        }
         if let index = DebugLaunchOptions.shoppingPickerRow, displayItems.indices.contains(index) {
             openPicker(displayItems[index].id)
         }
