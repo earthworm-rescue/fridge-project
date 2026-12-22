@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+import DesignSystem
 @testable import Fridge
 
 /// 식단표 줄 밀기 · 완료 실행취소 (사용자 결정 2026-12-12, Figma `1648:41484` 완료 · `1647:40597` 삭제).
@@ -81,4 +82,26 @@ struct MealRowSwipeTests {
         MealUndo.undoAll(toast.undo, in: store)
         #expect(store.entries(inWeekOf: now).isEmpty)
     }
+}
+
+/// 식단표 요리 이름 줄바꿈 (결정 2026-12-22, `List Row/Meal` `1059:1888`).
+@MainActor
+@Suite("Meal row name wrap")
+struct MealRowNameWrapTests {
+    @Test("목록 아래 빈 곳 계산: 두 줄 이름 · 내려간 태그는 공책 줄 하나(44)씩 더, 한 줄 · 빈 줄은 그대로")
+    func wrappedExtraHeight() {
+        #expect(MealPlanView.wrappedExtraHeight(["치킨샌드위치", "", "김치치즈밥"]) == 0)
+        #expect(MealPlanView.wrappedExtraHeight(["소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", "카레"]) == 44)
+        #expect(MealPlanView.wrappedExtraHeight(["소불고기 버섯 전골과 부드러운 계란찜 한 상 차림"], tagDrops: 1) == 88)
+    }
+
+    #if DEBUG
+    @Test("`-mealSeed wrap` 이름: 모두 30자 안, 줄바꿈 줄은 두 줄 그대로")
+    func wrapSeedNames() {
+        let rows = DebugLaunchOptions.sampleWrapRows
+        #expect(rows.allSatisfy { $0.name.count <= MealPlanStore.maxNameLength })
+        let lineCounts = rows.map { MealNameLines.lines($0.name).count }
+        #expect(lineCounts == [1, 2, 1, 2, 2, 1, 1])
+    }
+    #endif
 }

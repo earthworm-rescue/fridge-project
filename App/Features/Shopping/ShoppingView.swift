@@ -884,7 +884,7 @@ struct ShoppingView: View {
             show(ShoppingToast(message: Self.pageFullMessage, icon: nil))
             return
         }
-        let action = MealStrokeJudge.rowTap(x: max(0, x), nameWidth: rowFrames.frames[item.id]?.width ?? 0, tagWidth: nil,
+        let action = MealStrokeJudge.rowTap(x: max(0, x), contentEnd: rowFrames.frames[item.id]?.width ?? 0,
                                             isBlank: item.name.isEmpty, keyboardUp: editing != nil)
         switch action {
         case .edit: startEditing(item)

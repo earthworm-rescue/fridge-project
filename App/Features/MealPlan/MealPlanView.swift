@@ -301,11 +301,19 @@ struct MealPlanView: View {
         }
     }
 
-    /// 목록 아래 빈 곳 높이. 줄 하나(이름 28 + 간격 16) = 공책 줄 간격 44.
+    /// 목록 아래 빈 곳 높이. 줄 하나(이름 28 + 간격 16) = 공책 줄 간격 44, 줄바꿈된 이름은 줄마다 공책 줄 하나(44) 더 (결정 2026-12-22).
     private func blankHeight(viewport: CGFloat) -> CGFloat {
         let lines = CGFloat(entries.count + 1)
         let used = Layout.listTop + lines * NotebookPaper.Notebook.lineSpacing
+            + Self.wrappedExtraHeight(entries.map(\.name), tagDrops: entries.filter { rowFrames.tagDropped($0.id) }.count)
         return max(Layout.listBottom, viewport - used)
+    }
+
+    /// 이름이 두 줄 넘게 바뀐 줄들이 더 차지하는 높이 (기본 글자 크기, 늘어난 줄마다 공책 줄 간격 44).
+    /// 태그가 마지막 줄 뒤에 안 들어가 내려간 줄(`tagDrops`)도 한 줄 더.
+    static func wrappedExtraHeight(_ names: [String], tagDrops: Int = 0) -> CGFloat {
+        let extra = names.reduce(0) { $0 + MealNameLines.lines($1).count - 1 } + tagDrops
+        return CGFloat(extra) * NotebookPaper.Notebook.lineSpacing
     }
 
     private func row(_ entry: MealPlanEntry) -> some View {
@@ -325,14 +333,17 @@ struct MealPlanView: View {
             fadesActions: false
         ) {
             MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
+                // 둘째 줄부터도 다음 공책 줄(44)에 써요 (사용자 결정 2026-12-22 "추천대로").
                 MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
-                        onNameFrame: { frames.frames[id] = $0 }, erasure: erasure) {
+                        linePitch: NotebookPaper.Notebook.lineSpacing,
+                        onNameFrame: { frames.frames[id] = $0 }, onLineFrame: { frames.setLine($0, for: id) },
+                        erasure: erasure) {
                     if let weekday = entry.weekday {
                         weekdayTag(weekday)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frames.tagWidths[id] = $0 }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.tagFrames[id] = $0 }
                     }
                 }
-                .background(alignment: .leading) { arrivalMark(entry) }
+                .background(alignment: .topLeading) { arrivalMark(entry) }
             }
         } leading: {
             swipeButton("완료", icon: .pencil, kind: .filled) {
@@ -348,8 +359,8 @@ struct MealPlanView: View {
         .contentShape(Rectangle())
         // 글자 · 태그를 누르면 고쳐 쓰기, 그 오른쪽 빈 공간은 키보드가 올라와 있으면 내리기(2026-12-11) · 내려가 있으면
         // 글자 끝에서 고쳐 쓰기(2026-12-13, 그은 줄은 안내 토스트), 빈 줄은 어디를 눌러도 그 줄에 쓰기 (`MealStrokeJudge.rowTap`).
-        .onTapGesture { location in rowTapped(entry, x: location.x) }
-        .onDisappear { frames.frames[id] = nil; frames.tagWidths[id] = nil }
+        .onTapGesture { location in rowTapped(entry, at: location) }
+        .onDisappear { frames.remove(id) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rowLabel(entry))
         .accessibilityAddTraits(.isButton)
@@ -604,7 +615,7 @@ struct MealPlanView: View {
         edit(.new, name: "", weekday: nil)
     }
 
-    private func rowTapped(_ entry: MealPlanEntry, x: CGFloat) {
+    private func rowTapped(_ entry: MealPlanEntry, at location: CGPoint) {
         if closeSwipe() { return }
         // 요리가 99개면 빈 줄에 더 쓸 수 없어요 — 꽉 참 토스트 (빈 줄에 쓰면 100번째 요리가 돼서).
         if entry.name.isEmpty, editing != .entry(entry.id), Self.blocksBlankRow(entries) {
@@ -612,8 +623,9 @@ struct MealPlanView: View {
             show(MealToast(message: Self.pageFullMessage, icon: nil))
             return
         }
-        let action = MealStrokeJudge.rowTap(x: x, nameWidth: rowFrames.frames[entry.id]?.width ?? 0,
-                                            tagWidth: entry.weekday == nil ? nil : rowFrames.tagWidths[entry.id],
+        let local = rowFrames.localContent(entry.id, hasTag: entry.weekday != nil)
+        let end = MealStrokeJudge.contentEnd(atY: location.y, lines: local.lines, tag: local.tag)
+        let action = MealStrokeJudge.rowTap(x: location.x, contentEnd: end,
                                             isBlank: entry.name.isEmpty, keyboardUp: editing != nil)
         switch action {
         case .edit where entry.isDone: showDoneLocked()
@@ -833,10 +845,16 @@ struct MealPlanView: View {
 
     /// 판정할 줄: 지금 장의 줄 중 공책에 보이는 것 (위 바 뒤 · 화면 밖은 빼요). 고쳐 쓰는 줄은 빼요.
     private var judgeRows: [MealStrokeJudge.RowFrame] {
-        entries.compactMap { entry in
-            guard editing != .entry(entry.id), let frame = rowFrames.frames[entry.id] else { return nil }
-            guard notebookViewport.isEmpty || notebookViewport.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return nil }
-            return MealStrokeJudge.RowFrame(id: entry.id, name: frame, isBlank: entry.name.isEmpty)
+        // 여러 줄 이름은 글자 줄마다 하나씩 (줄마다 따로 판정 — 사용자 결정 2026-12-22 "추천대로").
+        entries.flatMap { entry -> [MealStrokeJudge.RowFrame] in
+            guard editing != .entry(entry.id), let frame = rowFrames.frames[entry.id] else { return [] }
+            let lines = rowFrames.lines(entry.id)
+            let pieces = lines.isEmpty ? [frame] : lines
+            return pieces.enumerated().compactMap { index, line in
+                guard notebookViewport.isEmpty || notebookViewport.contains(CGPoint(x: line.midX, y: line.midY)) else { return nil }
+                return MealStrokeJudge.RowFrame(id: entry.id, name: line, isBlank: entry.name.isEmpty, line: index,
+                                                origin: frame.origin)
+            }
         }
     }
 
@@ -943,7 +961,7 @@ struct MealPlanView: View {
                 guard let entry = entries.first(where: { $0.id == id }),
                       let gone = try? store.delete(entry) else { continue }
                 if editing == .entry(id) { editing = nil }
-                rowFrames.frames[id] = nil
+                rowFrames.remove(id)
                 removed.append(.deleted(gone))
             }
         }
@@ -965,7 +983,7 @@ struct MealPlanView: View {
     private func delete(_ entry: MealPlanEntry) {
         if editing == .entry(entry.id) { editing = nil }
         guard let removed = try? store.delete(entry) else { return }
-        rowFrames.frames[entry.id] = nil
+        rowFrames.remove(entry.id)
         eraseBoard.remove(entry.id)
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tidyBlankPage() }
         show(MealToast(undoing: [.deleted(removed)]))
@@ -1070,7 +1088,7 @@ struct MealPlanView: View {
     @ViewBuilder
     private func arrivalMark(_ entry: MealPlanEntry) -> some View {
         if let arrival, arrival.ids.contains(entry.id) {
-            MealArrivalMark(name: entry.name)
+            MealArrivalMark(name: entry.name, wraps: true)
                 .opacity(arrivalLit ? 1 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -1177,9 +1195,46 @@ private struct MealErasableRow<Content: View>: View {
 
 /// 줄 이름 자리 상자. 스크롤할 때마다 바뀌지만 화면을 다시 그릴 필요는 없어서 관찰하지 않아요.
 final class RowFrameBox {
+    /// 이름 묶음(모든 글자 줄) 자리 (화면 좌표).
     var frames: [UUID: CGRect] = [:]
-    /// 요일 태그 폭 (줄 누르기 판정용).
-    var tagWidths: [UUID: CGFloat] = [:]
+    /// 글자 줄마다의 자리 (화면 좌표) · 그때 줄 수.
+    private var lineFrames: [UUID: (count: Int, frames: [Int: CGRect])] = [:]
+    /// 요일 태그 자리 (화면 좌표, 줄 누르기 판정용).
+    var tagFrames: [UUID: CGRect] = [:]
+
+    func setLine(_ line: MealRowLineFrame, for id: UUID) {
+        var entry = lineFrames[id] ?? (line.count, [:])
+        if entry.count != line.count { entry = (line.count, [:]) }
+        entry.frames[line.index] = line.frame
+        lineFrames[id] = entry
+    }
+
+    /// 글자 줄 자리들 (위에서부터). 아직 다 안 쟀으면 빈 배열.
+    func lines(_ id: UUID) -> [CGRect] {
+        guard let entry = lineFrames[id] else { return [] }
+        let frames = (0..<entry.count).compactMap { entry.frames[$0] }
+        return frames.count == entry.count ? frames : []
+    }
+
+    /// 줄 누르기용: 글자 줄 · 태그 자리 (이름 묶음 왼쪽 위 = 0 기준 — 줄을 누른 자리와 같은 기준).
+    func localContent(_ id: UUID, hasTag: Bool) -> (lines: [CGRect], tag: CGRect?) {
+        guard let frame = frames[id] else { return ([], nil) }
+        let shift = { (rect: CGRect) in rect.offsetBy(dx: -frame.minX, dy: -frame.minY) }
+        let lines = lines(id)
+        return ((lines.isEmpty ? [frame] : lines).map(shift), hasTag ? tagFrames[id].map(shift) : nil)
+    }
+
+    /// 태그가 마지막 글자 줄 뒤에 안 들어가 다음 줄로 내려갔는지.
+    func tagDropped(_ id: UUID) -> Bool {
+        guard let tag = tagFrames[id], let last = lines(id).last ?? frames[id] else { return false }
+        return tag.minY > last.maxY
+    }
+
+    func remove(_ id: UUID) {
+        frames[id] = nil
+        lineFrames[id] = nil
+        tagFrames[id] = nil
+    }
 }
 
 /// 지우개 · 삭제 · 완료로 바꾼 것 하나 (실행취소로 되돌려요).
@@ -1287,15 +1342,32 @@ enum MealArrivalHighlight {
 /// 새 줄 강조 띠 — 이름 글자 뒤에 깔리는 형광펜 (글자 폭 + 양옆 `overhang`, 줄 높이 28 = `dsFont` 줄 높이 칸).
 /// 식단표 · 장보기가 같이 써요. 글자 폭은 받는 자리와 상관없이 글자 그대로의 폭(`fixedSize`)이에요 — 받는 자리가 글자 폭뿐이면
 /// 양옆 여백만큼 글자가 줄어들어 띠가 마지막 글자를 못 덮었어요 (2026-12-14 장보기 휴대폰 피드백: 요거트 · 스리라차 · 바질페스토).
+/// 식단표 줄(`wraps`)은 이름이 `MealRow`처럼 줄바꿈되니 띠도 줄마다 그 줄 글자 폭으로, 공책 줄마다 깔아요 (결정 2026-12-22).
 struct MealArrivalMark: View {
     let name: String
+    var wraps = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        Text(name)
+        if wraps {
+            // 줄 사이는 `MealRow`와 같이 공책 줄 간격 44 − 줄 높이.
+            VStack(alignment: .leading, spacing: NotebookPaper.Notebook.lineSpacing - MealRow<EmptyView>.height) {
+                ForEach(Array(MealNameLines.lines(name, dynamicTypeSize: dynamicTypeSize).enumerated()), id: \.offset) {
+                    band($0.element)
+                }
+            }
+        } else {
+            band(name)
+        }
+    }
+
+    private func band(_ text: String) -> some View {
+        Text(text)
             .dsFont(DSFont.bodyLarge)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .hidden()
+            .frame(height: wraps ? MealRow<EmptyView>.height : nil)
             .padding(.horizontal, MealArrivalHighlight.overhang)
             .background(MealArrivalHighlight.color, in: RoundedRectangle(cornerRadius: DSRadius.s1))
             .offset(x: -MealArrivalHighlight.overhang)

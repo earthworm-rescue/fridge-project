@@ -58,8 +58,10 @@ struct MealEraseMarks {
     @discardableResult
     mutating func add(_ point: CGPoint, rows: [MealStrokeJudge.RowFrame]) -> Set<UUID> {
         var changed: Set<UUID> = []
-        for row in rows where !judged.contains(row.id) {
-            let touching = Self.touches(point, row)
+        // 여러 줄 이름은 글자 줄마다 `RowFrame`이 있어요 — 요리 하나로 묶어 어느 줄이든 닿으면 닿은 걸로 봐요.
+        var seen: Set<UUID> = []
+        for row in rows where !judged.contains(row.id) && seen.insert(row.id).inserted {
+            let touching = rows.contains { $0.id == row.id && Self.touches(point, $0) }
             var mark = marks[row.id]
             // 되돌아가는 중인 지난 끌기 자국은 새로 시작해요.
             if let old = mark, old.drag != drag || old.strength < 1 {
@@ -71,7 +73,7 @@ struct MealEraseMarks {
                 continue
             }
             var current = mark ?? Mark(drag: drag)
-            let local = CGPoint(x: point.x - row.name.minX, y: point.y - row.name.minY)
+            let local = CGPoint(x: point.x - row.nameOrigin.x, y: point.y - row.nameOrigin.y)
             if current.touching, let last = current.strokes.last?.last {
                 guard hypot(local.x - last.x, local.y - last.y) >= Self.minStep else { continue }
                 current.strokes[current.strokes.count - 1].append(local)
@@ -90,10 +92,9 @@ struct MealEraseMarks {
     /// 위아래로 스쳐 지나가기만 한 줄은 그래서 지우개가 지나가면 바로 제 모습으로 돌아와요. 되돌리기 시작한 줄 id.
     @discardableResult
     mutating func leave(_ point: CGPoint, rows: [MealStrokeJudge.RowFrame]) -> Set<UUID> {
-        let frames = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var ids: Set<UUID> = []
         for (id, mark) in marks where !judged.contains(id) && mark.drag == drag && mark.strength > 0 {
-            if let row = frames[id], Self.touches(point, row) { continue }
+            if rows.contains(where: { $0.id == id && Self.touches(point, $0) }) { continue }
             marks[id]?.strength = 0
             marks[id]?.touching = false
             ids.insert(id)
