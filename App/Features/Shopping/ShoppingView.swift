@@ -910,12 +910,21 @@ struct ShoppingView: View {
             .accessibilityAction(named: "앞 재료") { tidyGoBack() }
     }
 
-    /// 카드 재료 그림 — 긴 변 32. 앱에 없는 재료는 지금처럼 글자 상자(Figma `Illust/Ingredient/Etc`는 사용자 답 대기).
+    /// 카드 재료 그림 — 긴 변 32. 앱에 없는 재료는 Figma `Illust/Ingredient/Etc` (32×16, 시안 1791:36614).
     private func tidyIllustration(_ card: TidyDialogState.Card) -> some View {
-        let ingredient = card.ingredientKey.flatMap { IngredientCatalog.bundled.ingredient(forKey: $0) }
-        let cell = ShelfCellSize(width: ingredient?.cellWidth ?? 1, height: ingredient?.cellHeight ?? 1)
-        return IngredientIllustration(name: card.name, assetName: ingredient?.key, cell: cell,
+        let (asset, cell) = Self.tidyIllustrationAsset(ingredientKey: card.ingredientKey)
+        return IngredientIllustration(name: card.name, assetName: asset, cell: cell,
                                       fitSide: TidyMoveCard<EmptyView>.illustrationSide)
+    }
+
+    /// 카드 그림 에셋과 칸 크기: 앱 재료면 그 재료, 아니면 Etc 그림.
+    static func tidyIllustrationAsset(ingredientKey: String?,
+                                      catalog: IngredientCatalog = .bundled) -> (String, ShelfCellSize) {
+        if let ingredient = ingredientKey.flatMap({ catalog.ingredient(forKey: $0) }) {
+            return (ingredient.key, ShelfCellSize(width: ingredient.cellWidth, height: ingredient.cellHeight))
+        }
+        return (IngredientCatalog.Unknown.assetName,
+                ShelfCellSize(width: IngredientCatalog.Unknown.cellWidth, height: IngredientCatalog.Unknown.cellHeight))
     }
 
     private func chooseTidy(_ choice: ShoppingStore.TidyChoice) {

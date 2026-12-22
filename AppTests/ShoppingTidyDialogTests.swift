@@ -1,6 +1,9 @@
 import Foundation
 import SwiftData
 import Testing
+import SwiftUI
+import UIKit
+import DesignSystem
 @testable import Fridge
 
 /// 정리 때 다른 칸에 있는 같은 재료 → 얼럿 캐러셀 (결정 2026-12-19) — 나누기 · 옮기기 · 두기 · 실행취소 · 상태.
@@ -283,5 +286,27 @@ struct ShoppingTidyDialogTests {
         #expect(pattern(end.dots) == "2 4 6* 6 6")
         end.goBack() // 17/20: 묶음 17–19장
         #expect(pattern(end.dots) == "2 4 6* 6 6 4")
+    }
+
+    // MARK: 카드 그림 — 앱에 없는 재료는 Etc (사용자 결정 2026-12-22 (가), Figma `Illust/Ingredient/Etc` 1791:34798)
+
+    @Test("카드 그림: 앱 재료는 그 재료, 앱에 없는 재료는 Etc 32×16")
+    func cardIllustration() throws {
+        let (juice, juiceCell) = ShoppingView.tidyIllustrationAsset(ingredientKey: "orange_juice")
+        #expect(juice == "orange_juice" && juiceCell == ShelfCellSize(width: 1, height: 2))
+        for key in [nil, "없는_재료"] as [String?] {
+            let (asset, cell) = ShoppingView.tidyIllustrationAsset(ingredientKey: key)
+            #expect(asset == "etc")
+            let fit = TidyMoveCard<EmptyView>.illustrationSide / max(cell.points.width, cell.points.height)
+            #expect(cell.points.width * fit == 32 && cell.points.height * fit == 16)
+        }
+    }
+
+    @Test("Etc 그림 에셋: 선반 36×18 · 카드 52×26 (Figma 컴포넌트 36×18)")
+    func etcAsset() throws {
+        let shelf = try #require(UIImage(named: IngredientCatalog.Unknown.assetName))
+        #expect(shelf.size == CGSize(width: 36, height: 18))
+        let card = try #require(UIImage(named: IngredientIllustration.cardAssetName(IngredientCatalog.Unknown.assetName)))
+        #expect(card.size == CGSize(width: 52, height: 26))
     }
 }
