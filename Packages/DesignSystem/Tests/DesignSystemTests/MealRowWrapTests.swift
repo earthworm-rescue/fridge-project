@@ -31,8 +31,8 @@ struct MealRowWrapTests {
         return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: w * h * 4))
     }
 
-    private func height<V: View>(_ view: V, width: CGFloat = 346) -> CGFloat {
-        UIHostingController(rootView: view.environment(\.dynamicTypeSize, .large))
+    private func height<V: View>(_ view: V, width: CGFloat = 346, size: DynamicTypeSize = .large) -> CGFloat {
+        UIHostingController(rootView: view.environment(\.dynamicTypeSize, size))
             .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
     }
 
@@ -118,6 +118,21 @@ struct MealRowWrapTests {
                                           tagSize: CGSize(width: 58, height: 24), lineHeight: 28, pitch: 44, gap: 8)
         #expect(dropped.tag == CGPoint(x: 0, y: 90))
         #expect(dropped.size.height == 116)
+    }
+
+    @Test("큰 글자에서도 줄 칸 28 · 공책 간격 44 그대로 — 행 12개가 공책 줄에서 밀리지 않아요 (QA 2026-12-22)",
+          arguments: [DynamicTypeSize.large, .xLarge])
+    func notebookPitchKeepsAtLargeText(size: DynamicTypeSize) {
+        let pitch = NotebookPaper.Notebook.lineSpacing
+        #expect(height(MealRow("치킨샌드위치", linePitch: pitch) { Tag("월요일") }, size: size) == 28)
+        #expect(height(MealRow("고사리나물", linePitch: pitch), size: size) == 28)
+        #expect(height(MealRow("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", linePitch: pitch) { Tag("토요일") },
+                       size: size) == 72)
+        // 목록처럼 줄 사이 16으로 12줄: 마지막 줄 위 끝 = 11 × 44 → 전체 11 × 44 + 28.
+        let list = VStack(alignment: .leading, spacing: DSSpacing.s4) {
+            ForEach(0..<12, id: \.self) { MealRow("요리 \($0)", linePitch: pitch) { Tag("월요일") } }
+        }
+        #expect(height(list, size: size) == 11 * pitch + 28)
     }
 
     @Test("이름 폭은 280을 넘지 않아요")

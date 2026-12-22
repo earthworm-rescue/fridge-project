@@ -1351,7 +1351,7 @@ struct MealArrivalMark: View {
     var body: some View {
         if wraps {
             // 줄 사이는 `MealRow`와 같이 공책 줄 간격 44 − 줄 높이.
-            VStack(alignment: .leading, spacing: NotebookPaper.Notebook.lineSpacing - DSFont.bodyLarge.lineMetrics(for: dynamicTypeSize).lineHeight) {
+            VStack(alignment: .leading, spacing: NotebookPaper.Notebook.lineSpacing - MealRow<EmptyView>.height) {
                 ForEach(Array(MealNameLines.lines(name, dynamicTypeSize: dynamicTypeSize).enumerated()), id: \.offset) {
                     band($0.element)
                 }
@@ -1367,6 +1367,7 @@ struct MealArrivalMark: View {
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .hidden()
+            .frame(height: wraps ? MealRow<EmptyView>.height : nil)
             .padding(.horizontal, MealArrivalHighlight.overhang)
             .background(MealArrivalHighlight.color, in: RoundedRectangle(cornerRadius: DSRadius.s1))
             .offset(x: -MealArrivalHighlight.overhang)

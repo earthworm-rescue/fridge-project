@@ -49,7 +49,9 @@ public struct MealRow<TagContent: View>: View {
 
     public var body: some View {
         let lines = MealNameLines.lines(name, dynamicTypeSize: dynamicTypeSize)
-        let lineHeight = DSFont.bodyLarge.lineMetrics(for: dynamicTypeSize).lineHeight
+        // 줄 칸은 글자 크기와 상관없이 Figma 줄 높이 28 그대로 (전처럼 — 공책 줄 간격 44를 지키려고, QA 2026-12-22 xLarge 밀림).
+        // 큰 글자는 28 칸 가운데에서 위아래로 조금 넘쳐 그려져요.
+        let lineHeight = Self.height
         let pitch = max(linePitch ?? lineHeight, lineHeight)
         MealRowLayout(lineHeight: lineHeight, pitch: pitch, gap: Self.tagGap) {
             VStack(alignment: .leading, spacing: pitch - lineHeight) {
@@ -87,6 +89,7 @@ public struct MealRow<TagContent: View>: View {
             .foregroundStyle(DSColor.Text.primary)
             .lineLimit(1)
             .fixedSize()
+            .frame(height: Self.height)
     }
 }
 

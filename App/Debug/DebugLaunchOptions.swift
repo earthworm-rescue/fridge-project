@@ -109,6 +109,18 @@ enum DebugLaunchOptions {
     static let sampleMealNames = ["치킨샌드위치", "김치치즈밥", "고사리나물", "미역국", "제육볶음", "두부젓국", "애호박 두부찌개",
                                   "토마토 파스타", "당근라페", "양배추쌈", "양배추 채소볶음", "배추 겉절이", "길거리 토스트"]
 
+    /// `-mealSeed wrap` — 요리 이름 줄바꿈 확인 (결정 2026-12-22, Figma 시안 `1842:36356`). 이름은 모두 30자(`maxNameLength`) 안.
+    static let sampleWrapRows: [(name: String, weekday: Int?, done: Bool)] = [
+        ("치킨샌드위치", 1, false),
+        ("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", 6, false), // 두 줄 + 태그
+        ("김치치즈밥", nil, false),
+        ("할머니가 알려 주신 김치찌개와 계란말이 정식", 7, true), // 두 줄 그은 줄 + 태그
+        ("토마토 파스타 with 리코타 치즈와 바질 페스토 소스", nil, false), // 두 줄, 태그 없음
+        ("고사리나물", nil, false),
+        // 한 줄을 꽉 채운 이름 + 태그 — iPhone 17 기본 글자에선 태그가 같은 줄, 375pt 화면에선 다음 공책 줄로 내려가요.
+        ("매콤달콤한양념치킨과바삭한감자튀김그리고", 3, false),
+    ]
+
     @MainActor
     static func applyMealPlan(to context: ModelContext) {
         if arguments.contains("-resetMealTips") {
@@ -155,20 +167,9 @@ enum DebugLaunchOptions {
         case "long":
             _ = try? store.add(name: "할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식", weekday: 7, at: now)
         case "wrap":
-            // 요리 이름 줄바꿈 (결정 2026-12-22, Figma 시안 `1842:36356`).
-            let rows: [(String, Int?, Bool)] = [
-                ("치킨샌드위치", 1, false),
-                ("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", 6, false),
-                ("김치치즈밥", nil, false),
-                ("할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식", 7, true),
-                ("토마토 파스타 with 리코타 치즈 and 바질 페스토 소스", nil, false),
-                ("고사리나물", nil, false),
-                // 한 줄을 꽉 채운 이름 + 태그 — 큰 글자(xLarge)에서는 태그가 다음 공책 줄로 내려가요.
-                ("매콤달콤한양념치킨과바삭한감자튀김그리고", 3, false),
-            ]
-            for (index, row) in rows.enumerated() {
-                let entry = try? store.add(name: row.0, weekday: row.1, at: now.addingTimeInterval(Double(index)))
-                if row.2, let entry { try? store.setDone(entry, true) }
+            for (index, row) in sampleWrapRows.enumerated() {
+                let entry = try? store.add(name: row.name, weekday: row.weekday, at: now.addingTimeInterval(Double(index)))
+                if row.done, let entry { try? store.setDone(entry, true) }
             }
         default: break
         }
