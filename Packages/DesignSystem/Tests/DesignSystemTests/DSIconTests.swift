@@ -26,6 +26,13 @@ struct DSIconTests {
         #expect(left.pngData() != right.pngData())
     }
 
+    @Test("정리 얼럿 카드 화살표: Figma `Icon/stroke/arrow` 962:4250 — 24 선 아이콘, 동그라미 없음")
+    func arrow() throws {
+        #expect(DSIcon.arrow.assetName == "icon_arrow")
+        #expect(DSIcon.arrow.isTemplate)
+        #expect(DSIcon.arrow.nativeSide == DSSize.s6)
+    }
+
     @Test("Status Tag 톤 → Figma positive · caution · warning 그림")
     func statusTagIcons() {
         #expect(StatusTag.Tone.success.icon == .statusPositive)
