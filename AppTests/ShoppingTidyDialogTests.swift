@@ -187,16 +187,101 @@ struct ShoppingTidyDialogTests {
         #expect(ShoppingView.tidyPlaceText(space: "냉동", compartment: "밥, 면, 빵") == "냉동>밥, 면, 빵")
     }
 
-    @Test("카드 값: 재료 이름 · 쪽 배지(하나면 숨김) · 원래 칸 → 바꾼 칸을 상태에서 바로")
+    @Test("카드 값: 재료 이름 · 원래 칸 → 바꾼 칸을 상태에서 바로")
     func cardValues() throws {
         let qs = questions(2)
         var state = try #require(TidyDialogState(questions: qs))
-        #expect(state.card == .init(id: qs[0].id, name: "우유", page: "1/2",
+        #expect(state.card == .init(id: qs[0].id, name: "우유",
                                     from: .init(space: .fridge, compartment: "dairyEgg"),
                                     to: .init(space: .freezer, compartment: "snacksIce")))
         state.choose(.move)
-        #expect(state.card.id == qs[1].id && state.card.page == "2/2")
+        #expect(state.card.id == qs[1].id)
+    }
+
+    // MARK: 제목 쪽 번호 · 쪽 점 (결정 2026-12-20, `장보기 indicator` 1791:36614)
+
+    @Test("제목: 끝에 (5/20), 재료 하나면 번호 없음")
+    func titleWithPage() throws {
+        #expect(TidyDialogState.title(index: 4, count: 20) == "이 재료는 어디에 옮길까요? (5/20)")
+        #expect(TidyDialogState.title(index: 0, count: 5) == "이 재료는 어디에 옮길까요? (1/5)")
+        #expect(TidyDialogState.title(index: 0, count: 1) == "이 재료는 어디에 옮길까요?")
+        var state = try #require(TidyDialogState(questions: questions(3)))
+        #expect(state.title == "이 재료는 어디에 옮길까요? (1/3)")
+        state.choose(.move)
+        #expect(state.title == "이 재료는 어디에 옮길까요? (2/3)")
         let single = try #require(TidyDialogState(questions: questions(1)))
-        #expect(single.card.page == nil)
+        #expect(single.title == "이 재료는 어디에 옮길까요?" && single.dots.isEmpty)
+    }
+
+    /// 점 크기들, 현재 점 자리는 `*` 표시 (예: "6* 6 6 4 2").
+    private func pattern(_ dots: [TidyPageDots.Dot]) -> String {
+        dots.map { "\(Int($0.size))\($0.isCurrent ? "*" : "")" }.joined(separator: " ")
+    }
+
+    /// 첫 장부터 `page`(1부터) 장까지 앞으로 넘긴 상태.
+    private func state(count: Int, forwardTo page: Int) throws -> TidyDialogState {
+        var state = try #require(TidyDialogState(questions: questions(count)))
+        for _ in 1..<page { state.choose(.move) }
+        #expect(state.index == page - 1)
+        return state
+    }
+
+    @Test("점: 1 · 2 · 5장 — 1장은 없음, 5장 이하는 모두 6")
+    func dotsFewPages() throws {
+        #expect(try state(count: 1, forwardTo: 1).dots.isEmpty)
+        #expect(pattern(try state(count: 2, forwardTo: 1).dots) == "6* 6")
+        #expect(pattern(try state(count: 2, forwardTo: 2).dots) == "6 6*")
+        #expect(pattern(try state(count: 5, forwardTo: 1).dots) == "6* 6 6 6 6")
+        #expect(pattern(try state(count: 5, forwardTo: 3).dots) == "6 6 6* 6 6")
+        #expect(pattern(try state(count: 5, forwardTo: 5).dots) == "6 6 6 6 6*")
+    }
+
+    @Test("점: 20장 앞으로 — Figma 1/20 · 3/20 · 4/20 · 5/20 · 18/20 · 19/20 · 20/20")
+    func dotsTwentyForward() throws {
+        let expected: [Int: String] = [
+            1: "6* 6 6 4 2",
+            2: "6 6* 6 4 2",
+            3: "6 6 6* 4 2",
+            4: "4 6 6 6* 4 2",
+            5: "2 4 6 6 6* 4 2",
+            18: "2 4 6 6 6* 4 2",
+            19: "2 4 6 6 6* 4",
+            20: "2 4 6 6 6*",
+        ]
+        for (page, dots) in expected {
+            #expect(pattern(try state(count: 20, forwardTo: page).dots) == dots, "page \(page)/20")
+        }
+    }
+
+    @Test("점: 6장 — 앞으로 끝까지")
+    func dotsSixPages() throws {
+        let expected = ["6* 6 6 4 2", "6 6* 6 4 2", "6 6 6* 4 2", "4 6 6 6* 4 2", "2 4 6 6 6* 4", "2 4 6 6 6*"]
+        for (offset, dots) in expected.enumerated() {
+            #expect(pattern(try state(count: 6, forwardTo: offset + 1).dots) == dots, "page \(offset + 1)/6")
+        }
+    }
+
+    @Test("점: 뒤로 — 묶음 처음을 넘을 때만 한 칸 당겨요 (앞으로의 거울)")
+    func dotsBackward() throws {
+        var state = try state(count: 20, forwardTo: 5) // 묶음 3–5장
+        #expect(pattern(state.dots) == "2 4 6 6 6* 4 2")
+        state.goBack() // 4/20: 묶음 그대로
+        #expect(pattern(state.dots) == "2 4 6 6* 6 4 2")
+        state.goBack() // 3/20: 묶음 그대로
+        #expect(pattern(state.dots) == "2 4 6* 6 6 4 2")
+        state.goBack() // 2/20: 묶음 2–4장으로 당김
+        #expect(pattern(state.dots) == "4 6* 6 6 4 2")
+        state.goBack() // 1/20: 묶음 1–3장
+        #expect(pattern(state.dots) == "6* 6 6 4 2")
+        state.choose(.move) // 다시 앞으로 2/20: 묶음 그대로
+        #expect(pattern(state.dots) == "6 6* 6 4 2")
+
+        var end = try self.state(count: 20, forwardTo: 20)
+        end.goBack() // 19/20: 묶음 18–20장 그대로
+        #expect(pattern(end.dots) == "2 4 6 6* 6")
+        end.goBack() // 18/20
+        #expect(pattern(end.dots) == "2 4 6* 6 6")
+        end.goBack() // 17/20: 묶음 17–19장
+        #expect(pattern(end.dots) == "2 4 6* 6 6 4")
     }
 }

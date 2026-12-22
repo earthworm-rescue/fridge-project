@@ -874,8 +874,8 @@ struct ShoppingView: View {
     // MARK: 정리 얼럿 (결정 2026-12-19, 시안 `장보기/메인/재료입력완료_정리_칸확인` 1775:34266)
     // 화면은 기존 DS `Dialog` 임시 연결 — Dialog에 Content Slot이 들어오면 회색 카드로 맞춰요. 문구는 여기 한 곳에.
 
-    /// 제목 — 모든 장에서 같아요.
-    static let tidyTitle = "이 재료는 어디에 옮길까요?"
+    /// 제목 — 모든 장 같은 문구, 끝에 쪽 번호 (`TidyDialogState.title`).
+    static let tidyTitle = TidyDialogState.baseTitle
     static let tidyFromLabel = "원래 칸"
     static let tidyToLabel = "바꾼 칸"
     static let tidyMoveTitle = "바꾼 칸으로 옮기기"
@@ -886,9 +886,9 @@ struct ShoppingView: View {
         "\(space)>\(compartment)"
     }
 
-    /// 임시 문구 (카드 자리가 생기기 전): 제목 + "오렌지주스  냉장>음료 → 냉장>기타".
-    static func tidyTemporaryMessage(name: String, from: String, to: String) -> String {
-        "\(tidyTitle)\n\(name)  \(from) → \(to)"
+    /// 임시 문구 (Dialog에 Content 자리가 생기기 전): 제목 "(1/3)" + "오렌지주스  냉장>음료 → 냉장>기타".
+    static func tidyTemporaryMessage(title: String, name: String, from: String, to: String) -> String {
+        "\(title)\n\(name)  \(from) → \(to)"
     }
 
     private func placeText(_ place: ShoppingStore.TidyQuestion.Place) -> String {
@@ -900,19 +900,10 @@ struct ShoppingView: View {
 
     private func tidyDialogView(_ state: TidyDialogState) -> some View {
         let card = state.card
-        return Dialog(message: Self.tidyTemporaryMessage(name: card.name, from: placeText(card.from), to: placeText(card.to)),
-                      primaryTitle: Self.tidyMoveTitle, secondaryTitle: Self.tidyKeepTitle,
+        return Dialog(message: Self.tidyTemporaryMessage(title: state.title, name: card.name,
+                                                         from: placeText(card.from), to: placeText(card.to)),
+                      primaryTitle: Self.tidyMoveTitle, primaryIcon: .arrowCurl, secondaryTitle: Self.tidyKeepTitle,
                       onPrimary: { chooseTidy(.move) }, onSecondary: { chooseTidy(.keep) })
-            .overlay(alignment: .top) {
-                // 쪽 표시 `1/3` — 임시 자리 (시안 전).
-                if let page = card.page {
-                    Text(page)
-                        .dsFont(DSFont.caption)
-                        .foregroundStyle(DSColor.Text.tertiary)
-                        .padding(.top, DSSpacing.s2)
-                        .accessibilityLabel("\(state.questions.count)개 중 \(state.index + 1)번째")
-                }
-            }
             .id(card.id)
             .gesture(DragGesture(minimumDistance: 20).onEnded { value in
                 if value.translation.width > 60, abs(value.translation.height) < value.translation.width { tidyGoBack() }

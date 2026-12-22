@@ -9,6 +9,8 @@ struct TidyDialogState: Equatable, Identifiable {
     private(set) var index = 0
     private(set) var answers: [UUID: ShoppingStore.TidyChoice] = [:]
     private(set) var isFinished = false
+    /// 쪽 점 큰 점 묶음의 처음 장 (`TidyPageDots`). 넘긴 방향에 따라 밀려요.
+    private(set) var dotWindowStart = 0
 
     init?(questions: [ShoppingStore.TidyQuestion]) {
         guard !questions.isEmpty else { return nil }
@@ -17,23 +19,39 @@ struct TidyDialogState: Equatable, Identifiable {
 
     var current: ShoppingStore.TidyQuestion { questions[index] }
 
-    /// 지금 장의 회색 카드 값 (시안 1775:34266): 재료 이름 · 쪽 배지 · 원래 칸 → 바꾼 칸. 표시 이름은 화면이 `공간>칸`으로 붙여요.
+    /// 지금 장의 회색 카드 값 (시안 1775:34266): 재료 이름 · 원래 칸 → 바꾼 칸. 표시 이름은 화면이 `공간>칸`으로 붙여요.
     struct Card: Equatable {
         let id: UUID
         let name: String
-        /// 쪽 배지 `1/3` — 재료가 하나뿐이면 nil(숨김).
-        let page: String?
         let from: ShoppingStore.TidyQuestion.Place
         let to: ShoppingStore.TidyQuestion.Place
     }
 
     var card: Card {
-        Card(id: current.id, name: current.name, page: pageText, from: current.from, to: current.to)
+        Card(id: current.id, name: current.name, from: current.from, to: current.to)
     }
 
-    /// 쪽 표시 `1/3` — 재료가 하나뿐이면 nil(숨김).
+    /// 제목 — 모든 장 같은 문구 + 끝에 쪽 번호 "(5/20)" (결정 2026-12-20). 재료가 하나면 번호 없음.
+    static let baseTitle = "이 재료는 어디에 옮길까요?"
+
+    static func title(index: Int, count: Int) -> String {
+        count > 1 ? "\(baseTitle) (\(index + 1)/\(count))" : baseTitle
+    }
+
+    var title: String { Self.title(index: index, count: questions.count) }
+
+    /// 쪽 번호 `1/3` — 재료가 하나뿐이면 nil.
     var pageText: String? {
         questions.count > 1 ? "\(index + 1)/\(questions.count)" : nil
+    }
+
+    /// 카드 아래 쪽 점 — 재료가 하나면 빈 배열(점 없음).
+    var dots: [TidyPageDots.Dot] {
+        TidyPageDots.dots(count: questions.count, current: index, windowStart: dotWindowStart)
+    }
+
+    private mutating func moveDotWindow() {
+        dotWindowStart = TidyPageDots.windowStart(previous: dotWindowStart, current: index, count: questions.count)
     }
 
     /// 이 장에서 고른 것 (앞 장으로 돌아왔을 때 전에 고른 것).
@@ -45,6 +63,7 @@ struct TidyDialogState: Equatable, Identifiable {
         answers[current.id] = choice
         if index + 1 < questions.count {
             index += 1
+            moveDotWindow()
         } else {
             isFinished = true
         }
@@ -54,9 +73,11 @@ struct TidyDialogState: Equatable, Identifiable {
     mutating func goBack() {
         guard !isFinished, index > 0 else { return }
         index -= 1
+        moveDotWindow()
     }
 
     static func == (lhs: TidyDialogState, rhs: TidyDialogState) -> Bool {
         lhs.id == rhs.id && lhs.index == rhs.index && lhs.answers == rhs.answers && lhs.isFinished == rhs.isFinished
+            && lhs.dotWindowStart == rhs.dotWindowStart
     }
 }
