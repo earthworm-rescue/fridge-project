@@ -25,4 +25,32 @@ struct DialogTests {
         let size = UIHostingController(rootView: message).sizeThatFits(in: CGSize(width: 402, height: 874))
         #expect(size.height == 64, "높이 \(size.height)")
     }
+
+    @Test("내용 자리 꺼짐(기본): 한 줄 제목 + 버튼 두 개 = 192 (Figma `Dialog` 1065:1928)")
+    func noContentHeight() {
+        let dialog = Dialog(message: "Title", primaryTitle: "Label", primaryIcon: .arrowCurl,
+                            secondaryTitle: "Label", onPrimary: {})
+        let size = UIHostingController(rootView: dialog).sizeThatFits(in: CGSize(width: 402, height: 874))
+        #expect(abs(size.width - 320) < 0.5)
+        #expect(abs(size.height - 192) < 0.5, "높이 \(size.height)")
+    }
+
+    @Test("내용 자리 켬: 제목과 버튼 사이, 폭 272 채움, 위아래 간격 16 (Figma `Content` Slot 1857:37403)")
+    func contentSlot() {
+        var contentWidth: CGFloat = 0
+        let dialog = Dialog(message: "Title", primaryTitle: "Label", primaryIcon: .arrowCurl,
+                            secondaryTitle: "Label", onPrimary: {}) {
+            Color.clear.frame(height: 100)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
+        }
+        let host = UIHostingController(rootView: dialog)
+        let size = host.sizeThatFits(in: CGSize(width: 402, height: 874))
+        #expect(abs(size.width - 320) < 0.5)
+        #expect(abs(size.height - (192 + 100 + 16)) < 0.5, "높이 \(size.height)")
+        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        host.view.layoutIfNeeded()
+        #expect(abs(contentWidth - 272) < 0.5, "폭 \(contentWidth)")
+    }
 }

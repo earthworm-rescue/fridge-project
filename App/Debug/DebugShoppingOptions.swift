@@ -9,6 +9,8 @@ import SwiftData
 ///   `lastWeek` = 이번 주 비움 · 지난주 남은 줄 3개(가져오기 데이터 확인용 — 시트 화면은 아직 없음), `empty` = 비움,
 ///   `picker` = 오렌지주스 + 앱에 없는 곤드레나물(분류 비움, 칸 고르기 `1756:33998`), `pickerDone` = 곤드레나물을 냉동 간식·얼음으로 고른 뒤(`1756:35001`),
 ///   `tidyMove` = 내 주방 냉장 음료 오렌지주스 · 냉장 유제품 우유가 있고, 장보기에서 냉장 기타 · 냉동 간식·얼음으로 바꿔 그은 두 줄 + 당근(정리 얼럿 2장).
+///   `tidyMany` = 정리 얼럿 N장(`-tidyCount N`, 기본 20), `tidyLong` = 긴 칸 이름 한 장.
+/// - `-tidyPage <쪽>`: `-openShoppingTidy`로 띄운 얼럿을 그 쪽(1부터)까지 `원래 칸에 두기`로 넘겨요.
 /// - `-openShoppingPicker <줄 번호>`: 그 줄(보이는 순서, 0부터)의 `칸 고르기` 시트를 띄워요.
 /// - `-resetShoppingTips`: 빈 화면 툴팁 기록 · 정렬 기억 · 가져오기 시트 닫음 기록을 지워요.
 /// - `-shoppingSort <written|category>`: 정렬을 그 값으로 저장하고 켜요.
@@ -26,6 +28,7 @@ extension DebugLaunchOptions {
     static var opensShoppingSheet: Bool { arguments.contains("-openShoppingSheet") }
     /// `-openShoppingTidy`: 장보기 탭을 열면 바로 `정리`를 눌러요 (정리 얼럿 캡처용, `-shoppingSeed tidyMove`와 같이).
     static var opensShoppingTidy: Bool { arguments.contains("-openShoppingTidy") }
+    static var tidyPage: Int? { value(after: "-tidyPage").flatMap { Int($0) } }
     static var shoppingPickerRow: Int? { value(after: "-openShoppingPicker").flatMap { Int($0) } }
     static var shoppingEdit: String? { value(after: "-shoppingEdit") }
     static var shoppingDraft: String? { value(after: "-shoppingDraft") }
@@ -88,6 +91,27 @@ extension DebugLaunchOptions {
             let rows = add(["오렌지주스", "우유", "당근"], at: now)
             let picks: [(SpaceKey, String)] = [(.fridge, "others"), (.freezer, "snacksIce")]
             for (row, pick) in zip(rows, picks) { try? store.setCustomCompartment(row, space: pick.0, compartment: pick.1) }
+            for row in rows { try? store.setBought(row, true) }
+        case "tidyMany", "tidyLong":
+            // 정리 얼럿 캡처: `tidyMany` = 냉장 재료 N개(`-tidyCount`, 기본 20, 오렌지주스 먼저)를 원래 칸에 두고 장보기에서 냉장 기타로 바꿔 그음.
+            // `tidyLong` = 우유(냉장 유제품, 계란) → 실온 건어물, 말린 것 (긴 칸 이름 두 줄).
+            let inventory = KitchenInventory(context: context)
+            let catalog = IngredientCatalog.bundled
+            let picks: [(IngredientCatalog.Ingredient, SpaceKey, String)]
+            if seed == "tidyLong" {
+                picks = catalog.ingredient(forKey: "milk").map { [($0, .pantry, "driedSeafood")] } ?? []
+            } else {
+                let count = value(after: "-tidyCount").flatMap { Int($0) } ?? 20
+                let fridge = catalog.ingredients.filter { $0.space == SpaceKey.fridge.rawValue && $0.compartment != "others" }
+                let ordered = fridge.filter { $0.key == "orange_juice" } + fridge.filter { $0.key != "orange_juice" }
+                picks = ordered.prefix(count).map { ($0, .fridge, "others") }
+            }
+            for (ingredient, _, _) in picks
+            where !SpaceKey.allCases.contains(where: { inventory.contains(ingredientKey: ingredient.key, in: $0) }) {
+                _ = try? inventory.add(ingredientKey: ingredient.key, to: .fridge, compartmentKey: ingredient.compartment)
+            }
+            let rows = add(picks.map(\.0.name), at: now)
+            for (row, pick) in zip(rows, picks) { try? store.setCustomCompartment(row, space: pick.1, compartment: pick.2) }
             for row in rows { try? store.setBought(row, true) }
         default: break
         }

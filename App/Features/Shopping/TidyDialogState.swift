@@ -25,10 +25,11 @@ struct TidyDialogState: Equatable, Identifiable {
         let name: String
         let from: ShoppingStore.TidyQuestion.Place
         let to: ShoppingStore.TidyQuestion.Place
+        var ingredientKey: String? = nil
     }
 
     var card: Card {
-        Card(id: current.id, name: current.name, from: current.from, to: current.to)
+        Card(id: current.id, name: current.name, from: current.from, to: current.to, ingredientKey: current.ingredientKey)
     }
 
     /// 제목 — 모든 장 같은 문구 + 끝에 쪽 번호 "(5/20)" (결정 2026-12-20). 재료가 하나면 번호 없음.

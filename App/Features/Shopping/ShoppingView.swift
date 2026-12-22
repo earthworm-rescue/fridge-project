@@ -886,11 +886,6 @@ struct ShoppingView: View {
         "\(space)>\(compartment)"
     }
 
-    /// 임시 문구 (Dialog에 Content 자리가 생기기 전): 제목 "(1/3)" + "오렌지주스  냉장>음료 → 냉장>기타".
-    static func tidyTemporaryMessage(title: String, name: String, from: String, to: String) -> String {
-        "\(title)\n\(name)  \(from) → \(to)"
-    }
-
     private func placeText(_ place: ShoppingStore.TidyQuestion.Place) -> String {
         let compartment = compartmentName(place.compartment, in: place.space)
             ?? IngredientCatalog.bundled.space(place.space.rawValue)?.compartments.first { $0.key == place.compartment }?.name
@@ -900,15 +895,27 @@ struct ShoppingView: View {
 
     private func tidyDialogView(_ state: TidyDialogState) -> some View {
         let card = state.card
-        return Dialog(message: Self.tidyTemporaryMessage(title: state.title, name: card.name,
-                                                         from: placeText(card.from), to: placeText(card.to)),
-                      primaryTitle: Self.tidyMoveTitle, primaryIcon: .arrowCurl, secondaryTitle: Self.tidyKeepTitle,
-                      onPrimary: { chooseTidy(.move) }, onSecondary: { chooseTidy(.keep) })
+        // Figma `Dialog` `Content` Slot(1857:37403)에 회색 카드 + 쪽 점 (시안 `장보기 indicator` 1791:36614).
+        return Dialog(message: state.title, primaryTitle: Self.tidyMoveTitle, primaryIcon: .arrowCurl,
+                      secondaryTitle: Self.tidyKeepTitle,
+                      onPrimary: { chooseTidy(.move) }, onSecondary: { chooseTidy(.keep) }) {
+            TidyMoveCard(name: card.name, from: placeText(card.from), to: placeText(card.to), dots: state.dots) {
+                tidyIllustration(card)
+            }
+        }
             .id(card.id)
             .gesture(DragGesture(minimumDistance: 20).onEnded { value in
                 if value.translation.width > 60, abs(value.translation.height) < value.translation.width { tidyGoBack() }
             })
             .accessibilityAction(named: "앞 재료") { tidyGoBack() }
+    }
+
+    /// 카드 재료 그림 — 긴 변 32. 앱에 없는 재료는 지금처럼 글자 상자(Figma `Illust/Ingredient/Etc`는 사용자 답 대기).
+    private func tidyIllustration(_ card: TidyDialogState.Card) -> some View {
+        let ingredient = card.ingredientKey.flatMap { IngredientCatalog.bundled.ingredient(forKey: $0) }
+        let cell = ShelfCellSize(width: ingredient?.cellWidth ?? 1, height: ingredient?.cellHeight ?? 1)
+        return IngredientIllustration(name: card.name, assetName: ingredient?.key, cell: cell,
+                                      fitSide: TidyMoveCard<EmptyView>.illustrationSide)
     }
 
     private func chooseTidy(_ choice: ShoppingStore.TidyChoice) {
@@ -1316,7 +1323,10 @@ struct ShoppingView: View {
     #if DEBUG
     private func applyDebugState() {
         if DebugLaunchOptions.opensShoppingSheet { showsSheet = true }
-        if DebugLaunchOptions.opensShoppingTidy { tidy() }
+        if DebugLaunchOptions.opensShoppingTidy {
+            tidy()
+            for _ in 1..<max(DebugLaunchOptions.tidyPage ?? 1, 1) { chooseTidy(.keep) }
+        }
         if let index = DebugLaunchOptions.shoppingPickerRow, displayItems.indices.contains(index) {
             openPicker(displayItems[index].id)
         }

@@ -373,6 +373,8 @@ struct ShoppingStore {
         let from: Place
         /// 장보기에서 고른 자리 (바꾼 칸).
         let to: Place
+        /// 앱 재료 키 (그림). 앱에 없는 재료면 nil.
+        var ingredientKey: String? = nil
 
         struct Place: Equatable, Sendable {
             let space: SpaceKey
@@ -421,7 +423,8 @@ struct ShoppingStore {
         }
         let question = TidyQuestion(id: item.id, name: item.name, ownedID: existing.id,
                                     from: .init(space: from, compartment: existing.compartmentKey),
-                                    to: .init(space: target.space, compartment: target.compartment))
+                                    to: .init(space: target.space, compartment: target.compartment),
+                                    ingredientKey: item.ingredientKey)
         return .ask(question, existing)
     }
 

@@ -4,27 +4,30 @@ import SwiftUI
 /// 여백 사방 24(`Spacing/6`) · 제목–버튼 16(`Spacing/4`) · 버튼 사이 8(`Spacing/2`).
 /// 가운데 정렬 문구 · 주 버튼(`Button/Text` Tinted Large, 글자 뒤 아이콘 20 `primaryIcon`) · 보조 버튼(Plain Large, 글자 `Text.tertiary`).
 /// 보조 버튼은 Figma `Show secondary`처럼 `secondaryTitle`을 주면 보여요.
+/// 내용 자리는 Figma `Content` Slot(`1857:37403`) + `Show content`(기본 꺼짐): `content`를 주면 제목과 버튼 사이에
+/// 폭을 채워(272) 넣고, 위아래 간격은 창 간격 16 그대로예요. 안 주면 예전 창과 같아요.
 /// 뒤 어둡게(`Dim`)와 바깥 누르면 닫기는 `DialogOverlay`가 맡아요.
-public struct Dialog: View {
-    /// Figma 고정 폭 320. Size 토큰에 320이 없어 (Figma도 변수 없이 고정 폭) 여기 한 곳에 둬요.
-    public static let width: CGFloat = 320
-
+public struct Dialog<Content: View>: View {
     let message: String
     let primaryTitle: String
     let primaryIcon: DSIcon?
     let secondaryTitle: String?
     let onPrimary: () -> Void
     let onSecondary: () -> Void
+    /// Figma `Content` Slot — nil이면 `Show content` 꺼짐.
+    let content: Content?
 
+    /// 내용 자리(`Show content` 켬)가 있는 창.
     public init(message: String, primaryTitle: String, primaryIcon: DSIcon? = nil,
                 secondaryTitle: String? = nil, onPrimary: @escaping () -> Void,
-                onSecondary: @escaping () -> Void = {}) {
+                onSecondary: @escaping () -> Void = {}, @ViewBuilder content: () -> Content) {
         self.message = message
         self.primaryTitle = primaryTitle
         self.primaryIcon = primaryIcon
         self.secondaryTitle = secondaryTitle
         self.onPrimary = onPrimary
         self.onSecondary = onSecondary
+        self.content = content()
     }
 
     public var body: some View {
@@ -34,6 +37,9 @@ public struct Dialog: View {
                 .foregroundStyle(DSColor.Text.primary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true) // 줄마다 32 (`dsFont` 줄 높이 칸)
+            if let content {
+                content.frame(maxWidth: .infinity)
+            }
             VStack(spacing: DSSpacing.s2) {
                 Button(action: onPrimary) {
                     HStack(spacing: DSSpacing.s1) {
@@ -52,7 +58,7 @@ public struct Dialog: View {
             }
         }
         .padding(DSSpacing.s6)
-        .frame(width: Self.width)
+        .frame(width: DialogMetrics.width)
         .background(
             RoundedRectangle(cornerRadius: DSRadius.s8)
                 .fill(DSColor.Background.default)
@@ -60,6 +66,29 @@ public struct Dialog: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// Figma 고정 폭 320. Size 토큰에 320이 없어 (Figma도 변수 없이 고정 폭) 여기 한 곳에 둬요.
+enum DialogMetrics {
+    static let width: CGFloat = 320
+}
+
+public extension Dialog where Content == EmptyView {
+    /// Figma 고정 폭 320 (`Dialog.width`).
+    static var width: CGFloat { DialogMetrics.width }
+
+    /// 내용 자리 없는 창 (`Show content` 꺼짐, Figma 기본).
+    init(message: String, primaryTitle: String, primaryIcon: DSIcon? = nil,
+         secondaryTitle: String? = nil, onPrimary: @escaping () -> Void,
+         onSecondary: @escaping () -> Void = {}) {
+        self.message = message
+        self.primaryTitle = primaryTitle
+        self.primaryIcon = primaryIcon
+        self.secondaryTitle = secondaryTitle
+        self.onPrimary = onPrimary
+        self.onSecondary = onSecondary
+        self.content = nil
     }
 }
 
@@ -163,6 +192,15 @@ struct DialogPresenter<Item: Equatable, DialogContent: View>: ViewModifier {
         Dialog(message: "재료를 다 쓰셨군요!\n이 재료를 장보기 목록에 추가할까요?",
                primaryTitle: "장보기 목록에 추가하고 삭제", primaryIcon: .arrowCurl,
                secondaryTitle: "재료만 삭제할게요", onPrimary: {}, onSecondary: {})
+    }
+}
+
+#Preview("Dialog — 내용 자리 (Show content)") {
+    DialogOverlay(onDismiss: {}) {
+        Dialog(message: "Title", primaryTitle: "Label", primaryIcon: .arrowCurl, secondaryTitle: "Label",
+               onPrimary: {}) {
+            RoundedRectangle(cornerRadius: DSRadius.s3).fill(DSColor.Background.subtle).frame(height: 100)
+        }
     }
 }
 
