@@ -301,11 +301,16 @@ struct MealPlanView: View {
         }
     }
 
-    /// 목록 아래 빈 곳 높이. 줄 하나(이름 28 + 간격 16) = 공책 줄 간격 44.
+    /// 목록 아래 빈 곳 높이. 줄 하나(이름 28 + 간격 16) = 공책 줄 간격 44, 줄바꿈된 이름은 줄마다 28 더 (결정 2026-12-22).
     private func blankHeight(viewport: CGFloat) -> CGFloat {
         let lines = CGFloat(entries.count + 1)
-        let used = Layout.listTop + lines * NotebookPaper.Notebook.lineSpacing
+        let used = Layout.listTop + lines * NotebookPaper.Notebook.lineSpacing + Self.wrappedExtraHeight(entries.map(\.name))
         return max(Layout.listBottom, viewport - used)
+    }
+
+    /// 이름이 두 줄 넘게 바뀐 줄들이 더 차지하는 높이 (기본 글자 크기, 줄마다 `MealRow.height` 28).
+    static func wrappedExtraHeight(_ names: [String]) -> CGFloat {
+        names.reduce(0) { $0 + CGFloat(MealNameLines.lines($1).count - 1) * MealRow<EmptyView>.height }
     }
 
     private func row(_ entry: MealPlanEntry) -> some View {
@@ -332,7 +337,7 @@ struct MealPlanView: View {
                             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { frames.tagWidths[id] = $0 }
                     }
                 }
-                .background(alignment: .leading) { arrivalMark(entry) }
+                .background(alignment: .topLeading) { arrivalMark(entry) }
             }
         } leading: {
             swipeButton("완료", icon: .pencil, kind: .filled) {
@@ -1070,7 +1075,7 @@ struct MealPlanView: View {
     @ViewBuilder
     private func arrivalMark(_ entry: MealPlanEntry) -> some View {
         if let arrival, arrival.ids.contains(entry.id) {
-            MealArrivalMark(name: entry.name)
+            MealArrivalMark(name: entry.name, wraps: true)
                 .opacity(arrivalLit ? 1 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -1287,11 +1292,26 @@ enum MealArrivalHighlight {
 /// 새 줄 강조 띠 — 이름 글자 뒤에 깔리는 형광펜 (글자 폭 + 양옆 `overhang`, 줄 높이 28 = `dsFont` 줄 높이 칸).
 /// 식단표 · 장보기가 같이 써요. 글자 폭은 받는 자리와 상관없이 글자 그대로의 폭(`fixedSize`)이에요 — 받는 자리가 글자 폭뿐이면
 /// 양옆 여백만큼 글자가 줄어들어 띠가 마지막 글자를 못 덮었어요 (2026-12-14 장보기 휴대폰 피드백: 요거트 · 스리라차 · 바질페스토).
+/// 식단표 줄(`wraps`)은 이름이 `MealRow`처럼 줄바꿈되니 띠도 줄마다 그 줄 글자 폭으로 깔아요 (결정 2026-12-22).
 struct MealArrivalMark: View {
     let name: String
+    var wraps = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        Text(name)
+        if wraps {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(MealNameLines.lines(name, dynamicTypeSize: dynamicTypeSize).enumerated()), id: \.offset) {
+                    band($0.element)
+                }
+            }
+        } else {
+            band(name)
+        }
+    }
+
+    private func band(_ text: String) -> some View {
+        Text(text)
             .dsFont(DSFont.bodyLarge)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
