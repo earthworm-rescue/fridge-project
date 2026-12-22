@@ -60,10 +60,14 @@ public struct Dialog<Content: View>: View {
         .padding(DSSpacing.s6)
         .frame(width: DialogMetrics.width)
         .background(
-            RoundedRectangle(cornerRadius: DSRadius.s8)
+            DialogMetrics.cardShape
                 .fill(DSColor.Background.default)
                 .dsShadow(DSShadow.float) // Figma 효과 스타일 `Shadow/Float` — 글자에 번지지 않게 바탕에만
         )
+        // 창 안(가장자리 포함)을 누르면 아무 일도 없어요 — 뒤 어두운 곳(닫기)까지 내려가지 않게 창 모양 전체가 누르기를 받아요.
+        // 버튼은 자기 누르기가 먼저라 그대로예요 (QA 2026-12-22: 위 · 아래 가장자리 안쪽 9pt를 누르면 닫히던 것).
+        .contentShape(DialogMetrics.cardShape)
+        .onTapGesture {}
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
@@ -72,6 +76,8 @@ public struct Dialog<Content: View>: View {
 /// Figma 고정 폭 320. Size 토큰에 320이 없어 (Figma도 변수 없이 고정 폭) 여기 한 곳에 둬요.
 enum DialogMetrics {
     static let width: CGFloat = 320
+    /// 창 모양 (모서리 32) — 바탕 그리기와 누르기 받는 자리가 같은 모양을 써요.
+    static let cardShape = RoundedRectangle(cornerRadius: DSRadius.s8)
 }
 
 public extension Dialog where Content == EmptyView {

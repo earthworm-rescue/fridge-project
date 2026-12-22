@@ -137,4 +137,31 @@ struct DialogDismissTests {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
         #expect(counts.dismiss == 1)
     }
+
+    /// QA 2026-12-22: 창 위 · 아래 가장자리 안쪽 9pt를 누르면 어두운 곳으로 내려가 닫혔어요.
+    /// 창은 `DialogMetrics.cardShape` 전체가 누르기를 받아요(`contentShape` + 빈 누르기) — 그 모양이 가장자리까지 덮는지 봐요.
+    /// 손가락 누르기는 단위 테스트로 흉내 낼 수 없어 시뮬레이터 화면에서 위 · 아래 · 옆 가장자리를 눌러 확인했어요.
+    @Test("가장자리 누르기: 창 모양이 가장자리 안쪽 9pt까지 덮고, 창 밖은 덮지 않아요")
+    func edgeOfCardIsInsideHitShape() {
+        let card = CGRect(x: 0, y: 0, width: Dialog.width, height: 224)
+        let path = DialogMetrics.cardShape.path(in: card)
+        let inside = [CGPoint(x: 160, y: 9), CGPoint(x: 160, y: 215), CGPoint(x: 9, y: 112), CGPoint(x: 311, y: 112),
+                      CGPoint(x: 160, y: 1), CGPoint(x: 160, y: 223)]
+        for point in inside { #expect(path.contains(point), "\(point)") }
+        let outside = [CGPoint(x: 160, y: -1), CGPoint(x: 160, y: 225), CGPoint(x: 1, y: 1), CGPoint(x: 319, y: 223)]
+        for point in outside { #expect(!path.contains(point), "\(point)") }
+    }
+
+    @Test("창 누르기 받기를 더해도 VoiceOver 요소는 그대로: 문구 · 버튼 두 개, 창 자체는 버튼이 아니에요")
+    func cardTapCatcherAddsNoAccessibilityElement() throws {
+        let counts = Counts()
+        let hosted = Hosted(Self.overlay(counts))
+        defer { hosted.close() }
+        #expect(hosted.element(labeled: "재료를 다 쓰셨군요!") != nil)
+        let primary = try #require(hosted.element(labeled: "추가하고 삭제"))
+        #expect(primary.accessibilityTraits.contains(.button))
+        _ = primary.accessibilityActivate()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        #expect(counts.primary == 1 && counts.dismiss == 0)
+    }
 }
