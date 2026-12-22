@@ -2,7 +2,9 @@ import Foundation
 
 /// 정리 얼럿 캐러셀 상태 (결정 2026-12-19): 재료마다 한 장. 고르면 다음 장, 밀어서 앞 장으로 돌아가 다시 고를 수 있어요.
 /// 마지막 장까지 고르면 `isFinished` — 그때 한 번에 `ShoppingStore.tidy(answers:)`. 그 전엔 아무것도 저장하지 않아요
-/// (앱이 중간에 꺼져도 반쯤 정리된 상태가 없어요). 바깥 눌러 닫기 없음.
+/// (앱이 중간에 꺼져도 반쯤 정리된 상태가 없어요).
+/// 어두운 곳을 누르거나 VoiceOver로 닫으면(결정 2026-12-22, 12-19 "바깥 눌러 닫기 없음"을 바꿈) 그때까지 답한 장과
+/// 묻지 않는 줄만 정리하고, 답 안 한 줄은 장보기에 남겨요 (`ShoppingStore.tidy(answers:skipUnanswered:)`).
 struct TidyDialogState: Equatable, Identifiable {
     let id = UUID()
     let questions: [ShoppingStore.TidyQuestion]

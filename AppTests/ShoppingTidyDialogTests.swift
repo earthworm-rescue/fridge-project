@@ -142,6 +142,73 @@ struct ShoppingTidyDialogTests {
         #expect(!milk.isStored && !carrot.isStored)
     }
 
+    // MARK: 중간에 닫기 (결정 2026-12-22 — 사용자 "벌써 정리 한 건 반영 하게끔 하면 안돼?" + 답 안 한 장은 "장보기에 남기기")
+
+    /// 4장 중 2장 답하고 닫기 — 화면 `dismissTidy`와 같은 호출 (`tidy(answers: state.answers, skipUnanswered: true)`).
+    @Test("중간에 닫기: 답한 2장 + 묻지 않는 줄은 정리, 답 안 한 2장은 장보기에 남음 · 실행취소로 모두 되돌림")
+    func midCloseAppliesAnswered() throws {
+        let juiceOwned = try owned("orange_juice", .fridge, "drinks")
+        let milkOwned = try owned("milk", .fridge, "dairyEgg")
+        let eggOwned = try owned("egg", .fridge, "dairyEgg", percent: 30)
+        let appleOwned = try owned("apple", .fridge, "vegetablesFruit", percent: 40)
+        let juice = try bought("오렌지주스", to: .fridge, "others")
+        let milk = try bought("우유", to: .freezer, "snacksIce")
+        let egg = try bought("계란", to: .fridge, "others")
+        let apple = try bought("사과", to: .fridge, "others")
+        let carrot = try bought("당근")                          // 묻지 않는 줄
+        var state = try #require(TidyDialogState(questions: store.tidyQuestions(at: now)))
+        #expect(state.questions.map(\.id) == [juice.id, milk.id, egg.id, apple.id])
+        state.choose(.move)   // 오렌지주스 → 냉장 기타
+        state.choose(.keep)   // 우유 → 원래 칸
+        #expect(!state.isFinished && state.title.hasSuffix("(3/4)"))
+
+        let result = try store.tidy(answers: state.answers, skipUnanswered: true, at: now)
+        #expect(result.count == 3)
+        #expect(juice.isStored && milk.isStored && carrot.isStored)
+        #expect(!egg.isStored && !apple.isStored)
+        #expect(juiceOwned.compartmentKey == "others" && juiceOwned.amountPercent == 100)
+        #expect(milkOwned.compartmentKey == "dairyEgg" && milkOwned.amountPercent == 100)
+        #expect(inventory.items(in: .fridge).contains { $0.ingredientKey == "carrot" })
+        // 답 안 한 재료는 손대지 않아요
+        #expect(eggOwned.compartmentKey == "dairyEgg" && eggOwned.amountPercent == 30)
+        #expect(appleOwned.compartmentKey == "vegetablesFruit" && appleOwned.amountPercent == 40)
+        #expect(!inventory.items(in: .fridge).contains { $0.ingredientKey == "egg" && $0.id != eggOwned.id })
+
+        // 다시 `정리`: 남은 두 줄만 1쪽부터
+        let reopened = try #require(TidyDialogState(questions: store.tidyQuestions(at: now)))
+        #expect(reopened.questions.map(\.id) == [egg.id, apple.id])
+        #expect(reopened.title == TidyDialogState.baseTitle + " (1/2)")
+        #expect(reopened.currentAnswer == nil)
+
+        // 실행취소: 정리한 것만 되돌려요
+        try store.undoTidy(result, at: now)
+        #expect(!juice.isStored && !milk.isStored && !carrot.isStored)
+        #expect(juiceOwned.compartmentKey == "drinks" && juiceOwned.amountPercent == 20)
+        #expect(milkOwned.amountPercent == 20)
+        #expect(!inventory.items(in: .fridge).contains { $0.ingredientKey == "carrot" })
+        #expect(store.tidyQuestions(at: now).map(\.id) == [juice.id, milk.id, egg.id, apple.id])
+    }
+
+    @Test("중간에 닫기: 첫 장에서 바로 닫으면 묻지 않는 줄만 정리, 그것도 없으면 아무것도 안 바뀜(토스트 없음)")
+    func midCloseOnFirstPage() throws {
+        _ = try owned("orange_juice", .fridge, "drinks")
+        let juice = try bought("오렌지주스", to: .fridge, "others")
+        let state = try #require(TidyDialogState(questions: store.tidyQuestions(at: now)))
+        let result = try store.tidy(answers: state.answers, skipUnanswered: true, at: now)
+        #expect(result.count == 0)   // 화면은 0이면 토스트를 안 띄워요 (`finishTidy`)
+        #expect(!juice.isStored)
+        #expect(store.tidyQuestions(at: now).map(\.id) == [juice.id])
+    }
+
+    @Test("끝까지 고르기는 그대로: 답 없는 줄은 원래 칸에 두기(skipUnanswered 기본 꺼짐)")
+    func normalFinishUnchanged() throws {
+        let juiceOwned = try owned("orange_juice", .fridge, "drinks")
+        let juice = try bought("오렌지주스", to: .fridge, "others")
+        let result = try store.tidy(answers: [:], at: now)
+        #expect(result.count == 1 && juice.isStored)
+        #expect(juiceOwned.compartmentKey == "drinks" && juiceOwned.amountPercent == 100)
+    }
+
     // MARK: 캐러셀 상태
 
     private func questions(_ count: Int) -> [ShoppingStore.TidyQuestion] {
