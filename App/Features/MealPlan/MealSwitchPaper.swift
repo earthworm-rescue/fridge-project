@@ -1,0 +1,330 @@
+import SwiftUI
+import DesignSystem
+
+// 귀퉁이 종이 `Switch Paper` — 식단표 리스트 ↔ 플래너 전환 (명세 "귀퉁이 종이 탭으로 구체화", 사용자 결정 2026-12-23).
+// Figma 섹션 `식단표 Switch Paper 시안` (1864:38003): 리스트 화면의 종이 1864:38046 · 플래너 화면의 종이 1864:38425.
+// 모양 · 크기 · 누르는 곳 · 들썩임 · 전환 움직임을 이 파일에만 둬요 — 모양이 정해지면 Figma `Switch Paper` 컴포넌트에 맞춰 여기만 고쳐요.
+
+/// 식단표의 두 화면. 같은 주의 같은 줄(`MealPlanEntry`)을 보여 줘요.
+enum MealPlanScreen: String, CaseIterable, Sendable {
+    case list, planner
+
+    /// 귀퉁이 종이를 누르면 가는 화면.
+    var other: MealPlanScreen { self == .list ? .planner : .list }
+}
+
+/// 화면 왼쪽 아래에 걸친 종이 두 장. 누르면 다른 화면으로 바꿔요.
+struct MealSwitchPaper: View {
+    /// Figma에서 만들 속성 `View` (`Variant`) List / Planner — 지금 보고 있는 화면이에요. 종이 그림은 **바꿔 갈 화면**의 종이:
+    /// List면 플래너(포스트잇), Planner면 공책 종이.
+    let view: MealPlanScreen
+    /// 화면에 보이고 누를 수 있는지 (글을 쓰는 중 · 요리 추천이 덮은 동안 · 전환 중엔 `false`). 들썩임은 `true`가 된 뒤 시작해요.
+    var isActive = true
+    let action: () -> Void
+
+    /// Figma 틀: x −70, 162×152, 아래 끝 = 화면 아래 끝.
+    static let artSize = CGSize(width: 162, height: 152)
+    static let artX: CGFloat = -70
+    /// 누르는 곳: 화면 왼쪽 아래 80×152 (Figma `Hit Area`). 탭 바 알약은 402pt 화면에서 x 87부터라 안 겹쳐요.
+    static let hitSize = CGSize(width: DSSize.s20, height: 152)
+    /// 앞 종이 124×124 (틀 안 y 14) · 뒤 종이는 같은 크기를 15° 돌린 것 (Figma x 42, 왼쪽 위 모서리 기준).
+    static let paperSide: CGFloat = 124
+    static let frontY: CGFloat = 14
+    static let backOrigin = CGPoint(x: 42.0036, y: 0)
+    static let backAngle: Double = 15
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// 이번에 들어와서 이미 들썩였는지 — 한 번 들어올 때 한 번만.
+    @State private var hinted = false
+    @State private var hintTrigger = 0
+
+    var body: some View {
+        Button {
+            // 한 번이라도 누르면 다음부터 안 들썩여요.
+            MealSwitchHintRecord().markTapped()
+            action()
+        } label: {
+            art
+                .keyframeAnimator(initialValue: 0.0, trigger: hintTrigger) { content, phase in
+                    let pose = MealSwitchHint.pose(phase: phase)
+                    content
+                        .rotationEffect(.degrees(pose.degrees), anchor: .bottomLeading)
+                        .offset(y: pose.y)
+                } keyframes: { _ in
+                    LinearKeyframe(Double(MealSwitchHint.count),
+                                   duration: Double(MealSwitchHint.count) * MealSwitchHint.duration)
+                }
+                .frame(width: Self.hitSize.width, height: Self.hitSize.height, alignment: .topLeading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(MealSwitchPaperStyle())
+        .accessibilityLabel(Self.accessibilityLabel(from: view))
+        .opacity(isActive ? 1 : 0)
+        .allowsHitTesting(isActive)
+        .accessibilityHidden(!isActive)
+        .task(id: isActive) { await hint() }
+    }
+
+    /// VoiceOver: 어느 화면으로 바꾸는지.
+    static func accessibilityLabel(from view: MealPlanScreen) -> String {
+        switch view.other {
+        case .planner: "플래너로 바꾸기"
+        case .list: "리스트로 바꾸기"
+        }
+    }
+
+    private func hint() async {
+        guard isActive, !hinted, MealSwitchHintRecord().shouldHint(reduceMotion: reduceMotion) else { return }
+        try? await Task.sleep(for: .seconds(MealSwitchHint.delay))
+        guard !Task.isCancelled, MealSwitchHintRecord().shouldHint(reduceMotion: reduceMotion) else { return }
+        hinted = true
+        hintTrigger += 1
+    }
+
+    private var art: some View {
+        ZStack(alignment: .topLeading) {
+            Self.backPaper(for: view.other)
+                .frame(width: Self.paperSide, height: Self.paperSide)
+                .rotationEffect(.degrees(Self.backAngle), anchor: .topLeading)
+                .offset(x: Self.backOrigin.x, y: Self.backOrigin.y)
+            MealSwitchFrontPaper(screen: view.other)
+                .frame(width: Self.paperSide, height: Self.paperSide)
+                .offset(y: Self.frontY)
+        }
+        .frame(width: Self.artSize.width, height: Self.artSize.height, alignment: .topLeading)
+        .offset(x: Self.artX)
+    }
+
+    @ViewBuilder
+    private static func backPaper(for screen: MealPlanScreen) -> some View {
+        switch screen {
+        case .planner:
+            RoundedRectangle(cornerRadius: DSRadius.s3).fill(DSColor.Primitive.cyan200)
+        case .list:
+            MealSwitchNotebook(color: DSColor.Primitive.gray200)
+        }
+    }
+
+    /// 앞 종이가 화면 영역(`size`, 아래 끝 = 화면 아래 끝)에서 차지하는 자리 — 전환 때 여기서부터 커져요.
+    static func frontRect(in size: CGSize) -> CGRect {
+        CGRect(x: artX, y: size.height - artSize.height + frontY, width: paperSide, height: paperSide)
+    }
+}
+
+/// 눌림 모습은 시안에 없어서 그대로 둬요.
+private struct MealSwitchPaperStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+/// 앞 종이: 플래너 = 오른쪽 위가 접힌 노란 포스트잇, 리스트 = 회색 공책 종이. 전환 때는 이 종이가 커져요.
+/// (공책 종이의 링 구멍 · 빨간 여백선은 Figma에서도 화면 왼쪽 밖이라 그리지 않아요.)
+private struct MealSwitchFrontPaper: View {
+    let screen: MealPlanScreen
+
+    var body: some View {
+        switch screen {
+        case .planner:
+            MealFoldedPaper(color: DSColor.Primitive.yellow200, fold: DSColor.Primitive.yellow300)
+        case .list:
+            MealSwitchNotebook(color: DSColor.Primitive.gray100)
+        }
+    }
+}
+
+/// 귀퉁이 공책 종이: 모서리 12, 가로 줄 y 12부터 16 간격 0.5pt `cyan/300` (Figma `Paper 1` · `Paper 2`).
+private struct MealSwitchNotebook: View {
+    let color: Color
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: DSRadius.s3)
+            .fill(color)
+            .overlay {
+                Canvas { context, size in
+                    var y = DSSpacing.s3
+                    while y < size.height {
+                        context.fill(Path(CGRect(x: 0, y: y - 0.25, width: size.width, height: 0.5)),
+                                     with: .color(DSColor.Primitive.cyan300))
+                        y += DSSpacing.s4
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.s3))
+    }
+}
+
+// MARK: 접힌 모서리 (요일 종이와 같이 써요)
+
+/// 모서리 12에 오른쪽 위 32가 접힌 종이. 접혀서 없는 자리는 비어 있어요 (Figma는 흰 삼각형 — 바탕이 흰색이라 같아요).
+struct MealFoldedPaper: View {
+    let color: Color
+    let fold: Color
+
+    /// 접힌 크기 32 (Figma `Union` 32×32).
+    static let foldSize: CGFloat = DSSize.s8
+
+    var body: some View {
+        MealFoldedPaperShape(fold: Self.foldSize)
+            .fill(color)
+            .overlay(alignment: .topTrailing) {
+                MealFoldShape().fill(fold).frame(width: Self.foldSize, height: Self.foldSize)
+            }
+    }
+}
+
+/// 종이 바깥 모양: 둥근 네모에서 오른쪽 위를 `fold`만큼 비스듬히 잘라요. 0이면 그냥 둥근 네모.
+struct MealFoldedPaperShape: Shape {
+    var fold: CGFloat
+    var radius: CGFloat = DSRadius.s3
+
+    func path(in rect: CGRect) -> Path {
+        let rounded = Path(roundedRect: rect, cornerRadius: radius, style: .circular)
+        guard fold > 0 else { return rounded }
+        var corner = Path()
+        corner.move(to: CGPoint(x: rect.maxX - fold, y: rect.minY))
+        corner.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + fold))
+        corner.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        corner.closeSubpath()
+        return rounded.subtracting(corner)
+    }
+}
+
+/// 접힌 조각: 왼쪽 아래만 둥근(12) 삼각형.
+struct MealFoldShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY),
+                    radius: DSRadius.s3)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+// MARK: 들썩임 (처음 들어왔을 때 힌트)
+
+/// (임시) 들썩임 값 — 명세엔 "2~3번 살짝"만 있어요. 휴대폰에서 보고 정해요.
+enum MealSwitchHint {
+    /// 들썩이는 횟수 · 한 번에 걸리는 시간.
+    static let count = 3
+    static let duration = 0.35
+    /// 가장 높이 올라갔을 때: 위로 6, 오른쪽으로 3° (왼쪽 아래 기준).
+    static let lift: CGFloat = 6
+    static let degrees: Double = 3
+
+    /// `phase` 0 → `count`: 1마다 한 번 올라갔다 내려와요. 끝나면 정확히 제자리.
+    static func pose(phase: Double) -> (y: CGFloat, degrees: Double) {
+        guard phase > 0, phase < Double(count) else { return (0, 0) }
+        let up = abs(sin(.pi * phase))
+        return (-lift * up, degrees * up)
+    }
+
+    /// 화면에 들어온 뒤 들썩이기까지.
+    static let delay = 0.6
+}
+
+/// 귀퉁이 종이를 한 번이라도 눌렀는지 — 누르기 전엔 들어올 때마다 들썩이고, 누른 뒤엔 다시 안 해요.
+/// (임시) 다른 식단표 팁처럼 기기 `UserDefaults`에만 저장해요.
+struct MealSwitchHintRecord {
+    var defaults: UserDefaults = .standard
+
+    static let key = "mealPlan.switchPaperTapped"
+
+    func markTapped() { defaults.set(true, forKey: Self.key) }
+
+    /// 들썩일지. 손 움직임 줄이기면 안 해요.
+    func shouldHint(reduceMotion: Bool) -> Bool {
+        !reduceMotion && !defaults.bool(forKey: Self.key)
+    }
+}
+
+// MARK: 전환 움직임
+
+/// (임시) 전환 값 — 명세에 시간 · 곡선이 없어서 앱의 판 올라오기(`FloatingSheetMotion` 0.3초 easeOut)를 그대로 써요.
+enum MealSwitchMotion {
+    static let duration = FloatingSheetMotion.duration
+
+    /// 손 움직임 줄이기면 nil (바로 바뀌어요).
+    static func animation(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : .easeOut(duration: duration)
+    }
+
+    /// 커지는 종이 자리: 앞 종이 자리(0) → 화면 영역 전체(1).
+    static func rect(progress: CGFloat, in size: CGSize) -> CGRect {
+        let from = MealSwitchPaper.frontRect(in: size)
+        let p = min(max(progress, 0), 1)
+        let minX = from.minX * (1 - p), minY = from.minY * (1 - p)
+        let maxX = from.maxX + (size.width - from.maxX) * p
+        let maxY = from.maxY + (size.height - from.maxY) * p
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
+
+    /// 종이 그림이 옅어지며 새 화면이 드러나는 정도 (1 = 종이만): 반쯤 커진 뒤부터 사라져요.
+    static func paperOpacity(progress: CGFloat) -> Double {
+        Double(min(max((1 - progress) / 0.5, 0), 1))
+    }
+}
+
+/// 새 화면을 귀퉁이 종이 모양으로 잘라 키워요. `progress` 1이면 아무것도 안 가려요.
+struct MealSwitchReveal: ViewModifier, Animatable {
+    /// 새로 나타나는 화면.
+    let screen: MealPlanScreen
+    var progress: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if progress < 1 {
+                    GeometryReader { proxy in
+                        let rect = MealSwitchMotion.rect(progress: progress, in: proxy.size)
+                        MealSwitchFrontPaper(screen: screen)
+                            .frame(width: rect.width, height: rect.height)
+                            .offset(x: rect.minX, y: rect.minY)
+                            .opacity(MealSwitchMotion.paperOpacity(progress: progress))
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+            .clipShape(MealSwitchRevealShape(screen: screen, progress: progress))
+    }
+}
+
+/// 커지는 종이의 바깥 모양 — 접힌 모서리와 둥근 모서리는 다 커지면 0이 돼요.
+private struct MealSwitchRevealShape: Shape {
+    let screen: MealPlanScreen
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        guard progress < 1 else { return Path(rect) }
+        let left = CGFloat(MealSwitchMotion.paperOpacity(progress: progress))
+        let grown = MealSwitchMotion.rect(progress: progress, in: rect.size).offsetBy(dx: rect.minX, dy: rect.minY)
+        return MealFoldedPaperShape(fold: screen == .planner ? MealFoldedPaper.foldSize * left : 0,
+                                    radius: DSRadius.s3 * left)
+            .path(in: grown)
+    }
+}
+
+#Preview("Switch Paper") {
+    HStack(spacing: DSSpacing.s6) {
+        ForEach(MealPlanScreen.allCases, id: \.self) { view in
+            Color.clear
+                .frame(width: 190, height: 190)
+                .overlay(alignment: .bottomLeading) { MealSwitchPaper(view: view) {} }
+                .background(DSColor.Background.default)
+                .clipped()
+        }
+    }
+    .padding()
+    .background(DSColor.Background.inverse)
+}

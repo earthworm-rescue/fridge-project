@@ -62,6 +62,12 @@ struct MealPlanView: View {
     @State private var listTop: CGFloat?
     /// 요리 추천 — 열려 있으면 그 카드 묶음 (열 때마다 새로 섞어요). nil이면 닫힘.
     @State private var picker: DishPickerDeck?
+    /// 지금 보는 화면 — 들어올 때마다 리스트부터 (명세: 기본은 리스트).
+    @State private var screen: MealPlanScreen = .list
+    /// 전환 중이면 나타나는 화면 (`screen`은 다 덮은 뒤에 바뀌어요). nil이면 전환 중 아님.
+    @State private var incoming: MealPlanScreen?
+    /// 귀퉁이 종이가 커진 정도 (0 = 귀퉁이 종이, 1 = 다 덮음).
+    @State private var switchProgress: CGFloat = 1
     /// 카드 고르기에서 옮겨 온 줄들 — 도착하면 첫 줄까지 스크롤하고 1초쯤 형광펜처럼 강조해요 (사용자 결정 2026-12-13 A안). nil이면 없음.
     @State private var arrival: MealArrival?
     /// 도착 강조가 켜져 있는지 (켜고 끄는 걸 애니메이션해요 — 손 움직임 줄이기면 바로).
@@ -151,7 +157,7 @@ struct MealPlanView: View {
     var body: some View {
         VStack(spacing: 0) {
             topBar
-            notebook
+            board
         }
         .background(DSColor.Background.default)
         .overlay(alignment: .topTrailing) { tooltip }
@@ -174,6 +180,11 @@ struct MealPlanView: View {
                 return
             }
             #if DEBUG
+            if let start = DebugLaunchOptions.mealScreen { screen = start }
+            if let progress = DebugLaunchOptions.mealSwitchFreeze {
+                incoming = screen.other
+                switchProgress = progress
+            }
             if DebugLaunchOptions.opensDishPicker { openPicker(animated: false) }
             if let open = DebugLaunchOptions.mealSwipeOpen, entries.indices.contains(open.index) {
                 openSwipe = OpenSwipe(id: entries[open.index].id, edge: open.leading ? .leading : .trailing)
@@ -214,6 +225,78 @@ struct MealPlanView: View {
                 .accessibilityHint("요리 카드를 넘겨 보며 골라요")
         }
         .zIndex(1)
+    }
+
+    // MARK: 리스트 ↔ 플래너
+
+    /// 위 바 아래 전체. 전환할 때만 두 화면을 겹쳐 두고, 새 화면이 귀퉁이 종이 모양으로 커지며 덮어요.
+    /// 층 순서 (Figma): 화면 내용 → 귀퉁이 종이 → 연필 · 지우개 (탭 바는 앱 틀이 이 위에 그려요).
+    private var board: some View {
+        ZStack {
+            if shows(.list) { page(.list) { notebook } }
+            if shows(.planner) {
+                page(.planner) { MealPlannerView(days: MealPlannerDay.week(of: now, entries: entries)) }
+            }
+        }
+        // 연필 · 지우개 · 가져오기 카드는 화면 아래 끝 기준 (공책이 화면 아래 끝까지 닿은 다음에 얹어요).
+        // 키보드가 올라와 있으면 숨겨요 (Figma에선 키보드가 덮어 안 보여요).
+        .overlay(alignment: .bottomTrailing) {
+            if editing == nil {
+                bottomDecor
+                    // 플래너에서 연필 · 지우개가 하는 일은 아직 안 정해져서 그림만 보여요 (누르기는 아래로 지나가요).
+                    .allowsHitTesting(showsListOnly)
+            }
+        }
+        // 토스트는 여기서 그리지 않고 앱 틀(`RootView`)의 탭 바 위 층에 올려요 (사용자 실기기 2026-12-11 "토스트가 탭 바 아래에 뜸").
+        .hostedToast(hostedToast)
+    }
+
+    private func shows(_ page: MealPlanScreen) -> Bool { screen == page || incoming == page }
+
+    /// 리스트만 보이고 전환 중이 아닌지 — 연필 · 지우개 · 가져오기 카드는 이때만 써요.
+    private var showsListOnly: Bool { screen == .list && incoming == nil }
+
+    private func page(_ kind: MealPlanScreen, @ViewBuilder content: () -> some View) -> some View {
+        ZStack(alignment: .bottomLeading) {
+            content()
+            MealSwitchPaper(view: kind, isActive: editing == nil && picker == nil) { switchScreen(from: kind) }
+        }
+        .background(DSColor.Background.default)
+        .modifier(MealSwitchReveal(screen: kind, progress: incoming == kind ? switchProgress : 1))
+        .ignoresSafeArea(.container, edges: .bottom)
+        .allowsHitTesting(incoming == nil)
+        .accessibilityHidden(incoming != nil && incoming != kind)
+        .zIndex(incoming == kind ? 1 : 0)
+    }
+
+    private func switchScreen(from kind: MealPlanScreen) {
+        guard incoming == nil, screen == kind else { return }
+        showsTooltip = false
+        openSwipe = nil
+        guard let animation = MealSwitchMotion.animation(reduceMotion: reduceMotion) else {
+            screen = kind.other
+            return
+        }
+        switchProgress = 0
+        incoming = kind.other
+        Task { @MainActor in
+            // 새 화면이 귀퉁이 종이 크기로 한 번 그려진 다음부터 커져요.
+            try? await Task.sleep(for: .milliseconds(20))
+            withAnimation(animation, completionCriteria: .logicallyComplete) {
+                switchProgress = 1
+            } completion: {
+                screen = kind.other
+                incoming = nil
+            }
+        }
+    }
+
+    /// 요리 추천에서 공책으로 돌아올 때: 담은 요리 · 새로 쓰는 줄은 요일이 없어 플래너엔 안 보이니 리스트로 돌아와요
+    /// (명세 10-14 · 10-15는 "공책으로").
+    private func returnToList() {
+        screen = .list
+        incoming = nil
+        switchProgress = 1
     }
 
     // MARK: 공책
@@ -279,13 +362,6 @@ struct MealPlanView: View {
           }
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        // 연필 · 지우개 · 가져오기 카드는 화면 아래 끝 기준 (공책이 화면 아래 끝까지 닿은 다음에 얹어요).
-        // 키보드가 올라와 있으면 숨겨요 (Figma에선 키보드가 덮어 안 보여요).
-        .overlay(alignment: .bottomTrailing) {
-            if editing == nil { bottomDecor }
-        }
-        // 토스트는 여기서 그리지 않고 앱 틀(`RootView`)의 탭 바 위 층에 올려요 (사용자 실기기 2026-12-11 "토스트가 탭 바 아래에 뜸").
-        .hostedToast(hostedToast)
     }
 
     /// 쓰는 줄(입력 칸)이 보이게 가장 적게 스크롤해요. 줄이 새로 그려진 다음에 재도록 한 박자 뒤에 해요.
@@ -514,7 +590,8 @@ struct MealPlanView: View {
     }
 
     private var showsImportCard: Bool {
-        Self.showsImportCard(finished: importFinished, page: entries, canImport: store.canImportLastWeek(now: now))
+        showsListOnly
+            && Self.showsImportCard(finished: importFinished, page: entries, canImport: store.canImportLastWeek(now: now))
     }
 
     /// 가져오기 카드를 보일지: 그 주 카드가 안 끝났고(× · 가져오기 · 요리 저장 전) · 빈 장이고 · 가져올 요리가 있을 때.
@@ -1113,6 +1190,7 @@ struct MealPlanView: View {
     /// 담은 게 없으면 아무것도 안 넣고 공책으로만 (강조 · 토스트 없음).
     private func commitPicked(_ dishes: [DishCatalog.Dish]) {
         let result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
+        if !dishes.isEmpty { returnToList() }
         closePicker()
         arrive(result, extra: Self.commitToastMessage(skipped: result.skipped.count), scrolls: true)
     }
@@ -1156,6 +1234,7 @@ struct MealPlanView: View {
         if !dishes.isEmpty {
             result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         }
+        returnToList()
         closePicker()
         // `entries`(Query)는 다음 그리기에서야 늘어나서, 꽉 찼는지는 저장소에서 바로 봐요.
         let full = MealPlanStore.isFull(store.entries(inWeekOf: .now))
