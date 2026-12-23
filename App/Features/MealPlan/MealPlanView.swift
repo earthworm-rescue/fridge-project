@@ -68,6 +68,9 @@ struct MealPlanView: View {
     @State private var incoming: MealPlanScreen?
     /// 귀퉁이 종이가 커진 정도 (0 = 귀퉁이 종이, 1 = 다 덮음).
     @State private var switchProgress: CGFloat = 1
+    /// 플래너 `요일 미정` 종이에서 요일을 고르는 중인 요리. nil이면 요일 고르기가 닫혀 있어요.
+    @State private var assigningID: UUID?
+    @AccessibilityFocusState private var dayPickerFocused: Bool
     /// 카드 고르기에서 옮겨 온 줄들 — 도착하면 첫 줄까지 스크롤하고 1초쯤 형광펜처럼 강조해요 (사용자 결정 2026-12-13 A안). nil이면 없음.
     @State private var arrival: MealArrival?
     /// 도착 강조가 켜져 있는지 (켜고 끄는 걸 애니메이션해요 — 손 움직임 줄이기면 바로).
@@ -235,18 +238,23 @@ struct MealPlanView: View {
         ZStack {
             if shows(.list) { page(.list) { notebook } }
             if shows(.planner) {
-                page(.planner) { MealPlannerView(days: MealPlannerDay.week(of: now, entries: entries)) }
+                page(.planner) {
+                    MealPlannerView(days: MealPlannerDay.week(of: now, entries: entries),
+                                    unset: MealPlannerDay.unset(entries: entries),
+                                    onSelectUnset: selectUnset, onDismissPicker: { assigningID = nil })
+                }
             }
         }
         // 연필 · 지우개 · 가져오기 카드는 화면 아래 끝 기준 (공책이 화면 아래 끝까지 닿은 다음에 얹어요).
         // 키보드가 올라와 있으면 숨겨요 (Figma에선 키보드가 덮어 안 보여요).
         .overlay(alignment: .bottomTrailing) {
-            if editing == nil {
+            if editing == nil, assigningEntry == nil {
                 bottomDecor
                     // 플래너에서 연필 · 지우개가 하는 일은 아직 안 정해져서 그림만 보여요 (누르기는 아래로 지나가요).
                     .allowsHitTesting(showsListOnly)
             }
         }
+        .overlay(alignment: .bottom) { assignPicker }
         // 토스트는 여기서 그리지 않고 앱 틀(`RootView`)의 탭 바 위 층에 올려요 (사용자 실기기 2026-12-11 "토스트가 탭 바 아래에 뜸").
         .hostedToast(hostedToast)
     }
@@ -259,7 +267,7 @@ struct MealPlanView: View {
     private func page(_ kind: MealPlanScreen, @ViewBuilder content: () -> some View) -> some View {
         ZStack(alignment: .bottomLeading) {
             content()
-            MealSwitchPaper(view: kind, isActive: editing == nil && picker == nil) { switchScreen(from: kind) }
+            MealSwitchPaper(view: kind, isActive: editing == nil && picker == nil && assigningEntry == nil) { switchScreen(from: kind) }
         }
         .background(DSColor.Background.default)
         .modifier(MealSwitchReveal(screen: kind, progress: incoming == kind ? switchProgress : 1))
@@ -272,6 +280,7 @@ struct MealPlanView: View {
     private func switchScreen(from kind: MealPlanScreen) {
         guard incoming == nil, screen == kind else { return }
         showsTooltip = false
+        assigningID = nil
         openSwipe = nil
         guard let animation = MealSwitchMotion.animation(reduceMotion: reduceMotion) else {
             screen = kind.other
@@ -291,8 +300,54 @@ struct MealPlanView: View {
         }
     }
 
-    /// 요리 추천에서 공책으로 돌아올 때: 담은 요리 · 새로 쓰는 줄은 요일이 없어 플래너엔 안 보이니 리스트로 돌아와요
-    /// (명세 10-14 · 10-15는 "공책으로").
+    // MARK: 요일 미정 → 요일 고르기
+
+    private var assigningEntry: MealPlanEntry? {
+        guard screen == .planner, let assigningID else { return nil }
+        return entries.first { $0.id == assigningID }
+    }
+
+    /// 요리를 누르면 요일 고르기를 열고, 같은 요리를 다시 누르면 닫아요. 그은 줄은 리스트처럼 못 고쳐요 (안내 토스트).
+    private func selectUnset(_ entry: MealPlanEntry) {
+        guard !entry.isDone else {
+            assigningID = nil
+            showDoneLocked()
+            return
+        }
+        assigningID = assigningID == entry.id ? nil : entry.id
+        if assigningID != nil { dayPickerFocused = true }
+    }
+
+    /// 요일을 정해요 — 리스트가 줄을 저장하는 것과 같은 길(`MealPlanStore.update`). 이름 · 그은 상태는 그대로예요.
+    static func assign(_ weekday: Int, to entry: MealPlanEntry, in store: MealPlanStore) {
+        try? store.update(entry, name: entry.name, weekday: weekday)
+    }
+
+    /// 리스트에서 쓰는 요일 고르기와 같은 `DayPicker`. 자리는 임시: 키보드가 없어서 탭 바 바로 위 8
+    /// (가져오기 카드와 같은 화면 아래 100). 여는 동안 연필 · 지우개 · 귀퉁이 종이는 리스트에서 쓸 때처럼 숨겨요.
+    @ViewBuilder
+    private var assignPicker: some View {
+        if let entry = assigningEntry {
+            DayPicker(selection: Binding(get: { entry.weekday }, set: { weekday in
+                guard let weekday else { return }
+                withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) {
+                    Self.assign(weekday, to: entry, in: store)
+                    assigningID = nil
+                }
+                AccessibilityNotification.Announcement("\(entry.name), \(Layout.weekdayNames[weekday - 1])로 옮겼어요").post()
+            }))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("\(entry.name) 요일 고르기")
+            .accessibilityFocused($dayPickerFocused)
+            .accessibilityAction(.escape) { assigningID = nil }
+            .padding(.horizontal, DSSpacing.s2)
+            .padding(.bottom, Layout.importCardBottom)
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+    }
+
+    /// 요리 추천에서 공책으로 돌아올 때는 플래너에서 열었어도 리스트로 돌아와요 (명세 10-14 · 10-15는 "공책으로").
+    /// 이제 요일 없는 요리도 플래너에 보여서, 플래너에 머물지는 사용자 확인이 필요해요 (미정).
     private func returnToList() {
         screen = .list
         incoming = nil
@@ -643,6 +698,9 @@ struct MealPlanView: View {
         // 쓰는 중(키보드 위)엔 요일 띠 · 체크 버튼 위 8 — 키보드가 탭 바를 가려 탭 바 규칙 대신 이 자리.
         let minBottom: CGFloat? = editing != nil
             ? HostedToast.keyboardGap(accessory: Layout.dayPickerInset)
+            : assigningEntry != nil
+            // 플래너에서 요일을 고르는 중이면 요일 띠 위 8.
+            ? Layout.importCardBottom + DayPicker.height + DSSpacing.s2
             : showsImportCard && picker == nil
             ? Layout.importCardBottom + importCardHeight + DSSpacing.s2
             : nil
@@ -1175,6 +1233,7 @@ struct MealPlanView: View {
     /// `+`(또는 첫 방문): 쓰던 줄을 저장하고 요리 추천을 열어요. 열 때마다 새로 섞고, 담은 요리는 0부터.
     private func openPicker(animated: Bool = true) {
         showsTooltip = false
+        assigningID = nil
         openSwipe = nil
         if editing != nil { endEditing() }
         var deck = DishPickerDeck.random()

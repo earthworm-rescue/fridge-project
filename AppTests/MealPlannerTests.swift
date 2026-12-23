@@ -49,7 +49,7 @@ struct MealPlannerTests {
         #expect(days.allSatisfy { $0.entries.isEmpty })
     }
 
-    @Test("요일마다 적은 순서대로 · 요일 없는 요리와 빈 줄은 안 나와요")
+    @Test("요일마다 적은 순서대로 · 요일 없는 요리와 빈 줄은 요일 종이에 안 나와요")
     func groupsByWeekday() throws {
         _ = try store.add(name: "잡채", weekday: 7, at: now)
         _ = try store.add(name: "카레", weekday: 3, at: now)
@@ -60,6 +60,47 @@ struct MealPlannerTests {
         #expect(days[2].entries.map(\.name) == ["카레", "미역국"])
         #expect(days[6].entries.map(\.name) == ["잡채"])
         #expect(days.flatMap(\.entries).count == 3)
+    }
+
+    // MARK: 요일 미정
+
+    private func unset() -> [MealPlanEntry] { MealPlannerDay.unset(entries: store.entries(inWeekOf: now)) }
+
+    @Test("요일 미정: 요일 없는 요리만 적은 순서로 모으고 빈 줄은 안 세요 · 없으면 비어요 (종이 안 보임)")
+    func unsetGroup() throws {
+        #expect(unset().isEmpty)
+        _ = try store.add(name: "카레", weekday: 3, at: now)
+        _ = try store.add(name: "", at: now)
+        #expect(unset().isEmpty)
+        _ = try store.add(name: "김치볶음밥", at: now)
+        _ = try store.add(name: "감자전", at: now)
+        #expect(unset().map(\.name) == ["김치볶음밥", "감자전"])
+        #expect(MealUnsetPaper.countText(unset().count) == "2개")
+    }
+
+    @Test("요일 미정 높이: 접힘 50 · 펼침 3개 182 · 4개부터 44씩 · 줄바꿈도 44씩")
+    func unsetHeight() {
+        #expect(MealUnsetPaper.height(isExpanded: false, lineCounts: [1, 1, 1]) == 50)
+        #expect(MealUnsetPaper.height(isExpanded: true, lineCounts: [1, 1, 1]) == 182)
+        #expect(MealUnsetPaper.height(isExpanded: true, lineCounts: [1, 1, 1, 1]) == 226)
+        #expect(MealUnsetPaper.height(isExpanded: true, lineCounts: [2, 1, 1]) == 226)
+    }
+
+    @Test("요일을 고르면 그 요일 종이로 옮겨 가고 리스트 줄도 같은 요일 · 이름과 카탈로그 키는 그대로")
+    func assignWeekday() throws {
+        let dish = try store.add(name: "김치볶음밥", dishKey: "kimchi_fried_rice", at: now)
+        let other = try store.add(name: "감자전", at: now)
+        MealPlanView.assign(3, to: dish, in: store)
+        #expect(unset().map(\.id) == [other.id])
+        #expect(week()[2].entries.map(\.id) == [dish.id])
+        let row = try #require(store.entries(inWeekOf: now).first { $0.id == dish.id })
+        #expect(row.weekday == 3)
+        #expect(row.name == "김치볶음밥")
+        #expect(row.dishKey == "kimchi_fried_rice")
+        #expect(store.entries(inWeekOf: now).map(\.id) == [dish.id, other.id])
+
+        MealPlanView.assign(1, to: other, in: store)
+        #expect(unset().isEmpty)
     }
 
     // MARK: 같은 데이터

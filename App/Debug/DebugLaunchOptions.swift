@@ -29,12 +29,14 @@ import SwiftData
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
 /// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
 /// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
-/// - `-mealSeed <list|lastWeek|full|fullDone|blanks|long|planner|wrap>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
+/// - `-mealSeed <list|lastWeek|full|fullDone|blanks|long|planner|unsetWrap|wrap>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
 ///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 99줄(`maxDishesPerWeek`), `fullDone` = 99줄 중 앞 88줄은 그은 줄(카운터 두 자리 수 확인용), `blanks` = 요리 90개 + 사이사이 빈 줄 7개(99개 상한 확인용), `long` = 30자 이름 한 줄,
-///   `planner` = 플래너 시안(Figma `1864:38057`)과 같은 한 주 (화요일은 빈 날, 목요일 첫 요리는 그은 줄 — 시안엔 없지만 선 확인용),
+///   `planner` = 플래너 시안(Figma `1864:38057`)과 같은 한 주 (화요일은 빈 날, 목요일 첫 요리는 그은 줄 — 시안엔 없지만 선 확인용, 요일 미정 3개는 `1870:38571`),
+///   `unsetWrap` = 요일 미정 종이 확인 (긴 이름 · 그은 긴 이름 · 보통 이름 2개, 요일은 모두 빔),
 ///   `wrap` = 이름 줄바꿈 확인 (한 줄 + 월요일 · 두 줄 + 토요일 · 두 줄 그은 줄 · 태그 없는 두 줄 · 한 줄들 · 꽉 찬 한 줄 + 수요일).
 /// - `-resetMealTips`: 식단표 첫 툴팁 · 가져오기 카드 기록(× · 가져오기 · 요리 저장) · 귀퉁이 종이를 누른 기록(들썩임)을 지워요.
 /// - `-mealScreen <list|planner>`: 식단표를 그 화면으로 열어요 (`-openTab mealPlan`과 같이).
+/// - `-mealUnsetExpanded`: 플래너의 요일 미정 종이를 펼친 채로 열어요.
 /// - `-mealPlannerEnd`: 플래너를 맨 아래까지 내린 채로 열어요.
 /// - `-mealSwitchFreeze <0–1>`: 리스트 ↔ 플래너 전환을 그만큼 커진 순간에 멈춰 그려요 (화면 캡처용).
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
@@ -79,6 +81,7 @@ enum DebugLaunchOptions {
         return (index, parts[1] == "leading")
     }
     static var mealScreen: MealPlanScreen? { value(after: "-mealScreen").flatMap(MealPlanScreen.init(rawValue:)) }
+    static var mealUnsetExpanded: Bool { arguments.contains("-mealUnsetExpanded") }
     static var mealPlannerEnd: Bool { arguments.contains("-mealPlannerEnd") }
     static var mealSwitchFreeze: CGFloat? { value(after: "-mealSwitchFreeze").flatMap(Double.init).map { CGFloat($0) } }
     static var dishPickerCounter: Int? { value(after: "-dishPickerCounter").flatMap(Int.init) }
@@ -128,14 +131,21 @@ enum DebugLaunchOptions {
         ("매콤달콤한양념치킨과바삭한감자튀김그리고", 3, false),
     ]
 
-    /// `-mealSeed planner` — Figma 플래너 시안의 요리 (요일 순).
-    static let samplePlannerRows: [(name: String, weekday: Int, done: Bool)] = [
+    /// `-mealSeed planner` — Figma 플래너 시안의 요리 (요일 순, 맨 뒤는 요일 미정).
+    static let samplePlannerRows: [(name: String, weekday: Int?, done: Bool)] = [
         ("치킨샌드위치", 1, false), ("제육덮밥", 1, false),
         ("김치치즈밥", 3, false), ("고사리나물", 3, false), ("된장찌개", 3, false), ("계란말이", 3, false), ("미역국", 3, false),
         ("닭갈비", 4, true), ("오이냉국", 4, false),
         ("카레라이스", 5, false),
         ("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", 6, false), ("감자조림", 6, false),
         ("잡채", 7, false), ("떡볶이", 7, false), ("토마토 파스타", 7, false),
+        ("김치볶음밥", nil, false), ("된장찌개", nil, false), ("감자전", nil, false),
+    ]
+
+    /// `-mealSeed unsetWrap` — 요일 미정 종이의 줄바꿈 · 그은 줄.
+    static let sampleUnsetWrapRows: [(name: String, weekday: Int?, done: Bool)] = [
+        ("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", nil, false), ("김치볶음밥", nil, false),
+        ("할머니가 알려 주신 김치찌개와 계란말이 정식", nil, true), ("감자전", nil, false),
     ]
 
     @MainActor
@@ -184,8 +194,8 @@ enum DebugLaunchOptions {
             }
         case "long":
             _ = try? store.add(name: "할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식", weekday: 7, at: now)
-        case "planner":
-            for (index, row) in samplePlannerRows.enumerated() {
+        case "planner", "unsetWrap":
+            for (index, row) in (seed == "planner" ? samplePlannerRows : sampleUnsetWrapRows).enumerated() {
                 let entry = try? store.add(name: row.name, weekday: row.weekday, at: now.addingTimeInterval(Double(index)))
                 if row.done, let entry { try? store.setDone(entry, true) }
             }

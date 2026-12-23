@@ -10,7 +10,7 @@ struct MealPlannerDay: Identifiable {
 
     var id: Int { weekday }
 
-    /// 월요일부터 일요일까지 늘 7일. 요일을 안 정한 요리는 플래너에 안 나와요 (둘 곳은 아직 미정).
+    /// 월요일부터 일요일까지 늘 7일. 요일을 안 정한 요리는 여기 말고 `unset`에 모여요.
     /// 이름 없는 빈 줄은 요리로 세지 않아서(`MealPlanStore.counts`) 빼요. `entries`는 이미 적은 순서예요.
     @MainActor
     static func week(of date: Date, entries: [MealPlanEntry], calendar: Calendar = MealWeek.calendar()) -> [MealPlannerDay] {
@@ -22,12 +22,24 @@ struct MealPlannerDay: Identifiable {
                            entries: groups[weekday] ?? [])
         }
     }
+
+    /// 요일을 안 정한 요리 (적은 순서, 빈 줄은 빼요) — `요일 미정` 종이에 모여요.
+    @MainActor
+    static func unset(entries: [MealPlanEntry]) -> [MealPlanEntry] {
+        entries.filter { MealPlanStore.counts($0) && $0.weekday == nil }
+    }
 }
 
 /// 플래너 화면 — 요일마다 종이 한 장 (Figma `식단표/메인/플래너_SwitchPaper` 1864:38057).
-/// 지금은 보기만 해요: 줄 누르기 · 연필 · 지우개 · 빈 요일 `+` · 종이 떼기는 아직 안 정해져서 동작이 없어요.
+/// 요일을 안 정한 요리는 맨 위 `요일 미정` 종이에서 요일을 골라요 (`MealUnsetPaper`).
+/// 요일 종이는 보기만 해요: 줄 누르기 · 연필 · 지우개 · 빈 요일 `+` · 종이 떼기는 아직 안 정해져서 동작이 없어요.
 struct MealPlannerView: View {
     let days: [MealPlannerDay]
+    var unset: [MealPlanEntry] = []
+    /// `요일 미정` 종이의 요리를 눌렀어요.
+    var onSelectUnset: (MealPlanEntry) -> Void = { _ in }
+    /// 종이를 접었거나 다른 곳을 눌렀어요 — 열린 요일 고르기를 닫아요.
+    var onDismissPicker: () -> Void = {}
 
     enum Layout {
         /// 종이 사이 8 · 맨 위 8 · 양옆 24.
@@ -56,14 +68,28 @@ struct MealPlannerView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: Layout.spacing) {
+                if !unset.isEmpty {
+                    MealUnsetPaper(entries: unset, startsExpanded: startsExpanded,
+                                   onSelect: onSelectUnset, onCollapse: onDismissPicker)
+                }
                 ForEach(days) { MealDayPaper(day: $0) }
             }
             .padding(.horizontal, Layout.side)
             .padding(.top, Layout.spacing)
             .padding(.bottom, Layout.bottom)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onDismissPicker)
         }
         #if DEBUG
         .defaultScrollAnchor(DebugLaunchOptions.mealPlannerEnd ? .bottom : .top)
+        #endif
+    }
+
+    private var startsExpanded: Bool {
+        #if DEBUG
+        DebugLaunchOptions.mealUnsetExpanded
+        #else
+        false
         #endif
     }
 }
@@ -204,8 +230,9 @@ struct MealDayPaper: View {
         }
     }
 
-    static func dashLength(width: CGFloat) -> CGFloat {
-        let pair = DSSpacing.s0_5 * 2
+    /// `unit`: Figma 점선 칸 (요일 종이 2, 요일 미정 종이 4).
+    static func dashLength(width: CGFloat, unit: CGFloat = DSSpacing.s0_5) -> CGFloat {
+        let pair = unit * 2
         return width / max((width / pair).rounded(), 1) / 2
     }
 

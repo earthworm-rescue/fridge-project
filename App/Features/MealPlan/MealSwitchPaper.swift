@@ -39,6 +39,14 @@ struct MealSwitchPaper: View {
     @State private var hintTrigger = 0
 
     var body: some View {
+        // 숨길 땐 아예 빼요 — 바깥 화면의 `accessibilityHidden(false)`가 이겨서, 안 보여도 VoiceOver에 남았어요.
+        ZStack {
+            if isActive { button }
+        }
+        .task(id: isActive) { await hint() }
+    }
+
+    private var button: some View {
         Button {
             // 한 번이라도 누르면 다음부터 안 들썩여요.
             MealSwitchHintRecord().markTapped()
@@ -59,10 +67,6 @@ struct MealSwitchPaper: View {
         }
         .buttonStyle(MealSwitchPaperStyle())
         .accessibilityLabel(Self.accessibilityLabel(from: view))
-        .opacity(isActive ? 1 : 0)
-        .allowsHitTesting(isActive)
-        .accessibilityHidden(!isActive)
-        .task(id: isActive) { await hint() }
     }
 
     /// VoiceOver: 어느 화면으로 바꾸는지.
