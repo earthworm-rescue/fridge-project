@@ -40,6 +40,21 @@ struct MealPlannerView: View {
     var onSelectUnset: (MealPlanEntry) -> Void = { _ in }
     /// 종이를 접었거나 다른 곳을 눌렀어요 — 열린 요일 고르기를 닫아요.
     var onDismissPicker: () -> Void = {}
+    /// 요일을 고르는 중인 요리 — 열린 요일 고르기에 가리면 그 줄이 보이게 스크롤해요.
+    var assigningID: UUID?
+    /// 화면 아래 끝 ~ 요일 고르기 위 끝.
+    var pickerInset: CGFloat = 0
+    /// `요일 미정` 종이를 펼친 채로 시작 (확인용).
+    var startsExpanded: Bool = Self.debugStartsExpanded
+
+    /// `요일 미정` 줄 자리 · 보이는 영역 (`.global`). 스크롤마다 바뀌어서 관찰하지 않는 상자에 둬요.
+    @State private var frames = FrameBox()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    final class FrameBox {
+        var rows: [UUID: CGRect] = [:]
+        var viewport: CGRect = .zero
+    }
 
     enum Layout {
         /// 종이 사이 8 · 맨 위 8 · 양옆 24.
@@ -65,12 +80,39 @@ struct MealPlannerView: View {
         return base + CGFloat(extra) * Layout.lineSpacing
     }
 
+    /// 누른 줄이 요일 고르기에 가리면, 줄 칸(이름 위아래 8 = 44) 아래 끝이 요일 고르기 위 끝에 닿을 만큼만 올리는
+    /// `scrollTo` 기준점 y (순수 계산). 안 가리면 `nil` — 스크롤하지 않아요.
+    static func revealAnchorY(row: CGRect, viewport: CGRect, pickerInset: CGFloat) -> CGFloat? {
+        let covered = row.maxY + DSSpacing.s2 - (viewport.maxY - pickerInset)
+        let room = viewport.height - row.height
+        guard covered > 0.5, room > 0 else { return nil }
+        // `scrollTo`는 줄의 y 비율 지점과 화면의 같은 비율 지점을 맞춰요: 줄 위 끝 = 비율 × (화면 높이 − 줄 높이).
+        return (row.minY - covered - viewport.minY) / room
+    }
+
+    private func revealAssigning(_ scroller: ScrollViewProxy) {
+        guard let assigningID, let row = frames.rows[assigningID],
+              let y = Self.revealAnchorY(row: row, viewport: frames.viewport, pickerInset: pickerInset) else { return }
+        withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) {
+            scroller.scrollTo(assigningID, anchor: UnitPoint(x: 0.5, y: y))
+        }
+    }
+
     var body: some View {
+        ScrollViewReader { scroller in
+            scroll
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.viewport = $0 }
+                .onChange(of: assigningID) { _, _ in revealAssigning(scroller) }
+        }
+    }
+
+    private var scroll: some View {
         ScrollView {
             VStack(spacing: Layout.spacing) {
                 if !unset.isEmpty {
                     MealUnsetPaper(entries: unset, startsExpanded: startsExpanded,
-                                   onSelect: onSelectUnset, onCollapse: onDismissPicker)
+                                   onSelect: onSelectUnset, onCollapse: onDismissPicker,
+                                   onRowFrame: { frames.rows[$0] = $1 })
                 }
                 ForEach(days) { MealDayPaper(day: $0) }
             }
@@ -85,7 +127,7 @@ struct MealPlannerView: View {
         #endif
     }
 
-    private var startsExpanded: Bool {
+    private static var debugStartsExpanded: Bool {
         #if DEBUG
         DebugLaunchOptions.mealUnsetExpanded
         #else

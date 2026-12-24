@@ -11,6 +11,8 @@ struct MealUnsetPaper: View {
     let onSelect: (MealPlanEntry) -> Void
     /// 접었어요 (열려 있던 요일 고르기도 닫아요).
     let onCollapse: () -> Void
+    /// 이름 줄 자리 (`.global`).
+    let onRowFrame: (UUID, CGRect) -> Void
 
     @State private var isExpanded: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -20,10 +22,12 @@ struct MealUnsetPaper: View {
     static func countText(_ count: Int) -> String { "\(count)개" }
 
     init(entries: [MealPlanEntry], startsExpanded: Bool = false,
-         onSelect: @escaping (MealPlanEntry) -> Void, onCollapse: @escaping () -> Void) {
+         onSelect: @escaping (MealPlanEntry) -> Void, onCollapse: @escaping () -> Void,
+         onRowFrame: @escaping (UUID, CGRect) -> Void = { _, _ in }) {
         self.entries = entries
         self.onSelect = onSelect
         self.onCollapse = onCollapse
+        self.onRowFrame = onRowFrame
         _isExpanded = State(initialValue: startsExpanded)
     }
 
@@ -96,6 +100,8 @@ struct MealUnsetPaper: View {
                         .contentShape(Rectangle().inset(by: -DSSpacing.s2))
                 }
                 .buttonStyle(.plain)
+                .id(entry.id)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [id = entry.id] in onRowFrame(id, $0) }
                 .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
                 .accessibilityHint(entry.isDone ? "다 만든 요리는 고칠 수 없어요" : "두 번 탭하면 요일을 골라요")
             }

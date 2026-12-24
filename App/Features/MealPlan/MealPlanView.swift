@@ -227,6 +227,8 @@ struct MealPlanView: View {
             IconButton(.plus, label: "요리 카드 고르기", style: .accent) { openPicker() }
                 .accessibilityHint("요리 카드를 넘겨 보며 골라요")
         }
+        // 플래너에서 요일을 고르는 중이면 위 바도 바깥이라 닫아요 (`+`는 버튼이 먼저 받아 요리 추천을 열어요).
+        .gesture(TapGesture().onEnded { assigningID = nil }, including: assigningEntry != nil ? .all : .subviews)
         .zIndex(1)
     }
 
@@ -241,7 +243,9 @@ struct MealPlanView: View {
                 page(.planner) {
                     MealPlannerView(days: MealPlannerDay.week(of: now, entries: entries),
                                     unset: MealPlannerDay.unset(entries: entries),
-                                    onSelectUnset: selectUnset, onDismissPicker: { assigningID = nil })
+                                    onSelectUnset: selectUnset, onDismissPicker: { assigningID = nil },
+                                    assigningID: assigningEntry?.id,
+                                    pickerInset: Layout.importCardBottom + DayPicker.height)
                 }
             }
         }
