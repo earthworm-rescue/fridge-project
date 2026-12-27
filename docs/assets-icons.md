@@ -41,6 +41,7 @@ Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림 대응표예요.
 | `.arrowCurlLeft` | icon_arrow_curl_left | Icon/stroke/arrow_curl_left | 1598:32187 | template | 선택한 메뉴 보기 왼쪽 위 뒤로 (`IconButton` Muted, 24, `Icon.secondary`) — Figma 그림 그대로, 뒤집지 않아요 | — |
 | `.caretRight` | icon_caret_right | Icon/stroke/caret_right | 962:4254 | template | 칸 이름 배지 (16, `Text.category`) | chevron.right |
 | `.check` | icon_check | Icon/stroke/check | 962:4249 | template | 칸 옮기기 메뉴의 지금 칸 (시스템 메뉴 글자색) | checkmark |
+| `.dash` | icon_dash | Icon/stroke/dash | 1896:58699 | template | `Checkbox` On_multiple · Disabled_multiple (16, `Icon.inverse`) — 2026-12-27 MCP로 PDF 내보냄, 인스턴스 크기 16×16 | — |
 | `.trash` | icon_trash | Icon/illust/trash | 962:4225 | original | 정보 바 삭제 (20), 삭제 토스트 (20) | trash |
 | `.move` | icon_move | Icon/illust/arrow | 962:4226 | original | 정보 바 칸 옮기기 (20) | arrow.left.arrow.right |
 | `.energy` | icon_energy | Icon/illust/energy | 962:4223 | original | 정보 바 `다 썼어요!` (20) | bolt.fill |

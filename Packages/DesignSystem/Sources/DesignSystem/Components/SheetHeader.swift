@@ -49,7 +49,7 @@ public struct SheetHeader<Actions: View>: View {
 
     /// `IconButton`은 터치 영역이 44pt라 그리는 원(28pt)보다 양옆 8pt씩 넓어요.
     /// 뒤로 버튼을 Figma 위치(왼쪽 여백 20, 제목과 간격 8)에 두려고 그만큼 당겨요.
-    static var touchOutset: CGFloat { (DSSize.s11 - IconButton.diameter) / 2 }
+    public static var touchOutset: CGFloat { (DSSize.s11 - IconButton.diameter) / 2 }
 }
 
 extension SheetHeader where Actions == EmptyView {
