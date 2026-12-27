@@ -374,7 +374,8 @@ struct MealPlannerFlowTests {
         #expect(try await longPress("카레"))
         let menu = try #require(menus.menu)
         #expect(menus.isActive && menus.liftedID == dish.id)
-        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["요일 미정으로", "삭제"])
+        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["완료", "요일 미정으로", "삭제"])
+        #expect(menu.items.filter(\.startsSection).map(\.title) == ["완료"])
         #expect(menu.items.filter { $0.state == .selected }.map(\.title) == ["월요일"])
         try await press("수요일")
         #expect(dish.weekday == 3 && !menus.isActive && menus.menu == nil && menus.liftedID == nil)
@@ -405,7 +406,8 @@ struct MealPlannerFlowTests {
         try await open()
         #expect(try await longPress("카레"))
         let menu = try #require(menus.menu)
-        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["삭제"])
+        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["완료", "삭제"])
+        #expect(menu.items.filter(\.startsSection).map(\.title) == ["완료"])
         #expect(!menu.items.contains { $0.state == .selected })
         #expect(menu.origin.x == 24)
         // 떠 있는 동안엔 또 열리지 않아요.
@@ -447,6 +449,35 @@ struct MealPlannerFlowTests {
         try await press("요일 미정으로")
         let moved = try #require(store.entry(id: id))
         #expect(moved.weekday == nil && moved.isDone && moved.strokeSeed == seed)
+    }
+
+    @Test("메뉴의 완료 · 되돌리기: 연필 · 지우개와 같은 선 · 토스트 · 실행취소", arguments: [MealPlanScreen.planner, .list], [5, nil] as [Int?])
+    func toggleMenu(screen: MealPlanScreen, weekday: Int?) async throws {
+        defer { close() }
+        let dish = try store.add(name: "카레", weekday: weekday, at: .now)
+        memory.screen = screen
+        memory.isUnsetExpanded = true
+        let plain = screen == .list && weekday != nil ? "카레, 금요일" : "카레", done = plain + ", 다 만들었어요"
+        try await open()
+        let before = rows()
+        #expect(try await longPress(plain))
+        #expect(menus.menu?.items[7].icon == .pencil)
+        try await press("완료")
+        #expect(dish.isDone && dish.strokeSeed != nil && dish.weekday == weekday && isShown(done) && isShown("요리를 완료했어요."))
+        try await press("실행취소")
+        #expect(rows() == before)
+
+        try store.setDone(dish, true, at: .now.addingTimeInterval(-500))
+        try await settle()
+        let struck = rows(), doneAt = dish.doneAt
+        #expect(try await longPress(done))
+        let item = try #require(menus.menu?.items[7])
+        #expect(item.title == "되돌리기" && item.icon == .change && item.startsSection)
+        try await press("되돌리기")
+        #expect(rows() == before && isShown(plain) && isShown("안 만든 상태로 되돌렸어요."))
+        try await press("실행취소")
+        #expect(rows() == struck && dish.doneAt == doneAt && isShown(done))
+        #expect(try await longPress(done)) // 되돌린 뒤에도 다시 눌려요
     }
 
     @Test("빈 줄 · 빈 곳 · 쓰는 중에는 메뉴가 안 떠요")

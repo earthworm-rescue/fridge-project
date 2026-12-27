@@ -417,7 +417,7 @@ struct MealPlanView: View {
             sourceID: id,
             origin: MealDishMenu.liftedOrigin(name: name, on: kind),
             title: "\(entry.name) 메뉴",
-            items: MealDishMenu.items(for: entry.weekday) { perform($0, on: id) },
+            items: MealDishMenu.items(for: entry.weekday, isDone: entry.isDone) { perform($0, on: id) },
             preview: AnyView(MealLiftedRow(name: entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
                                            weekday: entry.weekday, screen: kind)),
             onClose: { _ in returnFocus(to: id) }))
@@ -434,6 +434,8 @@ struct MealPlanView: View {
             guard moved else { return }
             let place = weekday.map { Layout.weekdayNames[$0 - 1] + "로" } ?? "요일 미정으로"
             AccessibilityNotification.Announcement("\(entry.name), \(place) 옮겼어요").post()
+        case .toggle(let toggle):
+            perform(toggle, on: id)
         case .delete:
             erase([id])
         }
