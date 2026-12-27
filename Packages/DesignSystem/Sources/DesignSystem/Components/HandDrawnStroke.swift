@@ -20,8 +20,13 @@ public struct HandDrawnStroke: View {
     public static let strikeSize = CGSize(width: 82, height: DSSize.s1)
 
     let style: Style
+    let color: Color
 
-    public init(_ style: Style) { self.style = style }
+    /// `color`: 선 색. 기본은 Figma 그대로 `primitive/black`, 어두운 종이(플래너 토 · 일)에선 흰색을 줘요.
+    public init(_ style: Style, color: Color = DSColor.Primitive.black) {
+        self.style = style
+        self.color = color
+    }
 
     public var body: some View {
         switch style {
@@ -29,7 +34,7 @@ public struct HandDrawnStroke: View {
             strike(seed: seed)
         case .doodle(let points):
             Self.path(points)
-                .stroke(DSColor.Primitive.black,
+                .stroke(color,
                         style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round, lineJoin: .round))
                 .accessibilityHidden(true)
         }
@@ -43,7 +48,9 @@ public struct HandDrawnStroke: View {
         GeometryReader { proxy in
             let scaleX = max(proxy.size.width, 1) / Self.strikeSize.width
             Image("stroke_strike", bundle: .module)
+                .renderingMode(.template)
                 .resizable()
+                .foregroundStyle(color)
                 .frame(width: Self.strikeImage.width * scaleX, height: Self.strikeImage.height)
                 .scaleEffect(x: Self.isMirrored(seed: seed) ? -1 : 1, y: 1, anchor: .center)
                 .offset(x: -Self.strikeOutset.x * scaleX, y: -Self.strikeOutset.y)

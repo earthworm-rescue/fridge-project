@@ -15,6 +15,7 @@ public enum DSIcon: String, CaseIterable, Sendable {
     case arrowCurlLeft = "icon_arrow_curl_left" // 1598:32187 (선택한 메뉴 보기 뒤로)
     case caretRight = "icon_caret_right" // 962:4254
     case check = "icon_check"            // 962:4249
+    case dash = "icon_dash"              // 1896:58699 (`Checkbox` 여러 개 중 일부, 화면 인스턴스 그대로 16×16)
     case caretDown = "icon_caret_down"   // List Row/Group Header 접힘 (칸 고르기 `1756:34571`, 20×20 SVG)
     case caretUp = "icon_caret_up"       // List Row/Group Header 펼침 (칸 고르기 `1756:34571`, 20×20 SVG)
     // Icon/fill/* — 템플릿 (한 색 채운 아이콘)
@@ -30,6 +31,8 @@ public enum DSIcon: String, CaseIterable, Sendable {
     case kitchenGloves = "icon_kitchen_gloves"     // 962:4258 (식단표 `+` 툴팁)
     case pencil = "icon_pencil"                    // 962:4224 (식단표 연필 안내 토스트)
     case eraser = "icon_eraser"                    // 1648:41754 (식단표 줄 밀기 `삭제` 버튼)
+    case change = "icon_change"                    // 1896:58637 (식단표 `되돌리기` 버튼 · 메뉴 · 토스트)
+    case changeUpper = "icon_change_upper"         // 위 `change`의 위 화살표만 (템플릿) — 어두운 토스트에서 덮어 칠해요 (`ItemIcon.changeOnInverse`)
     case memo = "icon_memo"                        // 1637:38207 (추천 요리 담기 '담은 요리' 버튼 · 첫 담기 툴팁)
     case memoMono = "icon_memo_mono"               // 1653:42804 ('담은 요리' 버튼 꺼짐)
     // 식단표 요일 태그 Badge (Figma `806:127297`, 12×12 그림) — 월 달 · 화 불 · 수 물 · 목 나무 · 금 금 · 토 흙 · 일 해
@@ -48,10 +51,11 @@ public enum DSIcon: String, CaseIterable, Sendable {
         return all[weekday - 1]
     }
 
-    /// Figma 원본 그림 크기 (PDF 판 크기). 요일 Badge 그림은 12, 꺾쇠(caret)는 화면 인스턴스 그대로 받은 20, 나머지는 24.
+    /// Figma 원본 그림 크기 (PDF 판 크기). 요일 Badge 그림은 12, 꺾쇠(caret)는 화면 인스턴스 그대로 받은 20, 가로줄(dash)도 그렇게 받은 16, 나머지는 24.
     public var nativeSide: CGFloat {
         switch self {
         case .caretDown, .caretUp: DSSize.s5
+        case .dash: DSSize.s4
         case .weekdayMon, .weekdayTue, .weekdayWed, .weekdayThu, .weekdayFri, .weekdaySat, .weekdaySun: DSSize.s3
         default: DSSize.s6
         }
@@ -63,7 +67,7 @@ public enum DSIcon: String, CaseIterable, Sendable {
     /// 한 색 선 아이콘이라 색 토큰으로 칠하는지 (`Icon/stroke/*`).
     public var isTemplate: Bool {
         switch self {
-        case .plus, .close, .back, .arrow, .arrowCurl, .arrowCurlLeft, .caretRight, .caretDown, .caretUp, .check, .sort: true
+        case .plus, .close, .back, .arrow, .arrowCurl, .arrowCurlLeft, .caretRight, .caretDown, .caretUp, .check, .dash, .sort, .changeUpper: true
         default: false
         }
     }
@@ -87,6 +91,12 @@ public enum DSIcon: String, CaseIterable, Sendable {
 public extension ItemIcon {
     /// 디자인 시스템 그림으로 만든 아이콘 (예: 토스트 `.icon(.trash)`).
     static func icon(_ icon: DSIcon) -> ItemIcon { .image(icon.image) }
+
+    /// 어두운 바탕(토스트)의 `Icon/illust/change`: 남색이라 안 보이는 위 화살표만 흰색(`icon/inverse`) — 결정 2026-12-28.
+    /// Figma 아이콘과 메뉴 · 줄 밀기 버튼은 원래 색 그대로예요.
+    static var changeOnInverse: ItemIcon {
+        .recolored(DSIcon.change.image, part: DSIcon.changeUpper.image, color: DSColor.Icon.inverse)
+    }
 }
 
 #Preview("DS Icon") {

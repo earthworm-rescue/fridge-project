@@ -14,6 +14,22 @@ public extension View {
     }
 }
 
+public extension View {
+    /// 떠 있는 시트의 판: 흰 바탕 · 모서리 32 `Radius/8` · `Shadow/Float`. VoiceOver는 판 안에만 머물고, 닫기 동작은 `onCancel`이에요.
+    func dsFloatingSheetPanel(onCancel: @escaping () -> Void) -> some View {
+        background(DSColor.Background.default)
+            .clipShape(RoundedRectangle(cornerRadius: DSRadius.s8))
+            .background(
+                RoundedRectangle(cornerRadius: DSRadius.s8)
+                    .fill(DSColor.Background.default)
+                    .dsShadow(DSShadow.float) // 판에만
+            )
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape, onCancel)
+    }
+}
+
 /// 떠 있는 시트 움직임 값 (임시 — `docs/decisions.md` 미정, Figma에 없음).
 public enum FloatingSheetMotion {
     /// 화면 아래 · 좌우 여백 20 (`Spacing/5`, Figma `Ingredient Sheet` x 20 · 아래 20).
@@ -95,6 +111,13 @@ struct FloatingSheetOverlay<SheetContent: View>: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            overlay.environment(\.sheetScreenHeight, proxy.size.height)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var overlay: some View {
         ZStack(alignment: .bottom) {
             DSColor.Background.dimSheet
                 .opacity(visible ? 1 : 0)

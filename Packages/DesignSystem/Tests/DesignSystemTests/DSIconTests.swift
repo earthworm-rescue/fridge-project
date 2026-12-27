@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 import UIKit
 @testable import DesignSystem
@@ -31,6 +32,26 @@ struct DSIconTests {
         #expect(DSIcon.arrow.assetName == "icon_arrow")
         #expect(DSIcon.arrow.isTemplate)
         #expect(DSIcon.arrow.nativeSide == DSSize.s6)
+    }
+
+    @Test("어두운 바탕의 change: 위 화살표만 흰색(icon/inverse)이고 아래 화살표 · 원래 그림은 그대로")
+    @MainActor func changeOnInverse() throws {
+        func pixels(_ view: some View) throws -> [[UInt8]] {
+            let renderer = ImageRenderer(content: view.frame(width: 20, height: 20).background(DSColor.Background.inverse))
+            renderer.scale = 3
+            let image = try #require(renderer.cgImage)
+            var data = [UInt8](repeating: 0, count: 60 * 60 * 4)
+            let context = try #require(CGContext(data: &data, width: 60, height: 60, bitsPerComponent: 8, bytesPerRow: 240,
+                                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 60, height: 60))
+            return stride(from: 0, to: data.count, by: 4).map { Array(data[$0..<$0 + 3]) }
+        }
+        func whites(_ rows: ArraySlice<[UInt8]>) -> Int { rows.filter { $0.allSatisfy { $0 > 240 } }.count }
+        let plain = try pixels(ItemIcon.icon(.change).view(symbolSize: 17))
+        let toast = try pixels(ItemIcon.changeOnInverse.view(symbolSize: 17))
+        #expect(whites(plain[...]) == 0)
+        #expect(whites(toast[..<1800]) > 100 && whites(toast[1800...]) == 0) // 위 절반만 흰색
+        #expect(plain[2100...] == toast[2100...]) // 아래 화살표는 그대로
     }
 
     @Test("Status Tag 톤 → Figma positive · caution · warning 그림")

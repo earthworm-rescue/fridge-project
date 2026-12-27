@@ -138,16 +138,7 @@ public struct CompartmentPickerSheet: View {
             .padding(.horizontal, DSSpacing.s5)
             .padding(.bottom, DSSpacing.s6)
         }
-        .background(DSColor.Background.default)
-        .clipShape(RoundedRectangle(cornerRadius: DSRadius.s8))
-        .background(
-            RoundedRectangle(cornerRadius: DSRadius.s8)
-                .fill(DSColor.Background.default)
-                .dsShadow(DSShadow.float) // Figma `Shadow/Float` — 판에만
-        )
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, onCancel)
+        .dsFloatingSheetPanel(onCancel: onCancel)
     }
 
     private var list: some View {

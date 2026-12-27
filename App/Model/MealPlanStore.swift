@@ -185,7 +185,7 @@ struct MealPlanStore {
         return (1...fits).map { lower + step * Double($0) }
     }
 
-    /// 담은 요리를 이번 주 장에 옮겨요 ("선택한 메뉴 보기" 체크). 요일 없이, 카탈로그 키와 함께.
+    /// 담은 요리를 이번 주 장에 옮겨요 ("선택한 메뉴 보기" 체크). 카탈로그 키와 함께, 요일 없이.
     /// 자리는 `insertionOrders` — 마지막 적힌 줄 아래부터 담은 순서대로. `maxDishesPerWeek`줄을 넘는 요리는 넣지 않고 `skipped`로 돌려줘요.
     @discardableResult
     func moveDishes(_ dishes: [DishCatalog.Dish], at date: Date = .now) throws -> MoveResult {

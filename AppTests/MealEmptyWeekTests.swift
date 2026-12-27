@@ -115,6 +115,13 @@ struct MealEmptyWeekTests {
         defaults.removePersistentDomain(forName: "MealImportCardRecordTests3")
     }
 
+    @Test("카드 문구: 숫자와 개는 한 덩어리 · 이음표를 빼면 원래 문구 그대로", arguments: [1, 3, 12, 99])
+    func importCardMessage(count: Int) {
+        let message = MealPlanView.importCardMessage(count: count)
+        #expect(message.contains(String(count) + CountText.joiner + "개 있어요."))
+        #expect(CountText.visible(message) == "지난주에 못 만든 요리가 \(count)개 있어요.")
+    }
+
     @Test("카드 보이기: 안 끝났고 · 빈 장 · 가져올 요리 있음")
     func showsImportCardRule() throws {
         let blank: [MealPlanEntry] = []

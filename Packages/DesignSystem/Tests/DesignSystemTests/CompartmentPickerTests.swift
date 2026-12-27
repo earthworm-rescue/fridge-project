@@ -96,9 +96,80 @@ struct CompartmentPickerTests {
         #expect(ListOptionRow<Radio>.branchSize == CGSize(width: 16, height: 40))
         #expect(size(ListOptionRow("간식, 얼음", radio: .off)).height == 40)
         #expect(size(ListOptionRow("유제품, 계란", branch: .last, tag: "현재칸", radio: .disabled)).height == 40)
+        // 긴 이름은 줄을 넓히지 않고 잘려요 (오른쪽 슬롯이 밀려나지 않게).
+        let long = String(repeating: "아주긴요리", count: 6)
+        #expect(size(ListOptionRow(long, radio: .off), width: 295).width == 295)
         for branch in ListOptionRow<Radio>.Branch.allCases {
             #expect(UIImage(named: branch.assetName, in: .module, with: nil)?.size == CGSize(width: 16, height: 40))
         }
+    }
+
+    /// 줄을 창에 그려 오른쪽 슬롯 자리를 재요.
+    private func slotFrame(_ title: String, width: CGFloat, type: DynamicTypeSize) async throws -> (slot: CGRect, row: CGRect) {
+        final class Box { var slot = CGRect.zero, row = CGRect.zero }
+        let box = Box()
+        let row = ListOptionRow(title, branch: nil, strikeSeed: 2, maxLines: 2) {
+            SelectionCheckbox(isOn: true)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.slot = $0 }
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.row = $0 }
+        .frame(width: width).environment(\.dynamicTypeSize, type)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 400))
+        window.rootViewController = UIHostingController(rootView: row)
+        window.isHidden = false
+        for _ in 0..<50 where box.slot == .zero || box.row == .zero { try await Task.sleep(for: .milliseconds(20)) }
+        window.isHidden = true
+        return (box.slot, box.row)
+    }
+
+    @Test("Option 두 줄(maxLines 2): 한 줄이면 40 그대로, 넘치면 둘째 줄만큼만 커지고 체크박스는 오른쪽 끝 · 세로 가운데",
+          arguments: [DynamicTypeSize.large, .xLarge, .xxxLarge])
+    func optionRowWraps(type: DynamicTypeSize) async throws {
+        let line = DSFont.bodyLarge.lineMetrics(for: type).lineHeight
+        let long = "소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", tooLong = String(repeating: "아주긴요리", count: 12)
+        for (title, height) in [("카레", 40), (long, 40 + line), (tooLong, 40 + line)] {
+            let (slot, row) = try await slotFrame(title, width: 295, type: type)
+            #expect(row.width == 295 && abs(row.height - height) < 0.5, "\(title): \(row)")
+            #expect(slot.size == CGSize(width: 20, height: 20))
+            #expect(abs(row.maxX - slot.maxX - 4) < 0.5 && abs(slot.midY - row.midY) < 0.5, "\(title): \(slot) \(row)")
+        }
+    }
+
+    @Test("Option 두 줄: 긋기 선은 줄마다 그 줄 글자 폭, 두 줄을 넘으면 둘째 줄은 끝까지")
+    func optionStrikes() {
+        func widths(_ title: String) -> [CGFloat] {
+            ListOptionRow<Radio>.strikeWidths(title, width: 259, maxLines: 2, dynamicTypeSize: .large)
+        }
+        func up(_ width: CGFloat) -> CGFloat { (width * 3).rounded(.up) / 3 }
+        #expect(widths("카레") == [up(MealNameLines.width("카레"))])
+        let two = "소불고기 버섯 전골과 부드러운 계란찜 한 상 차림"
+        #expect(widths(two) == MealNameLines.lines(two, width: 259).map { up(MealNameLines.width($0)) } && widths(two).count == 2)
+        #expect(widths(String(repeating: "아주긴요리", count: 12)).last == 259)
+    }
+
+    @Test("Option: 짧은 이름은 한 줄 · 두 줄 설정이 픽셀까지 같은 그림")
+    func optionSingleLineIdentical() throws {
+        func pixels(_ maxLines: Int, strike: Int?) throws -> Data {
+            let renderer = ImageRenderer(content: ListOptionRow("김치볶음밥", branch: nil, strikeSeed: strike, maxLines: maxLines) {
+                SelectionCheckbox(isOn: true)
+            }.frame(width: 322).background(DSColor.Primitive.white))
+            renderer.scale = 3
+            return try #require(renderer.cgImage?.dataProvider?.data as Data?)
+        }
+        #expect(try pixels(1, strike: nil) == pixels(2, strike: nil))
+        #expect(try pixels(1, strike: 3) == pixels(2, strike: 3))
+    }
+
+    @Test("Checkbox: 20×20 · Off는 테만, On은 bg/accent · 꺼짐은 bg/disabled, 일부만 고름은 가로줄")
+    func selectionCheckbox() {
+        typealias Box = SelectionCheckbox
+        #expect(Box.State.allCases.allSatisfy { size(Box($0)) == CGSize(width: 20, height: 20) } && Box.iconSide == 16)
+        #expect(Box.fill(.off) == nil && Box.icon(.off) == nil)
+        #expect(Box.fill(.on) == DSColor.Background.accent && Box.fill(.onMultiple) == DSColor.Background.accent)
+        #expect(Box.fill(.disabled) == DSColor.Background.disabled && Box.fill(.disabledMultiple) == DSColor.Background.disabled)
+        #expect(Box.icon(.on) == .check && Box.icon(.disabled) == .check)
+        #expect(Box.icon(.onMultiple) == .dash && Box.icon(.disabledMultiple) == .dash && DSIcon.dash.isTemplate)
+        #expect(size(ListOptionRow("카레", branch: nil, strikeSeed: 3) { SelectionCheckbox(isOn: true) }).height == 40)
     }
 
     @Test("Button Group: Primary 높이 44 · 폭 채움, Secondary 폭 115")

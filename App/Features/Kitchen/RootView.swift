@@ -19,6 +19,8 @@ struct RootView: View {
     @State private var tabBarMinY: CGFloat?
     /// 탭 화면이 탭 바를 숨겨 달라고 했는지 (`AppTabBarHiddenKey`, 식단표 선택한 메뉴 보기).
     @State private var tabBarHidden = false
+    /// 꾹 누르면 뜨는 메뉴 (`LiftedMenu.swift`) — 탭 바 · 토스트까지 흐리게 덮어요.
+    @State private var liftedMenus = LiftedMenuPresenter()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
@@ -65,7 +67,7 @@ struct RootView: View {
                     // 4번 다가가기 동안 사라져요 (Figma 4번엔 없음).
                     .opacity(scene.chromeOpacity)
                     .opacity(tab == .mealPlan && tabBarHidden ? 0 : 1)
-                    .accessibilityHidden(tab == .mealPlan && tabBarHidden)
+                    .accessibilityHidden(liftedMenus.isActive || (tab == .mealPlan && tabBarHidden))
                     // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
                     // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
                     .allowsHitTesting(!guide.isOpeningFridge && !(tab == .mealPlan && tabBarHidden))
@@ -93,6 +95,9 @@ struct RootView: View {
             // 탭 화면이 올린 토스트(식단표)는 탭 바 위 층에 (`HostedToast`).
             // 자리는 앱 공통 규칙: 탭 바가 보이면 탭 바 영역(알약 위 12) 위 8, 숨겼으면(선택한 메뉴 보기) 아래에서 40 (사용자 결정 2026-12-12).
             .hostedToastLayer(tabBarTop: tabBarMinY, tabBarHidden: tab == .mealPlan && tabBarHidden)
+            // 떼는 요일 종이 (식단표 플래너): 탭 바 · 토스트까지 어둡게 덮어요.
+            .mealPeelLayer()
+            .liftedMenuLayer(liftedMenus)
             // 밤엔 상태 바 글자를 희게 하려고 이 화면만 다크로 둬요 (색은 모두 고정 토큰이라 모습은 같아요).
             // 시트가 열려 있으면 라이트 (결정 2026-12-07, 앱 설정 `UIUserInterfaceStyle: Light`는 그대로).
             // 첫 방문 밤 다가가기에선 밝아지는 가운데(0.3초)에 낮 글자색으로 (2026-12-09 사용자 결정).

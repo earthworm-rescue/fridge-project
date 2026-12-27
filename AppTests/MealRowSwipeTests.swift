@@ -19,14 +19,10 @@ struct MealRowSwipeTests {
         now = calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 9))!
     }
 
-    @Test("완료 쪽(오른쪽 밀기)은 안 그은 요리 줄만 — 다 만든 줄 · 빈 줄은 삭제만")
-    func completeAllowed() throws {
-        let row = try store.add(name: "카레", at: now)
-        let blank = try store.add(name: "", at: now)
-        #expect(MealPlanView.swipeCompleteAllowed(row))
-        #expect(!MealPlanView.swipeCompleteAllowed(blank))
-        try store.setDone(row, true, at: now)
-        #expect(!MealPlanView.swipeCompleteAllowed(row))
+    @Test("오른쪽 밀기 버튼: 안 만든 요리는 완료(연필), 다 만든 요리는 되돌리기")
+    func toggle() {
+        #expect(MealDoneToggle(isDone: false).title == "완료" && MealDoneToggle(isDone: false).icon == .pencil)
+        #expect(MealDoneToggle(isDone: true).title == "되돌리기" && MealDoneToggle(isDone: true).icon == .change)
     }
 
     @Test("스크롤로 목록이 움직이면 열린 줄을 닫아요 (0.5pt 아래 떨림은 무시)")

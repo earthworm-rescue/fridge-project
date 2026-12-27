@@ -41,6 +41,7 @@ Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림 대응표예요.
 | `.arrowCurlLeft` | icon_arrow_curl_left | Icon/stroke/arrow_curl_left | 1598:32187 | template | 선택한 메뉴 보기 왼쪽 위 뒤로 (`IconButton` Muted, 24, `Icon.secondary`) — Figma 그림 그대로, 뒤집지 않아요 | — |
 | `.caretRight` | icon_caret_right | Icon/stroke/caret_right | 962:4254 | template | 칸 이름 배지 (16, `Text.category`) | chevron.right |
 | `.check` | icon_check | Icon/stroke/check | 962:4249 | template | 칸 옮기기 메뉴의 지금 칸 (시스템 메뉴 글자색) | checkmark |
+| `.dash` | icon_dash | Icon/stroke/dash | 1896:58699 | template | `Checkbox` On_multiple · Disabled_multiple (16, `Icon.inverse`) — 2026-12-27 MCP로 PDF 내보냄, 인스턴스 크기 16×16 | — |
 | `.trash` | icon_trash | Icon/illust/trash | 962:4225 | original | 정보 바 삭제 (20), 삭제 토스트 (20) | trash |
 | `.move` | icon_move | Icon/illust/arrow | 962:4226 | original | 정보 바 칸 옮기기 (20) | arrow.left.arrow.right |
 | `.energy` | icon_energy | Icon/illust/energy | 962:4223 | original | 정보 바 `다 썼어요!` (20) | bolt.fill |
@@ -50,6 +51,8 @@ Figma 파일 `0s8y4JNETDm7n1e9FcVXyF`의 아이콘 그림 대응표예요.
 | `.statusWarning` | icon_status_warning | Icon/illust/warning | 1071:1994 | original | 양 태그 조금 (danger, 12) | exclamationmark.triangle.fill |
 | `.pencil` | icon_pencil | Icon/illust/pencil | 962:4224 | original | 식단표 연필 안내 토스트 (20), 줄 밀기 `완료` 버튼 (16) | — |
 | `.eraser` | icon_eraser | Icon/illust/eraser | 1648:41754 | original | 식단표 줄 밀기 `삭제` 버튼 (16) — 2026-12-12 사용자가 새로 그린 그림, MCP로 PDF 내보냄. 색(같은 날 사용자 수정 뒤 다시 내보냄): 몸통 primitive/white · 띠 primitive/rose/300 · 끝 primitive/red/500 | — |
+| `.change` | icon_change | Icon/illust/change | 1896:58637 | original | 식단표 `되돌리기`: 줄 밀기 버튼 (16) · 꾹 누르기 메뉴 (20) · 되돌린 토스트 (20) — 2026-12-27 MCP로 PDF 내보냄. 색: primitive/blue/900 · primitive/green/600 | — |
+| `.changeUpper` | icon_change_upper | Icon/illust/change의 위 화살표 | 1896:58637 | template | 되돌린 토스트 (20)에서만 `.change` 위에 `icon/inverse`로 덮어요 (`ItemIcon.changeOnInverse`, 결정 2026-12-28) — `icon_change.pdf`에서 위 화살표 길만 뽑은 것 | — |
 | `.memo` | icon_memo | Icon/illust/memo | 1637:38207 | original | 추천 요리 담기 '담은 요리' 버튼 (`TextButtonStyle(.info)`, 24) · 첫 담기 툴팁 (24) — 2026-12-13 MCP로 PDF 내보냄 | — |
 | `.memoMono` | icon_memo_mono | Icon/illust/memo_mono | 1653:42804 | original | '담은 요리' 버튼 꺼짐(담은 게 0개, 24) — 2026-12-13 MCP로 PDF 내보냄 | — |
 

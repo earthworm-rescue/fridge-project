@@ -198,6 +198,13 @@ final class MealEraseBoard {
         model.remove(id)
     }
 
+    /// 긋기 선만 지운 줄: 줄은 남으니 자국 · 흐림을 바로 치워요.
+    func clear(_ id: UUID) {
+        model.remove(id)
+        slots[id]?.mark = nil
+        slots[id]?.fading = false
+    }
+
     /// 실행취소: 자국 · 흐림을 모두 치워요 (되돌아온 줄이 깨끗하게 보이게). 지금 끌기에서 판정된 줄(손을 떼면 지울 줄)은 그대로.
     func removeAll() {
         model.removeAll()
