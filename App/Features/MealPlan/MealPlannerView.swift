@@ -33,7 +33,7 @@ struct MealPlannerDay: Identifiable {
 /// 플래너 화면 — 요일마다 종이 한 장 (Figma `Section 1` 1882:50845: 접힘 1880:40561 · 펼침 1881:44269).
 /// 요일을 안 정한 요리는 맨 위 `요일 미정` 종이에 모여요 (`MealUnsetPaper`).
 /// 요리를 꾹 누르면 요일 메뉴가 뜨고(`MealDishMenu`), 짧게 누르면 꾹 누르라는 안내가 떠요.
-/// 연필 · 지우개는 리스트와 같은 판정을 써요 (이름 자리를 `frames`에 적어 둬요). 빈 요일의 `+`는 그 요일로 요리 추천을 열어요.
+/// 연필 · 지우개는 리스트와 같은 판정을 써요 (이름 자리를 `frames`에 적어 둬요). 빈 요일의 `+`는 요일 미정 요리를 골라 옮기는 시트를 열어요 (미정 요리가 없으면 `+`도 없어요).
 /// 요리가 있는 요일 종이는 접힌 모서리를 끌어 떼요 (`MealPeel.swift`).
 struct MealPlannerView: View {
     let days: [MealPlannerDay]
@@ -70,9 +70,9 @@ struct MealPlannerView: View {
         static let side: CGFloat = DSSpacing.s6
         /// 마지막 종이 아래 끝 ~ 화면 아래 끝 (Figma 1880:40561 · 1881:44269 둘 다 140).
         static let bottom: CGFloat = 140
-        /// (임시) 일요일이 비었을 때만: 맨 끝까지 내렸을 때 일요일 `+`가 지우개(화면 아래 241까지) 위로 올라와요.
+        /// (임시) 빈 일요일에 `+`가 보일 때만: 맨 끝까지 내렸을 때 일요일 `+`가 지우개(화면 아래 241까지) 위로 올라와요.
         /// 다른 빈 요일은 스크롤하면 연필 · 지우개를 벗어나서 그대로 140이에요.
-        static let bottomWhenSundayEmpty: CGFloat = 240
+        static let bottomWithSundayAdd: CGFloat = 240
         /// 빈 요일 50, 요리가 있는 날은 적어도 182.
         static let emptyHeight: CGFloat = 50
         static let minHeight: CGFloat = 182
@@ -96,8 +96,8 @@ struct MealPlannerView: View {
     }
 
     /// 마지막 종이 아래 자리 (순수 계산).
-    static func bottomPadding(days: [MealPlannerDay]) -> CGFloat {
-        days.last?.entries.isEmpty == true ? Layout.bottomWhenSundayEmpty : Layout.bottom
+    static func bottomPadding(days: [MealPlannerDay], showsAdd: Bool) -> CGFloat {
+        showsAdd && days.last?.entries.isEmpty == true ? Layout.bottomWithSundayAdd : Layout.bottom
     }
 
     /// 누른 자리의 요리 (순수 계산): 줄 칸(글자 줄 위아래 8까지) 안에서 가장 가까운 줄.
@@ -139,7 +139,8 @@ struct MealPlannerView: View {
                                    focus: focus) { row($0, pitch: $1, style: $2, inset: $3) }
                 }
                 ForEach(days) { day in
-                    MealDayPaper(day: day, onAdd: { onAddToDay(day.weekday) }, onPeel: { onPeel($0, day.weekday) }) { entry in
+                    MealDayPaper(day: day, focus: focus, onAdd: unset.isEmpty ? nil : { onAddToDay(day.weekday) },
+                                 onPeel: { onPeel($0, day.weekday) }) { entry in
                         row(entry, pitch: Layout.lineSpacing, ink: MealDayStyle.weekday(day.weekday).ink)
                     }
                     // 떼는 동안 이 종이는 맨 위 층이 대신 그려요.
@@ -152,7 +153,7 @@ struct MealPlannerView: View {
             }
             .padding(.horizontal, Layout.side)
             .padding(.top, Layout.spacing)
-            .padding(.bottom, Self.bottomPadding(days: days))
+            .padding(.bottom, Self.bottomPadding(days: days, showsAdd: !unset.isEmpty))
             .background {
                 LongPressCatcher(canPress: { canPress() && dish(at: $0) != nil },
                                  onPress: { dish(at: $0).map(onPressDish) })
@@ -224,6 +225,8 @@ private struct MealPinnedFrames<Content: View>: View {
 enum MealPlannerFocus: Hashable {
     case dish(UUID)
     case unsetHeader
+    /// 빈 요일의 `+` (1–7).
+    case add(Int)
 }
 
 /// 연필 · 지우개 대신 쓰는 VoiceOver 동작 (리스트 줄과 같은 이름).
@@ -245,8 +248,9 @@ struct MealRowActions: ViewModifier {
 struct MealDayPaper<Row: View>: View {
     let day: MealPlannerDay
     var showsFold = true
-    /// 빈 요일의 `+`.
-    let onAdd: () -> Void
+    var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding?
+    /// 빈 요일의 `+`. nil이면 `+`가 없어요 (옮겨 올 요일 미정 요리가 없을 때).
+    var onAdd: (() -> Void)?
     /// VoiceOver 동작 (떼어 내기 대신).
     var onPeel: (MealPeelChoice) -> Void = { _ in }
     @ViewBuilder let row: (MealPlanEntry) -> Row
@@ -285,9 +289,13 @@ struct MealDayPaper<Row: View>: View {
     private var header: some View {
         HStack(spacing: 0) {
             headerText
-            if isEmpty {
+            if isEmpty, let onAdd {
                 Spacer(minLength: 0)
-                addButton
+                if let focus {
+                    addButton(onAdd).accessibilityFocused(focus, equals: .add(day.weekday))
+                } else {
+                    addButton(onAdd)
+                }
             }
         }
         .foregroundStyle(style.ink)
@@ -326,8 +334,8 @@ struct MealDayPaper<Row: View>: View {
     }
 
     /// 빈 요일의 `+` 24 (x 314, y 13 — 날짜 동그라미 가운데보다 2 위). 누르는 곳은 44.
-    private var addButton: some View {
-        Button(action: onAdd) {
+    private func addButton(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             DSIcon.plus.view(side: DSSize.s6)
                 .foregroundStyle(style.emptyIcon)
                 .contentShape(Rectangle().inset(by: -(DSSize.s11 - DSSize.s6) / 2))
@@ -335,8 +343,8 @@ struct MealDayPaper<Row: View>: View {
         .buttonStyle(.plain)
         .padding(.trailing, DSSpacing.s4)
         .offset(y: -DSSpacing.s0_5)
-        .accessibilityLabel("\(weekdayName) 요리 고르기")
-        .accessibilityHint("요리 카드를 넘겨 보며 골라요. 고른 요리는 \(weekdayName)에 들어가요")
+        .accessibilityLabel(MealMoveText.addLabel(day.weekday))
+        .accessibilityHint(MealMoveText.addHint)
     }
 
     /// 요리 줄 (첫 줄 y 59, 44 간격, x 36). 끼니 태그는 데이터가 없어서 이름만 보여요.

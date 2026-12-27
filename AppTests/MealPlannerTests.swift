@@ -182,35 +182,47 @@ struct MealPlannerTests {
 
     // MARK: 빈 요일 `+`
 
-    @Test("빈 요일 +로 담은 요리는 그 요일 · 위쪽 +는 요일 미정 · 실행취소하면 다시 빈 요일")
-    func addToDay() throws {
-        let dishes = Array(DishCatalog.bundled.dishes.prefix(2))
-        let result = try store.moveDishes(dishes, weekday: 4, at: now)
-        #expect(week()[3].entries.map(\.name) == dishes.map(\.name))
-        #expect(week()[3].entries.map(\.dishKey) == dishes.map { Optional($0.key) })
-        #expect(unset().isEmpty)
-        MealUndo.undoAll(result.insertedIDs.map { .inserted($0) }, in: store)
-        #expect(week()[3].entries.isEmpty)
-        _ = try store.moveDishes(dishes, at: now)
-        #expect(unset().count == 2)
+    @Test("빈 요일로 옮기기: 고른 미정 요리만 · 순서와 그은 선은 그대로 · 실행취소 한 번에 미정으로")
+    func moveToDay() throws {
+        for (index, name) in ["카레", "김밥", "잡채", "우동"].enumerated() {
+            _ = try store.add(name: name, weekday: index == 3 ? 6 : nil, at: now.addingTimeInterval(Double(index)))
+        }
+        let all = store.entries(inWeekOf: now), jap = all[2], udon = all[3]
+        try store.setDone(jap, true, at: now)
+        let seed = jap.strokeSeed, orders = all.map(\.order)
+        let toast = try #require(MealPlanView.setWeekday(4, to: [all[0], jap, udon], in: store))
+        #expect(week()[3].entries.map(\.name) == ["카레", "잡채"] && unset().map(\.name) == ["김밥"])
+        #expect(udon.weekday == 6) // 이미 요일이 있으면 건드리지 않아요
+        #expect(jap.isDone && jap.strokeSeed == seed && store.entries(inWeekOf: now).map(\.order) == orders)
+        #expect(CountText.visible(toast.message) == "요리 2개를 목요일로 옮겼어요." && toast.icon == .weekdayThu)
+        try store.update(jap, name: jap.name, weekday: 2) // 그 사이 다른 요일로 옮긴 요리는 그대로 둬요
+        MealUndo.undoAll(toast.undo, in: store)
+        #expect(unset().map(\.name) == ["카레", "김밥"] && jap.weekday == 2)
+        #expect(MealPlanView.setWeekday(4, to: [udon], in: store) == nil)
     }
 
-    @Test("직접 쓰기: 미리 골라 둔 요일만 있는 새 줄은 버려요 · 글자나 직접 고른 요일이 있으면 남겨요")
-    func presetWeekdayLine() {
-        #expect(!MealPlanView.keepsNewLine(name: "", weekday: 4, preset: 4))
-        #expect(!MealPlanView.keepsNewLine(name: " ", weekday: nil, preset: 4))
-        #expect(MealPlanView.keepsNewLine(name: "카레", weekday: 4, preset: 4))
-        #expect(MealPlanView.keepsNewLine(name: "", weekday: 5, preset: 4))
-        #expect(MealPlanView.keepsNewLine(name: "", weekday: 4, preset: nil)) // 전과 같음
+    @Test("옮기기 글자: 제목은 요일, 버튼은 고른 개수 (없으면 개수 없이)")
+    func moveText() {
+        #expect(MealMoveText.title(2) == "화요일로 옮기기")
+        #expect([0, 1, 12].map(MealMoveText.button) == ["옮기기", "1개 옮기기", "12개 옮기기"])
+        #expect(MealMoveText.moved(count: 1, weekday: 2) == "요리를 화요일로 옮겼어요.")
+        #expect(CountText.visible(MealMoveText.moved(count: 3, weekday: 7)) == "요리 3개를 일요일로 옮겼어요.")
     }
 
-    @Test("일요일이 비었을 때만 아래 자리가 늘어, 맨 끝에서 +(누르는 곳 44)가 지우개 위로 나와요")
+    @Test("새 줄은 글자나 고른 요일이 있을 때만 남겨요")
+    func keepsNewLine() {
+        #expect(!MealPlanView.keepsNewLine(name: " ", weekday: nil))
+        #expect(MealPlanView.keepsNewLine(name: "카레", weekday: nil) && MealPlanView.keepsNewLine(name: "", weekday: 5))
+    }
+
+    @Test("빈 일요일에 +가 보일 때만 아래 자리가 늘어, 맨 끝에서 +(누르는 곳 44)가 지우개 위로 나와요")
     func sundayPlusClearsTools() throws {
-        #expect(MealPlannerView.bottomPadding(days: week()) == 240)
+        #expect(MealPlannerView.bottomPadding(days: week(), showsAdd: true) == 240)
+        #expect(MealPlannerView.bottomPadding(days: week(), showsAdd: false) == 140)
         let toolTop: CGFloat = 193 + 48 // 지우개 위 끝 (화면 아래 기준)
         #expect(240 + 50 - (13 + 12 + 22) >= toolTop)
         _ = try store.add(name: "카레", weekday: 7, at: now)
-        #expect(MealPlannerView.bottomPadding(days: week()) == 140)
+        #expect(MealPlannerView.bottomPadding(days: week(), showsAdd: true) == 140)
         // 일요일에 요리가 있으면 빈 토요일은 140으로도 지우개 위.
         #expect(140 + 182 + 8 + 50 - (13 + 12 + 22) >= toolTop)
     }

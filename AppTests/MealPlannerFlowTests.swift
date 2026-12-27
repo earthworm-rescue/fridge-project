@@ -35,7 +35,7 @@ struct MealPlannerFlowTests {
     /// 화요일만 빈 시안 요리들.
     private func seed() throws {
         for (index, row) in DebugLaunchOptions.samplePlannerRows.filter({ $0.weekday != 2 }).enumerated() {
-            _ = try store.add(name: row.name, weekday: row.weekday, at: .now.addingTimeInterval(Double(index) - 100))
+            _ = try store.add(name: row.name, weekday: row.weekday, at: .now.addingTimeInterval(Double(index) * 0.01))
         }
     }
 
@@ -87,19 +87,79 @@ struct MealPlannerFlowTests {
         try await press(card)
     }
 
-    @Test("빈 화요일 +: 담은 요리는 화요일로 가고 플래너에 그대로")
-    func addsToTuesday() async throws {
+    /// 화면에 있는 그 이름의 요소 (시트 줄 · 버튼처럼 버튼인 것 먼저).
+    private func button(_ label: String) throws -> NSObject {
+        let found = elements(window).filter { $0.accessibilityLabel == label }
+        return try #require(found.last { $0.accessibilityTraits.contains(.button) } ?? found.first, "\(label) 없음")
+    }
+
+    private func activate(_ label: String) async throws {
+        #expect(try button(label).accessibilityActivate())
+        try await settle()
+    }
+
+    @Test("빈 화요일 +: 시트에서 고른 미정 요리만 화요일로, 다 만든 요리는 그은 채로 · 실행취소 한 번에 그대로")
+    func movesToTuesday() async throws {
+        defer { close() }
+        try seed()
+        let done = try #require(store.entries(inWeekOf: .now).last { $0.weekday == nil })
+        try store.setDone(done, true)
+        memory.screen = .planner
+        let names = dishes(on: nil), before = rows()
+        try await open()
+        try await activate("화요일로 요리 옮기기")
+        #expect(isShown("화요일로 옮기기"))
+        // 아무것도 안 고른 채로 시작하고, 버튼은 개수 없이 꺼져 있어요.
+        #expect(try button("옮기기").accessibilityTraits.contains(.notEnabled))
+        let struck = names[2] + ", 다 만들었어요"
+        #expect(try [names[0], names[1], struck].allSatisfy { try button($0).accessibilityValue == "선택 안 됨" })
+        try await activate(names[0])
+        #expect(try button(names[0]).accessibilityValue == "선택됨")
+        #expect(try !button("1개 옮기기").accessibilityTraits.contains(.notEnabled))
+        try await activate(struck)
+        try await activate(names[1])
+        #expect(isShown("3개 옮기기"))
+        try await activate(names[1]) // 다시 누르면 풀려요
+        #expect(rows() == before)
+        try await activate("2개 옮기기")
+        #expect(dishes(on: 2) == [names[0], names[2]] && dishes(on: nil) == [names[1]] && done.isDone)
+        #expect(!isShown("화요일로 옮기기") && isShown("요리 2개를 화요일로 옮겼어요."))
+        #expect(!isShown("화요일로 요리 옮기기")) // 이제 빈 요일이 아니에요
+        #expect(memory.screen == .planner)
+        try await activate("실행취소")
+        #expect(rows() == before && isShown("화요일로 요리 옮기기"))
+    }
+
+    @Test("옮기기 시트를 닫으면 아무것도 안 바뀌고, 다시 열면 고른 것도 처음부터")
+    func closesMoveSheet() async throws {
         defer { close() }
         try seed()
         memory.screen = .planner
         try await open()
-        try await press("화요일 요리 고르기")
-        try await pickOneCard()
-        try await press("담기 완료")
-        #expect(dishes(on: 2).count == 1)
-        #expect(dishes(on: nil).count == 3)
-        #expect(memory.screen == .planner)
-        #expect(!isShown("화요일 요리 고르기")) // 이제 빈 요일이 아니에요
+        let before = rows(), name = dishes(on: nil)[0]
+        try await activate("화요일로 요리 옮기기")
+        try await activate(name)
+        let close = try #require(elements(window).last { $0.accessibilityLabel == "닫기" && $0.accessibilityTraits.contains(.button) })
+        #expect(close.accessibilityActivate())
+        try await settle()
+        #expect(!isShown("화요일로 옮기기") && rows() == before)
+        try await activate("화요일로 요리 옮기기")
+        #expect(try button(name).accessibilityValue == "선택 안 됨" && isShown("옮기기"))
+    }
+
+    @Test("요일 미정 요리가 없으면 빈 요일에 +가 없고, 마지막 하나를 옮기면 다른 빈 요일의 +도 사라져요")
+    func addShowsOnlyWithUnset() async throws {
+        defer { close() }
+        _ = try store.add(name: "카레", weekday: 1)
+        let dish = try store.add(name: "김밥")
+        memory.screen = .planner
+        try await open()
+        #expect(isShown("화요일로 요리 옮기기") && isShown("수요일로 요리 옮기기"))
+        try await activate("화요일로 요리 옮기기")
+        try await activate("김밥")
+        try await activate("1개 옮기기")
+        #expect(dish.weekday == 2 && isShown("요리를 화요일로 옮겼어요."))
+        #expect(!elements(window).contains { ($0.accessibilityLabel ?? "").hasSuffix("로 요리 옮기기") })
     }
 
     @Test("플래너에서 위쪽 +: 담은 요리는 요일 미정으로, 플래너에 그대로")
@@ -117,14 +177,14 @@ struct MealPlannerFlowTests {
         #expect(isShown("요일 미정, 4개"))
     }
 
-    @Test("빈 화요일 + → 직접 써서 추가할래요: 리스트로 가고, 안 쓰고 나가면 빈 줄이 안 남아요")
-    func typeInsteadFromTuesday() async throws {
+    @Test("플래너에서 위쪽 + → 직접 써서 추가할래요: 리스트로 가고, 안 쓰고 나가면 빈 줄이 안 남아요")
+    func typeInsteadFromPlanner() async throws {
         defer { close() }
         try seed()
         let count = store.entries(inWeekOf: .now).count
         memory.screen = .planner
         try await open()
-        try await press("화요일 요리 고르기")
+        try await press("요리 카드 고르기")
         try await press("직접 써서 추가할래요")
         #expect(memory.screen == .list)
         #expect(isShown("키보드 내리기"))

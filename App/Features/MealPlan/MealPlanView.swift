@@ -66,10 +66,8 @@ struct MealPlanView: View {
     @State private var listTop: CGFloat?
     /// 요리 추천 — 열려 있으면 그 카드 묶음 (열 때마다 새로 섞어요). nil이면 닫힘.
     @State private var picker: DishPickerDeck?
-    /// 요리 추천을 연 빈 요일 (플래너 빈 요일의 `+`). 위쪽 `+`로 열었으면 nil.
-    @State private var pickerWeekday: Int?
-    /// 새 줄에 미리 골라 둔 요일 — 글자 없이 닫으면 이 요일만 남은 빈 줄을 만들지 않아요.
-    @State private var presetWeekday: Int?
+    /// 플래너 빈 요일의 `+` 시트 (`MealMoveSheet`). nil이면 닫힘.
+    @State private var moveTarget: MealMoveTarget?
     /// 플래너 종이마다의 이름 자리 (연필 · 지우개 판정용).
     @State private var plannerFrames = MealPlannerFrames()
     /// 플래너에서 떼는 중인 요일 종이.
@@ -199,6 +197,10 @@ struct MealPlanView: View {
                     .transition(.opacity)
             }
         }
+        .dsFloatingSheet(item: $moveTarget, onDismiss: { closeMoveSheet() }) { target in
+            MealMoveSheet(target: target, onMove: { move($0, to: target.weekday) }, onCancel: { closeMoveSheet() })
+                .appTextSizeLimit()
+        }
         .onAppear {
             // 탭을 열 때마다 다시 봐요 — 장에 요리가 있으면 그 주 카드는 끝 (사용자 결정 2026-12-14).
             importFinished = MealImportCardRecord().note(page: entries, weekKey: weekKey)
@@ -214,6 +216,7 @@ struct MealPlanView: View {
             }
             if let index = DebugLaunchOptions.mealMenuOpen { openMenuForDebug(index) }
             if let freeze = DebugLaunchOptions.mealPeelFreeze { freezePeel(freeze.weekday, tip: freeze.tip) }
+            if let sheet = DebugLaunchOptions.mealMoveSheet { openMoveSheetForDebug(sheet.weekday, selecting: sheet.selected) }
             if DebugLaunchOptions.opensDishPicker { openPicker(animated: false) }
             if let open = DebugLaunchOptions.mealSwipeOpen, entries.indices.contains(open.index) {
                 openSwipe = OpenSwipe(id: entries[open.index].id, edge: open.leading ? .leading : .trailing)
@@ -288,7 +291,7 @@ struct MealPlanView: View {
                                     onTapDish: { _ in tapPlannerDish() },
                                     onPressDish: { openMenu($0, from: .planner) },
                                     canPress: { canOpenMenu }, liftedID: menus?.liftedID, focus: $focus,
-                                    onAddToDay: { openPicker(weekday: $0) },
+                                    onAddToDay: openMoveSheet,
                                     onToggleDone: { $0.isDone ? toggleDone($0) : complete([$0.id]) },
                                     onDelete: delete,
                                     peel: peel,
@@ -487,6 +490,57 @@ struct MealPlanView: View {
             try? await Task.sleep(for: .milliseconds(600))
             guard entries.indices.contains(index) else { return }
             openMenu(entries[index], from: screen)
+        }
+    }
+    #endif
+
+    // MARK: 빈 요일의 `+` — 요일 미정 요리를 골라 옮기기 (Figma 1898:47764)
+
+    private func openMoveSheet(_ weekday: Int) {
+        guard canOpenMenu, moveTarget == nil else { return }
+        let target = MealMoveTarget(weekday: weekday, entries: MealPlannerDay.unset(entries: entries))
+        guard !target.dishes.isEmpty else { return }
+        showsTooltip = false
+        moveTarget = target
+    }
+
+    /// `first`: 옮긴 첫 요리 — VoiceOver 초점이 거기로, 안 옮기고 닫았으면 `+`로 돌아가요.
+    private func closeMoveSheet(movedTo first: UUID? = nil) {
+        guard let weekday = moveTarget?.weekday else { return }
+        moveTarget = nil
+        guard voiceOverEnabled else { return }
+        Task { @MainActor in
+            // 시트가 다 내려간 다음에야 이 화면이 초점을 받아요.
+            try? await Task.sleep(for: .seconds(FloatingSheetMotion.duration + 0.2))
+            focus = first.map { .dish($0) } ?? .add(weekday)
+        }
+    }
+
+    private func move(_ ids: [UUID], to weekday: Int) {
+        let picked = entries.filter { ids.contains($0.id) }
+        var moved: MealToast?
+        withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) {
+            moved = Self.setWeekday(weekday, to: picked, in: store)
+        }
+        closeMoveSheet(movedTo: moved == nil ? nil : picked.first?.id)
+        if let moved { show(moved) }
+    }
+
+    /// 요일 미정 요리들에 요일을 정하고 실행취소 토스트를 돌려줘요. 적은 순서 · 완료 · 그은 선은 그대로예요.
+    static func setWeekday(_ weekday: Int, to dishes: [MealPlanEntry], in store: MealPlanStore) -> MealToast? {
+        let moved = dishes.filter { $0.weekday == nil && assign(weekday, to: $0, in: store) }.map(\.id)
+        return moved.isEmpty ? nil : MealToast(assigning: moved, weekday: weekday)
+    }
+
+    #if DEBUG
+    /// 확인용: 시트를 열고 앞에서부터 `count`개를 골라 둬요.
+    private func openMoveSheetForDebug(_ weekday: Int, selecting count: Int) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            var target = MealMoveTarget(weekday: weekday, entries: MealPlannerDay.unset(entries: entries))
+            guard !target.dishes.isEmpty else { return }
+            target.selected = Set(target.dishes.prefix(count).map(\.id))
+            moveTarget = target
         }
     }
     #endif
@@ -900,8 +954,7 @@ struct MealPlanView: View {
 
     // MARK: 동작
 
-    /// `weekday`: 미리 골라 둘 요일 (플래너 빈 요일의 `+` → 직접 쓰기).
-    private func startNew(allowsTooltip: Bool = true, weekday: Int? = nil) {
+    private func startNew(allowsTooltip: Bool = true) {
         openSwipe = nil
         guard !isFull else { return }
         if editing != nil { commit() }
@@ -911,8 +964,7 @@ struct MealPlanView: View {
             tooltipShown = true
             showsTooltip = true
         }
-        edit(.new, name: "", weekday: weekday)
-        presetWeekday = weekday
+        edit(.new, name: "", weekday: nil)
     }
 
     private func rowTapped(_ entry: MealPlanEntry, at location: CGPoint) {
@@ -966,7 +1018,6 @@ struct MealPlanView: View {
         editing = target
         draft = name
         draftWeekday = weekday
-        presetWeekday = nil
         editorReset = editorReset.next(text: name, cursor: cursor)
         return editorReset
     }
@@ -1111,7 +1162,7 @@ struct MealPlanView: View {
         guard let editing else { return }
         switch editing {
         case .new:
-            guard Self.keepsNewLine(name: draft, weekday: draftWeekday, preset: presetWeekday) else { return }
+            guard Self.keepsNewLine(name: draft, weekday: draftWeekday) else { return }
             _ = try? store.add(name: draft, weekday: draftWeekday, at: .now)
         case .entry:
             if let entry = editingEntry {
@@ -1120,9 +1171,9 @@ struct MealPlanView: View {
         }
     }
 
-    /// 새 줄을 남길지: 글자가 있거나, 직접 고른 요일이 있을 때. 미리 골라 둔 요일(`preset`)만 있으면 버려요.
-    static func keepsNewLine(name: String, weekday: Int?, preset: Int?) -> Bool {
-        !MealPlanStore.normalizedName(name).isEmpty || (weekday != nil && weekday != preset)
+    /// 새 줄을 남길지: 글자나 고른 요일이 있을 때.
+    static func keepsNewLine(name: String, weekday: Int?) -> Bool {
+        !MealPlanStore.normalizedName(name).isEmpty || weekday != nil
     }
 
     /// 쓰는 줄을 키보드를 닫지 않고 저장해요 (앱이 뒤로 갈 때). 새 줄이었으면 이제 그 줄을 고쳐 쓰는 걸로 바꿔요 —
@@ -1132,7 +1183,7 @@ struct MealPlanView: View {
         let current: MealPlanEntry?
         switch editing {
         case .new:
-            guard Self.keepsNewLine(name: draft, weekday: draftWeekday, preset: presetWeekday) else { return }
+            guard Self.keepsNewLine(name: draft, weekday: draftWeekday) else { return }
             current = nil
         case .entry: guard let entry = editingEntry else { return }; current = entry
         }
@@ -1448,10 +1499,8 @@ struct MealPlanView: View {
     }
 
     /// `+`(또는 첫 방문): 쓰던 줄을 저장하고 요리 추천을 열어요. 열 때마다 새로 섞고, 담은 요리는 0부터.
-    /// 플래너 빈 요일의 `+`로 열면 `weekday`가 담은 요리의 요일이 돼요.
-    private func openPicker(weekday: Int? = nil, animated: Bool = true) {
+    private func openPicker(animated: Bool = true) {
         showsTooltip = false
-        pickerWeekday = weekday
         openSwipe = nil
         if editing != nil { endEditing() }
         var deck = DishPickerDeck.random()
@@ -1466,7 +1515,7 @@ struct MealPlanView: View {
     /// 담은 순서대로 넣고 공책으로. 요리 99개를 넘는 건 넣지 않아요. 도착하면 첫 새 줄로 스크롤 · 강조 · 담았어요 토스트 (`arrive`).
     /// 담은 게 없으면 아무것도 안 넣고 닫기만 (강조 · 토스트 없음). 플래너에서 열었으면 플래너에 그대로 있어요.
     private func commitPicked(_ dishes: [DishCatalog.Dish]) {
-        let result = (try? store.moveDishes(dishes, weekday: pickerWeekday))
+        let result = (try? store.moveDishes(dishes))
             ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         closePicker()
         arrive(result, extra: Self.commitToastMessage(skipped: result.skipped.count), scrolls: true)
@@ -1509,7 +1558,7 @@ struct MealPlanView: View {
     private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
         var result = MealPlanStore.MoveResult(inserted: 0, skipped: [])
         if !dishes.isEmpty {
-            result = (try? store.moveDishes(dishes, weekday: pickerWeekday)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
+            result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         }
         returnToList()
         closePicker()
@@ -1520,8 +1569,7 @@ struct MealPlanView: View {
         if case .toast(let message) = outcome { extra = message }
         arrive(result, extra: extra, scrolls: Self.typeInsteadScrollsToArrival(outcome))
         // 옮긴 요리가 있으면 빈 공책이 아니라서 첫 입력 툴팁은 띄우지 않아요.
-        // (임시) 빈 요일의 `+`에서 왔으면 새 줄에 그 요일을 미리 골라 둬요.
-        if outcome == .newRow { startNew(allowsTooltip: dishes.isEmpty, weekday: pickerWeekday) }
+        if outcome == .newRow { startNew(allowsTooltip: dishes.isEmpty) }
     }
 
     private func importLastWeek() {
@@ -1609,6 +1657,8 @@ enum MealUndo: Equatable {
     case inserted(UUID)
     /// 종이를 떼어 요일 미정으로 옮긴 요리 — 실행취소하면 원래 요일로 (그 사이 다른 요일을 골랐으면 그대로 둬요).
     case unassigned(UUID, weekday: Int)
+    /// 빈 요일의 `+`로 그 요일에 옮긴 요리 — 실행취소하면 다시 요일 미정으로 (그 사이 다른 요일로 옮겼으면 그대로 둬요).
+    case assigned(UUID, weekday: Int)
 
     /// 토스트 하나의 실행취소: 바꾼 것을 모두 한 번에, 거꾸로 되돌려요 (지우개 한 번 끌기로 지운 여러 줄도 같은 자리 · 같은 값으로).
     @MainActor
@@ -1628,6 +1678,10 @@ enum MealUndo: Equatable {
             case .unassigned(let id, let weekday):
                 if let entry = store.entry(id: id), entry.weekday == nil {
                     try? store.update(entry, name: entry.name, weekday: weekday)
+                }
+            case .assigned(let id, let weekday):
+                if let entry = store.entry(id: id), entry.weekday == weekday {
+                    try? store.update(entry, name: entry.name, weekday: nil)
                 }
             }
         }
@@ -1682,6 +1736,12 @@ struct MealToast: Equatable {
     /// 종이를 떼어 미정으로 옮긴 토스트: 버튼과 같은 쪽지 그림 + 실행취소 (한 번에 되돌려요).
     init(unassigning changes: [MealUndo]) {
         self.init(message: MealPlanView.unassignedMessage(count: changes.count), icon: .memo, undo: changes)
+    }
+
+    /// 빈 요일의 `+`로 옮긴 토스트: 그 요일 그림 (메뉴 · 태그와 같은 그림) + 실행취소 (한 번에 되돌려요).
+    init(assigning ids: [UUID], weekday: Int) {
+        self.init(message: MealMoveText.moved(count: ids.count, weekday: weekday), icon: DSIcon.weekday(weekday),
+                  undo: ids.map { .assigned($0, weekday: weekday) })
     }
 
     /// 카드 고르기 도착 토스트 (사용자 결정 2026-12-13 A안): 삭제 · 완료 토스트와 같은 틀 · 체크 동그라미(`Icon/illust/check_circle`, 재료 추가

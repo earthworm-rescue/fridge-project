@@ -45,6 +45,8 @@ import SwiftData
 /// - `-mealMenuOpen <줄 번호>`: 식단표를 열면 그 요리(적은 순서, 0부터)의 꾹 누르기 메뉴를 열어요 (다 만든 요리면 `되돌리기`, 아니면 `완료`가 보여요). 플래너는 `-mealScreen planner`와 같이,
 ///   요일 미정 요리는 `-mealUnsetExpanded`, 아래쪽 요일은 `-mealPlannerEnd`도 같이.
 /// - 가져오기 카드 보기: `-openTab mealPlan -mealSeed lastWeek -mealScreen list`.
+/// - `-mealMoveSheet <요일 1–7>[:<개수>]`: 플래너에서 그 요일 `+`의 옮기기 시트를 열고, 앞에서부터 그만큼 골라 둬요
+///   (예: `-mealSeed plannerEmptyTue -mealScreen planner -mealMoveSheet 2:2`, 긴 목록은 `-mealSeed unsetLong`).
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
 /// - `-dishPickerSeed <수>`: 요리 카드 고르기의 섞는 순서를 그 씨앗으로 고정해요 (화면 캡처용).
 /// - `-dishPickerPreadd <수>`: 요리 추천을 열 때 앞에서부터 그 수만큼 미리 담아 둬요 (선택한 메뉴 보기 · 줄 상한 확인용).
@@ -85,6 +87,11 @@ enum DebugLaunchOptions {
         guard let parts = value(after: "-mealSwipeOpen")?.split(separator: ":"), parts.count == 2,
               let index = Int(parts[0]) else { return nil }
         return (index, parts[1] == "leading")
+    }
+    static var mealMoveSheet: (weekday: Int, selected: Int)? {
+        let parts = (value(after: "-mealMoveSheet") ?? "").split(separator: ":").compactMap { Int($0) }
+        guard let weekday = parts.first, (1...7).contains(weekday) else { return nil }
+        return (weekday, parts.dropFirst().first ?? 0)
     }
     static var mealScreen: MealPlanScreen? { value(after: "-mealScreen").flatMap(MealPlanScreen.init(rawValue:)) }
     static var mealMenuOpen: Int? { value(after: "-mealMenuOpen").flatMap(Int.init) }

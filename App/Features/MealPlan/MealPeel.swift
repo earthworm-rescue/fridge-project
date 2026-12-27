@@ -320,7 +320,7 @@ private struct MealPeelPaper: View {
 
     var body: some View {
         let style = MealDayStyle.weekday(day.weekday)
-        MealDayPaper(day: day, showsFold: false, onAdd: {}) { entry in
+        MealDayPaper(day: day, showsFold: false) { entry in
             MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
                     linePitch: MealPlannerView.Layout.lineSpacing, ink: style.ink)
         }
