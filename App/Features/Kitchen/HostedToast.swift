@@ -94,8 +94,22 @@ extension View {
     ///   - tabBarTop: 탭 바(유리 배경) 위 끝의 화면 y (`.global`).
     ///   - tabBarHidden: 탭 화면이 탭 바를 숨겨 달라고 했는지 — 숨겼으면 아래에서 40 (토스트가 `tabBarShown`이면 빼고).
     func hostedToastLayer(tabBarTop: CGFloat?, tabBarHidden: Bool) -> some View {
-        overlayPreferenceValue(HostedToastKey.self) { toast in
-            GeometryReader { proxy in
+        // 이 클로저는 SwiftUI가 그리기 전용 스레드에서 부르기도 해요. `@Sendable`이라 메인 전용 코드를 넣으면 컴파일이 안 돼요 —
+        // 여기선 뷰만 만들고, 배치는 모두 그 뷰의 `body`(늘 메인)에서 해요.
+        overlayPreferenceValue(HostedToastKey.self) { @Sendable toast in
+            HostedToastOverlay(toast: toast, tabBarTop: tabBarTop, tabBarHidden: tabBarHidden)
+        }
+    }
+}
+
+/// `hostedToastLayer`가 그리는 토스트 한 층. 만들기는 어느 스레드에서나, `body`는 메인에서만.
+private nonisolated struct HostedToastOverlay: View {
+    let toast: HostedToast?
+    let tabBarTop: CGFloat?
+    let tabBarHidden: Bool
+
+    @MainActor var body: some View {
+        GeometryReader { proxy in
             let screenBottom = proxy.frame(in: .global).maxY
             ZStack(alignment: .bottom) {
                 if let toast {
@@ -115,9 +129,8 @@ extension View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .animation(.snappy(duration: 0.25), value: toast)
-            }
-            .ignoresSafeArea(.container, edges: .bottom)
         }
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 }
 
