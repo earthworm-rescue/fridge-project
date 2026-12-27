@@ -127,7 +127,13 @@ struct MealPeelFlapShape: Shape {
 /// 지금 떼는 종이 하나. 끄는 동안 `tip`만 바뀌고, 그건 맨 위 층(`MealPeelLayer`)만 읽어요.
 @MainActor @Observable
 final class MealPeelModel {
-    enum Phase { case dragging, settling }
+    enum Phase {
+        case dragging
+        /// 실행하지 않고 제자리로 돌아가는 중.
+        case returning
+        /// 실행했어요 — 그 자리에서 사라지기만 해요.
+        case committed
+    }
 
     /// 떼는 종이 (끝나고 사라지는 동안에도 남아요). 요리는 저장소와 끊긴 사본이라 지운 뒤에도 그릴 수 있어요.
     private(set) var day: MealPlannerDay?
@@ -135,7 +141,7 @@ final class MealPeelModel {
     private(set) var hiddenWeekday: Int?
     private(set) var phase: Phase?
     private(set) var finger: CGPoint = .zero
-    /// 그 종이의 화면 자리 (`.global`).
+    /// 그 종이의 화면 자리 (`.global`). 크기는 떼기 시작할 때 그대로예요 (`day`가 그때 사본이라 내용 높이도 그대로).
     private(set) var frame: CGRect = .zero
     /// 위 바 아래 끝 (`.global` y) — 스크롤로 위 바 밑에 들어간 부분은 떼는 동안에도 안 보여요.
     private(set) var clipTop: CGFloat = 0
@@ -145,6 +151,10 @@ final class MealPeelModel {
 
     @ObservationIgnored private var frames: [Int: CGRect] = [:]
     @ObservationIgnored private var reduceMotion = false
+    /// 돌아가기 · 사라지기를 움직이는 방법. 테스트가 끝나는 때를 붙잡아 중간을 봐요.
+    @ObservationIgnored var animate: (Animation, @escaping () -> Void, @escaping () -> Void) -> Void = { animation, changes, completion in
+        withAnimation(animation, completionCriteria: .logicallyComplete, changes, completion: completion)
+    }
 
     /// (임시) 어두워지기 · 제자리로 돌아가기 · 끝나고 사라지기 — 줄 지우기와 같은 0.2초 easeOut.
     static let duration = 0.2
@@ -158,7 +168,8 @@ final class MealPeelModel {
 
     func setFrame(_ rect: CGRect, for weekday: Int) {
         frames[weekday] = rect
-        if hiddenWeekday == weekday { frame = rect }
+        // 화면이 밀리면 자리만 따라가요. 실행한 뒤엔 뒤에서 종이가 빈 요일로 줄어도 움직이지 않아요.
+        if hiddenWeekday == weekday, phase != .committed { frame.origin = rect.origin }
     }
 
     /// 떼기 시작. 빈 요일이거나 다른 종이를 떼는 중이면 `false`.
@@ -188,6 +199,8 @@ final class MealPeelModel {
     func release(_ weekday: Int, perform: (MealPeelChoice, _ weekday: Int) -> Void) {
         guard phase == .dragging, day?.weekday == weekday else { return }
         guard let choice else { cancel(); return }
+        // 먼저 바꿔요: 요리를 지우는 도중에도 화면이 다시 그려져서 줄어든 종이 자리가 `setFrame`으로 와요.
+        phase = .committed
         perform(choice, weekday)
         // 접힌 종이가 옅어지는 동안 그 자리에 빈 요일 종이가 나타나요.
         settle {
@@ -200,22 +213,20 @@ final class MealPeelModel {
     /// - Parameter weekday: 그 종이를 떼는 중일 때만. nil이면 어느 종이든.
     func cancel(_ weekday: Int? = nil) {
         guard phase == .dragging, weekday == nil || day?.weekday == weekday else { return }
+        phase = .returning
         settle { self.finger = MealPeelFold.restTip(paper: self.frame.size) }
     }
 
     private func settle(_ changes: @escaping () -> Void) {
-        phase = .settling
         guard let animation else {
             changes()
             clear()
             return
         }
-        withAnimation(animation, completionCriteria: .logicallyComplete) {
+        animate(animation, {
             changes()
-            dim = 0
-        } completion: {
-            self.clear()
-        }
+            self.dim = 0
+        }, { self.clear() })
     }
 
     private func clear() {

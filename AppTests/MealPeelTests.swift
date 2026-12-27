@@ -112,6 +112,52 @@ struct MealPeelTests {
         #expect(!model.isActive && ran == [.unset])
     }
 
+    @Test("실행하면 그 자리에서 사라지기만 해요 — 뒤에서 종이가 줄거나 밀려도 안 움직여요", arguments: [
+        (MealPeelChoice.delete, CGSize(width: -230, height: 210), CGRect(x: 24, y: 432, width: 354, height: 50)),
+        // 요일 미정 종이가 새로 생기면 줄어든 종이가 58 내려가요.
+        (.unset, CGSize(width: -75, height: 230), CGRect(x: 24, y: 490, width: 354, height: 50)),
+    ])
+    func staysPutAfterCommit(choice: MealPeelChoice, translation: CGSize, collapsed: CGRect) throws {
+        _ = try store.add(name: "카레", weekday: 3)
+        let model = MealPeelModel()
+        var finish: (() -> Void)?
+        model.animate = { _, changes, completion in changes(); finish = completion }
+        model.setFrame(CGRect(origin: CGPoint(x: 24, y: 432), size: paper), for: 3)
+        model.begin(day(3))
+        model.drag(translation, of: 3)
+        #expect(model.choice == choice)
+        let frame = model.frame, tip = model.tip
+        // 요리를 지우는 도중에도, 다 지운 뒤에도 새 자리가 와요.
+        model.release(3) { _, _ in model.setFrame(collapsed, for: 3) }
+        #expect(model.isActive && model.frame == frame && model.tip == tip && model.choice == choice)
+        model.setFrame(collapsed.offsetBy(dx: 0, dy: -20), for: 3)
+        #expect(model.frame == frame && model.tip == tip && model.choice == choice)
+        finish?()
+        #expect(!model.isActive)
+    }
+
+    @Test("끄는 중 · 돌아가는 중에 화면이 밀리면 자리만 따라가고, 크기와 접힌 모양은 그대로")
+    func followsPositionWhileReturning() throws {
+        _ = try store.add(name: "카레", weekday: 3)
+        let model = MealPeelModel()
+        var finish: (() -> Void)?
+        model.animate = { _, changes, completion in changes(); finish = completion }
+        model.setFrame(CGRect(origin: CGPoint(x: 24, y: 432), size: paper), for: 3)
+        model.begin(day(3))
+        model.drag(CGSize(width: -40, height: 230), of: 3)
+        let tip = model.tip
+        model.setFrame(CGRect(x: 24, y: 490, width: 354, height: 182), for: 3)
+        #expect(model.frame == CGRect(origin: CGPoint(x: 24, y: 490), size: paper))
+        #expect(model.tip == tip)
+        model.cancel(3)
+        model.setFrame(CGRect(x: 24, y: 432, width: 354, height: 226), for: 3)
+        #expect(model.isActive)
+        #expect(model.frame == CGRect(origin: CGPoint(x: 24, y: 432), size: paper))
+        #expect(model.tip == MealPeelFold.restTip(paper: paper))
+        finish?()
+        #expect(!model.isActive)
+    }
+
     @Test("미정으로: 다 만든 요리까지 요일만 빠지고, 실행취소하면 요일 · 순서 · 그은 선이 그대로")
     func unsetAndUndo() throws {
         let names = ["가지볶음", "나물", "된장국", "라면"]
