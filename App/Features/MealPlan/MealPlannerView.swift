@@ -31,20 +31,21 @@ struct MealPlannerDay: Identifiable {
 }
 
 /// 플래너 화면 — 요일마다 종이 한 장 (Figma `Section 1` 1882:50845: 접힘 1880:40561 · 펼침 1881:44269).
-/// 요일을 안 정한 요리는 맨 위 `요일 미정` 종이에서 요일을 골라요 (`MealUnsetPaper`).
+/// 요일을 안 정한 요리는 맨 위 `요일 미정` 종이에 모여요 (`MealUnsetPaper`).
+/// 요리를 꾹 누르면 요일 메뉴가 뜨고(`MealDishMenu`), 짧게 누르면 꾹 누르라는 안내가 떠요.
 /// 연필 · 지우개는 리스트와 같은 판정을 써요 (이름 자리를 `frames`에 적어 둬요). 빈 요일의 `+`는 그 요일로 요리 추천을 열어요.
-/// 요리가 있는 요일 종이는 접힌 모서리를 끌어 떼요 (`MealPeel.swift`). 요일 종이의 요리를 누르거나 길게 누르는 동작은 아직 안 정해져서 없어요.
+/// 요리가 있는 요일 종이는 접힌 모서리를 끌어 떼요 (`MealPeel.swift`).
 struct MealPlannerView: View {
     let days: [MealPlannerDay]
     var unset: [MealPlanEntry] = []
-    /// `요일 미정` 종이의 요리를 눌렀어요.
-    var onSelectUnset: (MealPlanEntry) -> Void = { _ in }
-    /// 종이를 접었거나 다른 곳을 눌렀어요 — 열린 요일 고르기를 닫아요.
-    var onDismissPicker: () -> Void = {}
-    /// 요일을 고르는 중인 요리 — 열린 요일 고르기에 가리면 그 줄이 보이게 스크롤해요.
-    var assigningID: UUID?
-    /// 화면 아래 끝 ~ 요일 고르기 위 끝.
-    var pickerInset: CGFloat = 0
+    /// 요리를 짧게 / 꾹 눌렀어요.
+    var onTapDish: (MealPlanEntry) -> Void = { _ in }
+    var onPressDish: (MealPlanEntry) -> Void = { _ in }
+    /// 꾹 누르기를 받을 수 있는지 (연필 · 떼어 내기 · 전환 중엔 `false`).
+    var canPress: () -> Bool = { false }
+    /// 메뉴와 함께 떠오른 요리 — 원래 자리는 비워 둬요.
+    var liftedID: UUID?
+    var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding
     /// 빈 요일의 `+` (1–7).
     var onAddToDay: (Int) -> Void = { _ in }
     /// VoiceOver 동작 (연필 · 지우개 대신).
@@ -99,29 +100,25 @@ struct MealPlannerView: View {
         days.last?.entries.isEmpty == true ? Layout.bottomWhenSundayEmpty : Layout.bottom
     }
 
-    /// 누른 줄이 요일 고르기에 가리면, 줄 칸(이름 위아래 8 = 44) 아래 끝이 요일 고르기 위 끝에 닿을 만큼만 올리는
-    /// `scrollTo` 기준점 y (순수 계산). 안 가리면 `nil` — 스크롤하지 않아요.
-    static func revealAnchorY(row: CGRect, viewport: CGRect, pickerInset: CGFloat) -> CGFloat? {
-        let covered = row.maxY + DSSpacing.s2 - (viewport.maxY - pickerInset)
-        let room = viewport.height - row.height
-        guard covered > 0.5, room > 0 else { return nil }
-        // `scrollTo`는 줄의 y 비율 지점과 화면의 같은 비율 지점을 맞춰요: 줄 위 끝 = 비율 × (화면 높이 − 줄 높이).
-        return (row.minY - covered - viewport.minY) / room
+    /// 누른 자리의 요리 (순수 계산): 줄 칸(글자 줄 위아래 8까지) 안에서 가장 가까운 줄.
+    static func pressedRow(at point: CGPoint, frames: [UUID: CGRect]) -> UUID? {
+        frames.filter { $0.value.minY - DSSpacing.s2 <= point.y && point.y < $0.value.maxY + DSSpacing.s2 }
+            .min { abs($0.value.midY - point.y) < abs($1.value.midY - point.y) }?.key
     }
 
-    private func revealAssigning(_ scroller: ScrollViewProxy) {
-        guard let assigningID, let row = frames.box(for: nil).frames[assigningID],
-              let y = Self.revealAnchorY(row: row, viewport: frames.viewport, pickerInset: pickerInset) else { return }
-        withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) {
-            scroller.scrollTo(assigningID, anchor: UnitPoint(x: 0.5, y: y))
-        }
+    private func dish(at point: CGPoint) -> MealPlanEntry? {
+        guard frames.viewport.contains(point) else { return nil }
+        let entries = unset + days.flatMap(\.entries)
+        var rows: [UUID: CGRect] = [:]
+        for entry in entries { rows[entry.id] = frames.box(for: entry.weekday).frames[entry.id] }
+        let id = Self.pressedRow(at: point, frames: rows)
+        return entries.first { $0.id == id }
     }
 
     var body: some View {
         ScrollViewReader { scroller in
             scroll(scroller)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.viewport = $0 }
-                .onChange(of: assigningID) { _, _ in revealAssigning(scroller) }
                 // 요일 미정이 하나도 없어 종이가 사라지면 다음엔 다시 접힌 채로 나와요.
                 .onChange(of: unset.isEmpty) { _, isEmpty in if isEmpty { unsetExpanded.wrappedValue = false } }
         }
@@ -139,15 +136,11 @@ struct MealPlannerView: View {
             VStack(spacing: Layout.spacing) {
                 if !unset.isEmpty {
                     MealUnsetPaper(entries: unset, isExpanded: unsetExpanded,
-                                   onSelect: onSelectUnset, onCollapse: onDismissPicker,
-                                   onToggleDone: onToggleDone, onDelete: onDelete) { row($0, pitch: $1, style: $2) }
+                                   focus: focus) { row($0, pitch: $1, style: $2, inset: $3) }
                 }
                 ForEach(days) { day in
                     MealDayPaper(day: day, onAdd: { onAddToDay(day.weekday) }, onPeel: { onPeel($0, day.weekday) }) { entry in
                         row(entry, pitch: Layout.lineSpacing, ink: MealDayStyle.weekday(day.weekday).ink)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
-                            .modifier(MealRowActions(entry: entry, onToggleDone: onToggleDone, onDelete: onDelete))
                     }
                     // 떼는 동안 이 종이는 맨 위 층이 대신 그려요.
                     .opacity(peel.hiddenWeekday == day.weekday ? 0 : 1)
@@ -160,11 +153,13 @@ struct MealPlannerView: View {
             .padding(.horizontal, Layout.side)
             .padding(.top, Layout.spacing)
             .padding(.bottom, Self.bottomPadding(days: days))
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onDismissPicker)
+            .background {
+                LongPressCatcher(canPress: { canPress() && dish(at: $0) != nil },
+                                 onPress: { dish(at: $0).map(onPressDish) })
+            }
             .modifier(MealScrollMemory(scroller: scroller, start: memory.plannerOffset) { memory.plannerOffset = $0 })
         }
-        .scrollDisabled(peel.isActive)
+        .scrollDisabled(peel.isActive || liftedID != nil)
         #if DEBUG
         .defaultScrollAnchor(DebugLaunchOptions.mealPlannerEnd ? .bottom : .top)
         #endif
@@ -187,26 +182,60 @@ struct MealPlannerView: View {
 
     /// 요리 이름 한 줄 — 요일 종이 · 요일 미정 종이가 같이 써요. 이름 자리를 그 종이 상자에 적고, 지우개 자국을 그려요.
     private func row(_ entry: MealPlanEntry, pitch: CGFloat, style: DSTextStyle = DSFont.bodyLarge,
-                     ink: Color = DSColor.Text.primary) -> some View {
+                     inset: CGFloat = DSSpacing.s2, ink: Color = DSColor.Text.primary) -> some View {
         let id = entry.id
-        let box = frames.box(for: entry.weekday)
-        return MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
-            MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil, linePitch: pitch,
-                    onNameFrame: { box.frames[id] = $0 }, onLineFrame: { box.setLine($0, for: id) },
-                    erasure: erasure, style: style, ink: ink)
+        return MealPinnedFrames(box: frames.box(for: entry.weekday)) { box in
+            MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
+                MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil, linePitch: pitch,
+                        onNameFrame: { box.frames[id] = $0 }, onLineFrame: { box.setLine($0, for: id) },
+                        erasure: erasure, style: style, ink: ink)
+            }
+            .onDisappear { box.remove(id) }
         }
-        .onDisappear { box.remove(id) }
+        .opacity(liftedID == id ? 0 : 1)
+        .contentShape(Rectangle().inset(by: -inset))
+        .onTapGesture { onTapDish(entry) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(entry.isDone ? "다 만든 요리는 고칠 수 없어요" : "두 번 탭하면 요일을 바꿔요")
+        // VoiceOver는 꾹 누르기 대신 두 번 탭 · "요일 바꾸기"로 메뉴를 열어요.
+        .accessibilityAction { onPressDish(entry) }
+        .modifier(MealRowActions(entry: entry, onChangeDay: onPressDish, onToggleDone: onToggleDone, onDelete: onDelete))
+        .accessibilityFocused(focus, equals: .dish(id))
     }
+}
+
+/// 줄이 처음 놓인 종이의 자리 상자를 끝까지 써요. 요일을 옮기면 사라지는 옛 줄이 다시 그려지면서 새 요일을 읽어,
+/// 새 종이에 막 적힌 자리를 지우는 일이 있었어요 (그러면 그 요리는 꾹 누르기 · 연필 · 지우개가 안 먹어요).
+private struct MealPinnedFrames<Content: View>: View {
+    @State private var box: RowFrameBox
+    private let content: (RowFrameBox) -> Content
+
+    init(box: RowFrameBox, @ViewBuilder content: @escaping (RowFrameBox) -> Content) {
+        _box = State(initialValue: box)
+        self.content = content
+    }
+
+    var body: some View { content(box) }
+}
+
+/// 메뉴가 닫힌 뒤 VoiceOver 초점이 돌아갈 곳.
+enum MealPlannerFocus: Hashable {
+    case dish(UUID)
+    case unsetHeader
 }
 
 /// 연필 · 지우개 대신 쓰는 VoiceOver 동작 (리스트 줄과 같은 이름).
 struct MealRowActions: ViewModifier {
     let entry: MealPlanEntry
+    let onChangeDay: (MealPlanEntry) -> Void
     let onToggleDone: (MealPlanEntry) -> Void
     let onDelete: (MealPlanEntry) -> Void
 
     func body(content: Content) -> some View {
         content
+            .accessibilityActions { if !entry.isDone { Button("요일 바꾸기") { onChangeDay(entry) } } }
             .accessibilityAction(named: entry.isDone ? "안 만든 걸로" : "완료") { onToggleDone(entry) }
             .accessibilityAction(named: "삭제") { onDelete(entry) }
     }

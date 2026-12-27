@@ -141,62 +141,6 @@ struct MealPlannerTests {
         #expect(MealUnsetLayout.height(isExpanded: true, lineCounts: [2, 1, 1]) == 226)
     }
 
-    @Test("요일 고르기가 누른 줄을 가리면 줄 칸이 그 위에 닿을 만큼만 스크롤 · 안 가리면 그대로")
-    func revealsAssigningRow() throws {
-        let viewport = CGRect(x: 0, y: 118, width: 402, height: 756) // 아래 끝 874, 요일 고르기 위 끝 726
-        func anchor(_ y: CGFloat, height: CGFloat = 28) -> CGFloat? {
-            MealPlannerView.revealAnchorY(row: CGRect(x: 60, y: y, width: 300, height: height),
-                                          viewport: viewport, pickerInset: 148)
-        }
-        #expect(anchor(300) == nil)
-        #expect(anchor(690) == nil) // 칸 아래 끝이 딱 726
-        // 한 줄 이름 · 두 줄 이름(28 + 44) · 탭 바 바로 위 줄: 옮긴 뒤 칸 아래 끝은 늘 726.
-        for (y, height) in [(CGFloat(691), CGFloat(28)), (757, 28), (690, 72), (800, 28)] {
-            let ratio = try #require(anchor(y, height: height))
-            let top = viewport.minY + ratio * (viewport.height - height)
-            #expect(abs(top + height + 8 - 726) < 0.01)
-            #expect(top < y)
-        }
-    }
-
-    /// 실제 화면에 올려 스크롤 위치를 재요: 가려진 줄은 요일 고르기 위로, 안 가려진 줄은 그대로.
-    @Test("긴 요일 미정 목록: 가려진 한 줄 · 두 줄 이름만 요일 고르기 바로 위로 올라와요")
-    func scrollsCoveredRowAbovePicker() async throws {
-        let entries = try (1...30).map {
-            try store.add(name: $0 == 15 ? "할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식" : "요리 \($0)", at: now)
-        }
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 402, height: 756)
-        defer { window.isHidden = true }
-
-        func offsets(selecting index: Int) async throws -> CGFloat {
-            let memory = MealPlanMemory()
-            memory.isUnsetExpanded = true
-            let frames = MealPlannerFrames(), board = MealEraseBoard()
-            func planner(_ id: UUID?) -> AnyView {
-                AnyView(MealPlannerView(days: week(), unset: entries, assigningID: id, pickerInset: 148,
-                                        frames: frames, eraseBoard: board, memory: memory)
-                    .ignoresSafeArea())
-            }
-            let host = UIHostingController(rootView: planner(nil))
-            window.rootViewController = host
-            window.makeKeyAndVisible()
-            try await Task.sleep(for: .milliseconds(500))
-            let scroll = try #require(Self.scrollView(in: host.view))
-            let before = scroll.contentOffset.y
-            host.rootView = planner(entries[index].id)
-            try await Task.sleep(for: .milliseconds(900))
-            return scroll.contentOffset.y - before
-        }
-        // 줄 칸 아래 끝 = 종이 위 8 + 첫 줄 위 끝 57 − 8 + 줄마다 44. 요일 고르기 위 끝 = 756 − 148 = 608.
-        #expect(try await offsets(selecting: 3) == 0)
-        let one = try await offsets(selecting: 13) // 요리 14
-        #expect(abs(one - (CGFloat(57 + 14 * 44) - 608)) < 1, "요리 14: \(one)")
-        let two = try await offsets(selecting: 14) // 두 줄 이름
-        #expect(abs(two - (CGFloat(57 + 16 * 44) - 608)) < 1, "두 줄 이름: \(two)")
-    }
-
     private static func scrollView(in view: UIView) -> UIScrollView? {
         if let scroll = view as? UIScrollView { return scroll }
         return view.subviews.lazy.compactMap { scrollView(in: $0) }.first
@@ -303,9 +247,7 @@ struct MealPlannerTests {
         let memory = MealPlanMemory()
         let frames = MealPlannerFrames()
         func open() async throws -> UIScrollView {
-            let host = UIHostingController(rootView: MealPlannerView(days: week(), unset: unset(), frames: frames,
-                                                                       eraseBoard: MealEraseBoard(), memory: memory)
-                .ignoresSafeArea())
+            let host = UIHostingController(rootView: PlannerHost(days: week(), unset: unset(), frames: frames, memory: memory))
             window.rootViewController = host
             window.makeKeyAndVisible()
             try await Task.sleep(for: .milliseconds(500))
@@ -431,5 +373,19 @@ struct MealPlannerTests {
         #expect(MealSwitchMotion.paperOpacity(progress: 1) == 0)
         #expect(MealSwitchMotion.animation(reduceMotion: true) == nil)
         #expect(MealSwitchMotion.animation(reduceMotion: false) != nil)
+    }
+}
+
+/// 플래너만 따로 올려요 (VoiceOver 초점 자리는 화면이 들고 있어야 해요).
+private struct PlannerHost: View {
+    let days: [MealPlannerDay]
+    let unset: [MealPlanEntry]
+    let frames: MealPlannerFrames
+    let memory: MealPlanMemory
+    @AccessibilityFocusState var focus: MealPlannerFocus?
+
+    var body: some View {
+        MealPlannerView(days: days, unset: unset, focus: $focus, frames: frames, eraseBoard: MealEraseBoard(), memory: memory)
+            .ignoresSafeArea()
     }
 }

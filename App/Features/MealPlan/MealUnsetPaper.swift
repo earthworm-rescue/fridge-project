@@ -2,21 +2,16 @@ import SwiftUI
 import DesignSystem
 
 /// 요일 미정 종이 — 요일을 안 정한 요리를 월요일 종이 위에 모아요 (Figma `Undecided` 접힘 1880:40664 · 펼친 화면 1881:44269).
-/// 점선 테두리의 흰 종이. 머리를 누르면 접고 펴고, 요리 이름을 누르면 요일을 골라요. 요리가 없으면 화면이 이 종이를 아예 안 그려요.
+/// 점선 테두리의 흰 종이. 머리를 누르면 접고 펴고, 요리 이름을 꾹 누르면 요일을 바꿔요 (`MealPlannerView`). 요리가 없으면 화면이 이 종이를 아예 안 그려요.
 ///
 /// 처음엔 접힘 (접고 편 상태는 플래너가 들고 있어요).
 struct MealUnsetPaper<Row: View>: View {
     let entries: [MealPlanEntry]
     @Binding var isExpanded: Bool
-    /// 요리 이름을 눌렀어요.
-    let onSelect: (MealPlanEntry) -> Void
-    /// 접었어요 (열려 있던 요일 고르기도 닫아요).
-    let onCollapse: () -> Void
-    /// VoiceOver 동작 (연필 · 지우개 대신).
-    let onToggleDone: (MealPlanEntry) -> Void
-    let onDelete: (MealPlanEntry) -> Void
-    /// 이름 줄 (줄 간격 · 글꼴은 이 종이가 정해요).
-    @ViewBuilder let row: (_ entry: MealPlanEntry, _ pitch: CGFloat, _ style: DSTextStyle) -> Row
+    /// 메뉴에서 옮긴 요리가 접힌 이 종이로 들어오면 VoiceOver 초점이 머리로 와요.
+    var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding
+    /// 이름 줄 (줄 간격 · 글꼴은 이 종이가 정해요 · `inset`: 누르는 곳을 위아래로 더 넓히는 만큼).
+    @ViewBuilder let row: (_ entry: MealPlanEntry, _ pitch: CGFloat, _ style: DSTextStyle, _ inset: CGFloat) -> Row
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -45,7 +40,6 @@ struct MealUnsetPaper<Row: View>: View {
     private var header: some View {
         Button {
             withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) { isExpanded.toggle() }
-            if !isExpanded { onCollapse() }
         } label: {
             HStack(spacing: DSSpacing.s2) {
                 Text("?")
@@ -73,6 +67,7 @@ struct MealUnsetPaper<Row: View>: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(MealUnsetLayout.title), \(MealUnsetLayout.countText(entries.count))")
         .accessibilityValue(isExpanded ? "펼쳐짐" : "접힘")
+        .accessibilityFocused(focus, equals: .unsetHeader)
     }
 
     /// 요리 줄 (x 36). 줄 사이 빈 곳도 반씩 누르는 곳이에요 (줄마다 40 · 44).
@@ -80,17 +75,7 @@ struct MealUnsetPaper<Row: View>: View {
         let pitch = MealUnsetLayout.linePitch(lineCounts: lineCounts)
         let gap = pitch - MealPlannerView.Layout.rowHeight
         return VStack(alignment: .leading, spacing: gap) {
-            ForEach(entries) { entry in
-                Button { onSelect(entry) } label: {
-                    row(entry, pitch, MealUnsetLayout.nameStyle)
-                        .contentShape(Rectangle().inset(by: -gap / 2))
-                }
-                .buttonStyle(.plain)
-                .id(entry.id)
-                .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
-                .accessibilityHint(entry.isDone ? "다 만든 요리는 고칠 수 없어요" : "두 번 탭하면 요일을 골라요")
-                .modifier(MealRowActions(entry: entry, onToggleDone: onToggleDone, onDelete: onDelete))
-            }
+            ForEach(entries) { row($0, pitch, MealUnsetLayout.nameStyle, gap / 2) }
         }
         .padding(.top, MealUnsetLayout.rowY - MealPlannerView.Layout.headerHeight)
         .padding(.leading, MealPlannerView.Layout.rowX)

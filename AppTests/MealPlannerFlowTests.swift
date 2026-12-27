@@ -11,6 +11,7 @@ struct MealPlannerFlowTests {
     let container = Persistence.memoryContainer()
     let memory = MealPlanMemory()
     let window: UIWindow
+    let menus = LiftedMenuPresenter()
     let introSeen: Bool
 
     private var store: MealPlanStore { MealPlanStore(context: container.mainContext) }
@@ -42,6 +43,7 @@ struct MealPlannerFlowTests {
         window.rootViewController = UIHostingController(rootView: MealPlanView(now: .now, memory: memory)
             .hostedToastLayer(tabBarTop: nil, tabBarHidden: false) // 앱 틀(`RootView`)과 같은 층
             .mealPeelLayer()
+            .liftedMenuLayer(menus)
             .modelContainer(container))
         window.makeKeyAndVisible()
         try await settle()
@@ -244,5 +246,119 @@ struct MealPlannerFlowTests {
         #expect(store.entries(inWeekOf: .now).map(\.name) == ["카레"])
         let monday = try #require(labels.first { $0.hasPrefix("월요일 ") })
         #expect(elements(window).filter { $0.accessibilityLabel == monday }.allSatisfy { ($0.accessibilityCustomActions ?? []).isEmpty })
+    }
+
+    // MARK: 꾹 누르기 메뉴
+
+    private func catcher() throws -> LongPressCatcher.CatcherView {
+        func all(_ view: UIView) -> [LongPressCatcher.CatcherView] {
+            (view as? LongPressCatcher.CatcherView).map { [$0] } ?? view.subviews.flatMap(all)
+        }
+        let found = try #require(all(window).first)
+        #expect(found.press.view is UIScrollView)
+        return found
+    }
+
+    /// 그 이름 줄의 가운데 (`.global`).
+    private func center(of label: String) throws -> CGPoint {
+        let frame = try #require(elements(window).first { $0.accessibilityLabel == label }).accessibilityFrame
+        return window.convert(CGPoint(x: frame.midX, y: frame.midY), from: window.screen.coordinateSpace)
+    }
+
+    /// 꾹 누른 것처럼: 그 자리에서 받을 수 있을 때만 눌러요.
+    private func longPress(_ label: String) async throws -> Bool {
+        let catcher = try catcher(), point = try center(of: label)
+        guard catcher.canPress(point) else { return false }
+        catcher.onPress(point)
+        try await settle()
+        return true
+    }
+
+    @Test("플래너: 요리를 꾹 누르면 메뉴 — 요일 옮기기 · 지금 요일을 다시 눌러 미정으로 · 삭제와 실행취소")
+    func plannerMenu() async throws {
+        defer { close() }
+        let dish = try store.add(name: "카레", weekday: 1, at: .now)
+        memory.screen = .planner
+        try await open()
+        #expect(try await longPress("카레"))
+        let menu = try #require(menus.menu)
+        #expect(menus.isActive && menus.liftedID == dish.id)
+        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["요일 미정으로", "삭제"])
+        #expect(menu.items.filter { $0.state == .selected }.map(\.title) == ["월요일"])
+        try await press("수요일")
+        #expect(dish.weekday == 3 && !menus.isActive && menus.menu == nil && menus.liftedID == nil)
+
+        #expect(try await longPress("카레"))
+        try await press("수요일") // 체크된 지금 요일
+        #expect(dish.weekday == nil)
+
+        try MealPlanView.assign(5, to: #require(store.entry(id: dish.id)), in: store)
+        try await settle()
+        let before = rows()
+        #expect(try await longPress("카레"))
+        try await press("삭제")
+        #expect(rows().isEmpty)
+        try await press("실행취소")
+        #expect(rows() == before)
+    }
+
+    @Test("리스트: 꾹 누르면 같은 메뉴 · 요일이 없으면 미정으로가 없어요 · 바깥을 누르거나 앱을 떠나면 그대로 닫혀요")
+    func listMenu() async throws {
+        defer { close() }
+        let dish = try store.add(name: "카레", at: .now)
+        try await open()
+        #expect(try await longPress("카레"))
+        let menu = try #require(menus.menu)
+        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["삭제"])
+        #expect(!menu.items.contains { $0.state == .selected })
+        #expect(menu.origin.x == 24)
+        // 떠 있는 동안엔 또 열리지 않아요.
+        #expect(try !catcher().canPress(CGPoint(x: menu.origin.x + 20, y: menu.origin.y + 20)))
+        menus.dismiss()
+        try await settle()
+        #expect(menus.menu == nil && menus.liftedID == nil && dish.weekday == nil)
+        #expect(try await longPress("카레"))
+        window.rootViewController = nil // 다른 탭으로 간 것과 같아요
+        try await settle()
+        #expect(menus.menu == nil)
+    }
+
+    @Test("다 만든 요리 · 빈 줄 · 빈 곳 · 쓰는 중에는 메뉴가 안 떠요")
+    func menuBlocked() async throws {
+        defer { close() }
+        let dish = try store.add(name: "카레", at: .now)
+        _ = try store.add(name: "김밥", at: .now.addingTimeInterval(1))
+        try store.setDone(dish, true)
+        try await open()
+        #expect(try await longPress("카레, 다 만들었어요"))
+        #expect(menus.menu == nil)
+        #expect(elements(window).contains { ($0.accessibilityLabel ?? "").contains(MealPlanView.doneLockedMessage) })
+        #expect(try !catcher().canPress(CGPoint(x: 200, y: 600)))
+        let point = try center(of: "김밥")
+        #expect(try catcher().canPress(point))
+        try await press("새 요리 적기")
+        #expect(try !catcher().canPress(point))
+        try await press("키보드 내리기")
+    }
+
+    @Test("VoiceOver: 요일 바꾸기로 메뉴를 열고, 떠 있는 동안 뒤 화면은 숨고, 지금 요일은 고른 상태")
+    func menuVoiceOver() async throws {
+        defer { close() }
+        for (screen, label) in [(MealPlanScreen.planner, "카레"), (.list, "카레, 화요일")] {
+            for entry in store.entries(inWeekOf: .now) { _ = try store.delete(entry) }
+            _ = try store.add(name: "카레", weekday: 2, at: .now)
+            memory.screen = screen
+            try await open()
+            try await runAction("요일 바꾸기", on: label)
+            #expect(menus.isActive)
+            #expect(!isShown(label))
+            let tuesday = try #require(elements(window).first { $0.accessibilityLabel == "화요일" })
+            #expect(tuesday.accessibilityTraits.contains(.selected))
+            let container = try #require(elements(window).first { $0.accessibilityLabel == "카레 메뉴" })
+            #expect(container.accessibilityPerformEscape())
+            try await settle()
+            #expect(menus.menu == nil)
+            #expect(isShown(label))
+        }
     }
 }
