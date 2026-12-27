@@ -242,15 +242,15 @@ struct MealPlannerFlowTests {
         }
         try scroll().setContentOffset(CGPoint(x: 0, y: 250), animated: false)
         try await settle()
-        try await press("플래너로 바꾸기")
+        try await press("포스트잇 뷰로 바꾸기")
         #expect(memory.screen == .planner)
         #expect(abs(try scroll().contentOffset.y) < 1)
         try scroll().setContentOffset(CGPoint(x: 0, y: 420), animated: false)
         try await settle()
         try await open() // 다른 탭에 다녀온 것과 같아요 (뷰가 새로 만들어져요)
-        #expect(isShown("리스트로 바꾸기"))
+        #expect(isShown("리스트 뷰로 바꾸기"))
         #expect(abs(try scroll().contentOffset.y - 420) < 1)
-        try await press("리스트로 바꾸기")
+        try await press("리스트 뷰로 바꾸기")
         #expect(abs(try scroll().contentOffset.y - 250) < 1)
     }
 

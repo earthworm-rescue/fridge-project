@@ -375,8 +375,8 @@ struct MealPlannerTests {
 
     @Test("VoiceOver는 바꿔 갈 화면을 말해요")
     func switchPaperLabel() {
-        #expect(MealSwitchPaper.accessibilityLabel(from: .list) == "플래너로 바꾸기")
-        #expect(MealSwitchPaper.accessibilityLabel(from: .planner) == "리스트로 바꾸기")
+        #expect(MealSwitchPaper.accessibilityLabel(from: .list) == "포스트잇 뷰로 바꾸기")
+        #expect(MealSwitchPaper.accessibilityLabel(from: .planner) == "리스트 뷰로 바꾸기")
         #expect(MealPlannerView.Layout.bottom == 140)
     }
 

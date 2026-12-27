@@ -74,8 +74,8 @@ struct MealSwitchPaper: View {
     /// VoiceOver: 어느 화면으로 바꾸는지.
     static func accessibilityLabel(from view: MealPlanScreen) -> String {
         switch view.other {
-        case .planner: "플래너로 바꾸기"
-        case .list: "리스트로 바꾸기"
+        case .planner: "포스트잇 뷰로 바꾸기"
+        case .list: "리스트 뷰로 바꾸기"
         }
     }
 
