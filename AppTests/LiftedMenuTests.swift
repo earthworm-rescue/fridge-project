@@ -64,6 +64,18 @@ struct LiftedMenuTests {
         #expect(ran == 1 && closed == [.performed, .dismissed] && presenter.liftedID == nil)
     }
 
+    @Test("할 일이 없는 항목(지금 요일)은 닫히기만 해요")
+    func selectedOnlyCloses() throws {
+        var done: [MealDishMenu.Action] = [], closed: [LiftedMenu.Outcome] = []
+        let items = MealDishMenu.items(for: 3, isDone: true) { done.append($0) }
+        let presenter = LiftedMenuPresenter()
+        presenter.present(LiftedMenu(sourceID: UUID(), origin: .zero, title: "", items: items, preview: AnyView(EmptyView())) { closed.append($0) })
+        presenter.perform(try #require(items.first { $0.state == .selected }))
+        #expect(done.isEmpty && closed == [.dismissed] && presenter.menu == nil)
+        for item in items { item.action?() }
+        #expect(done == [1, 2, 4, 5, 6, 7].map { .assign($0) } + [.toggle(.restore), .assign(nil), .delete])
+    }
+
     @Test("글자 칸 · 떼어 내기 손잡이에서 시작한 꾹 누르기는 받지 않아요")
     func excluded() {
         let scroll = UIScrollView(), row = UIView(), text = UITextView(), inside = UIView(), handle = MealPeelHandle.HandleView()

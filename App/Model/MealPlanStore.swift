@@ -185,11 +185,10 @@ struct MealPlanStore {
         return (1...fits).map { lower + step * Double($0) }
     }
 
-    /// 담은 요리를 이번 주 장에 옮겨요 ("선택한 메뉴 보기" 체크). 카탈로그 키와 함께, 보통은 요일 없이 —
-    /// 플래너의 빈 요일 `+`로 골랐으면 그 요일(`weekday`)로.
+    /// 담은 요리를 이번 주 장에 옮겨요 ("선택한 메뉴 보기" 체크). 카탈로그 키와 함께, 요일 없이.
     /// 자리는 `insertionOrders` — 마지막 적힌 줄 아래부터 담은 순서대로. `maxDishesPerWeek`줄을 넘는 요리는 넣지 않고 `skipped`로 돌려줘요.
     @discardableResult
-    func moveDishes(_ dishes: [DishCatalog.Dish], weekday: Int? = nil, at date: Date = .now) throws -> MoveResult {
+    func moveDishes(_ dishes: [DishCatalog.Dish], at date: Date = .now) throws -> MoveResult {
         let list = entries(inWeekOf: date)
         let orders = Self.insertionOrders(rows: list.map { (order: $0.order, named: Self.counts($0)) }, count: dishes.count)
         let weekKey = MealWeek.key(for: date, calendar: calendar)
@@ -199,7 +198,7 @@ struct MealPlanStore {
             let dish = dishes[offset]
             // 같은 시각이면 `order`로만 줄이 서요. 담은 순서가 흔들리지 않게 1ms씩 늦춰요.
             let entry = MealPlanEntry(weekKey: weekKey, weekStart: weekStart, name: Self.normalizedName(dish.name),
-                                      dishKey: dish.key, weekday: Self.validWeekday(weekday), order: order,
+                                      dishKey: dish.key, weekday: nil, order: order,
                                       createdAt: date.addingTimeInterval(Double(offset) / 1000))
             context.insert(entry)
             ids.append(entry.id)

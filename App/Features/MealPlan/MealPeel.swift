@@ -13,9 +13,9 @@ enum MealPeelChoice: Equatable, Sendable {
     /// 그날 요리 모두 요일 미정으로 (오른쪽).
     case unset
 
-    /// (임시) 종이 가운데에서 이만큼은 어느 쪽도 아니에요 (양옆 20씩).
+    /// 종이 가운데에서 이만큼은 어느 쪽도 아니에요 (양옆 20씩).
     static let centerGap: CGFloat = DSSpacing.s5
-    /// (임시) `모든 요리를 미정으로`는 접힌 모서리에서 이만큼 아래로 끌어야 켜져요 — 살짝 건드린 걸로 실행되지 않게.
+    /// `모든 요리를 미정으로`는 접힌 모서리에서 이만큼 아래로 끌어야 켜져요 — 살짝 건드린 걸로 실행되지 않게.
     static let pullDown: CGFloat = 96
 
     /// 접힌 모서리 끝(`tip`, 종이 왼쪽 위 기준)이 종이 가운데보다 왼쪽이면 삭제, 오른쪽이면서 충분히 내려왔으면 미정 (순수 계산).
@@ -273,17 +273,18 @@ extension View {
 
     /// 안쪽 화면이 떼는 종이를 이 뷰 맨 위(탭 바 · 토스트 위)에 그려요. 앱 틀에서 한 번만 써요.
     func mealPeelLayer() -> some View {
-        overlayPreferenceValue(MealPeelKey.self) { item in
+        // SwiftUI가 그리기 전용 스레드에서 부르기도 해요 — 뷰만 만들어요 (`hostedToastLayer`와 같아요).
+        overlayPreferenceValue(MealPeelKey.self) { @Sendable item in
             if let item { MealPeelLayer(model: item.model) }
         }
     }
 }
 
 /// 어두운 바탕 → 떼는 종이 → 버튼 2개.
-private struct MealPeelLayer: View {
+private nonisolated struct MealPeelLayer: View {
     let model: MealPeelModel
 
-    var body: some View {
+    @MainActor var body: some View {
         GeometryReader { proxy in
             let screen = proxy.frame(in: .global)
             let paper = model.frame.offsetBy(dx: -screen.minX, dy: -screen.minY)
@@ -319,7 +320,7 @@ private struct MealPeelPaper: View {
 
     var body: some View {
         let style = MealDayStyle.weekday(day.weekday)
-        MealDayPaper(day: day, showsFold: false, onAdd: {}) { entry in
+        MealDayPaper(day: day, showsFold: false) { entry in
             MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
                     linePitch: MealPlannerView.Layout.lineSpacing, ink: style.ink)
         }

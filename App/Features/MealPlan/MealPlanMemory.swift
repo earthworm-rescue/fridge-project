@@ -3,7 +3,7 @@ import SwiftUI
 /// 식단표에서 보던 화면(리스트 · 플래너)과 화면마다의 스크롤 자리.
 /// 화면을 바꾸거나 다른 탭에 다녀오면 식단표 뷰가 새로 만들어져서, 뷰 밖에 둬요.
 ///
-/// (임시) 앱이 떠 있는 동안만 기억해요 — 앱을 껐다 켜면 리스트 맨 위부터. 새 주가 되면 스크롤 자리는 처음으로.
+/// 앱이 떠 있는 동안만 기억해요 — 앱을 껐다 켜면 리스트 맨 위부터. 새 주가 되면 스크롤 자리는 처음으로.
 /// 스크롤마다 바뀌어서 관찰하지 않는 상자예요.
 @MainActor
 final class MealPlanMemory {
@@ -23,6 +23,10 @@ final class MealPlanMemory {
     /// `요일 미정` 종이를 펼쳐 뒀는지 (처음엔 접힘). 스크롤 자리가 맞으려면 같이 기억해야 해요.
     var isUnsetExpanded = false
     private(set) var weekKey: String?
+    #if DEBUG
+    /// 테스트용: 지우개를 이 화면 자리로 끌어요 (`nil` = 손을 뗌).
+    var dragEraser: ((CGPoint?) -> Void)?
+    #endif
 
     /// 이 주의 장을 열어요. 기억한 주와 다르면 스크롤 · 펼침은 처음으로.
     func open(weekKey: String) {
@@ -105,6 +109,4 @@ final class MealPlannerFrames {
     var viewport: CGRect = .zero
 
     func box(for weekday: Int?) -> RowFrameBox { papers[weekday ?? 0] }
-
-    func remove(_ id: UUID) { papers.forEach { $0.remove(id) } }
 }

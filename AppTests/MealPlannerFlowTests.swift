@@ -35,7 +35,7 @@ struct MealPlannerFlowTests {
     /// 화요일만 빈 시안 요리들.
     private func seed() throws {
         for (index, row) in DebugLaunchOptions.samplePlannerRows.filter({ $0.weekday != 2 }).enumerated() {
-            _ = try store.add(name: row.name, weekday: row.weekday, at: .now.addingTimeInterval(Double(index) - 100))
+            _ = try store.add(name: row.name, weekday: row.weekday, at: .now.addingTimeInterval(Double(index) * 0.01))
         }
     }
 
@@ -71,11 +71,11 @@ struct MealPlannerFlowTests {
 
     private func isShown(_ label: String) -> Bool { elements(window).contains { $0.accessibilityLabel == label } }
 
-    private func runAction(_ name: String, on label: String) async throws {
+    private func runAction(_ name: String, on label: String, wait: Int = 900) async throws {
         let actions = elements(window).filter { $0.accessibilityLabel == label }.flatMap { $0.accessibilityCustomActions ?? [] }
         let action = try #require(actions.first { $0.name == name }, "\(label): \(actions.map(\.name))")
         _ = action.actionHandler?(action)
-        try await settle()
+        try await Task.sleep(for: .milliseconds(wait))
     }
 
     private func dishes(on weekday: Int?) -> [String] {
@@ -87,19 +87,79 @@ struct MealPlannerFlowTests {
         try await press(card)
     }
 
-    @Test("빈 화요일 +: 담은 요리는 화요일로 가고 플래너에 그대로")
-    func addsToTuesday() async throws {
+    /// 화면에 있는 그 이름의 요소 (시트 줄 · 버튼처럼 버튼인 것 먼저).
+    private func button(_ label: String) throws -> NSObject {
+        let found = elements(window).filter { $0.accessibilityLabel == label }
+        return try #require(found.last { $0.accessibilityTraits.contains(.button) } ?? found.first, "\(label) 없음")
+    }
+
+    private func activate(_ label: String) async throws {
+        #expect(try button(label).accessibilityActivate())
+        try await settle()
+    }
+
+    @Test("빈 화요일 +: 시트에서 고른 미정 요리만 화요일로, 다 만든 요리는 그은 채로 · 실행취소 한 번에 그대로")
+    func movesToTuesday() async throws {
+        defer { close() }
+        try seed()
+        let done = try #require(store.entries(inWeekOf: .now).last { $0.weekday == nil })
+        try store.setDone(done, true)
+        memory.screen = .planner
+        let names = dishes(on: nil), before = rows()
+        try await open()
+        try await activate("화요일로 요리 옮기기")
+        #expect(isShown("화요일로 옮기기"))
+        // 아무것도 안 고른 채로 시작하고, 버튼은 개수 없이 꺼져 있어요.
+        #expect(try button("옮기기").accessibilityTraits.contains(.notEnabled))
+        let struck = names[2] + ", 다 만들었어요"
+        #expect(try [names[0], names[1], struck].allSatisfy { try button($0).accessibilityValue == "선택 안 됨" })
+        try await activate(names[0])
+        #expect(try button(names[0]).accessibilityValue == "선택됨")
+        #expect(try !button("1개 옮기기").accessibilityTraits.contains(.notEnabled))
+        try await activate(struck)
+        try await activate(names[1])
+        #expect(isShown("3개 옮기기"))
+        try await activate(names[1]) // 다시 누르면 풀려요
+        #expect(rows() == before)
+        try await activate("2개 옮기기")
+        #expect(dishes(on: 2) == [names[0], names[2]] && dishes(on: nil) == [names[1]] && done.isDone)
+        #expect(!isShown("화요일로 옮기기") && isShown("요리 2개를 화요일로 옮겼어요."))
+        #expect(!isShown("화요일로 요리 옮기기")) // 이제 빈 요일이 아니에요
+        #expect(memory.screen == .planner)
+        try await activate("실행취소")
+        #expect(rows() == before && isShown("화요일로 요리 옮기기"))
+    }
+
+    @Test("옮기기 시트를 닫으면 아무것도 안 바뀌고, 다시 열면 고른 것도 처음부터")
+    func closesMoveSheet() async throws {
         defer { close() }
         try seed()
         memory.screen = .planner
         try await open()
-        try await press("화요일 요리 고르기")
-        try await pickOneCard()
-        try await press("담기 완료")
-        #expect(dishes(on: 2).count == 1)
-        #expect(dishes(on: nil).count == 3)
-        #expect(memory.screen == .planner)
-        #expect(!isShown("화요일 요리 고르기")) // 이제 빈 요일이 아니에요
+        let before = rows(), name = dishes(on: nil)[0]
+        try await activate("화요일로 요리 옮기기")
+        try await activate(name)
+        let close = try #require(elements(window).last { $0.accessibilityLabel == "닫기" && $0.accessibilityTraits.contains(.button) })
+        #expect(close.accessibilityActivate())
+        try await settle()
+        #expect(!isShown("화요일로 옮기기") && rows() == before)
+        try await activate("화요일로 요리 옮기기")
+        #expect(try button(name).accessibilityValue == "선택 안 됨" && isShown("옮기기"))
+    }
+
+    @Test("요일 미정 요리가 없으면 빈 요일에 +가 없고, 마지막 하나를 옮기면 다른 빈 요일의 +도 사라져요")
+    func addShowsOnlyWithUnset() async throws {
+        defer { close() }
+        _ = try store.add(name: "카레", weekday: 1)
+        let dish = try store.add(name: "김밥")
+        memory.screen = .planner
+        try await open()
+        #expect(isShown("화요일로 요리 옮기기") && isShown("수요일로 요리 옮기기"))
+        try await activate("화요일로 요리 옮기기")
+        try await activate("김밥")
+        try await activate("1개 옮기기")
+        #expect(dish.weekday == 2 && isShown("요리를 화요일로 옮겼어요."))
+        #expect(!elements(window).contains { ($0.accessibilityLabel ?? "").hasSuffix("로 요리 옮기기") })
     }
 
     @Test("플래너에서 위쪽 +: 담은 요리는 요일 미정으로, 플래너에 그대로")
@@ -117,14 +177,14 @@ struct MealPlannerFlowTests {
         #expect(isShown("요일 미정, 4개"))
     }
 
-    @Test("빈 화요일 + → 직접 써서 추가할래요: 리스트로 가고, 안 쓰고 나가면 빈 줄이 안 남아요")
-    func typeInsteadFromTuesday() async throws {
+    @Test("플래너에서 위쪽 + → 직접 써서 추가할래요: 리스트로 가고, 안 쓰고 나가면 빈 줄이 안 남아요")
+    func typeInsteadFromPlanner() async throws {
         defer { close() }
         try seed()
         let count = store.entries(inWeekOf: .now).count
         memory.screen = .planner
         try await open()
-        try await press("화요일 요리 고르기")
+        try await press("요리 카드 고르기")
         try await press("직접 써서 추가할래요")
         #expect(memory.screen == .list)
         #expect(isShown("키보드 내리기"))
@@ -133,7 +193,7 @@ struct MealPlannerFlowTests {
         #expect(dishes(on: 2).isEmpty)
     }
 
-    @Test("플래너 VoiceOver: 완료 · 안 만든 걸로 · 삭제가 리스트와 같은 일을 해요")
+    @Test("플래너 VoiceOver: 완료 · 안 만든 상태로 되돌리기 · 삭제가 리스트와 같은 일을 해요")
     func voiceOverActions() async throws {
         defer { close() }
         let dish = try store.add(name: "카레", weekday: 5, at: .now)
@@ -141,7 +201,7 @@ struct MealPlannerFlowTests {
         try await open()
         try await runAction("완료", on: "카레")
         #expect(dish.isDone)
-        try await runAction("안 만든 걸로", on: "카레, 다 만들었어요")
+        try await runAction("안 만든 상태로 되돌리기", on: "카레, 다 만들었어요")
         #expect(!dish.isDone)
         try await runAction("삭제", on: "카레")
         #expect(store.entries(inWeekOf: .now).isEmpty)
@@ -248,6 +308,77 @@ struct MealPlannerFlowTests {
         #expect(elements(window).filter { $0.accessibilityLabel == monday }.allSatisfy { ($0.accessibilityCustomActions ?? []).isEmpty })
     }
 
+    // MARK: 지우개
+
+    /// 지우개로 그 요리 이름 위를 좌우로 `sweeps`번 문질러요 (손은 안 떼요).
+    private func rub(_ label: String, sweeps: Int = 5) async throws {
+        let frame = try #require(elements(window).first { $0.accessibilityLabel == label }, "\(label) 없음").accessibilityFrame
+        let start = window.convert(CGPoint(x: frame.minX, y: frame.midY), from: window.screen.coordinateSpace)
+        let drag = try #require(memory.dragEraser)
+        for sweep in 0..<sweeps {
+            for step in 0...5 { drag(CGPoint(x: start.x + 12 + CGFloat(sweep.isMultiple(of: 2) ? step : 5 - step) * 7, y: start.y)) }
+            try await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    private func lift() async throws {
+        let drag = try #require(memory.dragEraser)
+        drag(nil)
+        try await settle()
+    }
+
+    @Test("지우개: 그은 요리는 선만 지우고(오래 문질러도 안 지워져요), 손을 떼고 다시 문지르면 삭제 — 저마다 실행취소", arguments: [MealPlanScreen.planner, .list])
+    func eraserRestoresDone(screen: MealPlanScreen) async throws {
+        defer { close() }
+        for (index, name) in ["김밥나라", "카레라이스", "잡채볶음"].enumerated() {
+            _ = try store.add(name: name, weekday: 5, at: .now.addingTimeInterval(Double(index)))
+        }
+        let dish = try #require(store.entries(inWeekOf: .now).first { $0.name == "카레라이스" })
+        try store.setDone(dish, true, at: .now.addingTimeInterval(-500))
+        memory.screen = screen
+        try await open()
+        let before = rows(), doneAt = dish.doneAt
+        let plain = screen == .planner ? "카레라이스" : "카레라이스, 금요일", done = plain + ", 다 만들었어요"
+        try await rub(done, sweeps: 60)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(rows() == before) // 손을 떼기 전엔 데이터는 그대로
+        try await lift()
+        #expect(rows() == before.map { $0.hasPrefix("카레라이스") ? "카레라이스 5 \(dish.order) false -1" : $0 })
+        #expect(isShown(plain) && !isShown(done))
+        #expect(isShown("안 만든 상태로 되돌렸어요."))
+        try await press("실행취소")
+        #expect(rows() == before && dish.doneAt == doneAt && isShown(done))
+
+        try await rub(done)
+        try await lift()
+        #expect(!dish.isDone)
+        let restored = rows()
+        try await rub(plain) // 새 끌기
+        try await lift()
+        #expect(!isShown(plain) && rows().count == 2)
+        #expect(isShown("요리를 삭제했어요."))
+        try await press("실행취소")
+        #expect(rows() == restored && isShown(plain))
+    }
+
+    @Test("지우개: 한 번에 섞어 문지르면 요리마다 상태대로, 실행취소 하나로 모두", arguments: [MealPlanScreen.planner, .list])
+    func eraserMixed(screen: MealPlanScreen) async throws {
+        defer { close() }
+        for (index, name) in ["김밥나라", "카레라이스", "잡채볶음"].enumerated() {
+            _ = try store.add(name: name, weekday: 5, at: .now.addingTimeInterval(Double(index)))
+        }
+        try store.setDone(#require(store.entries(inWeekOf: .now).first { $0.name == "카레라이스" }), true)
+        memory.screen = screen
+        try await open()
+        let before = rows(), day = screen == .planner ? "" : ", 금요일"
+        for label in ["김밥나라" + day, "카레라이스" + day + ", 다 만들었어요", "잡채볶음" + day] { try await rub(label) }
+        try await lift()
+        #expect(rows().count == 1 && rows().first?.hasPrefix("카레라이스 5") == true && isShown("카레라이스" + day))
+        #expect(isShown("요리 2개를 삭제하고 1개를 되돌렸어요."))
+        try await press("실행취소")
+        #expect(rows() == before)
+    }
+
     // MARK: 꾹 누르기 메뉴
 
     private func catcher() throws -> LongPressCatcher.CatcherView {
@@ -274,7 +405,27 @@ struct MealPlannerFlowTests {
         return true
     }
 
-    @Test("플래너: 요리를 꾹 누르면 메뉴 — 요일 옮기기 · 지금 요일을 다시 눌러 미정으로 · 삭제와 실행취소")
+    @Test("지우거나 옮기고 바로 실행취소해도 그 요리를 다시 꾹 누를 수 있어요", arguments: [60, 150], [MealPlanScreen.planner, .list])
+    func quickUndoKeepsRowFrames(gap: Int, screen: MealPlanScreen) async throws {
+        defer { close() }
+        for name in ["카레", "김밥"] { _ = try store.add(name: name, weekday: 5) }
+        memory.screen = screen
+        try await open()
+        let before = rows()
+        let curry = screen == .planner ? "카레" : "카레, 금요일"
+        let friday = elements(window).compactMap(\.accessibilityLabel).first { $0.hasPrefix("금요일 ") }
+        let steps = screen == .planner
+            ? [("금요일 요리 모두 삭제", try #require(friday)), ("금요일 모든 요리를 미정으로", try #require(friday)), ("삭제", curry)]
+            : [("삭제", curry)]
+        for (action, label) in steps {
+            try await runAction(action, on: label, wait: gap)
+            try await press("실행취소")
+            #expect(rows() == before)
+            #expect(try catcher().canPress(center(of: curry)), "\(action) \(gap)ms")
+        }
+    }
+
+    @Test("플래너: 요리를 꾹 누르면 메뉴 — 요일 옮기기 · 지금 요일을 누르면 닫히기만 · 미정으로 · 삭제와 실행취소")
     func plannerMenu() async throws {
         defer { close() }
         let dish = try store.add(name: "카레", weekday: 1, at: .now)
@@ -283,13 +434,19 @@ struct MealPlannerFlowTests {
         #expect(try await longPress("카레"))
         let menu = try #require(menus.menu)
         #expect(menus.isActive && menus.liftedID == dish.id)
-        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["요일 미정으로", "삭제"])
+        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["완료", "요일 미정으로", "삭제"])
+        #expect(menu.items.filter(\.startsSection).map(\.title) == ["완료"])
         #expect(menu.items.filter { $0.state == .selected }.map(\.title) == ["월요일"])
         try await press("수요일")
         #expect(dish.weekday == 3 && !menus.isActive && menus.menu == nil && menus.liftedID == nil)
 
         #expect(try await longPress("카레"))
+        let updatedAt = dish.updatedAt
         try await press("수요일") // 체크된 지금 요일
+        #expect(dish.weekday == 3 && dish.updatedAt == updatedAt && !menus.isActive && menus.menu == nil)
+        #expect(!isShown("실행취소"))
+        #expect(try await longPress("카레"))
+        try await press("요일 미정으로")
         #expect(dish.weekday == nil)
 
         try MealPlanView.assign(5, to: #require(store.entry(id: dish.id)), in: store)
@@ -309,7 +466,8 @@ struct MealPlannerFlowTests {
         try await open()
         #expect(try await longPress("카레"))
         let menu = try #require(menus.menu)
-        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["삭제"])
+        #expect(menu.items.map(\.title) == MealDayText.weekdays + ["완료", "삭제"])
+        #expect(menu.items.filter(\.startsSection).map(\.title) == ["완료"])
         #expect(!menu.items.contains { $0.state == .selected })
         #expect(menu.origin.x == 24)
         // 떠 있는 동안엔 또 열리지 않아요.
@@ -323,14 +481,74 @@ struct MealPlannerFlowTests {
         #expect(menus.menu == nil)
     }
 
-    @Test("다 만든 요리 · 빈 줄 · 빈 곳 · 쓰는 중에는 메뉴가 안 떠요")
+    @Test("다 만든 요리: 어디서든 같은 메뉴로 옮기고 지워요 — 선 · 완료 개수는 그대로, 실행취소면 요일 · 순서 · 선까지",
+          arguments: [(MealPlanScreen.list, 1), (.planner, 1), (.planner, nil)] as [(MealPlanScreen, Int?)])
+    func doneMenu(screen: MealPlanScreen, weekday: Int?) async throws {
+        defer { close() }
+        let dish = try store.add(name: "카레", weekday: weekday, at: .now)
+        _ = try store.add(name: "김밥", weekday: weekday, at: .now.addingTimeInterval(1))
+        try store.setDone(dish, true)
+        let seed = try #require(dish.strokeSeed), id = dish.id
+        memory.screen = screen
+        memory.isUnsetExpanded = true
+        func label(_ day: String?) -> String { screen == .list && day != nil ? "카레, \(day!), 다 만들었어요" : "카레, 다 만들었어요" }
+        try await open()
+        #expect(try await longPress(label(weekday.map { MealDayText.weekdays[$0 - 1] })))
+        #expect(menus.liftedID == id)
+        try await press("수요일")
+        #expect(dish.weekday == 3 && dish.isDone && dish.strokeSeed == seed && dish.order == 0)
+
+        let before = rows()
+        #expect(try await longPress(label("수요일")))
+        try await press("삭제")
+        #expect(rows().count == 1)
+        try await press("실행취소")
+        #expect(rows() == before)
+
+        try await runAction("요일 바꾸기", on: label("수요일"))
+        try await press("요일 미정으로")
+        let moved = try #require(store.entry(id: id))
+        #expect(moved.weekday == nil && moved.isDone && moved.strokeSeed == seed)
+    }
+
+    @Test("메뉴의 완료 · 되돌리기: 연필 · 지우개와 같은 선 · 토스트 · 실행취소", arguments: [MealPlanScreen.planner, .list], [5, nil] as [Int?])
+    func toggleMenu(screen: MealPlanScreen, weekday: Int?) async throws {
+        defer { close() }
+        let dish = try store.add(name: "카레", weekday: weekday, at: .now)
+        memory.screen = screen
+        memory.isUnsetExpanded = true
+        let plain = screen == .list && weekday != nil ? "카레, 금요일" : "카레", done = plain + ", 다 만들었어요"
+        try await open()
+        let before = rows()
+        #expect(try await longPress(plain))
+        #expect(menus.menu?.items[7].icon == .pencil)
+        try await press("완료")
+        #expect(dish.isDone && dish.strokeSeed != nil && dish.weekday == weekday && isShown(done) && isShown("요리를 완료했어요."))
+        try await press("실행취소")
+        #expect(rows() == before)
+
+        try store.setDone(dish, true, at: .now.addingTimeInterval(-500))
+        try await settle()
+        let struck = rows(), doneAt = dish.doneAt
+        #expect(try await longPress(done))
+        let item = try #require(menus.menu?.items[7])
+        #expect(item.title == "되돌리기" && item.icon == .change && item.startsSection)
+        try await press("되돌리기")
+        #expect(rows() == before && isShown(plain) && isShown("안 만든 상태로 되돌렸어요."))
+        try await press("실행취소")
+        #expect(rows() == struck && dish.doneAt == doneAt && isShown(done))
+        #expect(try await longPress(done)) // 되돌린 뒤에도 다시 눌려요
+    }
+
+    @Test("빈 줄 · 빈 곳 · 쓰는 중에는 메뉴가 안 떠요")
     func menuBlocked() async throws {
         defer { close() }
         let dish = try store.add(name: "카레", at: .now)
         _ = try store.add(name: "김밥", at: .now.addingTimeInterval(1))
         try store.setDone(dish, true)
         try await open()
-        #expect(try await longPress("카레, 다 만들었어요"))
+        // 리스트에서 짧게 누르기(고쳐 쓰기)는 여전히 막혀요.
+        try await press("카레, 다 만들었어요")
         #expect(menus.menu == nil)
         #expect(elements(window).contains { ($0.accessibilityLabel ?? "").contains(MealPlanView.doneLockedMessage) })
         #expect(try !catcher().canPress(CGPoint(x: 200, y: 600)))

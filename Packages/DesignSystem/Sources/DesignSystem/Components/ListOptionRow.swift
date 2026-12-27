@@ -37,7 +37,7 @@ public struct Radio: View {
 /// `List Row/Option` (Figma `1130:16576`) — 무리 머리(`ListGroupHeader`) 아래 고르는 줄 (칸 고르기 · 칸 옮기기의 칸).
 /// 높이 40(`Size/10`), 좌우 4 · 위아래 0, 사이 8: [가지 선 16×40 `border/default`(Figma `Show branch`, `Branch` Middle · Last)]
 /// · 이름 `Round/Body Large` `text/primary` + [8 + `현재칸` 태그(`Tag` Neutral, 분홍 체크 아이콘, Figma `Show tag`)] (남는 폭, 넘치면 자름)
-/// · [오른쪽 `Action` 슬롯 — 기본은 `Radio`(Figma `Show action`)].
+/// · [오른쪽 `Action` 슬롯 — 기본은 `Radio`(Figma `Show action`), 여러 개 고르기는 `SelectionCheckbox`].
 /// 줄 상태: 고름 = `Radio(.on)`, 지금 칸 = 태그 + (고를 수 없으면) `Radio(.disabled)` 흐림.
 public struct ListOptionRow<Action: View>: View {
     /// Figma `Branch` — 가운데(선이 아래로 이어짐) / 마지막(선이 여기서 끝남).
@@ -60,16 +60,20 @@ public struct ListOptionRow<Action: View>: View {
     let title: String
     let branch: Branch?
     let tag: String?
+    let strikeSeed: Int?
     let action: Action
 
     /// - Parameters:
     ///   - branch: 가지 선 (nil = Figma `Show branch` 끔).
     ///   - tag: 이름 뒤 태그 글자 (예: `현재칸`). nil이면 없음.
+    ///   - strikeSeed: 이름에 긋기 선을 얹어요 (다 만든 요리의 선 모양, `MealRow`와 같은 자리). nil이면 없음.
     ///   - action: 오른쪽 슬롯 (보통 `Radio`). `EmptyView`면 Figma `Show action` 끔.
-    public init(_ title: String, branch: Branch? = .middle, tag: String? = nil, @ViewBuilder action: () -> Action) {
+    public init(_ title: String, branch: Branch? = .middle, tag: String? = nil, strikeSeed: Int? = nil,
+                @ViewBuilder action: () -> Action) {
         self.title = title
         self.branch = branch
         self.tag = tag
+        self.strikeSeed = strikeSeed
         self.action = action()
     }
 
@@ -89,11 +93,17 @@ public struct ListOptionRow<Action: View>: View {
                     .foregroundStyle(DSColor.Text.primary)
                     .lineLimit(1)
                     .fixedSize()
+                    .overlay {
+                        if let strikeSeed {
+                            HandDrawnStroke(.strike(seed: strikeSeed), color: DSColor.Text.primary).offset(y: -DSSpacing.s0_5)
+                        }
+                    }
                 if let tag {
                     Tag(tag, icon: DSIcon.checkCircle.image)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // 최소 폭 0: 긴 이름이 줄을 넓혀 오른쪽 슬롯을 밀어내지 않고, 남는 폭에서 잘려요.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .clipped()
             action
         }

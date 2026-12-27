@@ -96,9 +96,33 @@ struct CompartmentPickerTests {
         #expect(ListOptionRow<Radio>.branchSize == CGSize(width: 16, height: 40))
         #expect(size(ListOptionRow("간식, 얼음", radio: .off)).height == 40)
         #expect(size(ListOptionRow("유제품, 계란", branch: .last, tag: "현재칸", radio: .disabled)).height == 40)
+        // 긴 이름은 줄을 넓히지 않고 잘려요 (오른쪽 슬롯이 밀려나지 않게).
+        let long = String(repeating: "아주긴요리", count: 6)
+        #expect(size(ListOptionRow(long, radio: .off), width: 295).width == 295)
         for branch in ListOptionRow<Radio>.Branch.allCases {
             #expect(UIImage(named: branch.assetName, in: .module, with: nil)?.size == CGSize(width: 16, height: 40))
         }
+    }
+
+    @Test("Checkbox: 20×20 · Off는 테만, On은 bg/accent · 꺼짐은 bg/disabled, 일부만 고름은 가로줄")
+    func selectionCheckbox() {
+        typealias Box = SelectionCheckbox
+        #expect(Box.State.allCases.allSatisfy { size(Box($0)) == CGSize(width: 20, height: 20) } && Box.iconSide == 16)
+        #expect(Box.fill(.off) == nil && Box.icon(.off) == nil)
+        #expect(Box.fill(.on) == DSColor.Background.accent && Box.fill(.onMultiple) == DSColor.Background.accent)
+        #expect(Box.fill(.disabled) == DSColor.Background.disabled && Box.fill(.disabledMultiple) == DSColor.Background.disabled)
+        #expect(Box.icon(.on) == .check && Box.icon(.disabled) == .check)
+        #expect(Box.icon(.onMultiple) == .dash && Box.icon(.disabledMultiple) == .dash && DSIcon.dash.isTemplate)
+        #expect(size(ListOptionRow("카레", branch: nil, strikeSeed: 3) { SelectionCheckbox(isOn: true) }).height == 40)
+    }
+
+    @Test("FitHeightLayout: 내용이 짧으면 내용 높이, 길면 정한 높이까지")
+    func fitHeightLimit() {
+        func height(_ rows: CGFloat) -> CGFloat {
+            size(FitHeightLayout(maxHeight: 200) { ScrollView { Color.clear.frame(height: rows) } }).height
+        }
+        #expect(height(120) == 120)
+        #expect(height(500) == 200)
     }
 
     @Test("Button Group: Primary 높이 44 · 폭 채움, Secondary 폭 115")

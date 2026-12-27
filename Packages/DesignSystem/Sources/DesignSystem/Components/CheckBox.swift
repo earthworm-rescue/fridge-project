@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// `Check Box` (Figma `1733:33246`, 불리언 `Checked`, 29 × 28) — 영수증 체크 칸 `[  ]` / `[●]`.
+/// 목록에서 여러 개를 고르는 네모 체크(Figma `Checkbox` `1896:58693`)는 이름만 비슷한 다른 컴포넌트예요 → `SelectionCheckbox`.
 /// `List Row/Shopping`의 모든 상태와 `List Header`(`1696:33818`)가 같이 써요 (결정 2f6bd16).
 /// - 글자 `[  ]`: `Mono/Body` 12/20, `text/primary`, 칸 29 × 28 왼쪽 맞춤 (큰 글자에서도 `[…`로 줄지 않아요).
 /// - 점: 글자 `●` 대신 지름 9 동그라미(`text/primary`), 칸 왼쪽 위에서 (10, 10) (사용자 결정 cc241d4).
