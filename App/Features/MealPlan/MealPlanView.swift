@@ -1260,8 +1260,6 @@ struct MealPlanView: View {
                 guard let entry = entries.first(where: { $0.id == id }),
                       let gone = try? store.delete(entry) else { continue }
                 if editing == .entry(id) { editing = nil }
-                rowFrames.remove(id)
-                plannerFrames.remove(id)
                 removed.append(.deleted(gone))
             }
         }
@@ -1283,8 +1281,6 @@ struct MealPlanView: View {
     private func delete(_ entry: MealPlanEntry) {
         if editing == .entry(entry.id) { editing = nil }
         guard let removed = try? store.delete(entry) else { return }
-        rowFrames.remove(entry.id)
-        plannerFrames.remove(entry.id)
         eraseBoard.remove(entry.id)
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tidyBlankPage() }
         show(MealToast(undoing: [.deleted(removed)]))
@@ -1537,6 +1533,8 @@ final class RowFrameBox {
         return tag.minY > last.maxY
     }
 
+    /// 줄 뷰가 사라질 때(`onDisappear`)만 불러요. 요리를 지울 때 미리 지우면, 바로 실행취소했을 때 같은 줄 뷰가 같은 자리로
+    /// 돌아오면서 자리를 다시 재지 않아 빈 채로 남아요 (꾹 누르기 · 연필 · 지우개가 안 먹어요).
     func remove(_ id: UUID) {
         frames[id] = nil
         lineFrames[id] = nil

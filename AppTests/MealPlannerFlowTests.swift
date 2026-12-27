@@ -71,11 +71,11 @@ struct MealPlannerFlowTests {
 
     private func isShown(_ label: String) -> Bool { elements(window).contains { $0.accessibilityLabel == label } }
 
-    private func runAction(_ name: String, on label: String) async throws {
+    private func runAction(_ name: String, on label: String, wait: Int = 900) async throws {
         let actions = elements(window).filter { $0.accessibilityLabel == label }.flatMap { $0.accessibilityCustomActions ?? [] }
         let action = try #require(actions.first { $0.name == name }, "\(label): \(actions.map(\.name))")
         _ = action.actionHandler?(action)
-        try await settle()
+        try await Task.sleep(for: .milliseconds(wait))
     }
 
     private func dishes(on weekday: Int?) -> [String] {
@@ -272,6 +272,26 @@ struct MealPlannerFlowTests {
         catcher.onPress(point)
         try await settle()
         return true
+    }
+
+    @Test("지우거나 옮기고 바로 실행취소해도 그 요리를 다시 꾹 누를 수 있어요", arguments: [60, 150], [MealPlanScreen.planner, .list])
+    func quickUndoKeepsRowFrames(gap: Int, screen: MealPlanScreen) async throws {
+        defer { close() }
+        for name in ["카레", "김밥"] { _ = try store.add(name: name, weekday: 5) }
+        memory.screen = screen
+        try await open()
+        let before = rows()
+        let curry = screen == .planner ? "카레" : "카레, 금요일"
+        let friday = elements(window).compactMap(\.accessibilityLabel).first { $0.hasPrefix("금요일 ") }
+        let steps = screen == .planner
+            ? [("금요일 요리 모두 삭제", try #require(friday)), ("금요일 모든 요리를 미정으로", try #require(friday)), ("삭제", curry)]
+            : [("삭제", curry)]
+        for (action, label) in steps {
+            try await runAction(action, on: label, wait: gap)
+            try await press("실행취소")
+            #expect(rows() == before)
+            #expect(try catcher().canPress(center(of: curry)), "\(action) \(gap)ms")
+        }
     }
 
     @Test("플래너: 요리를 꾹 누르면 메뉴 — 요일 옮기기 · 지금 요일을 누르면 닫히기만 · 미정으로 · 삭제와 실행취소")

@@ -105,6 +105,4 @@ final class MealPlannerFrames {
     var viewport: CGRect = .zero
 
     func box(for weekday: Int?) -> RowFrameBox { papers[weekday ?? 0] }
-
-    func remove(_ id: UUID) { papers.forEach { $0.remove(id) } }
 }
