@@ -33,7 +33,7 @@ struct MealPlannerDay: Identifiable {
 /// 플래너 화면 — 요일마다 종이 한 장 (Figma `Section 1` 1882:50845: 접힘 1880:40561 · 펼침 1881:44269).
 /// 요일을 안 정한 요리는 맨 위 `요일 미정` 종이에서 요일을 골라요 (`MealUnsetPaper`).
 /// 연필 · 지우개는 리스트와 같은 판정을 써요 (이름 자리를 `frames`에 적어 둬요). 빈 요일의 `+`는 그 요일로 요리 추천을 열어요.
-/// 요일 종이의 요리를 누르거나 길게 누르는 동작 · 종이 떼기는 아직 안 정해져서 없어요.
+/// 요리가 있는 요일 종이는 접힌 모서리를 끌어 떼요 (`MealPeel.swift`). 요일 종이의 요리를 누르거나 길게 누르는 동작은 아직 안 정해져서 없어요.
 struct MealPlannerView: View {
     let days: [MealPlannerDay]
     var unset: [MealPlanEntry] = []
@@ -50,6 +50,10 @@ struct MealPlannerView: View {
     /// VoiceOver 동작 (연필 · 지우개 대신).
     var onToggleDone: (MealPlanEntry) -> Void = { _ in }
     var onDelete: (MealPlanEntry) -> Void = { _ in }
+    /// 떼는 종이 (`MealPeel.swift`). 끄는 중에 새로 시작할 수 있는지 · 켜진 버튼 실행(VoiceOver 동작도 같은 길).
+    var peel = MealPeelModel()
+    var canPeel = true
+    var onPeel: (MealPeelChoice, _ weekday: Int) -> Void = { _, _ in }
     /// 이름 자리 · 보이는 영역 (`.global`). 스크롤마다 바뀌어서 관찰하지 않는 상자에 둬요.
     let frames: MealPlannerFrames
     let eraseBoard: MealEraseBoard
@@ -139,11 +143,17 @@ struct MealPlannerView: View {
                                    onToggleDone: onToggleDone, onDelete: onDelete) { row($0, pitch: $1, style: $2) }
                 }
                 ForEach(days) { day in
-                    MealDayPaper(day: day, onAdd: { onAddToDay(day.weekday) }) { entry in
+                    MealDayPaper(day: day, onAdd: { onAddToDay(day.weekday) }, onPeel: { onPeel($0, day.weekday) }) { entry in
                         row(entry, pitch: Layout.lineSpacing, ink: MealDayStyle.weekday(day.weekday).ink)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
                             .modifier(MealRowActions(entry: entry, onToggleDone: onToggleDone, onDelete: onDelete))
+                    }
+                    // 떼는 동안 이 종이는 맨 위 층이 대신 그려요.
+                    .opacity(peel.hiddenWeekday == day.weekday ? 0 : 1)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { peel.setFrame($0, for: day.weekday) }
+                    .overlay(alignment: .topTrailing) {
+                        if !day.entries.isEmpty || peel.hiddenWeekday == day.weekday { peelHandle(day) }
                     }
                 }
             }
@@ -154,9 +164,25 @@ struct MealPlannerView: View {
             .onTapGesture(perform: onDismissPicker)
             .modifier(MealScrollMemory(scroller: scroller, start: memory.plannerOffset) { memory.plannerOffset = $0 })
         }
+        .scrollDisabled(peel.isActive)
         #if DEBUG
         .defaultScrollAnchor(DebugLaunchOptions.mealPlannerEnd ? .bottom : .top)
         #endif
+    }
+
+    /// 접힌 모서리 손잡이. 톡 누르면 아무 일도 없어요.
+    private func peelHandle(_ day: MealPlannerDay) -> some View {
+        MealPeelHandle(isEnabled: canPeel) { event in
+            switch event {
+            case .began: peel.begin(day, clipTop: frames.viewport.minY, reduceMotion: reduceMotion)
+            case .moved(let translation): peel.drag(translation, of: day.weekday)
+            case .ended: peel.release(day.weekday, perform: onPeel)
+            case .cancelled: peel.cancel(day.weekday)
+            }
+        }
+        .frame(width: MealPeelHandle.size.width, height: MealPeelHandle.size.height)
+        .offset(x: DSSpacing.s2)
+        .accessibilityHidden(true)
     }
 
     /// 요리 이름 한 줄 — 요일 종이 · 요일 미정 종이가 같이 써요. 이름 자리를 그 종이 상자에 적고, 지우개 자국을 그려요.
@@ -189,8 +215,11 @@ struct MealRowActions: ViewModifier {
 /// 요일 종이 한 장 (Figma `Day`).
 struct MealDayPaper<Row: View>: View {
     let day: MealPlannerDay
+    var showsFold = true
     /// 빈 요일의 `+`.
     let onAdd: () -> Void
+    /// VoiceOver 동작 (떼어 내기 대신).
+    var onPeel: (MealPeelChoice) -> Void = { _ in }
     @ViewBuilder let row: (MealPlanEntry) -> Row
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -217,7 +246,7 @@ struct MealDayPaper<Row: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: height, alignment: .top)
-        .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, doodles: doodles) }
+        .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, doodles: doodles, showsFold: showsFold) }
         .accessibilityElement(children: .contain)
     }
 
@@ -258,6 +287,13 @@ struct MealDayPaper<Row: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(weekdayName) \(dayNumber)일" + (isEmpty ? ", \(MealDayText.empty)" : ""))
         .accessibilityAddTraits(.isHeader)
+        // 떼어 내기 대신 — 요리마다의 "삭제"와 헷갈리지 않게 요일을 붙여요.
+        .accessibilityActions {
+            if !isEmpty {
+                Button("\(weekdayName) 요리 모두 삭제") { onPeel(.delete) }
+                Button("\(weekdayName) 모든 요리를 미정으로") { onPeel(.unset) }
+            }
+        }
     }
 
     /// 빈 요일의 `+` 24 (x 314, y 13 — 날짜 동그라미 가운데보다 2 위). 누르는 곳은 44.

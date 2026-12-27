@@ -194,7 +194,7 @@ struct MealFoldedPaper: View {
     let fold: Color
 
     /// 접힌 크기 32 (Figma `Union` 32×32).
-    static let foldSize: CGFloat = DSSize.s8
+    nonisolated static let foldSize: CGFloat = DSSize.s8
 
     var body: some View {
         MealFoldedPaperShape(fold: Self.foldSize)

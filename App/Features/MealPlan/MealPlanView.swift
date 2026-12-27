@@ -70,6 +70,8 @@ struct MealPlanView: View {
     @State private var presetWeekday: Int?
     /// 플래너 종이마다의 이름 자리 (연필 · 지우개 판정용).
     @State private var plannerFrames = MealPlannerFrames()
+    /// 플래너에서 떼는 중인 요일 종이.
+    @State private var peel = MealPeelModel()
     /// 식단표 화면 폭 — 귀퉁이 종이 누르는 곳에서 탭 바 자리를 뺄 때 써요.
     @State private var pageWidth: CGFloat = 0
     /// 지금 보는 화면 — 처음엔 리스트, 다음부턴 보던 화면 (`memory`).
@@ -200,6 +202,7 @@ struct MealPlanView: View {
                 incoming = screen.other
                 switchProgress = progress
             }
+            if let freeze = DebugLaunchOptions.mealPeelFreeze { freezePeel(freeze.weekday, tip: freeze.tip) }
             if DebugLaunchOptions.opensDishPicker { openPicker(animated: false) }
             if let open = DebugLaunchOptions.mealSwipeOpen, entries.indices.contains(open.index) {
                 openSwipe = OpenSwipe(id: entries[open.index].id, edge: open.leading ? .leading : .trailing)
@@ -225,7 +228,11 @@ struct MealPlanView: View {
         }
         // 앱이 뒤로 가면(비활성 · 백그라운드) 쓰던 줄을 그 자리에서 저장해요 — 키보드는 그대로 (사용자 결정 2026-12-11).
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { saveDraftInPlace() }
+            if phase != .active {
+                saveDraftInPlace()
+                // 떼는 중에 앱을 떠나면 실행하지 않고 제자리로.
+                peel.cancel()
+            }
         }
     }
 
@@ -263,6 +270,9 @@ struct MealPlanView: View {
                                     onAddToDay: { openPicker(weekday: $0) },
                                     onToggleDone: { $0.isDone ? toggleDone($0) : complete([$0.id]) },
                                     onDelete: delete,
+                                    peel: peel,
+                                    canPeel: !toolHeld && assigningEntry == nil,
+                                    onPeel: peeled,
                                     frames: plannerFrames, eraseBoard: eraseBoard, memory: memory)
                 }
             }
@@ -279,6 +289,8 @@ struct MealPlanView: View {
         .overlay(alignment: .bottom) { assignPicker }
         // 토스트는 여기서 그리지 않고 앱 틀(`RootView`)의 탭 바 위 층에 올려요 (사용자 실기기 2026-12-11 "토스트가 탭 바 아래에 뜸").
         .hostedToast(hostedToast)
+        // 떼는 종이 · 어두운 바탕도 앱 틀의 맨 위 층에 (탭 바까지 어두워져요).
+        .mealPeel(peel)
     }
 
     private func shows(_ page: MealPlanScreen) -> Bool { screen == page || incoming == page }
@@ -321,6 +333,51 @@ struct MealPlanView: View {
             }
         }
     }
+
+    // MARK: 요일 종이 떼어 내기
+
+    /// 켜진 버튼을 실행하고 실행취소 토스트를 띄워요. VoiceOver 동작도 이 길이에요.
+    private func peeled(_ choice: MealPeelChoice, weekday: Int) {
+        let dishes = entries.filter { $0.weekday == weekday && MealPlanStore.counts($0) }
+        switch choice {
+        case .delete:
+            erase(dishes.map(\.id))
+        case .unset:
+            var moved: MealToast?
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { moved = Self.unsetWeekday(dishes, in: store) }
+            if let moved { show(moved) }
+        }
+    }
+
+    /// 요리들의 요일만 빼고 실행취소 토스트를 돌려줘요. `모든 요리`라서 다 만든 요리도 그은 채로 같이 가요
+    /// (한 개씩 옮길 때 다 만든 요리를 막는 `assign`과 달라요).
+    static func unsetWeekday(_ dishes: [MealPlanEntry], in store: MealPlanStore) -> MealToast? {
+        var changes: [MealUndo] = []
+        for entry in dishes {
+            guard let weekday = entry.weekday,
+                  (try? store.update(entry, name: entry.name, weekday: nil)) != nil else { continue }
+            changes.append(.unassigned(entry.id, weekday: weekday))
+        }
+        return changes.isEmpty ? nil : MealToast(unassigning: changes)
+    }
+
+    /// (임시) 미정으로 옮긴 토스트 문구 — 시안이 없어요.
+    static func unassignedMessage(count: Int) -> String {
+        (count == 1 ? "요리를" : "요리 \(CountText.count(count, "개를"))") + " 미정으로 옮겼어요."
+    }
+
+    #if DEBUG
+    /// 확인용: 종이 자리를 잰 다음 떼는 모습에서 멈춰요.
+    private func freezePeel(_ weekday: Int, tip: CGPoint) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard let day = MealPlannerDay.week(of: now, entries: entries).first(where: { $0.weekday == weekday }),
+                  peel.begin(day, reduceMotion: true) else { return }
+            let rest = MealPeelFold.restTip(paper: peel.frame.size)
+            peel.drag(CGSize(width: tip.x - rest.x, height: tip.y - rest.y), of: weekday)
+        }
+    }
+    #endif
 
     // MARK: 요일 미정 → 요일 고르기
 
@@ -1432,6 +1489,8 @@ enum MealUndo: Equatable {
     case completed(UUID)
     /// 카드 고르기에서 옮겨 넣은 줄 — 실행취소하면 빼요 (다른 줄의 `order`는 안 바꿨으니 전과 똑같아요, 사용자 결정 2026-12-13 A안).
     case inserted(UUID)
+    /// 종이를 떼어 요일 미정으로 옮긴 요리 — 실행취소하면 원래 요일로 (그 사이 다른 요일을 골랐으면 그대로 둬요).
+    case unassigned(UUID, weekday: Int)
 
     /// 토스트 하나의 실행취소: 바꾼 것을 모두 한 번에, 거꾸로 되돌려요 (지우개 한 번 끌기로 지운 여러 줄도 같은 자리 · 같은 값으로).
     @MainActor
@@ -1444,6 +1503,10 @@ enum MealUndo: Equatable {
                 if let entry = store.entry(id: id) { try? store.setDone(entry, false) }
             case .inserted(let id):
                 if let entry = store.entry(id: id) { _ = try? store.delete(entry) }
+            case .unassigned(let id, let weekday):
+                if let entry = store.entry(id: id), entry.weekday == nil {
+                    try? store.update(entry, name: entry.name, weekday: weekday)
+                }
             }
         }
     }
@@ -1480,6 +1543,11 @@ struct MealToast: Equatable {
     /// 같은 틀 · 같은 휴지통. 실행취소는 지운 줄을 모두 한 번에 되돌려요.
     init(erasing changes: [MealUndo]) {
         self.init(message: MealPlanView.erasedMessage(count: changes.count), icon: .trash, undo: changes)
+    }
+
+    /// 종이를 떼어 미정으로 옮긴 토스트: 버튼과 같은 쪽지 그림 + 실행취소 (한 번에 되돌려요).
+    init(unassigning changes: [MealUndo]) {
+        self.init(message: MealPlanView.unassignedMessage(count: changes.count), icon: .memo, undo: changes)
     }
 
     /// 카드 고르기 도착 토스트 (사용자 결정 2026-12-13 A안): 삭제 · 완료 토스트와 같은 틀 · 체크 동그라미(`Icon/illust/check_circle`, 재료 추가

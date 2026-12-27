@@ -80,6 +80,8 @@ struct MealDaySheet: View {
     /// 빈 요일: 얇은 종이 — 접힌 모서리 · 무늬가 없어요.
     var isEmpty = false
     var doodles = MealDayDoodles()
+    /// 접힌 모서리 없이 네모난 종이 — 떼는 동안 `MealPeelPaper`가 접힌 모양을 직접 그려요.
+    var showsFold = true
 
     private var style: MealDayStyle { .weekday(weekday) }
 
@@ -87,11 +89,20 @@ struct MealDaySheet: View {
         if isEmpty {
             RoundedRectangle(cornerRadius: DSRadius.s3, style: .circular).fill(style.paper)
         } else {
-            MealFoldedPaper(color: style.paper, fold: style.fold)
+            paper
                 .overlay { MealDayPattern(style: style) }
                 .overlay { doodleArt }
-                .clipShape(MealFoldedPaperShape(fold: MealFoldedPaper.foldSize))
+                .clipShape(MealFoldedPaperShape(fold: showsFold ? MealFoldedPaper.foldSize : 0))
                 .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private var paper: some View {
+        if showsFold {
+            MealFoldedPaper(color: style.paper, fold: style.fold)
+        } else {
+            Rectangle().fill(style.paper)
         }
     }
 

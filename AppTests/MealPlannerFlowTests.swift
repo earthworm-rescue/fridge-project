@@ -19,6 +19,8 @@ struct MealPlannerFlowTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        // 이 묶음만 따로 돌려도 접근성 요소가 생기게.
+        ToastSpokenTextTests.enableAccessibilityTree()
         introSeen = UserDefaults.standard.bool(forKey: DishPickerIntroRecord.key)
         UserDefaults.standard.set(true, forKey: DishPickerIntroRecord.key)
     }
@@ -37,7 +39,10 @@ struct MealPlannerFlowTests {
     }
 
     private func open() async throws {
-        window.rootViewController = UIHostingController(rootView: MealPlanView(now: .now, memory: memory).modelContainer(container))
+        window.rootViewController = UIHostingController(rootView: MealPlanView(now: .now, memory: memory)
+            .hostedToastLayer(tabBarTop: nil, tabBarHidden: false) // 앱 틀(`RootView`)과 같은 층
+            .mealPeelLayer()
+            .modelContainer(container))
         window.makeKeyAndVisible()
         try await settle()
     }
@@ -162,5 +167,82 @@ struct MealPlannerFlowTests {
         #expect(abs(try scroll().contentOffset.y - 420) < 1)
         try await press("리스트로 바꾸기")
         #expect(abs(try scroll().contentOffset.y - 250) < 1)
+    }
+
+    // MARK: 떼어 내기
+
+    private func handles() -> [MealPeelHandle.HandleView] {
+        func all(_ view: UIView) -> [MealPeelHandle.HandleView] {
+            (view as? MealPeelHandle.HandleView).map { [$0] } ?? view.subviews.flatMap(all)
+        }
+        return all(window).sorted { $0.convert(CGPoint.zero, to: window).y < $1.convert(CGPoint.zero, to: window).y }
+    }
+
+    private func rows() -> [String] {
+        store.entries(inWeekOf: .now).map { "\($0.name) \($0.weekday ?? 0) \($0.order) \($0.isDone) \($0.strokeSeed ?? -1)" }
+    }
+
+    @Test("모서리를 왼쪽으로 떼면 그날 요리만 지우고, 오른쪽 아래면 미정으로 · 끊기면 그대로")
+    func peels() async throws {
+        defer { close() }
+        try seed()
+        memory.screen = .planner
+        let monday = dishes(on: 1), unset = dishes(on: nil).count, total = rows().count
+        #expect(!monday.isEmpty)
+        // 다 만든 요리도 그은 선까지 그대로 돌아와야 해요.
+        for weekday in [1, 3] { try store.setDone(#require(store.entries(inWeekOf: .now).first { $0.weekday == weekday }), true) }
+        try await open()
+        // 빈 화요일엔 손잡이가 없어요. 손잡이는 44보다 작지 않아요.
+        #expect(handles().count == 6)
+        let handle = try #require(handles().first)
+        #expect(handle.bounds.width >= 44 && handle.bounds.height >= 44)
+
+        let before = rows()
+        handle.onEvent(.began)
+        handle.onEvent(.moved(CGSize(width: -250, height: 100)))
+        try await settle()
+        handle.onEvent(.cancelled)
+        try await settle()
+        #expect(rows() == before)
+
+        handle.onEvent(.began)
+        handle.onEvent(.moved(CGSize(width: -60, height: 120)))
+        handle.onEvent(.ended)
+        try await settle()
+        #expect(dishes(on: 1).isEmpty)
+        #expect(dishes(on: nil).count == unset + monday.count)
+        #expect(rows().count == total)
+
+        try await press("실행취소")
+        #expect(rows() == before)
+
+        let wednesday = dishes(on: 3).count
+        let next = try #require(handles().dropFirst().first)
+        next.onEvent(.began)
+        next.onEvent(.moved(CGSize(width: -250, height: 200)))
+        next.onEvent(.ended)
+        try await settle()
+        #expect(dishes(on: 3).isEmpty)
+        #expect(rows().count == total - wednesday)
+        #expect(handles().count == 5)
+        try await press("실행취소")
+        #expect(rows() == before)
+    }
+
+    @Test("VoiceOver: 요일 머리의 동작으로 떼지 않고 같은 일을 해요")
+    func peelActions() async throws {
+        defer { close() }
+        _ = try store.add(name: "카레", weekday: 5)
+        _ = try store.add(name: "김밥", weekday: 6)
+        memory.screen = .planner
+        try await open()
+        let labels = elements(window).compactMap(\.accessibilityLabel)
+        let friday = try #require(labels.first { $0.hasPrefix("금요일 ") }), saturday = try #require(labels.first { $0.hasPrefix("토요일 ") })
+        try await runAction("금요일 모든 요리를 미정으로", on: friday)
+        #expect(dishes(on: nil) == ["카레"])
+        try await runAction("토요일 요리 모두 삭제", on: saturday)
+        #expect(store.entries(inWeekOf: .now).map(\.name) == ["카레"])
+        let monday = try #require(labels.first { $0.hasPrefix("월요일 ") })
+        #expect(elements(window).filter { $0.accessibilityLabel == monday }.allSatisfy { ($0.accessibilityCustomActions ?? []).isEmpty })
     }
 }

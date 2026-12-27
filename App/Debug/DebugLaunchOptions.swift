@@ -40,6 +40,8 @@ import SwiftData
 /// - `-mealUnsetExpanded`: 플래너의 요일 미정 종이를 펼친 채로 열어요.
 /// - `-mealPlannerEnd`: 플래너를 맨 아래까지 내린 채로 열어요.
 /// - `-mealSwitchFreeze <0–1>`: 리스트 ↔ 플래너 전환을 그만큼 커진 순간에 멈춰 그려요 (화면 캡처용).
+/// - `-mealPeelFreeze <요일 1–7>:<x>,<y>`: 플래너에서 그 요일 종이를 떼는 모습에 멈춰요 (x · y = 접힌 모서리 끝, 종이 왼쪽 위 기준).
+///   시안: `3:72,245` (삭제) · `3:247.5,262.5` (모든 요리를 미정으로).
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
 /// - `-dishPickerSeed <수>`: 요리 카드 고르기의 섞는 순서를 그 씨앗으로 고정해요 (화면 캡처용).
 /// - `-dishPickerPreadd <수>`: 요리 추천을 열 때 앞에서부터 그 수만큼 미리 담아 둬요 (선택한 메뉴 보기 · 줄 상한 확인용).
@@ -85,6 +87,13 @@ enum DebugLaunchOptions {
     static var mealUnsetExpanded: Bool { arguments.contains("-mealUnsetExpanded") }
     static var mealPlannerEnd: Bool { arguments.contains("-mealPlannerEnd") }
     static var mealSwitchFreeze: CGFloat? { value(after: "-mealSwitchFreeze").flatMap(Double.init).map { CGFloat($0) } }
+    static var mealPeelFreeze: (weekday: Int, tip: CGPoint)? { value(after: "-mealPeelFreeze").flatMap(peelFreeze) }
+    static func peelFreeze(_ text: String) -> (weekday: Int, tip: CGPoint)? {
+        let parts = text.split(separator: ":")
+        let point = parts.last?.split(separator: ",").compactMap { Double($0) } ?? []
+        guard parts.count == 2, let weekday = Int(parts[0]), (1...7).contains(weekday), point.count == 2 else { return nil }
+        return (weekday, CGPoint(x: point[0], y: point[1]))
+    }
     static var dishPickerCounter: Int? { value(after: "-dishPickerCounter").flatMap(Int.init) }
     static var dishPickerAutoAdd: Int { value(after: "-dishPickerAutoAdd").flatMap(Int.init) ?? 0 }
     static var dishPickerAutoAddGap: Double { value(after: "-dishPickerAutoAddGap").flatMap(Double.init) ?? 0.25 }
