@@ -273,17 +273,18 @@ extension View {
 
     /// 안쪽 화면이 떼는 종이를 이 뷰 맨 위(탭 바 · 토스트 위)에 그려요. 앱 틀에서 한 번만 써요.
     func mealPeelLayer() -> some View {
-        overlayPreferenceValue(MealPeelKey.self) { item in
+        // SwiftUI가 그리기 전용 스레드에서 부르기도 해요 — 뷰만 만들어요 (`hostedToastLayer`와 같아요).
+        overlayPreferenceValue(MealPeelKey.self) { @Sendable item in
             if let item { MealPeelLayer(model: item.model) }
         }
     }
 }
 
 /// 어두운 바탕 → 떼는 종이 → 버튼 2개.
-private struct MealPeelLayer: View {
+private nonisolated struct MealPeelLayer: View {
     let model: MealPeelModel
 
-    var body: some View {
+    @MainActor var body: some View {
         GeometryReader { proxy in
             let screen = proxy.frame(in: .global)
             let paper = model.frame.offsetBy(dx: -screen.minX, dy: -screen.minY)

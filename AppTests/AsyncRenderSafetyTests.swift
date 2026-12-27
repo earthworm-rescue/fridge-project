@@ -13,6 +13,13 @@ struct AsyncRenderSafetyTests {
         try await callOffMain(Color.clear.hostedToastLayer(tabBarTop: 700, tabBarHidden: false))
     }
 
+    @Test("떼어 내기 층 · 꾹 누르기 메뉴 층도 괜찮아요")
+    func plannerLayers() async throws {
+        try await callOffMain(Color.clear.mealPeelLayer())
+        // 메뉴 층은 preference를 안 써요 — 바뀌면 이 확인이 알려 줘요.
+        #expect(Self.closures(in: Color.clear.liftedMenuLayer(LiftedMenuPresenter())).isEmpty)
+    }
+
     private func callOffMain(_ view: some View) async throws {
         let closures = Self.closures(in: view)
         try #require(!closures.isEmpty)
