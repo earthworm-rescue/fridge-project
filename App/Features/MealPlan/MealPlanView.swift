@@ -137,10 +137,11 @@ struct MealPlanView: View {
         }
         /// 체크 버튼(44 자리) ~ 요일 띠 위 끝 12, 화면 오른쪽 끝 ~ 버튼 12 (Figma `1583:25311`: x 346 · y 455, 띠 y 511).
         static let doneButtonGap: CGFloat = DSSpacing.s3
-        /// 화면 아래 끝에서 연필 · 지우개 · 가져오기 카드 아래 끝까지 (Figma 93 · 193 · 100).
+        /// 화면 아래 끝에서 연필 · 지우개 · 가져오기 카드 아래 끝까지 (Figma 93 · 193 · 160).
         static let pencilBottom: CGFloat = 93
         static let eraserBottom: CGFloat = 193
-        static let importCardBottom: CGFloat = 100
+        /// 카드는 귀퉁이 종이를 가리지 않게 종이 위 8 (Figma 1888:43435).
+        @MainActor static var importCardBottom: CGFloat { MealSwitchPaper.artSize.height + DSSpacing.s2 }
         /// Figma 툴팁 위 끝은 `+` 아래 끝에서 4, 오른쪽 끝은 화면 오른쪽에서 12.
         static let tooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1 // 위 바 안쪽 8 + `+` 40 + 4
         static let tooltipTrailing: CGFloat = DSSpacing.s3
@@ -804,13 +805,10 @@ struct MealPlanView: View {
 
     private var bottomDecor: some View {
         let cardShown = showsImportCard
-        // 지우개는 카드와 겹치지 않게 카드 위 끝에서 4 위로 올려요 (Figma 193은 카드와 7pt 겹쳐요 — 사용자 요청: 겹치지 않게).
-        let eraserBottom = cardShown
-            ? max(Layout.eraserBottom, Layout.importCardBottom + importCardHeight + DSSpacing.s1)
-            : Layout.eraserBottom
         return MealStationeryLayer(
             pencilBottom: Layout.pencilBottom,
-            eraserBottom: eraserBottom,
+            // 카드가 떠 있으면 지우개는 그 뒤에 가려요 (Figma 1888:43435 — 빈 장이라 지울 것도 없어요).
+            eraserBottom: Layout.eraserBottom,
             onToolStart: {
                 showsTooltip = false
                 openSwipe = nil

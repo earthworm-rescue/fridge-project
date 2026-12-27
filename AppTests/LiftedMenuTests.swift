@@ -94,4 +94,10 @@ struct LiftedMenuTests {
         #expect(!MealPlanView.showsHint(hint, over: MealToast(completing: [UUID()])))
         #expect(MealPlanView.showsHint(hint, over: MealToast(message: MealPlanView.doneLockedMessage, icon: .pencil)))
     }
+
+    @Test("가져오기 카드는 귀퉁이 종이 위 8 (Figma 1888:43435: 카드 아래 끝 714 · 화면 874)")
+    func importCard() {
+        #expect(MealPlanView.Layout.importCardBottom == 160)
+        #expect(MealPlanView.Layout.importCardBottom - MealSwitchPaper.artSize.height == 8)
+    }
 }
