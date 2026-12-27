@@ -218,20 +218,15 @@ public struct CompartmentPickerSheet: View {
 
 /// 자식 하나를 자기 원래 높이(스크롤 뷰면 내용 높이)로 두되, 받은 높이가 더 작으면 그만큼 줄여요.
 /// 크기만 계산해서, 배치 중에 뷰를 새로 만들지 않아요 (`ViewThatFits`와 달라요).
-public struct FitHeightLayout: Layout {
-    /// 이보다 높아지지 않아요 (시트 판의 가장 큰 높이).
-    let maxHeight: CGFloat
-
-    public init(maxHeight: CGFloat = .infinity) { self.maxHeight = maxHeight }
-
-    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+struct FitHeightLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let child = subviews.first else { return .zero }
         let ideal = child.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
-        let height = min(proposal.height ?? .infinity, ideal.height, maxHeight)
+        let height = proposal.height.map { min($0, ideal.height) } ?? ideal.height
         return CGSize(width: proposal.width ?? ideal.width, height: height)
     }
 
-    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading,
                               proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }

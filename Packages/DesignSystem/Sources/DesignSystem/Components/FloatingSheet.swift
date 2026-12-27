@@ -111,6 +111,13 @@ struct FloatingSheetOverlay<SheetContent: View>: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            overlay.environment(\.sheetScreenHeight, proxy.size.height)
+        }
+        .ignoresSafeArea()
+    }
+
+    private var overlay: some View {
         ZStack(alignment: .bottom) {
             DSColor.Background.dimSheet
                 .opacity(visible ? 1 : 0)

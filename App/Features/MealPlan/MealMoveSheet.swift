@@ -39,9 +39,6 @@ enum MealMoveText {
 /// 요일 미정 요리를 골라 그 요일로 옮기는 시트 (Figma `1898:47764` · 요리가 많을 때 `1898:49336`).
 /// 띄우기 · 뒤 어둡게 · 닫기는 `dsFloatingSheet`가 맡아요.
 struct MealMoveSheet: View {
-    /// 시안에서 가장 큰 높이. 넘으면 제목 · 버튼은 그대로 있고 목록이 스크롤돼요.
-    static let maxHeight: CGFloat = 622
-
     let target: MealMoveTarget
     /// 고른 요리들 (적은 순서).
     let onMove: ([UUID]) -> Void
@@ -57,25 +54,24 @@ struct MealMoveSheet: View {
     }
 
     var body: some View {
-        FitHeightLayout(maxHeight: Self.maxHeight) {
-            VStack(spacing: 0) {
-                SheetHeader(MealMoveText.title(target.weekday)) {
-                    IconButton(.close, label: "닫기", action: onCancel)
-                        .padding(.trailing, -SheetHeader<EmptyView>.touchOutset)
-                }
-                VStack(spacing: DSSpacing.s5) {
-                    FitHeightLayout {
-                        ScrollView { list }.scrollBounceBehavior(.basedOnSize)
-                    }
-                    ButtonGroup(primary: .init(MealMoveText.button(count: selected.count), icon: .arrowCurl) {
-                        onMove(target.dishes.map(\.id).filter(selected.contains))
-                    }, isPrimaryEnabled: !selected.isEmpty)
-                }
-                .padding(.top, DSSpacing.s3)
-                .padding(.horizontal, DSSpacing.s5)
-                .padding(.bottom, DSSpacing.s6)
+        VStack(spacing: 0) {
+            SheetHeader(MealMoveText.title(target.weekday)) {
+                IconButton(.close, label: "닫기", action: onCancel)
+                    .padding(.trailing, -SheetHeader<EmptyView>.touchOutset)
             }
+            VStack(spacing: DSSpacing.s5) {
+                SheetList {
+                    ForEach(target.dishes) { row($0) }
+                }
+                ButtonGroup(primary: .init(MealMoveText.button(count: selected.count), icon: .arrowCurl) {
+                    onMove(target.dishes.map(\.id).filter(selected.contains))
+                }, isPrimaryEnabled: !selected.isEmpty)
+            }
+            .padding(.top, DSSpacing.s3)
+            .padding(.horizontal, DSSpacing.s5)
+            .padding(.bottom, DSSpacing.s6)
         }
+        .sheetListHeightLimit() // 화면의 70%까지 (결정 2026-12-28)
         .dsFloatingSheetPanel(onCancel: onCancel)
         .accessibilityLabel(MealMoveText.title(target.weekday))
         .task {
@@ -85,18 +81,12 @@ struct MealMoveSheet: View {
         }
     }
 
-    private var list: some View {
-        VStack(spacing: 0) {
-            ForEach(target.dishes) { row($0) }
-        }
-    }
-
     private func row(_ dish: MealMoveTarget.Dish) -> some View {
         let isOn = selected.contains(dish.id)
         return Button {
             selected.formSymmetricDifference([dish.id])
         } label: {
-            ListOptionRow(dish.name, branch: nil, strikeSeed: dish.strikeSeed) { SelectionCheckbox(isOn: isOn) }
+            ListOptionRow(dish.name, branch: nil, strikeSeed: dish.strikeSeed, maxLines: 2) { SelectionCheckbox(isOn: isOn) }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
