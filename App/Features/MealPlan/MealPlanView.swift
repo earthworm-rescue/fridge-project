@@ -861,14 +861,20 @@ struct MealPlanView: View {
         Toast.announce(new.message)
     }
 
+    /// 가져오기 카드 문구. 좁은 화면 · 큰 글자에서도 "3개"가 두 줄로 안 갈라져요.
+    static func importCardMessage(count: Int) -> String {
+        "지난주에 못 만든 요리가 \(CountText.count(count)) 있어요."
+    }
+
     /// 지난주 요리 가져오기 카드 (Figma `1573:22976` 카드 `1574:24265`: 요정 · 문구 · 가져오기 · × 한 줄).
     private var importCard: some View {
         let count = store.pendingLastWeekEntries(now: now).count
         return GuideCard(actionPlacement: .trailing, closeLabel: "닫기", onClose: dismissImport) {
             FairyView(mouth: .closed, hopCount: 0)
         } message: {
-            Text("지난주에 못 만든 요리가 \(count)개 있어요.")
-                .accessibilityLabel("지난주에 못 만든 요리가 \(count)개 있어요")
+            Text(Self.importCardMessage(count: count))
+                // 이음표 없이 읽어요.
+                .accessibilityLabel(CountText.visible(Self.importCardMessage(count: count)))
         } action: {
             Button("가져오기", action: importLastWeek)
                 .buttonStyle(TextButtonStyle(.tinted, size: .small))
