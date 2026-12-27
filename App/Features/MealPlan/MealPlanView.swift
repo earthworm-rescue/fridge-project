@@ -58,6 +58,8 @@ struct MealPlanView: View {
     @State private var toast: MealToast?
     /// 밀어서 버튼이 열린 줄 — 한 번에 한 줄만 (사용자 결정 2026-12-12 줄 밀기).
     @State private var openSwipe: OpenSwipe?
+    /// 방금 누른 오른쪽 밀기 버튼 — 버튼이 다 들어갈 때까지 누른 글자 그대로 둬요 (`완료`가 닫히며 `되돌리기`로 바뀌어 보이지 않게).
+    @State private var closingSwipe: ClosingSwipe?
     /// 연필 · 지우개를 들고 있으면 줄이 안 밀려요 (사용자 결정 2026-12-12).
     @State private var toolHeld = false
     /// 목록 위 끝의 화면 y (스크롤하면 바뀌어요 — 열린 줄 밀기 닫기용).
@@ -95,6 +97,12 @@ struct MealPlanView: View {
     struct OpenSwipe: Equatable {
         let id: UUID
         let edge: SwipeActionsEdge
+    }
+
+    struct ClosingSwipe: Equatable {
+        let token = UUID()
+        let id: UUID
+        let toggle: MealDoneToggle
     }
 
     enum EditTarget: Equatable {
@@ -226,6 +234,11 @@ struct MealPlanView: View {
             guard let current = toast else { return }
             try? await Task.sleep(for: Toast.displayDuration(hasAction: !current.undo.isEmpty, voiceOver: voiceOverEnabled))
             if toast?.id == current.id { withAnimation { toast = nil } }
+        }
+        .task(id: closingSwipe?.token) {
+            guard closingSwipe != nil else { return }
+            try? await Task.sleep(for: .milliseconds(350)) // 줄 밀기가 닫히는 움직임(0.25초)이 끝난 뒤
+            if !Task.isCancelled { closingSwipe = nil }
         }
         // 31번째 글자부터 막는 건 입력 칸(`MealLineField`)이 해요 (한글 조합이 끝난 뒤 잘라요).
         .onChange(of: draft) { _, new in
@@ -594,13 +607,13 @@ struct MealPlanView: View {
         let id = entry.id
         let frames = rowFrames
         // 줄 밀기 (사용자 결정 2026-12-12, Figma `1648:41484` 완료 · `1647:40597` 삭제): 오른쪽 → 완료, 왼쪽 → 삭제.
-        // 연필 · 지우개를 들고 있거나 쓰는 중(키보드)이면 안 밀려요. 다 만든 줄 · 빈 줄은 완료 쪽이 막혀요.
+        // 다 만든 줄은 오른쪽이 되돌리기예요 (Figma `1898:42469`). 연필 · 지우개를 들고 있거나 쓰는 중(키보드)이면 안 밀리고, 빈 줄은 오른쪽이 막혀요.
         return SwipeActionsRow(
             openEdge: openSwipe?.id == id ? openSwipe?.edge : nil,
             onOpenChange: { edge in openSwipe = edge.map { OpenSwipe(id: id, edge: $0) } },
             onSwipeBegan: { swipeBegan(id) },
             isEnabled: Self.swipeEnabled(toolHeld: toolHeld, editing: editing != nil) && menus?.isActive != true,
-            allowsLeading: Self.swipeCompleteAllowed(entry),
+            allowsLeading: MealPlanStore.counts(entry),
             trailingShift: Layout.swipeDeleteShift,
             leadingOverflow: Layout.swipeLeadingOverflow,
             // 버튼은 흐려지지 않고 여백 가림막(`NotebookMarginCover`) 아래에서 미끄러져 나와요.
@@ -621,9 +634,11 @@ struct MealPlanView: View {
             }
             .opacity(menus?.liftedID == id ? 0 : 1)
         } leading: {
-            swipeButton("완료", icon: .pencil, kind: .filled) {
+            let toggle = closingSwipe.flatMap { $0.id == id ? $0.toggle : nil } ?? MealDoneToggle(isDone: entry.isDone)
+            swipeButton(toggle.title, icon: toggle.icon, kind: .filled) {
+                closingSwipe = ClosingSwipe(id: id, toggle: toggle)
                 openSwipe = nil
-                complete([id])
+                perform(toggle, on: id)
             }
         } trailing: {
             swipeButton("삭제", icon: .eraser, kind: .tinted) {
@@ -671,15 +686,13 @@ struct MealPlanView: View {
     /// 줄 밀기가 되는지: 연필 · 지우개를 들고 있지 않고, 쓰는 중(키보드)이 아닐 때 (사용자 결정 2026-12-12 · 쓰는 중은 임시).
     static func swipeEnabled(toolHeld: Bool, editing: Bool) -> Bool { !toolHeld && !editing }
 
-    /// 오른쪽으로 밀어 완료가 되는 줄: 아직 안 그은, 이름이 있는 줄 (다 만든 줄은 삭제만 — 사용자 결정 2026-12-12).
-    static func swipeCompleteAllowed(_ entry: MealPlanEntry) -> Bool { !entry.isDone && !entry.name.isEmpty }
-
     /// 목록이 세로로 움직였는지 (스크롤) — 0.5pt 아래 떨림은 무시해요.
     static func scrolled(from old: CGFloat, to new: CGFloat) -> Bool { abs(new - old) > 0.5 }
 
     /// 다른 줄을 밀기 시작하면 열린 줄은 닫혀요 (한 번에 한 줄).
     private func swipeBegan(_ id: UUID) {
         showsTooltip = false
+        closingSwipe = nil
         if openSwipe?.id != id { openSwipe = nil }
     }
 
@@ -1220,7 +1233,7 @@ struct MealPlanView: View {
         count == 1 ? deletedMessage : "요리 \(CountText.count(count, "개를")) 삭제했어요."
     }
 
-    /// 그은 요리를 안 만든 상태로 되돌린 토스트 (사용자 문구 2026-12-27). 줄 밀기 · 메뉴의 `되돌리기`도 이 문구를 쓸 거예요.
+    /// 그은 요리를 안 만든 상태로 되돌린 토스트 (사용자 문구 2026-12-27). 줄 밀기 · 메뉴의 `되돌리기`도 이 문구예요.
     static func restoredMessage(count: Int) -> String {
         (count == 1 ? "" : "요리 \(CountText.count(count, "개를")) ") + "안 만든 상태로 되돌렸어요."
     }
@@ -1268,6 +1281,14 @@ struct MealPlanView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(MealEraseMarks.restoreDuration))
             board.update { $0.finishRestore(drag: drag) }
+        }
+    }
+
+    /// 줄 밀기 · 메뉴의 `완료` / `되돌리기` — 연필 / 지우개로 한 것과 같은 길이에요 (같은 선 · 토스트 · 실행취소).
+    private func perform(_ toggle: MealDoneToggle, on id: UUID) {
+        switch toggle {
+        case .complete: complete([id])
+        case .restore: erase([], restoring: [id])
         }
     }
 
@@ -1611,6 +1632,16 @@ enum MealUndo: Equatable {
     }
 }
 
+/// 줄 밀기 · 꾹 누르기 메뉴에서 요리 상태에 따라 바뀌는 한 자리: 안 만든 요리는 `완료`, 다 만든 요리는 `되돌리기`.
+enum MealDoneToggle: Equatable {
+    case complete, restore
+
+    init(isDone: Bool) { self = isDone ? .restore : .complete }
+
+    var title: String { self == .complete ? "완료" : "되돌리기" }
+    var icon: DSIcon { self == .complete ? .pencil : .change }
+}
+
 /// 식단표 토스트 (명세 3-8). 시간은 앱 공통 DS `Toast.displayDuration` (실행취소 6초 · 글자만 3초 · VoiceOver 실행취소 10초).
 struct MealToast: Equatable {
     let id = UUID()
@@ -1640,10 +1671,10 @@ struct MealToast: Equatable {
 
     /// 지우개 한 번 끌기의 토스트 (사용자 결정 2026-12-12): 한 줄이면 위와 똑같고, 여러 줄이면 "요리 n개를 삭제했어요." + 실행취소 —
     /// 같은 틀 · 같은 휴지통. 실행취소는 지운 줄을 모두 한 번에 되돌려요.
-    /// 그은 요리의 선만 지웠으면(`restoring`) 지우개 그림이에요 (임시 — `되돌리기` 아이콘 시안이 오면 바꿔요).
+    /// 되돌린 요리가 있으면(`restoring`) `되돌리기` 그림이에요 (삭제와 섞였을 때도).
     init(erasing deleted: [MealUndo], restoring restored: [MealUndo] = []) {
         self.init(message: MealPlanView.erasedMessage(deleted: deleted.count, restored: restored.count),
-                  icon: restored.isEmpty ? .trash : .eraser, undo: deleted + restored)
+                  icon: restored.isEmpty ? .trash : .change, undo: deleted + restored)
     }
 
     /// 종이를 떼어 미정으로 옮긴 토스트: 버튼과 같은 쪽지 그림 + 실행취소 (한 번에 되돌려요).

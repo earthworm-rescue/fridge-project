@@ -42,13 +42,13 @@ import SwiftData
 /// - `-mealSwitchFreeze <0–1>`: 리스트 ↔ 플래너 전환을 그만큼 커진 순간에 멈춰 그려요 (화면 캡처용).
 /// - `-mealPeelFreeze <요일 1–7>:<x>,<y>`: 플래너에서 그 요일 종이를 떼는 모습에 멈춰요 (x · y = 접힌 모서리 끝, 종이 왼쪽 위 기준).
 ///   시안: `3:72,245` (삭제) · `3:247.5,262.5` (모든 요리를 미정으로).
-/// - `-mealMenuOpen <줄 번호>`: 식단표를 열면 그 요리(적은 순서, 0부터)의 꾹 누르기 메뉴를 열어요. 플래너는 `-mealScreen planner`와 같이,
+/// - `-mealMenuOpen <줄 번호>`: 식단표를 열면 그 요리(적은 순서, 0부터)의 꾹 누르기 메뉴를 열어요 (다 만든 요리면 `되돌리기`, 아니면 `완료`가 보여요). 플래너는 `-mealScreen planner`와 같이,
 ///   요일 미정 요리는 `-mealUnsetExpanded`, 아래쪽 요일은 `-mealPlannerEnd`도 같이.
 /// - 가져오기 카드 보기: `-openTab mealPlan -mealSeed lastWeek -mealScreen list`.
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
 /// - `-dishPickerSeed <수>`: 요리 카드 고르기의 섞는 순서를 그 씨앗으로 고정해요 (화면 캡처용).
 /// - `-dishPickerPreadd <수>`: 요리 추천을 열 때 앞에서부터 그 수만큼 미리 담아 둬요 (선택한 메뉴 보기 · 줄 상한 확인용).
-/// - `-mealSwipeOpen <줄 번호>:<leading|trailing>`: 식단표를 열면 그 줄(0부터)의 밀기 버튼을 열어 둬요 (화면 캡처용, 예: `4:trailing`).
+/// - `-mealSwipeOpen <줄 번호>:<leading|trailing>`: 식단표를 열면 그 줄(0부터)의 밀기 버튼을 열어 둬요 (화면 캡처용, 예: `4:trailing`). 다 만든 줄의 `leading`은 `되돌리기` (예: `-mealSeed plannerMix -mealSwipeOpen 0:leading`).
 /// - `-dishPickerCounter <수>`: 요리 추천 위 숫자(Count Only)와 링을 그 수로 보여요 — 카탈로그가 30개라 담기로는 못 닿는
 ///   두 자리 수(예: 88 · 99)가 원 안에 들어가는지 확인하는 화면 캡처용. 담기 · 누르기 동작은 그대로예요.
 /// - `-dishPickerAutoAdd <수>`: 요리 추천을 열고 2초 뒤 가운데 카드를 그 수만큼 당겨 담아요 (들썩임 화면 녹화용).
