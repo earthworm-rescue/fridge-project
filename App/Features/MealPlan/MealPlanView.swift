@@ -212,6 +212,11 @@ struct MealPlanView: View {
             }
             #endif
         }
+        #if DEBUG
+        .onChange(of: entries.map(\.id), initial: true) {
+            memory.dragEraser = { point in if let point { eraserMoved(point) } else { eraserEnded() } }
+        }
+        #endif
         .onChange(of: screen) { _, new in memory.screen = new }
         // 다른 탭으로 가면 메뉴도 같이 닫혀요.
         .onDisappear { menus?.dismiss(animated: false) }
@@ -350,8 +355,8 @@ struct MealPlanView: View {
         }
     }
 
-    /// 요리들의 요일만 빼고 실행취소 토스트를 돌려줘요. `모든 요리`라서 다 만든 요리도 그은 채로 같이 가요
-    /// (한 개씩 옮길 때 다 만든 요리를 막는 `assign`과 달라요).
+    /// 요리들의 요일만 빼고 실행취소 토스트를 돌려줘요. 다 만든 요리도 그은 채로 같이 가요
+    /// (사용자 결정 2026-12-27 "미정으로").
     static func unsetWeekday(_ dishes: [MealPlanEntry], in store: MealPlanStore) -> MealToast? {
         var changes: [MealUndo] = []
         for entry in dishes {
@@ -601,9 +606,9 @@ struct MealPlanView: View {
             // 버튼은 흐려지지 않고 여백 가림막(`NotebookMarginCover`) 아래에서 미끄러져 나와요.
             fadesActions: false
         ) {
-            MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
+            MealErasableRow(slot: eraseBoard.slot(id), isDone: entry.isDone) { erasure, isStruck in
                 // 둘째 줄부터도 다음 공책 줄(44)에 써요 (사용자 결정 2026-12-22 "추천대로").
-                MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
+                MealRow(entry.name, strikeSeed: isStruck ? (entry.strokeSeed ?? 0) : nil,
                         linePitch: NotebookPaper.Notebook.lineSpacing,
                         onNameFrame: { frames.frames[id] = $0 }, onLineFrame: { frames.setLine($0, for: id) },
                         erasure: erasure) {
@@ -638,12 +643,12 @@ struct MealPlanView: View {
         .accessibilityAction { startEditing(entry) }
         .accessibilityHint(entry.isDone ? "다 만든 요리는 고칠 수 없어요" : "두 번 탭하면 고쳐 써요")
         // 연필 · 지우개 · 줄 밀기의 대신 길 (명세 6장): 안 그은 줄은 "완료"(줄 밀기 완료와 같은 길 · 실행취소 토스트),
-        // 그은 줄은 "안 만든 걸로". "삭제"는 모든 줄 (줄 밀기 삭제와 같은 길).
+        // 그은 줄은 "안 만든 상태로 되돌리기". "삭제"는 모든 줄 (줄 밀기 삭제와 같은 길).
         .accessibilityActions {
             if MealPlanStore.counts(entry) { Button("요일 바꾸기") { openMenu(entry, from: .list) } }
         }
         .accessibilityFocused($focus, equals: .dish(id))
-        .accessibilityAction(named: entry.isDone ? "안 만든 걸로" : "완료") {
+        .accessibilityAction(named: entry.isDone ? Self.restoreActionName : "완료") {
             if entry.isDone { toggleDone(entry) } else { complete([id]) }
         }
         .accessibilityAction(named: "삭제") { delete(entry) }
@@ -1215,8 +1220,22 @@ struct MealPlanView: View {
         count == 1 ? deletedMessage : "요리 \(CountText.count(count, "개를")) 삭제했어요."
     }
 
-    /// 지우개가 움직였어요: 문지른 줄은 지워요 — 그은 줄도 줄째 (사용자 실기기 결정 2026-12-11 "요리 자체를 지우기", 10-11 · 12).
-    /// 실행취소하면 그은 줄은 그은 그대로(같은 선 모양) 돌아와요.
+    /// 그은 요리를 안 만든 상태로 되돌린 토스트 (사용자 문구 2026-12-27). 줄 밀기 · 메뉴의 `되돌리기`도 이 문구를 쓸 거예요.
+    static func restoredMessage(count: Int) -> String {
+        (count == 1 ? "" : "요리 \(CountText.count(count, "개를")) ") + "안 만든 상태로 되돌렸어요."
+    }
+
+    /// 한 번 끌기에 지운 요리와 되돌린 요리가 섞였을 때.
+    static func erasedMessage(deleted: Int, restored: Int) -> String {
+        guard restored > 0 else { return erasedMessage(count: deleted) }
+        guard deleted > 0 else { return restoredMessage(count: restored) }
+        return "요리 \(CountText.count(deleted, "개를")) 삭제하고 \(CountText.count(restored, "개를")) 되돌렸어요."
+    }
+
+    static let restoreActionName = "안 만든 상태로 되돌리기"
+
+    /// 지우개가 움직였어요: 문지른 줄은 지워요. 그은 줄은 **선만** 지워 안 만든 요리로 되돌려요 (사용자 결정 2026-12-27,
+    /// 2026-12-11 "그은 줄도 줄째 삭제"를 바꿈). 같은 요리는 한 끌기에 한 번만 판정해서, 선을 지운 뒤 삭제하려면 손을 떼고 다시 문질러요.
     /// 왼쪽 → 오른쪽으로 한 번 그어 글자 폭 절반 이상 지나간 줄도 지워요 (사용자 결정 2026-12-11, `PassTracker`).
     /// 연속 지우기 (사용자 결정 2026-12-12): 한 번 끌기에 여러 줄을 지울 수 있어요 — 줄마다 좌우로 문질러야 해요 (`EraserTracker`).
     /// 판정된 줄은 0.15초에 흐려지고 **손을 뗄 때까지 자리를 지켜요** (아랫줄이 지우개 밑으로 올라오지 않게). 손을 떼면 한 번에 지우고
@@ -1236,13 +1255,14 @@ struct MealPlanView: View {
         }
     }
 
-    /// 지우개를 뗐어요: 이번 끌기에 판정된 줄을 한 번에 지우고 실행취소 토스트 하나를 띄워요 (한 줄 = "요리를 삭제했어요.",
+    /// 지우개를 뗐어요: 이번 끌기에 판정된 줄을 한 번에 지우고(그은 줄은 선만) 실행취소 토스트 하나를 띄워요 (한 줄 = "요리를 삭제했어요.",
     /// 여러 줄 = "요리 n개를 삭제했어요."). 판정이 안 된 자국은 0.2초에 되돌려요 (줄 데이터는 그대로). 다음 끌기는 새로 세요.
     private func eraserEnded() {
         eraserTracker = MealStrokeJudge.EraserTracker()
         var ended = (drag: 0, judged: [UUID]())
         withAnimation(reduceMotion ? nil : .easeOut(duration: MealEraseMarks.restoreDuration)) { ended = eraseBoard.end() }
-        erase(ended.judged)
+        let done = Set(entries.filter(\.isDone).map(\.id))
+        erase(ended.judged.filter { !done.contains($0) }, restoring: ended.judged.filter(done.contains))
         let board = eraseBoard
         let drag = ended.drag
         Task { @MainActor in
@@ -1252,9 +1272,10 @@ struct MealPlanView: View {
     }
 
     /// 지우개로 판정된 줄들을 판정 순서대로 지우고 토스트 하나를 띄워요 (실행취소는 모두 한 번에 — `undo`가 거꾸로 되돌려요).
-    private func erase(_ ids: [UUID]) {
-        guard !ids.isEmpty else { return }
-        var removed: [MealUndo] = []
+    /// `restoring`은 줄을 남기고 긋기 선만 지울 요리들이에요.
+    private func erase(_ ids: [UUID], restoring: [UUID] = []) {
+        guard !ids.isEmpty || !restoring.isEmpty else { return }
+        var removed: [MealUndo] = [], restored: [MealUndo] = []
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             for id in ids {
                 guard let entry = entries.first(where: { $0.id == id }),
@@ -1262,19 +1283,29 @@ struct MealPlanView: View {
                 if editing == .entry(id) { editing = nil }
                 removed.append(.deleted(gone))
             }
+            restored = Self.unmarkDone(entries.filter { restoring.contains($0.id) }, in: store)
+            for id in restoring { eraseBoard.clear(id) }
         }
         // 칸의 모습(흐림)은 그대로 둬요 — 줄이 사라지는 0.2초 동안 글자가 다시 보이지 않게 (d8b1d73).
         for id in ids { eraseBoard.remove(id) }
-        guard !removed.isEmpty else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tidyBlankPage() }
-        show(MealToast(erasing: removed))
+        guard !removed.isEmpty || !restored.isEmpty else { return }
+        if !removed.isEmpty { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { tidyBlankPage() } }
+        show(MealToast(erasing: removed, restoring: restored))
     }
 
-    /// VoiceOver 동작 "다 만들었어요" / "안 만든 걸로".
+    /// 그은 요리들을 안 만든 상태로 (이름 · 요일 · 순서는 그대로). 실행취소하면 같은 선 모양으로 돌아와요.
+    static func unmarkDone(_ targets: [MealPlanEntry], in store: MealPlanStore) -> [MealUndo] {
+        targets.filter(\.isDone).compactMap { entry in
+            let undo = MealUndo.restored(entry.id, doneAt: entry.doneAt, strokeSeed: entry.strokeSeed)
+            return (try? store.setDone(entry, false)) == nil ? nil : undo
+        }
+    }
+
+    /// VoiceOver 동작 "완료" / "안 만든 상태로 되돌리기".
     private func toggleDone(_ entry: MealPlanEntry) {
         let done = !entry.isDone
         try? store.setDone(entry, done)
-        AccessibilityNotification.Announcement(done ? "다 만들었어요" : "안 만든 걸로 바꿨어요").post()
+        AccessibilityNotification.Announcement(done ? "다 만들었어요" : "안 만든 상태로 되돌렸어요").post()
     }
 
     /// VoiceOver 동작 "삭제" — 지우개와 같은 실행취소 토스트.
@@ -1483,16 +1514,18 @@ struct MealPlanView: View {
 }
 
 /// 줄 하나를 지우개 자국 칸과 이어요: 칸을 이 뷰에서 읽어, 자국이 바뀌면 이 줄만 다시 그려요.
-/// 판정이 끝난 줄은 남은 글자(태그 포함)를 흐리게 해요.
+/// 판정이 끝난 줄은 남은 글자(태그 포함)를 흐리게 해요. 그은 줄(`isDone`)은 긋기 선만 지우고 흐려요 —
+/// `content`의 둘째 값이 지금 선을 그릴지예요.
 struct MealErasableRow<Content: View>: View {
     let slot: MealEraseSlot
-    @ViewBuilder let content: (MealRowErasure?) -> Content
+    let isDone: Bool
+    @ViewBuilder let content: (MealRowErasure?, Bool) -> Content
 
     var body: some View {
         content(slot.mark.map {
-            MealRowErasure(strokes: $0.strokes, lineWidth: MealEraseMarks.eraseWidth, strength: $0.strength)
-        })
-        .opacity(slot.fading ? 0 : 1)
+            MealRowErasure(strokes: $0.strokes, lineWidth: MealEraseMarks.eraseWidth, strength: $0.strength, strikeOnly: isDone)
+        }, isDone && !slot.fading)
+        .opacity(slot.fading && !isDone ? 0 : 1)
     }
 }
 
@@ -1547,6 +1580,8 @@ enum MealUndo: Equatable {
     case deleted(MealPlanStore.RemovedEntry)
     /// 연필 · 줄 밀기로 다 만든 걸로 바꾼 줄 — 실행취소하면 안 그은 줄로 (선 모양 · 그은 시각도 지워져 전과 같아요).
     case completed(UUID)
+    /// 지우개로 긋기 선만 지운 줄 — 실행취소하면 같은 시각 · 같은 선 모양으로 다시 그어요.
+    case restored(UUID, doneAt: Date?, strokeSeed: Int?)
     /// 카드 고르기에서 옮겨 넣은 줄 — 실행취소하면 빼요 (다른 줄의 `order`는 안 바꿨으니 전과 똑같아요, 사용자 결정 2026-12-13 A안).
     case inserted(UUID)
     /// 종이를 떼어 요일 미정으로 옮긴 요리 — 실행취소하면 원래 요일로 (그 사이 다른 요일을 골랐으면 그대로 둬요).
@@ -1561,6 +1596,10 @@ enum MealUndo: Equatable {
                 _ = try? store.restore(removed)
             case .completed(let id):
                 if let entry = store.entry(id: id) { try? store.setDone(entry, false) }
+            case .restored(let id, let doneAt, let strokeSeed):
+                if let entry = store.entry(id: id), !entry.isDone {
+                    try? store.restoreDone(entry, doneAt: doneAt, strokeSeed: strokeSeed)
+                }
             case .inserted(let id):
                 if let entry = store.entry(id: id) { _ = try? store.delete(entry) }
             case .unassigned(let id, let weekday):
@@ -1601,8 +1640,10 @@ struct MealToast: Equatable {
 
     /// 지우개 한 번 끌기의 토스트 (사용자 결정 2026-12-12): 한 줄이면 위와 똑같고, 여러 줄이면 "요리 n개를 삭제했어요." + 실행취소 —
     /// 같은 틀 · 같은 휴지통. 실행취소는 지운 줄을 모두 한 번에 되돌려요.
-    init(erasing changes: [MealUndo]) {
-        self.init(message: MealPlanView.erasedMessage(count: changes.count), icon: .trash, undo: changes)
+    /// 그은 요리의 선만 지웠으면(`restoring`) 지우개 그림이에요 (임시 — `되돌리기` 아이콘 시안이 오면 바꿔요).
+    init(erasing deleted: [MealUndo], restoring restored: [MealUndo] = []) {
+        self.init(message: MealPlanView.erasedMessage(deleted: deleted.count, restored: restored.count),
+                  icon: restored.isEmpty ? .trash : .eraser, undo: deleted + restored)
     }
 
     /// 종이를 떼어 미정으로 옮긴 토스트: 버튼과 같은 쪽지 그림 + 실행취소 (한 번에 되돌려요).

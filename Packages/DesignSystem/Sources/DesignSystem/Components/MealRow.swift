@@ -60,6 +60,7 @@ public struct MealRow<TagContent: View>: View {
         // 큰 글자는 28 칸 가운데에서 위아래로 조금 넘쳐 그려져요.
         let lineHeight = Self.height
         let pitch = max(linePitch ?? lineHeight, lineHeight)
+        let strikeErasure = erasure?.strikeOnly == true ? erasure : nil
         MealRowLayout(lineHeight: lineHeight, pitch: pitch, gap: Self.tagGap) {
             VStack(alignment: .leading, spacing: pitch - lineHeight) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
@@ -71,14 +72,15 @@ public struct MealRow<TagContent: View>: View {
                             if let strikeSeed {
                                 HandDrawnStroke(.strike(seed: strikeSeed), color: ink)
                                     .padding(.top, Self.strikeTop)
+                                    .mask { MealRowEraseMask(erasure: strikeErasure, top: CGFloat(index) * pitch) }
                                     .transition(.opacity)
                             }
                         }
                 }
             }
             .frame(minHeight: lineHeight, alignment: .topLeading)
-            // 글자 · 긋기 선 층만 지워요. 자국이 없을 때도 같은 모양(꽉 찬 네모)이라 줄이 다시 만들어지지 않아요.
-            .mask { MealRowEraseMask(erasure: erasure) }
+            // 글자 · 긋기 선 층만 지워요 (`strikeOnly`면 위에서 선만). 자국이 없을 때도 같은 모양(꽉 찬 네모)이라 줄이 다시 만들어지지 않아요.
+            .mask { MealRowEraseMask(erasure: strikeErasure == nil ? erasure : nil) }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onNameFrame?($0) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(name)
@@ -234,8 +236,11 @@ public struct MealRowErasure: Equatable, Sendable {
     public var lineWidth: CGFloat
     /// 1 = 다 지움, 0 = 하나도 안 지움. 애니메이션으로 바꾸면 지운 자국이 서서히 되돌아와요.
     public var strength: Double
+    /// 긋기 선만 지우고 이름 글자는 그대로 둬요 (다 만든 요리를 되돌릴 때).
+    public var strikeOnly: Bool
 
-    public init(strokes: [[CGPoint]], lineWidth: CGFloat, strength: Double = 1) {
+    public init(strokes: [[CGPoint]], lineWidth: CGFloat, strength: Double = 1, strikeOnly: Bool = false) {
+        self.strikeOnly = strikeOnly
         self.strokes = strokes
         self.lineWidth = lineWidth
         self.strength = strength
@@ -245,6 +250,8 @@ public struct MealRowErasure: Equatable, Sendable {
 /// 꽉 찬 네모 위에 지우개 길을 `.destinationOut`으로 그린 가림판. 알파만 쓰여 색이 필요 없어요 (`.foreground`).
 struct MealRowEraseMask: View, Animatable {
     var erasure: MealRowErasure?
+    /// 이 층의 위 끝 (이름 글자 위 끝 = 0 기준) — 여러 줄 이름의 둘째 줄부터 선.
+    var top: CGFloat = 0
 
     /// 긋기 선이 기울어(±1°) 글자 틀 밖으로 살짝 나가도 잘리지 않게 가림판을 넓혀요.
     private static let outset: CGFloat = DSSpacing.s2
@@ -263,7 +270,7 @@ struct MealRowEraseMask: View, Animatable {
             let width = erasure.lineWidth
             // 길 · 동그라미를 한 층에 다 그린 뒤 한 번에 지워요 (겹친 곳이 되돌리는 동안 두 번 지워지지 않게).
             context.drawLayer { layer in
-                layer.translateBy(x: Self.outset, y: Self.outset)
+                layer.translateBy(x: Self.outset, y: Self.outset - top)
                 for stroke in erasure.strokes where !stroke.isEmpty {
                     if stroke.count == 1 {
                         let p = stroke[0]

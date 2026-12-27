@@ -133,7 +133,7 @@ struct MealPlannerFlowTests {
         #expect(dishes(on: 2).isEmpty)
     }
 
-    @Test("플래너 VoiceOver: 완료 · 안 만든 걸로 · 삭제가 리스트와 같은 일을 해요")
+    @Test("플래너 VoiceOver: 완료 · 안 만든 상태로 되돌리기 · 삭제가 리스트와 같은 일을 해요")
     func voiceOverActions() async throws {
         defer { close() }
         let dish = try store.add(name: "카레", weekday: 5, at: .now)
@@ -141,7 +141,7 @@ struct MealPlannerFlowTests {
         try await open()
         try await runAction("완료", on: "카레")
         #expect(dish.isDone)
-        try await runAction("안 만든 걸로", on: "카레, 다 만들었어요")
+        try await runAction("안 만든 상태로 되돌리기", on: "카레, 다 만들었어요")
         #expect(!dish.isDone)
         try await runAction("삭제", on: "카레")
         #expect(store.entries(inWeekOf: .now).isEmpty)
@@ -246,6 +246,77 @@ struct MealPlannerFlowTests {
         #expect(store.entries(inWeekOf: .now).map(\.name) == ["카레"])
         let monday = try #require(labels.first { $0.hasPrefix("월요일 ") })
         #expect(elements(window).filter { $0.accessibilityLabel == monday }.allSatisfy { ($0.accessibilityCustomActions ?? []).isEmpty })
+    }
+
+    // MARK: 지우개
+
+    /// 지우개로 그 요리 이름 위를 좌우로 `sweeps`번 문질러요 (손은 안 떼요).
+    private func rub(_ label: String, sweeps: Int = 5) async throws {
+        let frame = try #require(elements(window).first { $0.accessibilityLabel == label }, "\(label) 없음").accessibilityFrame
+        let start = window.convert(CGPoint(x: frame.minX, y: frame.midY), from: window.screen.coordinateSpace)
+        let drag = try #require(memory.dragEraser)
+        for sweep in 0..<sweeps {
+            for step in 0...5 { drag(CGPoint(x: start.x + 12 + CGFloat(sweep.isMultiple(of: 2) ? step : 5 - step) * 7, y: start.y)) }
+            try await Task.sleep(for: .milliseconds(16))
+        }
+    }
+
+    private func lift() async throws {
+        let drag = try #require(memory.dragEraser)
+        drag(nil)
+        try await settle()
+    }
+
+    @Test("지우개: 그은 요리는 선만 지우고(오래 문질러도 안 지워져요), 손을 떼고 다시 문지르면 삭제 — 저마다 실행취소", arguments: [MealPlanScreen.planner, .list])
+    func eraserRestoresDone(screen: MealPlanScreen) async throws {
+        defer { close() }
+        for (index, name) in ["김밥나라", "카레라이스", "잡채볶음"].enumerated() {
+            _ = try store.add(name: name, weekday: 5, at: .now.addingTimeInterval(Double(index)))
+        }
+        let dish = try #require(store.entries(inWeekOf: .now).first { $0.name == "카레라이스" })
+        try store.setDone(dish, true, at: .now.addingTimeInterval(-500))
+        memory.screen = screen
+        try await open()
+        let before = rows(), doneAt = dish.doneAt
+        let plain = screen == .planner ? "카레라이스" : "카레라이스, 금요일", done = plain + ", 다 만들었어요"
+        try await rub(done, sweeps: 60)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(rows() == before) // 손을 떼기 전엔 데이터는 그대로
+        try await lift()
+        #expect(rows() == before.map { $0.hasPrefix("카레라이스") ? "카레라이스 5 \(dish.order) false -1" : $0 })
+        #expect(isShown(plain) && !isShown(done))
+        #expect(isShown("안 만든 상태로 되돌렸어요."))
+        try await press("실행취소")
+        #expect(rows() == before && dish.doneAt == doneAt && isShown(done))
+
+        try await rub(done)
+        try await lift()
+        #expect(!dish.isDone)
+        let restored = rows()
+        try await rub(plain) // 새 끌기
+        try await lift()
+        #expect(!isShown(plain) && rows().count == 2)
+        #expect(isShown("요리를 삭제했어요."))
+        try await press("실행취소")
+        #expect(rows() == restored && isShown(plain))
+    }
+
+    @Test("지우개: 한 번에 섞어 문지르면 요리마다 상태대로, 실행취소 하나로 모두", arguments: [MealPlanScreen.planner, .list])
+    func eraserMixed(screen: MealPlanScreen) async throws {
+        defer { close() }
+        for (index, name) in ["김밥나라", "카레라이스", "잡채볶음"].enumerated() {
+            _ = try store.add(name: name, weekday: 5, at: .now.addingTimeInterval(Double(index)))
+        }
+        try store.setDone(#require(store.entries(inWeekOf: .now).first { $0.name == "카레라이스" }), true)
+        memory.screen = screen
+        try await open()
+        let before = rows(), day = screen == .planner ? "" : ", 금요일"
+        for label in ["김밥나라" + day, "카레라이스" + day + ", 다 만들었어요", "잡채볶음" + day] { try await rub(label) }
+        try await lift()
+        #expect(rows().count == 1 && rows().first?.hasPrefix("카레라이스 5") == true && isShown("카레라이스" + day))
+        #expect(isShown("요리 2개를 삭제하고 1개를 되돌렸어요."))
+        try await press("실행취소")
+        #expect(rows() == before)
     }
 
     // MARK: 꾹 누르기 메뉴

@@ -249,6 +249,9 @@ struct MealPlanStoreTests {
     func eraseToastCopy() throws {
         #expect(MealPlanView.erasedMessage(count: 1) == "요리를 삭제했어요.")
         #expect(CountText.visible(MealPlanView.erasedMessage(count: 2)) == "요리 2개를 삭제했어요.")
+        #expect(MealPlanView.erasedMessage(deleted: 0, restored: 1) == "안 만든 상태로 되돌렸어요.")
+        #expect(CountText.visible(MealPlanView.erasedMessage(deleted: 0, restored: 3)) == "요리 3개를 안 만든 상태로 되돌렸어요.")
+        #expect(CountText.visible(MealPlanView.erasedMessage(deleted: 2, restored: 1)) == "요리 2개를 삭제하고 1개를 되돌렸어요.")
         let one = MealToast(erasing: [.deleted(try store.delete(try store.add(name: "a", at: now)))])
         let single = MealToast(undoing: one.undo)
         #expect(one.message == single.message)

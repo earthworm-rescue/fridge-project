@@ -185,8 +185,8 @@ struct MealPlannerView: View {
                      inset: CGFloat = DSSpacing.s2, ink: Color = DSColor.Text.primary) -> some View {
         let id = entry.id
         return MealPinnedFrames(box: frames.box(for: entry.weekday)) { box in
-            MealErasableRow(slot: eraseBoard.slot(id)) { erasure in
-                MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil, linePitch: pitch,
+            MealErasableRow(slot: eraseBoard.slot(id), isDone: entry.isDone) { erasure, isStruck in
+                MealRow(entry.name, strikeSeed: isStruck ? (entry.strokeSeed ?? 0) : nil, linePitch: pitch,
                         onNameFrame: { box.frames[id] = $0 }, onLineFrame: { box.setLine($0, for: id) },
                         erasure: erasure, style: style, ink: ink)
             }
@@ -236,7 +236,7 @@ struct MealRowActions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .accessibilityAction(named: "요일 바꾸기") { onChangeDay(entry) }
-            .accessibilityAction(named: entry.isDone ? "안 만든 걸로" : "완료") { onToggleDone(entry) }
+            .accessibilityAction(named: entry.isDone ? MealPlanView.restoreActionName : "완료") { onToggleDone(entry) }
             .accessibilityAction(named: "삭제") { onDelete(entry) }
     }
 }

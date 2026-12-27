@@ -23,6 +23,10 @@ final class MealPlanMemory {
     /// `요일 미정` 종이를 펼쳐 뒀는지 (처음엔 접힘). 스크롤 자리가 맞으려면 같이 기억해야 해요.
     var isUnsetExpanded = false
     private(set) var weekKey: String?
+    #if DEBUG
+    /// 테스트용: 지우개를 이 화면 자리로 끌어요 (`nil` = 손을 뗌).
+    var dragEraser: ((CGPoint?) -> Void)?
+    #endif
 
     /// 이 주의 장을 열어요. 기억한 주와 다르면 스크롤 · 펼침은 처음으로.
     func open(weekKey: String) {
