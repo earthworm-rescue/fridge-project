@@ -400,7 +400,7 @@ struct MealPeelHandle: UIViewRepresentable {
         view.isUserInteractionEnabled = isEnabled || view.isDragging
     }
 
-    final class HandleView: UIView, UIGestureRecognizerDelegate {
+    final class HandleView: UIView, UIGestureRecognizerDelegate, LongPressExcluded {
         var onEvent: (Event) -> Void = { _ in }
         private(set) var isDragging = false
         private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(panned))
