@@ -29,7 +29,7 @@ import SwiftData
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
 /// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
 /// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
-/// - `-mealSeed <list|lastWeek|full|fullDone|blanks|long|planner|unsetWrap|unsetLong|wrap>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
+/// - `-mealSeed <list|lastWeek|full|fullDone|blanks|long|planner|plannerEmptyTue|plannerMix|plannerEmpty|unsetWrap|unsetLong|wrap>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
 ///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 99줄(`maxDishesPerWeek`), `fullDone` = 99줄 중 앞 88줄은 그은 줄(카운터 두 자리 수 확인용), `blanks` = 요리 90개 + 사이사이 빈 줄 7개(99개 상한 확인용), `long` = 30자 이름 한 줄,
 ///   `planner` = 플래너 시안(Figma `1864:38057`)과 같은 한 주 (화요일은 빈 날, 목요일 첫 요리는 그은 줄 — 시안엔 없지만 선 확인용, 요일 미정 3개는 `1870:38571`),
 ///   `unsetWrap` = 요일 미정 종이 확인 (긴 이름 · 그은 긴 이름 · 보통 이름 2개, 요일은 모두 빔),
@@ -132,21 +132,37 @@ enum DebugLaunchOptions {
         ("매콤달콤한양념치킨과바삭한감자튀김그리고", 3, false),
     ]
 
-    /// `-mealSeed planner` — Figma 플래너 시안의 요리 (요일 순, 맨 뒤는 요일 미정).
+    /// `-mealSeed planner` — Figma 플래너 시안(펼친 화면 1881:44269)의 요리 (요일 순, 맨 뒤는 요일 미정).
+    /// `-mealSeed plannerEmptyTue` — 접힌 화면(1880:40561)처럼 화요일만 비어요.
     static let samplePlannerRows: [(name: String, weekday: Int?, done: Bool)] = [
         ("치킨샌드위치", 1, false), ("제육덮밥", 1, false),
+        ("치킨샌드위치", 2, false), ("제육덮밥", 2, false),
         ("김치치즈밥", 3, false), ("고사리나물", 3, false), ("된장찌개", 3, false), ("계란말이", 3, false), ("미역국", 3, false),
-        ("닭갈비", 4, true), ("오이냉국", 4, false),
-        ("카레라이스", 5, false),
-        ("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", 6, false), ("감자조림", 6, false),
-        ("잡채", 7, false), ("떡볶이", 7, false), ("토마토 파스타", 7, false),
+        ("치킨샌드위치", 4, false), ("제육덮밥", 4, false),
+        ("카레라이스", 5, false), ("카레라이스", 5, false),
+        ("김치치즈밥", 6, false), ("고사리나물", 6, false), ("된장찌개", 6, false), ("계란말이", 6, false), ("미역국", 6, false),
+        ("치킨샌드위치", 7, false), ("제육덮밥", 7, false),
         ("김치볶음밥", nil, false), ("된장찌개", nil, false), ("감자전", nil, false),
     ]
 
+    /// `-mealSeed plannerMix` — 시안에 없는 모습: 다 만든 줄 · 줄바꿈 · 긴 종이 · 화요일 긴 이름.
+    static let samplePlannerMixRows: [(name: String, weekday: Int?, done: Bool)] = [
+        ("치킨샌드위치", 1, true), ("제육덮밥", 1, false), ("고사리나물", 1, false), ("된장찌개", 1, false), ("미역국", 1, false),
+        ("소불고기 버섯 전골과 부드러운 계란찜", 2, false),
+        ("닭갈비", 4, true),
+        ("카레라이스", 5, false), ("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", 5, false), ("잡채", 5, false), ("떡볶이", 5, false), ("감자조림", 5, false),
+        ("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", 6, true), ("감자조림", 6, false),
+        ("잡채", 7, true), ("떡볶이", 7, false), ("토마토 파스타", 7, true),
+        ("김치볶음밥", nil, false), ("된장찌개", nil, true),
+    ]
+
+    /// `-mealSeed plannerEmpty` — 월요일에만 요리가 있고 나머지는 모두 빈 요일.
+    static let samplePlannerEmptyRows: [(name: String, weekday: Int?, done: Bool)] = [("제육덮밥", 1, false)]
+
     /// `-mealSeed unsetWrap` — 요일 미정 종이의 줄바꿈 · 그은 줄.
     static let sampleUnsetWrapRows: [(name: String, weekday: Int?, done: Bool)] = [
-        ("소불고기 버섯 전골과 부드러운 계란찜 한 상 차림", nil, false), ("김치볶음밥", nil, false),
-        ("할머니가 알려 주신 김치찌개와 계란말이 정식", nil, true), ("감자전", nil, false),
+        ("할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식", nil, false), ("김치볶음밥", nil, false),
+        ("아주 매콤하고 달콤한 양념치킨과 바삭한 감자튀김", nil, true), ("감자전", nil, false),
     ]
 
     /// `-mealSeed unsetLong` — 화면보다 긴 요일 미정 종이 (30개, 5개마다 두 줄 이름).
@@ -200,8 +216,15 @@ enum DebugLaunchOptions {
             }
         case "long":
             _ = try? store.add(name: "할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식", weekday: 7, at: now)
-        case "planner", "unsetWrap", "unsetLong":
-            let rows = seed == "planner" ? samplePlannerRows : seed == "unsetLong" ? sampleUnsetLongRows : sampleUnsetWrapRows
+        case "planner", "plannerEmptyTue", "plannerMix", "plannerEmpty", "unsetWrap", "unsetLong":
+            let rows = switch seed {
+            case "planner": samplePlannerRows
+            case "plannerEmptyTue": samplePlannerRows.filter { $0.weekday != 2 }
+            case "plannerMix": samplePlannerMixRows
+            case "plannerEmpty": samplePlannerEmptyRows
+            case "unsetLong": sampleUnsetLongRows
+            default: sampleUnsetWrapRows
+            }
             for (index, row) in rows.enumerated() {
                 let entry = try? store.add(name: row.name, weekday: row.weekday, at: now.addingTimeInterval(Double(index)))
                 if row.done, let entry { try? store.setDone(entry, true) }

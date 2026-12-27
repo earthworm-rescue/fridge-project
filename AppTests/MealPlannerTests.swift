@@ -4,6 +4,7 @@ import SwiftUI
 import UIKit
 import SwiftData
 import Testing
+import DesignSystem
 @testable import Fridge
 
 /// 식단표 플래너 · 귀퉁이 종이 (명세 "요일별 화면 = 포스트잇 판" · "귀퉁이 종이 탭으로 구체화").
@@ -39,6 +40,58 @@ struct MealPlannerTests {
         #expect(MealPlannerView.dayHeight(lineCounts: [2, 1]) == 226)
         #expect(MealPlannerView.dayHeight(lineCounts: [1, 1, 1, 2]) == 270)
         #expect(MealPlannerView.dayHeight(lineCounts: [3]) == 270)
+    }
+
+    // MARK: 종이 무늬 · 낙서 (Figma `Section 1` 1882:50845)
+
+    @Test("요일마다 색이 달라요 · 토 · 일만 흰 글자 · 머리 줄과 여백선은 금요일만 없어요")
+    func dayStyles() {
+        let styles = (1...7).map(MealDayStyle.weekday)
+        #expect(Set(styles.map(\.paper)).count == 7)
+        #expect(Set(styles.map(\.fold)).count == 7)
+        #expect(styles.map { $0.ink == DSColor.Text.inverse } == [false, false, false, false, false, true, true])
+        #expect(styles.map(\.pattern) == [.ruled, .plain, .grid, .ruled, .staff, .dots, .ruled])
+        #expect(styles.map { $0.headerLine == nil } == [false, false, false, false, true, false, false])
+        #expect(styles.map { $0.margin == nil } == [false, false, false, false, true, false, false])
+        // 시안의 빈 화요일만 동그라미가 한 단계 옅어요.
+        #expect(styles.compactMap(\.emptyCircle) == [DSColor.Primitive.yellow400])
+    }
+
+    @Test("금요일 오선: 시안 세 묶음 그대로, 네 번째부터 요리 줄처럼 44씩 · 종이가 꽉 차면 남는 묶음 없음")
+    func staffGrows() {
+        #expect(MealDayStaff.tops(height: 182) == [55, 101, 147])
+        #expect(MealDayStaff.tops(height: 270) == [55, 101, 147, 191, 235])
+        for height in [CGFloat(182), 226, 270, 314] {
+            #expect((MealDayStaff.tops(height: height).last ?? 0) + 28 < height + 0.01)
+        }
+    }
+
+    @Test("화요일 낙서: 빈 줄이 있을 때만 · 이름과 겹치는 낙서만 하나씩 숨겨요")
+    func doodles() {
+        func show(_ widths: [CGFloat], height: CGFloat = 182, weekday: Int = 2) -> [Bool] {
+            let result = MealDayDoodles.visible(weekday: weekday, lineWidths: widths, paperHeight: height)
+            return [result.showsSmiley, result.showsMessage]
+        }
+        #expect(show([90, 60]) == [true, true]) // 시안
+        #expect(show([90, 60], weekday: 3) == [false, false])
+        #expect(show([]) == [false, false]) // 빈 요일
+        #expect(show([90, 60, 70]) == [false, false]) // 꽉 참
+        #expect(show([90, 60, 70, 80], height: 226) == [false, false])
+        #expect(show([226]) == [true, true]) // 얼굴(x 262) 바로 앞까지
+        #expect(show([227]) == [false, true]) // 첫 줄이 얼굴까지 닿음
+        #expect(show([90, 240]) == [false, true])
+        #expect(show([270, 60, 90], height: 226) == [false, true]) // 줄바꿈된 이름 + 하나
+        // 글자는 늘 맨 아랫줄 칸.
+        #expect(MealDayDoodles.message(paperHeight: 182).minY == 139)
+        #expect(MealDayDoodles.message(paperHeight: 226).minY == 183)
+    }
+
+    @Test("요일 미정 줄 간격: 세 줄까지 시안 40, 네 줄부터 점선과 같은 44")
+    func unsetPitch() {
+        #expect(MealUnsetPaper.linePitch(lineCounts: [1, 1, 1]) == 40)
+        #expect(MealUnsetPaper.linePitch(lineCounts: [2, 1]) == 40)
+        #expect(MealUnsetPaper.linePitch(lineCounts: [1, 1, 1, 1]) == 44)
+        #expect(MealUnsetPaper.linePitch(lineCounts: [2, 1, 1]) == 44)
     }
 
     // MARK: 요일 묶기
@@ -110,7 +163,7 @@ struct MealPlannerTests {
     @Test("긴 요일 미정 목록: 가려진 한 줄 · 두 줄 이름만 요일 고르기 바로 위로 올라와요")
     func scrollsCoveredRowAbovePicker() async throws {
         let entries = try (1...30).map {
-            try store.add(name: $0 == 15 ? "소불고기 버섯 전골과 부드러운 계란찜 한 상 차림" : "요리 \($0)", at: now)
+            try store.add(name: $0 == 15 ? "할머니가 알려 주신 아주 특별한 김치찌개와 계란말이 정식" : "요리 \($0)", at: now)
         }
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -132,12 +185,12 @@ struct MealPlannerTests {
             try await Task.sleep(for: .milliseconds(900))
             return scroll.contentOffset.y - before
         }
-        // 줄 칸 아래 끝 = 종이 위 8 + 머리 50 + 1 + 줄마다 44. 요일 고르기 위 끝 = 756 − 148 = 608.
+        // 줄 칸 아래 끝 = 종이 위 8 + 첫 줄 위 끝 57 − 8 + 줄마다 44. 요일 고르기 위 끝 = 756 − 148 = 608.
         #expect(try await offsets(selecting: 3) == 0)
         let one = try await offsets(selecting: 13) // 요리 14
-        #expect(abs(one - (CGFloat(59 + 14 * 44) - 608)) < 1, "요리 14: \(one)")
+        #expect(abs(one - (CGFloat(57 + 14 * 44) - 608)) < 1, "요리 14: \(one)")
         let two = try await offsets(selecting: 14) // 두 줄 이름
-        #expect(abs(two - (CGFloat(59 + 16 * 44) - 608)) < 1, "두 줄 이름: \(two)")
+        #expect(abs(two - (CGFloat(57 + 16 * 44) - 608)) < 1, "두 줄 이름: \(two)")
     }
 
     private static func scrollView(in view: UIView) -> UIScrollView? {
@@ -207,7 +260,7 @@ struct MealPlannerTests {
         #expect(MealSwitchPaper.hitSize == CGSize(width: 80, height: 152))
         #expect(MealSwitchPaper.accessibilityLabel(from: .list) == "플래너로 바꾸기")
         #expect(MealSwitchPaper.accessibilityLabel(from: .planner) == "리스트로 바꾸기")
-        #expect(MealPlannerView.Layout.bottom > MealSwitchPaper.hitSize.height)
+        #expect(MealPlannerView.Layout.bottom == 140)
     }
 
     @Test("전환: 귀퉁이 앞 종이 자리에서 화면 영역 전체로 · 손 움직임 줄이기면 바로")

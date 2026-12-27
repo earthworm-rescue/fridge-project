@@ -60,14 +60,18 @@ struct MealPlannerView: View {
         /// 종이 사이 8 · 맨 위 8 · 양옆 24.
         static let spacing: CGFloat = DSSpacing.s2
         static let side: CGFloat = DSSpacing.s6
-        /// 마지막 종이 아래 끝 ~ 화면 아래 끝: 귀퉁이 종이(152) 위 8 — 탭 바(92)보다도 위예요. (임시)
-        @MainActor static let bottom: CGFloat = MealSwitchPaper.hitSize.height + spacing
+        /// 마지막 종이 아래 끝 ~ 화면 아래 끝 (Figma 1880:40561 · 1881:44269 둘 다 140).
+        static let bottom: CGFloat = 140
         /// 빈 요일 50, 요리가 있는 날은 적어도 182.
         static let emptyHeight: CGFloat = 50
         static let minHeight: CGFloat = 182
         /// 요일 머리 50 (그 아래 끝부터 공책 줄) · 줄 간격 44.
         static let headerHeight: CGFloat = 50
         static let lineSpacing: CGFloat = NotebookPaper.Notebook.lineSpacing
+        /// 요리 줄: 첫 줄 위 끝 y 59, x 36, 높이 28.
+        static let rowX: CGFloat = DSSpacing.s6 + DSSpacing.s3
+        static let rowY: CGFloat = 59
+        static let rowHeight: CGFloat = 28
     }
 
     /// 종이 높이 (순수 계산). `lineCounts`: 요리마다 이름 줄 수.
@@ -136,44 +140,26 @@ struct MealPlannerView: View {
     }
 }
 
-/// 요일 종이 색 — Figma 시안 값 그대로예요.
-/// 명세 규칙(접힌 모서리 X/300, 줄 · 동그라미 X/400)과 다른 곳: 월요일(모서리 gray/200, 줄 · 동그라미 cyan/200) · 금요일(줄 · 동그라미 rose/300).
-/// 빨간 여백선은 시안처럼 월 · 수 · 금 · 일에만 있어요.
-struct MealDayPalette {
-    let paper: Color
-    let fold: Color
-    let line: Color
-    let margin: Color?
-
-    static func weekday(_ weekday: Int) -> MealDayPalette {
-        typealias P = DSColor.Primitive
-        return switch weekday {
-        case 1: MealDayPalette(paper: P.gray100, fold: P.gray200, line: P.cyan200, margin: P.red400)
-        case 2: MealDayPalette(paper: P.yellow200, fold: P.yellow300, line: P.yellow400, margin: nil)
-        case 3: MealDayPalette(paper: P.blue200, fold: P.blue300, line: P.blue400, margin: P.rose400)
-        case 4: MealDayPalette(paper: P.orange200, fold: P.orange300, line: P.orange400, margin: nil)
-        case 5: MealDayPalette(paper: P.rose200, fold: P.rose300, line: P.rose300, margin: P.orange500)
-        case 6: MealDayPalette(paper: P.cyan200, fold: P.cyan300, line: P.cyan400, margin: nil)
-        default: MealDayPalette(paper: P.lime200, fold: P.lime300, line: P.lime400, margin: P.orange500)
-        }
-    }
-}
-
 /// 요일 종이 한 장 (Figma `Day`).
 struct MealDayPaper: View {
     let day: MealPlannerDay
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private var palette: MealDayPalette { .weekday(day.weekday) }
+    private var style: MealDayStyle { .weekday(day.weekday) }
     private var isEmpty: Bool { day.entries.isEmpty }
 
     static let weekdayNames = ["월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"]
     static let emptyMessage = "요리가 없어요."
 
-    private var height: CGFloat {
-        MealPlannerView.dayHeight(lineCounts: day.entries.map {
-            MealNameLines.lines($0.name, dynamicTypeSize: dynamicTypeSize).count
-        })
+    private var lines: [[String]] { day.entries.map { MealNameLines.lines($0.name, dynamicTypeSize: dynamicTypeSize) } }
+
+    private var height: CGFloat { MealPlannerView.dayHeight(lineCounts: lines.map(\.count)) }
+
+    private var doodles: MealDayDoodles {
+        guard day.weekday == 2 else { return MealDayDoodles() }
+        return .visible(weekday: day.weekday,
+                        lineWidths: lines.joined().map { MealNameLines.width($0, dynamicTypeSize: dynamicTypeSize) },
+                        paperHeight: height)
     }
 
     var body: some View {
@@ -183,7 +169,7 @@ struct MealDayPaper: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: height, alignment: .top)
-        .background { paper }
+        .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, doodles: doodles) }
         .accessibilityElement(children: .contain)
     }
 
@@ -196,25 +182,25 @@ struct MealDayPaper: View {
                 .dsFont(DSFont.body)
                 .fixedSize()
                 .frame(width: 30, height: 30)
-                .overlay { Circle().strokeBorder(palette.line, lineWidth: DSBorderWidth.s1) }
+                .overlay { Circle().strokeBorder(isEmpty ? style.emptyCircle ?? style.circle : style.circle, lineWidth: DSBorderWidth.s1) }
                 .padding(.trailing, DSSpacing.s2)
             Text(Self.weekdayNames[day.weekday - 1])
                 .dsFont(DSFont.body)
             if isEmpty {
                 Text(Self.emptyMessage)
                     .dsFont(DSFont.body)
-                    .foregroundStyle(DSColor.Text.placeholder)
+                    .foregroundStyle(style.emptyText)
                     .padding(.leading, DSSpacing.s4)
                 Spacer(minLength: 0)
                 // 누르면 무엇을 할지 아직 안 정해져서 그림만 둬요.
                 DSIcon.plus.view(side: DSSize.s6)
-                    .foregroundStyle(DSColor.Icon.primary)
+                    .foregroundStyle(style.emptyIcon)
                     .padding(.trailing, DSSpacing.s4)
                     // Figma y 13 (날짜 동그라미 가운데보다 2 위).
                     .offset(y: -DSSpacing.s0_5)
             }
         }
-        .foregroundStyle(DSColor.Text.primary)
+        .foregroundStyle(style.ink)
         .padding(.leading, DSSpacing.s6)
         .padding(.top, DSSpacing.s3)
         .frame(height: MealPlannerView.Layout.headerHeight, alignment: .top)
@@ -228,7 +214,7 @@ struct MealDayPaper: View {
         VStack(alignment: .leading, spacing: DSSpacing.s4) {
             ForEach(day.entries) { entry in
                 MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
-                        linePitch: MealPlannerView.Layout.lineSpacing)
+                        linePitch: MealPlannerView.Layout.lineSpacing, ink: style.ink)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
             }
@@ -238,50 +224,9 @@ struct MealDayPaper: View {
         .padding(.trailing, DSSpacing.s3)
     }
 
-    @ViewBuilder
-    private var paper: some View {
-        if isEmpty {
-            RoundedRectangle(cornerRadius: DSRadius.s3).fill(palette.paper)
-        } else {
-            MealFoldedPaper(color: palette.paper, fold: palette.fold)
-                .overlay {
-                    Canvas { context, size in Self.drawLines(in: &context, size: size, palette: palette) }
-                        .accessibilityHidden(true)
-                }
-                .clipShape(MealFoldedPaperShape(fold: MealFoldedPaper.foldSize))
-        }
-    }
-
-    /// 첫 줄 2pt 실선(y 50–52), 그 아래 44마다 1pt 점선, 여백선 x 24 (1pt, y 52부터).
-    private static func drawLines(in context: inout GraphicsContext, size: CGSize, palette: MealDayPalette) {
-        let first = MealPlannerView.Layout.headerHeight + DSBorderWidth.s2 / 2
-        context.stroke(hLine(first, width: size.width), with: .color(palette.line), lineWidth: DSBorderWidth.s2)
-        // Figma 점선 2 · 2: 양 끝이 반 칸이 되게 폭에 맞춰 조금 줄여요 (354pt → 1.989).
-        let dash = dashLength(width: size.width)
-        var y = first + MealPlannerView.Layout.lineSpacing
-        while y < size.height {
-            context.stroke(hLine(y, width: size.width), with: .color(palette.line),
-                           style: StrokeStyle(lineWidth: DSBorderWidth.s1, dash: [dash, dash], dashPhase: dash / 2))
-            y += MealPlannerView.Layout.lineSpacing
-        }
-        if let margin = palette.margin {
-            var path = Path()
-            path.move(to: CGPoint(x: DSSpacing.s6, y: first + DSBorderWidth.s2 / 2))
-            path.addLine(to: CGPoint(x: DSSpacing.s6, y: size.height))
-            context.stroke(path, with: .color(margin), lineWidth: DSBorderWidth.s1)
-        }
-    }
-
     /// `unit`: Figma 점선 칸 (요일 종이 2, 요일 미정 종이 4).
     static func dashLength(width: CGFloat, unit: CGFloat = DSSpacing.s0_5) -> CGFloat {
         let pair = unit * 2
         return width / max((width / pair).rounded(), 1) / 2
-    }
-
-    private static func hLine(_ y: CGFloat, width: CGFloat) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 0, y: y))
-        path.addLine(to: CGPoint(x: width, y: y))
-        return path
     }
 }

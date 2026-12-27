@@ -36,6 +36,31 @@ struct MealRowWrapTests {
             .sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude)).height
     }
 
+    @Test("16/20 이름(요일 미정 종이): 줄 나누기 · 폭이 그 글꼴 기준이고, 줄 칸 높이는 28 그대로")
+    func smallerNameStyle() {
+        for name in Self.names {
+            let lines = MealNameLines.lines(name, style: DSFont.body)
+            #expect(lines.count <= MealNameLines.lines(name).count)
+            for line in lines {
+                let text = UIHostingController(rootView: Text(line).dsFont(DSFont.body).lineLimit(1).fixedSize())
+                    .sizeThatFits(in: CGSize(width: 2000, height: 100)).width
+                #expect(abs(MealNameLines.width(line, style: DSFont.body) - text) < 2, "\(line)")
+            }
+            #expect(height(MealRow(name, linePitch: 40, style: DSFont.body)) == CGFloat(lines.count - 1) * 40 + 28)
+        }
+    }
+
+    @Test("이름 색을 바꾸면 긋기 선도 같은 색 (어두운 요일 종이의 흰 선)")
+    func strikeFollowsInk() {
+        func hasDark(_ ink: Color) -> Bool {
+            let row = MealRow("김치치즈밥", strikeSeed: 0, ink: ink).frame(width: 346).background(DSColor.Primitive.blue600)
+            guard let data = pixels(row, .large) else { return true }
+            return stride(from: 0, to: data.count, by: 4).contains { data[$0] < 40 && data[$0 + 1] < 40 && data[$0 + 2] < 40 }
+        }
+        #expect(hasDark(DSColor.Text.primary))
+        #expect(!hasDark(DSColor.Text.inverse))
+    }
+
     @Test("줄 나누기는 SwiftUI Text가 280 폭에서 줄을 바꾸는 자리와 같아요 (그림이 픽셀까지 같음)",
           arguments: [DynamicTypeSize.large, .xLarge])
     func linesMatchSwiftUIWrapping(size: DynamicTypeSize) throws {

@@ -26,6 +26,8 @@ public struct MealRow<TagContent: View>: View {
     let onLineFrame: ((MealRowLineFrame) -> Void)?
     let linePitch: CGFloat?
     let erasure: MealRowErasure?
+    let style: DSTextStyle
+    let ink: Color
     let tag: TagContent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -35,20 +37,25 @@ public struct MealRow<TagContent: View>: View {
     ///   - onLineFrame: 글자 줄마다 화면(`.global`)에서 차지하는 자리 (줄마다 따로 판정할 때).
     ///   - linePitch: 줄 위 끝 사이 간격. `nil`이면 줄 높이(28). 공책 화면은 공책 줄 간격 44.
     ///   - erasure: 지우개가 지나간 자리 — 이름 글자 · 긋기 선을 그 길만큼 지워 보여요 (태그는 그대로).
+    ///   - style: 이름 글꼴. 줄 칸 높이는 글꼴과 상관없이 28이고, 글자는 그 가운데에 와요 (요일 미정 종이는 16/20).
+    ///   - ink: 이름 글자 · 긋기 선 색 (어두운 요일 종이는 흰색).
     public init(_ name: String, strikeSeed: Int? = nil, linePitch: CGFloat? = nil,
                 onNameFrame: ((CGRect) -> Void)? = nil, onLineFrame: ((MealRowLineFrame) -> Void)? = nil,
-                erasure: MealRowErasure? = nil, @ViewBuilder tag: () -> TagContent) {
+                erasure: MealRowErasure? = nil, style: DSTextStyle = DSFont.bodyLarge, ink: Color = DSColor.Text.primary,
+                @ViewBuilder tag: () -> TagContent) {
         self.name = name
         self.strikeSeed = strikeSeed
         self.linePitch = linePitch
         self.onNameFrame = onNameFrame
         self.onLineFrame = onLineFrame
         self.erasure = erasure
+        self.style = style
+        self.ink = ink
         self.tag = tag()
     }
 
     public var body: some View {
-        let lines = MealNameLines.lines(name, dynamicTypeSize: dynamicTypeSize)
+        let lines = MealNameLines.lines(name, style: style, dynamicTypeSize: dynamicTypeSize)
         // 줄 칸은 글자 크기와 상관없이 Figma 줄 높이 28 그대로 (전처럼 — 공책 줄 간격 44를 지키려고, QA 2026-12-22 xLarge 밀림).
         // 큰 글자는 28 칸 가운데에서 위아래로 조금 넘쳐 그려져요.
         let lineHeight = Self.height
@@ -62,7 +69,7 @@ public struct MealRow<TagContent: View>: View {
                         }
                         .overlay(alignment: .topLeading) {
                             if let strikeSeed {
-                                HandDrawnStroke(.strike(seed: strikeSeed))
+                                HandDrawnStroke(.strike(seed: strikeSeed), color: ink)
                                     .padding(.top, Self.strikeTop)
                                     .transition(.opacity)
                             }
@@ -85,8 +92,8 @@ public struct MealRow<TagContent: View>: View {
 
     private func lineText(_ line: String) -> some View {
         Text(line)
-            .dsFont(DSFont.bodyLarge)
-            .foregroundStyle(DSColor.Text.primary)
+            .dsFont(style)
+            .foregroundStyle(ink)
             .lineLimit(1)
             .fixedSize()
             .frame(height: Self.height)
@@ -100,15 +107,22 @@ public enum MealNameLines {
     /// Figma `Name` 최대 너비 280 (결정 2026-12-22).
     public static let maxWidth: CGFloat = 280
 
+    /// 이름 줄 하나의 글자 폭 (화면 글자와 같은 글꼴).
+    public static func width(_ line: String, style: DSTextStyle = DSFont.bodyLarge,
+                             dynamicTypeSize: DynamicTypeSize = .large) -> CGFloat {
+        guard let font = font(style, for: dynamicTypeSize) else { return maxWidth }
+        return (line as NSString).size(withAttributes: [.font: font, .kern: style.tracking]).width
+    }
+
     /// 줄들 (줄 끝 띄어쓰기는 뺌). 빈 이름은 빈 줄 하나.
-    public static func lines(_ name: String, dynamicTypeSize: DynamicTypeSize = .large,
+    public static func lines(_ name: String, style: DSTextStyle = DSFont.bodyLarge, dynamicTypeSize: DynamicTypeSize = .large,
                              width: CGFloat = maxWidth) -> [String] {
-        guard !name.isEmpty, let font = font(for: dynamicTypeSize) else { return [name] }
+        guard !name.isEmpty, let font = font(style, for: dynamicTypeSize) else { return [name] }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byWordWrapping
         paragraph.lineBreakStrategy = .standard
         let storage = NSTextStorage(string: name, attributes: [
-            .font: font, .paragraphStyle: paragraph, .kern: DSFont.bodyLarge.tracking,
+            .font: font, .paragraphStyle: paragraph, .kern: style.tracking,
         ])
         let layout = NSLayoutManager()
         storage.addLayoutManager(layout)
@@ -124,9 +138,8 @@ public enum MealNameLines {
         return lines.isEmpty ? [name] : lines
     }
 
-    /// `Round/Body Large` 글꼴을 글자 크기 설정에 맞춰 키운 것 (`.custom(_:size:relativeTo:)`과 같은 비율).
-    static func font(for dynamicTypeSize: DynamicTypeSize) -> UIFont? {
-        let style = DSFont.bodyLarge
+    /// 이름 글꼴(기본 `Round/Body Large`)을 글자 크기 설정에 맞춰 키운 것 (`.custom(_:size:relativeTo:)`과 같은 비율).
+    static func font(_ style: DSTextStyle = DSFont.bodyLarge, for dynamicTypeSize: DynamicTypeSize) -> UIFont? {
         guard let base = style.uiFont else { return nil }
         guard dynamicTypeSize != .large else { return base }
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
@@ -206,9 +219,10 @@ struct MealRowLayout: Layout {
 public extension MealRow where TagContent == EmptyView {
     /// 태그 없는 줄 (`Show tag` 끔).
     init(_ name: String, strikeSeed: Int? = nil, linePitch: CGFloat? = nil, onNameFrame: ((CGRect) -> Void)? = nil,
-         onLineFrame: ((MealRowLineFrame) -> Void)? = nil, erasure: MealRowErasure? = nil) {
+         onLineFrame: ((MealRowLineFrame) -> Void)? = nil, erasure: MealRowErasure? = nil,
+         style: DSTextStyle = DSFont.bodyLarge, ink: Color = DSColor.Text.primary) {
         self.init(name, strikeSeed: strikeSeed, linePitch: linePitch, onNameFrame: onNameFrame, onLineFrame: onLineFrame,
-                  erasure: erasure) { EmptyView() }
+                  erasure: erasure, style: style, ink: ink) { EmptyView() }
     }
 }
 

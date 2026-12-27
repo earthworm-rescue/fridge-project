@@ -1,7 +1,7 @@
 import SwiftUI
 import DesignSystem
 
-/// 요일 미정 종이 — 요일을 안 정한 요리를 월요일 종이 위에 모아요 (Figma `Undecided` 접힘 1870:38955 · 펼침 1870:39422).
+/// 요일 미정 종이 — 요일을 안 정한 요리를 월요일 종이 위에 모아요 (Figma `Undecided` 접힘 1880:40664 · 펼친 화면 1881:44269).
 /// 점선 테두리의 흰 종이. 머리를 누르면 접고 펴고, 요리 이름을 누르면 요일을 골라요. 요리가 없으면 화면이 이 종이를 아예 안 그려요.
 ///
 /// 임시: 처음엔 접힘 · 접고 편 상태는 기억하지 않아요 (플래너를 새로 열거나 종이가 사라지면 다시 접힘).
@@ -36,13 +36,24 @@ struct MealUnsetPaper: View {
         isExpanded ? MealPlannerView.dayHeight(lineCounts: lineCounts) : MealPlannerView.Layout.headerHeight
     }
 
-    private var height: CGFloat {
-        Self.height(isExpanded: isExpanded, lineCounts: entries.map {
-            MealNameLines.lines($0.name, dynamicTypeSize: dynamicTypeSize).count
-        })
+    /// 이름 글꼴 16/20 (Figma 1881:44269 펼친 종이 — 요일 종이의 18/28보다 작아요).
+    static let nameStyle = DSFont.body
+    /// 첫 줄 위 끝 (글자 가운데 y 71).
+    static let rowY: CGFloat = 57
+
+    /// 이름 줄 간격. 시안은 40(글자 줄 24 + 16)이지만 점선은 44마다예요.
+    /// (임시) 세 줄까지는 시안 그대로 40, 네 줄부터는 이름이 점선에 걸려서 점선과 같은 44.
+    static func linePitch(lineCounts: [Int]) -> CGFloat {
+        lineCounts.reduce(0) { $0 + max($1, 1) } <= 3 ? 40 : MealPlannerView.Layout.lineSpacing
     }
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: DSRadius.s3) }
+    private var lineCounts: [Int] {
+        entries.map { MealNameLines.lines($0.name, style: Self.nameStyle, dynamicTypeSize: dynamicTypeSize).count }
+    }
+
+    private var height: CGFloat { Self.height(isExpanded: isExpanded, lineCounts: lineCounts) }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: DSRadius.s3, style: .circular) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -90,14 +101,16 @@ struct MealUnsetPaper: View {
         .accessibilityValue(isExpanded ? "펼쳐짐" : "접힘")
     }
 
-    /// 요리 줄 — 요일 종이와 같은 자리 (첫 줄 y 59, 44 간격, x 36). 줄마다 누르는 높이 44.
+    /// 요리 줄 (x 36). 줄 사이 빈 곳도 반씩 누르는 곳이에요 (줄마다 40 · 44).
     private var list: some View {
-        VStack(alignment: .leading, spacing: DSSpacing.s4) {
+        let pitch = Self.linePitch(lineCounts: lineCounts)
+        let gap = pitch - MealPlannerView.Layout.rowHeight
+        return VStack(alignment: .leading, spacing: gap) {
             ForEach(entries) { entry in
                 Button { onSelect(entry) } label: {
                     MealRow(entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
-                            linePitch: MealPlannerView.Layout.lineSpacing)
-                        .contentShape(Rectangle().inset(by: -DSSpacing.s2))
+                            linePitch: pitch, style: Self.nameStyle)
+                        .contentShape(Rectangle().inset(by: -gap / 2))
                 }
                 .buttonStyle(.plain)
                 .id(entry.id)
@@ -106,15 +119,16 @@ struct MealUnsetPaper: View {
                 .accessibilityHint(entry.isDone ? "다 만든 요리는 고칠 수 없어요" : "두 번 탭하면 요일을 골라요")
             }
         }
-        .padding(.top, DSSpacing.s2 + DSBorderWidth.s1)
-        .padding(.leading, DSSpacing.s6 + DSSpacing.s3)
+        .padding(.top, Self.rowY - MealPlannerView.Layout.headerHeight)
+        .padding(.leading, MealPlannerView.Layout.rowX)
         .padding(.trailing, DSSpacing.s3)
     }
 
     private var paper: some View {
         shape.fill(DSColor.Background.default)
             .overlay {
-                shape.strokeBorder(DSColor.Primitive.gray300,
+                // 시안 두 장의 테두리 색이 달라요: 접힘 `border/default`(gray/200), 펼침 gray/300.
+                shape.strokeBorder(isExpanded ? DSColor.Primitive.gray300 : DSColor.Border.default,
                                    style: StrokeStyle(lineWidth: DSBorderWidth.s1, dash: [DSSpacing.s1, DSSpacing.s1]))
             }
             .overlay {
