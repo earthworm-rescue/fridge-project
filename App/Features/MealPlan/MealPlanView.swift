@@ -267,7 +267,7 @@ struct MealPlanView: View {
                 page(.planner) {
                     MealPlannerView(days: MealPlannerDay.week(of: now, entries: entries),
                                     unset: MealPlannerDay.unset(entries: entries),
-                                    onTapDish: tapPlannerDish,
+                                    onTapDish: { _ in tapPlannerDish() },
                                     onPressDish: { openMenu($0, from: .planner) },
                                     canPress: { canOpenMenu }, liftedID: menus?.liftedID, focus: $focus,
                                     onAddToDay: { openPicker(weekday: $0) },
@@ -362,7 +362,7 @@ struct MealPlanView: View {
         return changes.isEmpty ? nil : MealToast(unassigning: changes)
     }
 
-    /// (임시) 미정으로 옮긴 토스트 문구 — 시안이 없어요.
+    /// 미정으로 옮긴 토스트 문구 — 시안이 없어요.
     static func unassignedMessage(count: Int) -> String {
         (count == 1 ? "요리를" : "요리 \(CountText.count(count, "개를"))") + " 미정으로 옮겼어요."
     }
@@ -387,14 +387,9 @@ struct MealPlanView: View {
         !toolHeld && !peel.isActive && incoming == nil && editing == nil && picker == nil && menus?.isActive != true
     }
 
-    /// 누른 요리를 띄우고 메뉴를 열어요. 다 만든 요리는 안내만 (리스트에서 눌렀을 때와 같은 토스트).
+    /// 누른 요리를 띄우고 메뉴를 열어요. 다 만든 요리도 같아요 (그은 채로 옮겨 가요).
     private func openMenu(_ entry: MealPlanEntry, from kind: MealPlanScreen) {
         guard let menus, canOpenMenu, screen == kind, MealPlanStore.counts(entry) else { return }
-        // 다 만든 요리: 안내만. 실행취소 토스트가 떠 있으면 덮지 않아요.
-        guard !entry.isDone else {
-            if Self.showsHint(MealToast(message: Self.doneLockedMessage, icon: .pencil), over: toast) { showDoneLocked() }
-            return
-        }
         let box = kind == .planner ? plannerFrames.box(for: entry.weekday) : rowFrames
         guard let name = box.frames[entry.id] else { return }
         showsTooltip = false
@@ -405,7 +400,8 @@ struct MealPlanView: View {
             origin: MealDishMenu.liftedOrigin(name: name, on: kind),
             title: "\(entry.name) 메뉴",
             items: MealDishMenu.items(for: entry.weekday) { perform($0, on: id) },
-            preview: AnyView(MealLiftedRow(name: entry.name, weekday: entry.weekday, screen: kind)),
+            preview: AnyView(MealLiftedRow(name: entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
+                                           weekday: entry.weekday, screen: kind)),
             onClose: { _ in returnFocus(to: id) }))
     }
 
@@ -435,11 +431,11 @@ struct MealPlanView: View {
         }
     }
 
-    /// 플래너 요리를 짧게 눌렀어요: 꾹 누르라는 안내 (다 만든 요리는 못 고친다는 안내).
-    private func tapPlannerDish(_ entry: MealPlanEntry) {
+    /// 플래너 요리를 짧게 눌렀어요: 꾹 누르라는 안내 (다 만든 요리도 같아요).
+    private func tapPlannerDish() {
         // 꾹 눌러 메뉴를 연 손가락을 떼는 것은 누르기가 아니에요.
         guard menus?.isActive != true else { return }
-        let hint = MealToast(message: entry.isDone ? Self.doneLockedMessage : Self.pressHint, icon: entry.isDone ? .pencil : nil)
+        let hint = MealToast(message: Self.pressHint, icon: nil)
         if Self.showsHint(hint, over: toast) { show(hint) }
     }
 
@@ -476,11 +472,10 @@ struct MealPlanView: View {
     #endif
 
     /// 요일을 정해요 (`nil`이면 다시 요일 미정) — 리스트가 줄을 저장하는 것과 같은 길(`MealPlanStore.update`). 이름은 그대로예요.
-    /// 다 만든 요리는 못 바꿔요 → `false`. 
+    /// 다 만든 요리도 바꿔요 — 그은 선 · 완료는 그대로 (글자 고치기는 여전히 막혀요).
     @discardableResult
     static func assign(_ weekday: Int?, to entry: MealPlanEntry, in store: MealPlanStore) -> Bool {
-        guard !entry.isDone else { return false }
-        return (try? store.update(entry, name: entry.name, weekday: weekday)) != nil
+        (try? store.update(entry, name: entry.name, weekday: weekday)) != nil
     }
 
     /// 직접 쓰기는 리스트에서 해요 — 플래너에서 열었어도 리스트로 가요. 요리를 담기만 하면 보던 화면에 그대로 있어요.
@@ -645,7 +640,7 @@ struct MealPlanView: View {
         // 연필 · 지우개 · 줄 밀기의 대신 길 (명세 6장): 안 그은 줄은 "완료"(줄 밀기 완료와 같은 길 · 실행취소 토스트),
         // 그은 줄은 "안 만든 걸로". "삭제"는 모든 줄 (줄 밀기 삭제와 같은 길).
         .accessibilityActions {
-            if !entry.isDone, MealPlanStore.counts(entry) { Button("요일 바꾸기") { openMenu(entry, from: .list) } }
+            if MealPlanStore.counts(entry) { Button("요일 바꾸기") { openMenu(entry, from: .list) } }
         }
         .accessibilityFocused($focus, equals: .dish(id))
         .accessibilityAction(named: entry.isDone ? "안 만든 걸로" : "완료") {

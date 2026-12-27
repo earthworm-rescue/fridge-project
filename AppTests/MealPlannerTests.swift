@@ -163,17 +163,21 @@ struct MealPlannerTests {
         #expect(unset().isEmpty)
     }
 
-    @Test("다시 요일 미정으로 · 다 만든 요리는 요일이 안 바뀌어요 (고르는 모양과 상관없는 규칙)")
-    func unassignAndLock() throws {
+    @Test("다시 요일 미정으로 · 다 만든 요리도 요일이 바뀌고 선 · 완료 시각 · 개수는 그대로")
+    func unassignAndDone() throws {
         let dish = try store.add(name: "카레", weekday: 3, dishKey: "curry", at: now)
         #expect(MealPlanView.assign(nil, to: dish, in: store))
         #expect(unset().map(\.id) == [dish.id])
         #expect(dish.dishKey == "curry")
         #expect(MealPlanView.assign(6, to: dish, in: store))
         try store.setDone(dish, true)
-        #expect(!MealPlanView.assign(2, to: dish, in: store))
-        #expect(!MealPlanView.assign(nil, to: dish, in: store))
-        #expect(dish.weekday == 6)
+        let seed = try #require(dish.strokeSeed), doneAt = try #require(dish.doneAt)
+        for weekday in [2, nil] {
+            #expect(MealPlanView.assign(weekday, to: dish, in: store))
+            #expect(dish.weekday == weekday && dish.isDone && dish.strokeSeed == seed && dish.doneAt == doneAt)
+            let counter = MealPlanStore.counter(for: store.entries(inWeekOf: now), editingID: nil, draft: "", includesNewLine: false)
+            #expect(counter.done == 1 && counter.total == 1)
+        }
     }
 
     // MARK: 빈 요일 `+`

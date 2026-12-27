@@ -15,7 +15,8 @@ struct LiftedMenuItem: Identifiable {
     var state: State = .default
     /// 이 줄 위에 가는 줄을 그어요.
     var startsSection = false
-    let action: () -> Void
+    /// nil이면 누르면 메뉴만 닫혀요 (이미 고른 것처럼 할 일이 없을 때).
+    let action: (() -> Void)?
 }
 
 /// 메뉴 하나.
@@ -75,12 +76,13 @@ final class LiftedMenuPresenter {
         }
     }
 
-    func perform(_ item: LiftedMenuItem) {
+    func perform(_ item: LiftedMenuItem, reduceMotion: Bool = false) {
         guard isActive else { return }
+        guard let action = item.action else { return dismiss(reduceMotion: reduceMotion) }
         isClosing = true
         // 고른 뒤엔 떠오른 것이 제자리로 돌아가지 않고 그 자리에서 사라져요 (줄은 새 자리에 나타나요).
         liftedID = nil
-        item.action()
+        action()
         close(.performed) { self.isShown = false }
     }
 
@@ -277,7 +279,7 @@ private struct LiftedMenuOverlay: View {
         let isShown = presenter.isShown
         let scale = isShown || reduceMotion ? 1 : 0.4
         let sourceY = menu.origin.y
-        return LiftedMenuCard(items: menu.items, focus: $focusedItem) { presenter.perform($0) }
+        return LiftedMenuCard(items: menu.items, focus: $focusedItem) { presenter.perform($0, reduceMotion: reduceMotion) }
             // 떠오른 것 쪽 모서리에서 커져요.
             .visualEffect { content, proxy in
                 content.scaleEffect(scale, anchor: proxy.frame(in: .global).minY < sourceY ? .bottomLeading : .topLeading)
@@ -332,10 +334,6 @@ struct LiftedMenuCard: View {
 private struct LiftedMenuRow: View {
     let item: LiftedMenuItem
 
-    /// (임시) 시안 글자가 17이라 `Round` 글자 단계(16 · 18)에 없어요 — 시안 값을 그대로 써요.
-    static let textStyle = DSTextStyle(figmaName: "", fontName: DSFont.body.fontName, size: 17, lineHeight: 20,
-                                       tracking: 0, relativeTo: .body)
-
     private var isSelected: Bool { item.state == .selected }
 
     private var ink: Color {
@@ -350,7 +348,7 @@ private struct LiftedMenuRow: View {
         HStack(spacing: DSSpacing.s2) {
             item.icon.view(side: DSSize.s5)
             Text(item.title)
-                .dsFont(Self.textStyle)
+                .dsFont(DSFont.body)
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)

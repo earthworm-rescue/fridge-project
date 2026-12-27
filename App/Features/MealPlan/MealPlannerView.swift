@@ -198,7 +198,7 @@ struct MealPlannerView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint(entry.isDone ? "다 만든 요리는 고칠 수 없어요" : "두 번 탭하면 요일을 바꿔요")
+        .accessibilityHint("두 번 탭하면 요일을 바꿔요")
         // VoiceOver는 꾹 누르기 대신 두 번 탭 · "요일 바꾸기"로 메뉴를 열어요.
         .accessibilityAction { onPressDish(entry) }
         .modifier(MealRowActions(entry: entry, onChangeDay: onPressDish, onToggleDone: onToggleDone, onDelete: onDelete))
@@ -235,7 +235,7 @@ struct MealRowActions: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .accessibilityActions { if !entry.isDone { Button("요일 바꾸기") { onChangeDay(entry) } } }
+            .accessibilityAction(named: "요일 바꾸기") { onChangeDay(entry) }
             .accessibilityAction(named: entry.isDone ? "안 만든 걸로" : "완료") { onToggleDone(entry) }
             .accessibilityAction(named: "삭제") { onDelete(entry) }
     }
