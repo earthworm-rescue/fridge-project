@@ -163,7 +163,7 @@ private struct MealDayPattern: View {
         case .plain: break
         case .ruled:
             // Figma 점선 2 · 2: 양 끝이 반 칸이 되게 폭에 맞춰 조금 줄여요 (354pt → 1.989).
-            let dash = MealDayPaper.dashLength(width: size.width)
+            let dash = MealDayDash.length(width: size.width)
             for y in stride(from: Self.headerY + MealPlannerView.Layout.lineSpacing, to: size.height,
                             by: MealPlannerView.Layout.lineSpacing) {
                 context.stroke(.horizontal(y, to: size.width), with: color,

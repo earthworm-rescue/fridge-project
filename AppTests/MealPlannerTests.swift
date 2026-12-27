@@ -88,10 +88,10 @@ struct MealPlannerTests {
 
     @Test("요일 미정 줄 간격: 세 줄까지 시안 40, 네 줄부터 점선과 같은 44")
     func unsetPitch() {
-        #expect(MealUnsetPaper.linePitch(lineCounts: [1, 1, 1]) == 40)
-        #expect(MealUnsetPaper.linePitch(lineCounts: [2, 1]) == 40)
-        #expect(MealUnsetPaper.linePitch(lineCounts: [1, 1, 1, 1]) == 44)
-        #expect(MealUnsetPaper.linePitch(lineCounts: [2, 1, 1]) == 44)
+        #expect(MealUnsetLayout.linePitch(lineCounts: [1, 1, 1]) == 40)
+        #expect(MealUnsetLayout.linePitch(lineCounts: [2, 1]) == 40)
+        #expect(MealUnsetLayout.linePitch(lineCounts: [1, 1, 1, 1]) == 44)
+        #expect(MealUnsetLayout.linePitch(lineCounts: [2, 1, 1]) == 44)
     }
 
     // MARK: 요일 묶기
@@ -130,15 +130,15 @@ struct MealPlannerTests {
         _ = try store.add(name: "김치볶음밥", at: now)
         _ = try store.add(name: "감자전", at: now)
         #expect(unset().map(\.name) == ["김치볶음밥", "감자전"])
-        #expect(MealUnsetPaper.countText(unset().count) == "2개")
+        #expect(MealUnsetLayout.countText(unset().count) == "2개")
     }
 
     @Test("요일 미정 높이: 접힘 50 · 펼침 3개 182 · 4개부터 44씩 · 줄바꿈도 44씩")
     func unsetHeight() {
-        #expect(MealUnsetPaper.height(isExpanded: false, lineCounts: [1, 1, 1]) == 50)
-        #expect(MealUnsetPaper.height(isExpanded: true, lineCounts: [1, 1, 1]) == 182)
-        #expect(MealUnsetPaper.height(isExpanded: true, lineCounts: [1, 1, 1, 1]) == 226)
-        #expect(MealUnsetPaper.height(isExpanded: true, lineCounts: [2, 1, 1]) == 226)
+        #expect(MealUnsetLayout.height(isExpanded: false, lineCounts: [1, 1, 1]) == 50)
+        #expect(MealUnsetLayout.height(isExpanded: true, lineCounts: [1, 1, 1]) == 182)
+        #expect(MealUnsetLayout.height(isExpanded: true, lineCounts: [1, 1, 1, 1]) == 226)
+        #expect(MealUnsetLayout.height(isExpanded: true, lineCounts: [2, 1, 1]) == 226)
     }
 
     @Test("요일 고르기가 누른 줄을 가리면 줄 칸이 그 위에 닿을 만큼만 스크롤 · 안 가리면 그대로")
@@ -171,8 +171,12 @@ struct MealPlannerTests {
         defer { window.isHidden = true }
 
         func offsets(selecting index: Int) async throws -> CGFloat {
+            let memory = MealPlanMemory()
+            memory.isUnsetExpanded = true
+            let frames = MealPlannerFrames(), board = MealEraseBoard()
             func planner(_ id: UUID?) -> AnyView {
-                AnyView(MealPlannerView(days: week(), unset: entries, assigningID: id, pickerInset: 148, startsExpanded: true)
+                AnyView(MealPlannerView(days: week(), unset: entries, assigningID: id, pickerInset: 148,
+                                        frames: frames, eraseBoard: board, memory: memory)
                     .ignoresSafeArea())
             }
             let host = UIHostingController(rootView: planner(nil))
@@ -215,6 +219,140 @@ struct MealPlannerTests {
         #expect(unset().isEmpty)
     }
 
+    @Test("다시 요일 미정으로 · 다 만든 요리는 요일이 안 바뀌어요 (고르는 모양과 상관없는 규칙)")
+    func unassignAndLock() throws {
+        let dish = try store.add(name: "카레", weekday: 3, dishKey: "curry", at: now)
+        #expect(MealPlanView.assign(nil, to: dish, in: store))
+        #expect(unset().map(\.id) == [dish.id])
+        #expect(dish.dishKey == "curry")
+        #expect(MealPlanView.assign(6, to: dish, in: store))
+        try store.setDone(dish, true)
+        #expect(!MealPlanView.assign(2, to: dish, in: store))
+        #expect(!MealPlanView.assign(nil, to: dish, in: store))
+        #expect(dish.weekday == 6)
+    }
+
+    // MARK: 빈 요일 `+`
+
+    @Test("빈 요일 +로 담은 요리는 그 요일 · 위쪽 +는 요일 미정 · 실행취소하면 다시 빈 요일")
+    func addToDay() throws {
+        let dishes = Array(DishCatalog.bundled.dishes.prefix(2))
+        let result = try store.moveDishes(dishes, weekday: 4, at: now)
+        #expect(week()[3].entries.map(\.name) == dishes.map(\.name))
+        #expect(week()[3].entries.map(\.dishKey) == dishes.map { Optional($0.key) })
+        #expect(unset().isEmpty)
+        MealUndo.undoAll(result.insertedIDs.map { .inserted($0) }, in: store)
+        #expect(week()[3].entries.isEmpty)
+        _ = try store.moveDishes(dishes, at: now)
+        #expect(unset().count == 2)
+    }
+
+    @Test("직접 쓰기: 미리 골라 둔 요일만 있는 새 줄은 버려요 · 글자나 직접 고른 요일이 있으면 남겨요")
+    func presetWeekdayLine() {
+        #expect(!MealPlanView.keepsNewLine(name: "", weekday: 4, preset: 4))
+        #expect(!MealPlanView.keepsNewLine(name: " ", weekday: nil, preset: 4))
+        #expect(MealPlanView.keepsNewLine(name: "카레", weekday: 4, preset: 4))
+        #expect(MealPlanView.keepsNewLine(name: "", weekday: 5, preset: 4))
+        #expect(MealPlanView.keepsNewLine(name: "", weekday: 4, preset: nil)) // 전과 같음
+    }
+
+    @Test("일요일이 비었을 때만 아래 자리가 늘어, 맨 끝에서 +(누르는 곳 44)가 지우개 위로 나와요")
+    func sundayPlusClearsTools() throws {
+        #expect(MealPlannerView.bottomPadding(days: week()) == 240)
+        let toolTop: CGFloat = 193 + 48 // 지우개 위 끝 (화면 아래 기준)
+        #expect(240 + 50 - (13 + 12 + 22) >= toolTop)
+        _ = try store.add(name: "카레", weekday: 7, at: now)
+        #expect(MealPlannerView.bottomPadding(days: week()) == 140)
+        // 일요일에 요리가 있으면 빈 토요일은 140으로도 지우개 위.
+        #expect(140 + 182 + 8 + 50 - (13 + 12 + 22) >= toolTop)
+    }
+
+    // MARK: 연필 · 지우개
+
+    @Test("연필 · 지우개 판정 줄: 요일 종이마다 따로 재고, 옮긴 요리는 새 종이 자리로 · 화면 밖은 빼요")
+    func plannerJudgeRows() throws {
+        let moved = try store.add(name: "카레", at: now)
+        let hidden = try store.add(name: "잡채", weekday: 7, at: now)
+        let frames = MealPlannerFrames()
+        frames.viewport = CGRect(x: 0, y: 118, width: 402, height: 756)
+        let old = CGRect(x: 60, y: 200, width: 40, height: 28), new = CGRect(x: 60, y: 400, width: 40, height: 28)
+        frames.box(for: nil).frames[moved.id] = old
+        frames.box(for: 7).frames[hidden.id] = CGRect(x: 60, y: 900, width: 40, height: 28)
+        func rows() -> [MealStrokeJudge.RowFrame] {
+            MealPlanView.judgeRows(store.entries(inWeekOf: now), viewport: frames.viewport) { frames.box(for: $0.weekday) }
+        }
+        #expect(rows().map(\.name) == [old])
+        MealPlanView.assign(2, to: moved, in: store)
+        frames.box(for: 2).frames[moved.id] = new
+        frames.box(for: nil).remove(moved.id) // 옛 종이의 줄이 늦게 사라져도
+        #expect(rows().map(\.name) == [new])
+        let stroke = [CGPoint(x: 55, y: 414), CGPoint(x: 80, y: 414), CGPoint(x: 105, y: 414)]
+        #expect(MealStrokeJudge.judgePencil(stroke: stroke, rows: rows()) == .struck([moved.id]))
+    }
+
+    /// 실제 화면에 올려: 요일 종이 · 펼친 요일 미정 줄이 모두 판정 자리에 들어오고, 접으면 빠져요. 스크롤 자리도 돌아와요.
+    @Test("플래너를 올리면 이름 자리가 시안 자리에 적히고, 다시 열면 보던 스크롤 자리로 돌아와요")
+    func hostedFramesAndScrollMemory() async throws {
+        for (index, row) in DebugLaunchOptions.samplePlannerRows.enumerated() {
+            _ = try store.add(name: row.name, weekday: row.weekday, at: now.addingTimeInterval(Double(index)))
+        }
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 756)
+        defer { window.isHidden = true }
+        let memory = MealPlanMemory()
+        let frames = MealPlannerFrames()
+        func open() async throws -> UIScrollView {
+            let host = UIHostingController(rootView: MealPlannerView(days: week(), unset: unset(), frames: frames,
+                                                                       eraseBoard: MealEraseBoard(), memory: memory)
+                .ignoresSafeArea())
+            window.rootViewController = host
+            window.makeKeyAndVisible()
+            try await Task.sleep(for: .milliseconds(500))
+            return try #require(Self.scrollView(in: host.view))
+        }
+        memory.isUnsetExpanded = true
+        let scroll = try await open()
+        let monday = try #require(week()[0].entries.first), first = try #require(unset().first)
+        // 요일 미정 첫 줄 = 위 8 + 57, 월요일 첫 줄 = 위 8 + 182 + 8 + 59.
+        #expect(abs((frames.box(for: nil).frames[first.id]?.minY ?? 0) - 65) < 0.5)
+        #expect(abs((frames.box(for: 1).frames[monday.id]?.minY ?? 0) - 257) < 0.5)
+        #expect(frames.box(for: 1).frames[monday.id]?.minX == 60)
+
+        scroll.setContentOffset(CGPoint(x: 0, y: 500), animated: false)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(abs(memory.plannerOffset - 500) < 1)
+        let again = try await open()
+        #expect(again !== scroll)
+        #expect(abs(again.contentOffset.y - 500) < 1, "\(again.contentOffset.y)")
+        #expect(abs(memory.plannerOffset - 500) < 1)
+
+        memory.isUnsetExpanded = false
+        memory.plannerOffset = 0
+        _ = try await open()
+        #expect(frames.box(for: nil).frames[first.id] == nil) // 접으면 못 긋고 못 지워요
+    }
+
+    @Test("기억: 처음엔 리스트 · 접힘 · 새 주면 스크롤만 처음으로")
+    func memoryRules() {
+        let memory = MealPlanMemory()
+        #expect(memory.screen == .list && !memory.isUnsetExpanded)
+        memory.open(weekKey: "A")
+        memory.screen = .planner
+        memory.plannerOffset = 300
+        memory.listOffset = 40
+        memory.isUnsetExpanded = true
+        memory.open(weekKey: "A")
+        #expect(memory.plannerOffset == 300 && memory.listOffset == 40 && memory.isUnsetExpanded)
+        memory.open(weekKey: "B")
+        #expect(memory.plannerOffset == 0 && memory.listOffset == 0 && !memory.isUnsetExpanded)
+        #expect(memory.screen == .planner)
+        #expect(MealScrollMemory.anchorY(offset: 0, viewport: 700, content: 1400) == nil)
+        #expect(MealScrollMemory.anchorY(offset: 350, viewport: 700, content: 1400) == 0.5)
+        #expect(MealScrollMemory.anchorY(offset: 900, viewport: 700, content: 1400) == 1)
+        #expect(MealScrollMemory.anchorY(offset: 900, viewport: 700, content: 600) == nil)
+    }
+
     // MARK: 같은 데이터
 
     @Test("리스트에서 긋기 · 고치기 · 지우기 · 되돌리기가 플래너에 그대로 보여요")
@@ -255,9 +393,30 @@ struct MealPlannerTests {
         #expect(MealSwitchHint.pose(phase: Double(MealSwitchHint.count)).y == 0)
     }
 
-    @Test("누르는 곳 80×152 · VoiceOver는 바꿔 갈 화면을 말해요")
-    func switchPaper() {
-        #expect(MealSwitchPaper.hitSize == CGSize(width: 80, height: 152))
+    @Test("귀퉁이 종이: 보이는 곳은 모두 눌리고(돌아간 뒤 종이도), 빈 곳과 탭 바는 안 눌려요", arguments: [CGFloat(375), 402, 440])
+    func switchPaperHitArea(pageWidth: CGFloat) {
+        let rect = CGRect(origin: .zero, size: MealSwitchPaper.hitSize)
+        #expect(rect.size == CGSize(width: 92, height: 152))
+        let path = MealSwitchHitShape(pageWidth: pageWidth).path(in: rect)
+        #expect(path.contains(CGPoint(x: 2, y: 16)))    // 앞 종이 왼쪽 위
+        #expect(path.contains(CGPoint(x: 50, y: 130)))  // 앞 종이 오른쪽 아래
+        #expect(path.contains(CGPoint(x: 82, y: 40)))   // 옛 80pt 네모 밖의 뒤 종이
+        #expect(path.contains(CGPoint(x: 60, y: 145)))  // 앞 종이 아래로 나온 뒤 종이
+        #expect(!path.contains(CGPoint(x: 70, y: 6)))   // 뒤 종이 위 빈 곳 (옛 네모는 눌렸어요)
+        #expect(!path.contains(CGPoint(x: 88, y: 145))) // 뒤 종이 오른쪽 아래 빈 곳
+        // 탭 바 알약과 한 점도 안 겹쳐요.
+        let bar = MealSwitchHitShape.tabBar(pageWidth: pageWidth, height: 152)
+        #expect(bar.minX == (pageWidth - 236) / 2)
+        let capsule = Path(roundedRect: bar.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 29.5)
+        for x in stride(from: CGFloat(0.5), to: 92, by: 1) {
+            for y in stride(from: CGFloat(0.5), to: 152, by: 1) where path.contains(CGPoint(x: x, y: y)) {
+                #expect(!capsule.contains(CGPoint(x: x, y: y)), "\(x), \(y)")
+            }
+        }
+    }
+
+    @Test("VoiceOver는 바꿔 갈 화면을 말해요")
+    func switchPaperLabel() {
         #expect(MealSwitchPaper.accessibilityLabel(from: .list) == "플래너로 바꾸기")
         #expect(MealSwitchPaper.accessibilityLabel(from: .planner) == "리스트로 바꾸기")
         #expect(MealPlannerView.Layout.bottom == 140)

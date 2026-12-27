@@ -18,6 +18,8 @@ struct MealSwitchPaper: View {
     /// Figma에서 만들 속성 `View` (`Variant`) List / Planner — 지금 보고 있는 화면이에요. 종이 그림은 **바꿔 갈 화면**의 종이:
     /// List면 플래너(포스트잇), Planner면 공책 종이.
     let view: MealPlanScreen
+    /// 식단표 화면 폭 (누르는 곳에서 탭 바 자리를 빼요).
+    var pageWidth: CGFloat = 0
     /// 화면에 보이고 누를 수 있는지 (글을 쓰는 중 · 요리 추천이 덮은 동안 · 전환 중엔 `false`). 들썩임은 `true`가 된 뒤 시작해요.
     var isActive = true
     let action: () -> Void
@@ -25,8 +27,8 @@ struct MealSwitchPaper: View {
     /// Figma 틀: x −70, 162×152, 아래 끝 = 화면 아래 끝.
     static let artSize = CGSize(width: 162, height: 152)
     static let artX: CGFloat = -70
-    /// 누르는 곳: 화면 왼쪽 아래 80×152 (Figma `Hit Area`). 탭 바 알약은 402pt 화면에서 x 87부터라 안 겹쳐요.
-    static let hitSize = CGSize(width: DSSize.s20, height: 152)
+    /// 화면에 보이는 자리의 틀 92×152. 누르는 곳은 이 안에서 종이 모양 그대로예요 (`MealSwitchHitShape`).
+    static let hitSize = CGSize(width: artSize.width + artX, height: artSize.height)
     /// 앞 종이 124×124 (틀 안 y 14) · 뒤 종이는 같은 크기를 15° 돌린 것 (Figma x 42, 왼쪽 위 모서리 기준).
     static let paperSide: CGFloat = 124
     static let frontY: CGFloat = 14
@@ -63,7 +65,7 @@ struct MealSwitchPaper: View {
                                    duration: Double(MealSwitchHint.count) * MealSwitchHint.duration)
                 }
                 .frame(width: Self.hitSize.width, height: Self.hitSize.height, alignment: .topLeading)
-                .contentShape(Rectangle())
+                .contentShape(MealSwitchHitShape(pageWidth: pageWidth))
         }
         .buttonStyle(MealSwitchPaperStyle())
         .accessibilityLabel(Self.accessibilityLabel(from: view))
@@ -112,6 +114,34 @@ struct MealSwitchPaper: View {
     /// 앞 종이가 화면 영역(`size`, 아래 끝 = 화면 아래 끝)에서 차지하는 자리 — 전환 때 여기서부터 커져요.
     static func frontRect(in size: CGSize) -> CGRect {
         CGRect(x: artX, y: size.height - artSize.height + frontY, width: paperSide, height: paperSide)
+    }
+}
+
+/// 귀퉁이 종이를 누르는 곳: 보이는 종이 두 장 모양 그대로(뒤 종이는 돌아간 모양), 탭 바 자리는 빼요.
+/// 놓인 틀(92×152)의 왼쪽 아래 = 화면 왼쪽 아래.
+struct MealSwitchHitShape: Shape {
+    let pageWidth: CGFloat
+
+    /// 탭 바 알약 (`TabBar` 3칸 228×52 + 유리 테두리 사방 4, 알약 아래 끝 = 화면 아래 끝 24 위). 화면 가운데라 좁은 화면일수록 종이 쪽으로 와요.
+    static func tabBar(pageWidth: CGFloat, height: CGFloat) -> CGRect {
+        let size = CGSize(width: 236, height: 60)
+        return CGRect(x: (pageWidth - size.width) / 2, y: height - DSSpacing.s6 + DSSpacing.s1 - size.height,
+                      width: size.width, height: size.height)
+    }
+
+    func path(in rect: CGRect) -> Path {
+        typealias P = MealSwitchPaper
+        let paper = CGRect(x: 0, y: 0, width: P.paperSide, height: P.paperSide)
+        let sheet = Path(roundedRect: paper, cornerRadius: DSRadius.s3)
+        let front = sheet.offsetBy(dx: P.artX, dy: P.frontY)
+        let back = sheet.applying(CGAffineTransform(rotationAngle: P.backAngle * .pi / 180))
+            .offsetBy(dx: P.artX + P.backOrigin.x, dy: P.backOrigin.y)
+        var path = front.union(back).intersection(Path(CGRect(origin: .zero, size: rect.size)))
+        if pageWidth > 0 {
+            path = path.subtracting(Path(roundedRect: Self.tabBar(pageWidth: pageWidth, height: rect.height),
+                                         cornerRadius: 30))
+        }
+        return path.offsetBy(dx: rect.minX, dy: rect.minY)
     }
 }
 
