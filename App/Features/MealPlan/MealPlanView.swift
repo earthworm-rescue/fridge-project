@@ -292,7 +292,7 @@ struct MealPlanView: View {
                                     onPressDish: { openMenu($0, from: .planner) },
                                     canPress: { canOpenMenu }, liftedID: menus?.liftedID, focus: $focus,
                                     onAddToDay: openMoveSheet,
-                                    onToggleDone: { $0.isDone ? toggleDone($0) : complete([$0.id]) },
+                                    onToggleDone: { perform(MealDoneToggle(isDone: $0.isDone), on: $0.id) },
                                     onDelete: delete,
                                     peel: peel,
                                     canPeel: !toolHeld && menus?.isActive != true,
@@ -720,7 +720,7 @@ struct MealPlanView: View {
         }
         .accessibilityFocused($focus, equals: .dish(id))
         .accessibilityAction(named: entry.isDone ? Self.restoreActionName : "완료") {
-            if entry.isDone { toggleDone(entry) } else { complete([id]) }
+            perform(MealDoneToggle(isDone: entry.isDone), on: id)
         }
         .accessibilityAction(named: "삭제") { delete(entry) }
     }
@@ -915,7 +915,7 @@ struct MealPlanView: View {
             : showsImportCard && picker == nil
             ? Layout.importCardBottom + importCardHeight + DSSpacing.s2
             : nil
-        return HostedToast(id: toast.id, message: toast.message, icon: toast.icon.map { .icon($0) },
+        return HostedToast(id: toast.id, message: toast.message, icon: toast.itemIcon,
                            actionTitle: toast.undo.isEmpty ? nil : "실행취소",
                            action: toast.undo.isEmpty ? nil : { undo(toast) },
                            minBottom: minBottom,
@@ -1337,7 +1337,7 @@ struct MealPlanView: View {
         }
     }
 
-    /// 줄 밀기 · 메뉴의 `완료` / `되돌리기` — 연필 / 지우개로 한 것과 같은 길이에요 (같은 선 · 토스트 · 실행취소).
+    /// 줄 밀기 · 메뉴 · VoiceOver 동작의 `완료` / `되돌리기` — 연필 / 지우개로 한 것과 같은 길이에요 (같은 선 · 토스트 · 실행취소).
     private func perform(_ toggle: MealDoneToggle, on id: UUID) {
         switch toggle {
         case .complete: complete([id])
@@ -1373,13 +1373,6 @@ struct MealPlanView: View {
             let undo = MealUndo.restored(entry.id, doneAt: entry.doneAt, strokeSeed: entry.strokeSeed)
             return (try? store.setDone(entry, false)) == nil ? nil : undo
         }
-    }
-
-    /// VoiceOver 동작 "완료" / "안 만든 상태로 되돌리기".
-    private func toggleDone(_ entry: MealPlanEntry) {
-        let done = !entry.isDone
-        try? store.setDone(entry, done)
-        AccessibilityNotification.Announcement(done ? "다 만들었어요" : "안 만든 상태로 되돌렸어요").post()
     }
 
     /// VoiceOver 동작 "삭제" — 지우개와 같은 실행취소 토스트.
@@ -1714,6 +1707,9 @@ struct MealToast: Equatable {
         self.appearsInPlace = appearsInPlace
     }
 
+    /// 토스트에 그리는 그림. `되돌리기`는 어두운 바탕에서 안 보이는 위 화살표만 흰색이에요 (메뉴 · 줄 밀기 버튼은 원래 색).
+    var itemIcon: ItemIcon? { icon.map { $0 == .change ? .changeOnInverse : .icon($0) } }
+
     /// 지우개 · 삭제 실행취소 토스트: 휴지통 + "요리를 삭제했어요." + 실행취소 (Figma `663:25902`).
     init(undoing changes: [MealUndo]) {
         self.init(message: MealPlanView.deletedMessage, icon: .trash, undo: changes)
@@ -1727,10 +1723,10 @@ struct MealToast: Equatable {
 
     /// 지우개 한 번 끌기의 토스트 (사용자 결정 2026-12-12): 한 줄이면 위와 똑같고, 여러 줄이면 "요리 n개를 삭제했어요." + 실행취소 —
     /// 같은 틀 · 같은 휴지통. 실행취소는 지운 줄을 모두 한 번에 되돌려요.
-    /// 되돌린 요리가 있으면(`restoring`) `되돌리기` 그림이에요 (삭제와 섞였을 때도).
+    /// 되돌리기만 했으면 `되돌리기` 그림, 삭제가 하나라도 섞였으면 휴지통이에요 (결정 2026-12-28).
     init(erasing deleted: [MealUndo], restoring restored: [MealUndo] = []) {
         self.init(message: MealPlanView.erasedMessage(deleted: deleted.count, restored: restored.count),
-                  icon: restored.isEmpty ? .trash : .change, undo: deleted + restored)
+                  icon: deleted.isEmpty && !restored.isEmpty ? .change : .trash, undo: deleted + restored)
     }
 
     /// 종이를 떼어 미정으로 옮긴 토스트: 버튼과 같은 쪽지 그림 + 실행취소 (한 번에 되돌려요).

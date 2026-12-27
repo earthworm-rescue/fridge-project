@@ -6,6 +6,8 @@ public enum ItemIcon {
     case system(String)
     /// 컬러 그림 (예: `Image("icon_space_fridge")`). 원래 색을 그대로 써요.
     case image(Image)
+    /// 컬러 그림 위에 같은 판의 한 부분(`part`, 템플릿)만 `color`로 덮어 칠해요.
+    case recolored(Image, part: Image, color: Color)
 }
 
 extension ItemIcon {
@@ -24,6 +26,13 @@ extension ItemIcon {
                 .scaledToFit()
                 .frame(width: DSSize.s5, height: DSSize.s5)
                 .accessibilityHidden(true)
+        case .recolored(let image, let part, let color):
+            ZStack {
+                image.renderingMode(.original).resizable().scaledToFit()
+                part.renderingMode(.template).resizable().scaledToFit().foregroundStyle(color)
+            }
+            .frame(width: DSSize.s5, height: DSSize.s5)
+            .accessibilityHidden(true)
         }
     }
 }

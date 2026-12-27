@@ -109,6 +109,10 @@ struct MealPlannerFlowTests {
         try await open()
         try await activate("화요일로 요리 옮기기")
         #expect(isShown("화요일로 옮기기"))
+        // 목록에 스크롤 막대가 없어요 (체크박스를 덮었어요).
+        func scrolls(_ view: UIView) -> [UIScrollView] { (view as? UIScrollView).map { [$0] } ?? view.subviews.flatMap(scrolls) }
+        let sheet = try #require(window.rootViewController?.presentedViewController?.view)
+        #expect(!scrolls(sheet).isEmpty && scrolls(sheet).allSatisfy { !$0.showsVerticalScrollIndicator })
         // 아무것도 안 고른 채로 시작하고, 버튼은 개수 없이 꺼져 있어요.
         #expect(try button("옮기기").accessibilityTraits.contains(.notEnabled))
         let struck = names[2] + ", 다 만들었어요"
@@ -201,11 +205,30 @@ struct MealPlannerFlowTests {
         try await open()
         try await runAction("완료", on: "카레")
         #expect(dish.isDone)
+        #expect(isShown("요리를 완료했어요."))
+        let seed = dish.strokeSeed, doneAt = dish.doneAt
+        // 되돌리기도 다른 길과 같은 토스트 · 실행취소 (결정 2026-12-28).
         try await runAction("안 만든 상태로 되돌리기", on: "카레, 다 만들었어요")
-        #expect(!dish.isDone)
+        #expect(!dish.isDone && isShown("안 만든 상태로 되돌렸어요."))
+        try await press("실행취소")
+        #expect(dish.isDone && dish.strokeSeed == seed && dish.doneAt == doneAt)
+        try await runAction("안 만든 상태로 되돌리기", on: "카레, 다 만들었어요")
         try await runAction("삭제", on: "카레")
         #expect(store.entries(inWeekOf: .now).isEmpty)
         #expect(memory.screen == .planner)
+    }
+
+    @Test("리스트 VoiceOver 되돌리기: 토스트와 실행취소")
+    func listVoiceOverRestore() async throws {
+        defer { close() }
+        let dish = try store.add(name: "카레", at: .now)
+        try store.setDone(dish, true)
+        memory.screen = .list
+        try await open()
+        try await runAction("안 만든 상태로 되돌리기", on: "카레, 다 만들었어요")
+        #expect(!dish.isDone && isShown("안 만든 상태로 되돌렸어요."))
+        try await press("실행취소")
+        #expect(dish.isDone && isShown("카레, 다 만들었어요"))
     }
 
     @Test("화면을 바꾸거나 다시 열어도 보던 화면 · 스크롤 자리 그대로")

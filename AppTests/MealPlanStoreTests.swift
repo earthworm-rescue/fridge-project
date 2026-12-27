@@ -252,6 +252,12 @@ struct MealPlanStoreTests {
         #expect(MealPlanView.erasedMessage(deleted: 0, restored: 1) == "안 만든 상태로 되돌렸어요.")
         #expect(CountText.visible(MealPlanView.erasedMessage(deleted: 0, restored: 3)) == "요리 3개를 안 만든 상태로 되돌렸어요.")
         #expect(CountText.visible(MealPlanView.erasedMessage(deleted: 2, restored: 1)) == "요리 2개를 삭제하고 1개를 되돌렸어요.")
+        // 그림: 되돌리기만 하면 되돌리기, 삭제가 섞이면 삭제 토스트와 같은 휴지통 (결정 2026-12-28).
+        let removed = MealUndo.deleted(try store.delete(try store.add(name: "b", at: now)))
+        let restored = MealUndo.restored(UUID(), doneAt: now, strokeSeed: 1)
+        #expect(MealToast(erasing: [removed], restoring: [restored]).icon == .trash)
+        #expect(MealToast(erasing: [], restoring: [restored]).icon == .change)
+        guard case .recolored = MealToast(erasing: [], restoring: [restored]).itemIcon else { Issue.record("위 화살표가 흰색이 아니에요"); return }
         let one = MealToast(erasing: [.deleted(try store.delete(try store.add(name: "a", at: now)))])
         let single = MealToast(undoing: one.undo)
         #expect(one.message == single.message)
