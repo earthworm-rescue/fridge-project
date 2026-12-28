@@ -43,7 +43,7 @@ struct ShoppingView: View {
     /// 빈 화면 툴팁 ① · ② (nil = 없음).
     @State private var tooltipStep: Int?
 
-    @State private var rowFrames = RowFrameBox()
+    @State private var rowFrames: RowFrameBox
     @State private var viewport: CGRect = .zero
     /// 수정테이프 한 번 끌기 — 왼쪽 → 오른쪽으로 한 번 쭉 (문지르기 없음, 결정 12-13 ⑤).
     @State private var tapeTracker = MealStrokeJudge.PassTracker()
@@ -135,8 +135,10 @@ struct ShoppingView: View {
         static let fieldLabel = "재료 이름"
     }
 
-    init(now: Date) {
+    /// `rowFrames`: 줄 자리를 테스트가 볼 때만 넣어요.
+    init(now: Date, rowFrames: RowFrameBox = RowFrameBox()) {
         self.now = now
+        _rowFrames = State(initialValue: rowFrames)
         let key = MealWeek.key(for: now)
         _items = Query(filter: #Predicate<ShoppingItem> { $0.weekKey == key },
                        sort: [SortDescriptor(\.order), SortDescriptor(\.addedAt)])
