@@ -277,6 +277,9 @@ struct MealPlanView: View {
             try? await Task.sleep(for: MealToolsGate.timeout)
             if !Task.isCancelled { withAnimation(MealToolsGate.fade) { toolsGate.timedOut() } }
         }
+        .onChange(of: menus?.isActive == true) { _, isActive in
+            if !isActive { withAnimation(MealToolsGate.fade) { toolsGate.menuClosed() } }
+        }
         .onChange(of: showsTools) { _, shows in
             guard shows else { return }
             settledID = nil
@@ -341,7 +344,7 @@ struct MealPlanView: View {
                                     unset: MealPlannerDay.unset(entries: entries),
                                     onTapDish: tapPlannerDish,
                                     onPressDish: { openMenu($0, from: .planner) },
-                                    canPress: { canOpenMenu }, liftedID: menus?.liftedID, focus: $focus,
+                                    canPress: canPressMenu, liftedID: menus?.liftedID, focus: $focus,
                                     onAddToDay: { editing == nil ? openMoveSheet($0) : endEditing() },
                                     onToggleDone: { perform(MealDoneToggle(isDone: $0.isDone), on: $0.id) },
                                     onDelete: delete,
@@ -503,19 +506,31 @@ struct MealPlanView: View {
 
     // MARK: 꾹 누르면 뜨는 요일 메뉴 (Figma 1886:51878)
 
-    /// 연필 · 지우개를 들었거나, 떼는 중 · 전환 중 · 쓰는 중(키보드 — 시스템 글자 메뉴 그대로)이면 안 열려요.
-    private var canOpenMenu: Bool {
-        !toolHeld && !peel.isActive && incoming == nil && switchWait == nil && editing == nil && picker == nil && menus?.isActive != true
+    /// 연필 · 지우개를 들었거나, 떼는 중 · 전환 중이면 안 열려요.
+    private var isMenuFree: Bool {
+        !toolHeld && !peel.isActive && incoming == nil && switchWait == nil && picker == nil && menus?.isActive != true
     }
+
+    /// 쓰는 중도 아니고 메뉴도 열 수 있는 때 (짧게 누르기 · 빈 곳 누르기).
+    private var canOpenMenu: Bool { isMenuFree && editing == nil }
+
+    /// 쓰는 중에도 다른 요리는 꾹 누르면 메뉴가 떠요 (사용자 2026-12-29 "커서가 있을 경우 … 메뉴가 안뜨네"). 쓰는 그 줄은 시스템 글자 메뉴 그대로.
+    private func canPressMenu(_ entry: MealPlanEntry) -> Bool { isMenuFree && editing != .entry(entry.id) }
 
     /// 누른 요리를 띄우고 메뉴를 열어요. 다 만든 요리도 같아요 (그은 채로 옮겨 가요).
     private func openMenu(_ entry: MealPlanEntry, from kind: MealPlanScreen) {
-        guard let menus, canOpenMenu, screen == kind, MealPlanStore.counts(entry) else { return }
+        guard let menus, canPressMenu(entry), screen == kind, MealPlanStore.counts(entry) else { return }
         let box = kind == .planner ? plannerFrames.box(for: entry.weekday) : rowFrames
         guard let name = box.frames[entry.id] else { return }
         showsTooltip = false
         openSwipe = nil
         let id = entry.id
+        // 쓰던 줄은 저장하고 키보드를 내려요. 떠오르는 것은 누른 그 자리에서 시작하고(자리는 위에서 먼저 쟀어요),
+        // 쓰던 줄 · 키보드가 없어지며 줄이 움직였으면 닫을 때 새 자리로 돌아가요.
+        if editing != nil {
+            endEditing()
+            toolsGate.menuOpened()
+        }
         menus.present(LiftedMenu(
             sourceID: id,
             origin: MealDishMenu.liftedOrigin(name: name, on: kind),
@@ -523,7 +538,8 @@ struct MealPlanView: View {
             items: MealDishMenu.items(for: entry.weekday, isDone: entry.isDone) { perform($0, on: id) },
             preview: AnyView(MealLiftedRow(name: entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
                                            weekday: entry.weekday, screen: kind)),
-            onClose: { _ in returnFocus(to: id) }))
+            onClose: { _ in returnFocus(to: id) },
+            sourceOrigin: { box.frames[id].map { MealDishMenu.liftedOrigin(name: $0, on: kind) } }))
     }
 
     private func perform(_ action: MealDishMenu.Action, on id: UUID) {
@@ -901,7 +917,7 @@ struct MealPlanView: View {
                 .background(alignment: .top) { NotebookPaper(.notebook) }
                 .background {
                     // 열린 줄 밀기가 있으면 꾹 눌러도 메뉴는 안 떠요 (먼저 닫아요).
-                    LongPressCatcher(canPress: { canOpenMenu && openSwipe == nil && listDish(at: $0) != nil },
+                    LongPressCatcher(canPress: { openSwipe == nil && listDish(at: $0).map(canPressMenu) == true },
                                      onPress: { listDish(at: $0).map { openMenu($0, from: .list) } })
                 }
                 // 공책 왼쪽 여백(Figma `Leftside` `1648:40781`: x 0–24 흰 바탕 + 가로 줄 + 오른쪽 여백 선)은 줄들 **위** 층이에요 —
@@ -1220,7 +1236,7 @@ struct MealPlanView: View {
     private var hostedToast: HostedToast? {
         guard let toast else { return nil }
         // 쓰는 중(키보드 위)엔 요일 띠 · 체크 버튼 위 8 — 키보드가 탭 바를 가려 탭 바 규칙 대신 이 자리.
-        let onPaper = paper != nil || toolsGate.wait?.onPaper == true
+        let onPaper = toolsGate.hidesTabBar(isWritingOnPaper: paper != nil)
         let minBottom: CGFloat? = onPaper
             ? nil
             : editing != nil
@@ -1339,6 +1355,8 @@ struct MealPlanView: View {
     }
 
     private func tapBlank() {
+        // 꾹 눌러 메뉴를 연 손가락을 떼는 것은 누르기가 아니에요.
+        guard menus?.isActive != true else { return }
         showsTooltip = false
         if closeSwipe() { return }
         if editing != nil {

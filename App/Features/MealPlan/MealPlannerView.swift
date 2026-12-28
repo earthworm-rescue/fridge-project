@@ -41,8 +41,8 @@ struct MealPlannerView: View {
     /// 요리를 짧게 / 꾹 눌렀어요.
     var onTapDish: (MealPlanEntry) -> Void = { _ in }
     var onPressDish: (MealPlanEntry) -> Void = { _ in }
-    /// 꾹 누르기를 받을 수 있는지 (연필 · 떼어 내기 · 전환 중엔 `false`).
-    var canPress: () -> Bool = { false }
+    /// 꾹 누르기를 받을 수 있는지 (연필 · 떼어 내기 · 전환 중 · 지금 쓰는 줄이면 `false`).
+    var canPress: (MealPlanEntry) -> Bool = { _ in false }
     /// 메뉴와 함께 떠오른 요리 — 원래 자리는 비워 둬요.
     var liftedID: UUID?
     var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding
@@ -221,7 +221,7 @@ struct MealPlannerView: View {
                 }
             }
             .background {
-                LongPressCatcher(canPress: { canPress() && dish(at: $0) != nil },
+                LongPressCatcher(canPress: { dish(at: $0).map(canPress) == true },
                                  onPress: { dish(at: $0).map(onPressDish) },
                                  onLongTouch: { frames.isLongTouch = $0 })
             }

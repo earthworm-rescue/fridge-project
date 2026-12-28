@@ -653,7 +653,7 @@ struct MealPlannerFlowTests {
         #expect(try await longPress(done)) // 되돌린 뒤에도 다시 눌려요
     }
 
-    @Test("빈 줄 · 빈 곳 · 쓰는 중에는 메뉴가 안 떠요")
+    @Test("빈 줄 · 빈 곳에는 메뉴가 안 떠요. 쓰는 중에도 다른 요리는 떠요 (쓰는 그 줄은 안 떠요)")
     func menuBlocked() async throws {
         defer { close() }
         let dish = try store.add(name: "카레", at: .now)
@@ -668,7 +668,7 @@ struct MealPlannerFlowTests {
         let point = try center(of: "김밥")
         #expect(try catcher().canPress(point))
         try await press("새 요리 적기")
-        #expect(try !catcher().canPress(point))
+        #expect(try catcher().canPress(center(of: "김밥")))
         try await press("키보드 내리기")
     }
 
