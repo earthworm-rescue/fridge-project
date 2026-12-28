@@ -397,6 +397,24 @@ struct MealPaperWritingTests {
         #expect(rows() == ["카레빵 \(day)", "우동 \(day)"] && dish.order == order && dish.dishKey == nil)
     }
 
+    @Test("요일 미정: 이름 · 그은 이름 · 누르는 자리 · 쓰는 줄이 모두 y 59 줄에 있어요")
+    func unsetRowPosition() async throws {
+        defer { close() }
+        memory.isUnsetExpanded = true
+        let dish = try store.add(name: "카레", weekday: nil)
+        try await open()
+        // 줄(28) 가운데 = 종이 위 끝 + 59 + 14.
+        func center(_ label: String) throws -> CGFloat { try frame(label).midY - frame("요일 미정, 1개").minY }
+        #expect(abs(try center("카레") - 73) < 0.6)
+        try await press("카레")
+        let field = try #require(field)
+        #expect(abs(try field.convert(field.bounds, to: window).midY - frame("요일 미정, 1개").minY - 73) < 0.6)
+        try await tap(nil)
+        try store.setDone(dish, true)
+        try await settle()
+        #expect(abs(try center("카레, 다 만들었어요") - 73) < 0.6)
+    }
+
     @Test("이름을 눌러 다 지우고 닫으면 요리가 없어지고, 가운데에서 return을 누르면 나뉘어요")
     func tappedNameClearedOrSplit() async throws {
         defer { close() }
@@ -405,6 +423,7 @@ struct MealPaperWritingTests {
         try await press("김밥라면")
         let field = try #require(field)
         field.restoreSelection(utf16Offset: MealLineSentinel.utf16Offset(character: 2, in: field.text ?? ""))
+        try await settle() // 커서를 옮긴 바로 그 순간의 return은 키보드가 옮긴 것으로 봐요 (`MealReturnCaretTracker`)
         try pressReturn()
         try await settle()
         #expect(rows() == ["카레 1", "김밥 1", "라면 1", "우동 1"])
