@@ -305,7 +305,7 @@ struct SpaceSheetView: View {
                 .accessibilityFocused($cardFocused)
                 .padding(.horizontal, DSSpacing.s5)
                 .padding(.bottom, Self.cardBottomInset)
-                .ignoresSafeArea(.container, edges: .bottom)
+                .pinnedToScreenBottom()
                 // 5 → 6번: 카드 페이드 아웃 0.25 (동작 줄이기도 같음, 사용자 결정).
                 .transition(.opacity.animation(.easeInOut(duration: SheetGuide.cardFadeOut)))
         }
@@ -459,7 +459,7 @@ struct SpaceSheetView: View {
         // (2026-12-09 사용자 결정 — 삭제 · 실행취소 · 다른 공간 · 이미 추가 · 장보기 토스트 모두 이 한 자리).
         // 정보 바가 있으면 정보 바가 아래에서 20, 토스트는 그 위 8.
         .padding(.bottom, Self.bottomInset(hasToast: toast != nil, hasInfoBar: selectedItem != nil))
-        .ignoresSafeArea(.container, edges: .bottom)
+        .pinnedToScreenBottom()
         .animation(.snappy(duration: 0.25), value: selectedID)
         .animation(.snappy(duration: 0.25), value: toast)
     }
