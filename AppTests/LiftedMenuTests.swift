@@ -98,13 +98,26 @@ struct LiftedMenuTests {
         #expect(MealPlannerView.pressedRow(at: CGPoint(x: 60, y: 177), frames: frames) == nil)
     }
 
-    @Test("플래너 짧게 누르기 안내: 같은 안내는 쌓이지 않고, 실행취소 토스트는 덮지 않아요")
-    func pressHint() {
-        let hint = MealToast(message: MealPlanView.pressHint, icon: nil)
-        #expect(MealPlanView.showsHint(hint, over: nil))
-        #expect(!MealPlanView.showsHint(hint, over: MealToast(message: MealPlanView.pressHint, icon: nil)))
-        #expect(!MealPlanView.showsHint(hint, over: MealToast(completing: [UUID()])))
-        #expect(MealPlanView.showsHint(hint, over: MealToast(message: MealPlanView.doneLockedMessage, icon: .pencil)))
+    @Test("꾹 누르기 안내: 앞 버전에서 올라오면(저장한 것 없음) 아직 안 본 것이고, 한 번 보면 계속 본 거예요")
+    func pressHintRecord() throws {
+        let suite = "LiftedMenuTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: MealSwitchHintRecord.key) // 앞 버전이 남긴 다른 기록과 상관없어요
+        #expect(!MealPressHintRecord(defaults: defaults).isShown)
+        MealPressHintRecord(defaults: defaults).markShown()
+        #expect(MealPressHintRecord(defaults: defaults).isShown)
+    }
+
+    @Test("꾹 누른 만큼 지나면 메뉴를 못 열 때도 알리고, 새로 손이 닿으면 지워요")
+    func longTouch() {
+        let catcher = LongPressCatcher.CatcherView()
+        var events: [Bool] = []
+        catcher.onLongTouch = { events.append($0) }
+        #expect(!catcher.gestureRecognizerShouldBegin(catcher.press)) // `canPress`가 false
+        #expect(events == [true])
+        _ = catcher.gestureRecognizer(catcher.press, shouldReceive: UITouch())
+        #expect(events == [true, false])
     }
 
     @Test("가져오기 카드는 귀퉁이 종이 위 8 (Figma 1888:43435: 카드 아래 끝 714 · 화면 874)")

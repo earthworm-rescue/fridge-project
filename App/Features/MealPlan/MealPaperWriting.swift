@@ -1,27 +1,27 @@
 import SwiftUI
 import DesignSystem
 
-/// 포스트잇 뷰에서 바로 적기 (결정 2026-12-28) — 지금 어느 종이에 쓰는지.
+/// 포스트잇 뷰에서 바로 적기 (결정 2026-12-28) — 지금 어느 종이의 어디에 쓰는지.
 /// 글자 · 커서 · return · ⌫ 처리는 리스트 뷰와 같은 입력 칸(`MealLineField`)과 규칙(`MealLineEditing`)을 써요.
+/// ⌫는 전부터 있던 요리까지 리스트 뷰처럼 올라가요 (사용자 결정 2026-12-28 "리스트뷰처럼 글자 지울 수는 없나?").
 struct MealPaperSession: Equatable {
     /// 쓰는 종이: 1(월)–7(일), nil = 요일 미정.
     let weekday: Int?
-    /// 이번에 키보드를 연 뒤 저장한 줄 — ⌫로 되돌아갈 수 있는 건 이 줄들뿐이에요 (전부터 있던 요리는 리스트 뷰에서 고쳐요).
-    private(set) var written: Set<UUID> = []
+    /// 새 줄이 들어갈 자리: 이 요리 바로 아래 (적힌 요리에서 return). nil이면 종이 맨 아래.
+    var after: UUID?
+    /// 이름을 눌러 고치기 시작한 요리 (`MealPressHintRecord`).
+    var tapped: UUID?
+}
 
-    init(weekday: Int?) { self.weekday = weekday }
+/// "꾹 누르면 요일을 바꿀 수 있어요." 안내를 벌써 보여 줬는지 — 요리 이름을 눌러 처음 고치고 키보드를 닫았을 때 한 번만 (결정 2026-12-28).
+/// 앞 버전은 짧게 누를 때마다 떠서 저장한 게 없어요 — 업데이트한 뒤에도 한 번은 떠요.
+struct MealPressHintRecord {
+    var defaults: UserDefaults = .standard
 
-    mutating func wrote(_ id: UUID) { written.insert(id) }
+    static let key = "mealPlan.pressHintShown"
 
-    /// 맨 앞 ⌫로 올라갈 윗줄 — 바로 윗줄이 이번에 적은 줄일 때만.
-    /// - Parameters:
-    ///   - paper: 이 종이의 줄들 (적은 순서).
-    ///   - current: 지금 고쳐 쓰는 줄. 새 줄이면 nil (맨 아래).
-    func previous(in paper: [MealPlanEntry], current: UUID?) -> MealPlanEntry? {
-        let index = paper.firstIndex { $0.id == current } ?? paper.endIndex
-        guard let above = paper[..<index].last, written.contains(above.id) else { return nil }
-        return above
-    }
+    var isShown: Bool { defaults.bool(forKey: Self.key) }
+    func markShown() { defaults.set(true, forKey: Self.key) }
 }
 
 /// 종이의 한 줄: 적은 요리, 또는 지금 쓰는 줄. 쓰는 줄은 어느 자리에 있든 같은 ID라서 return · ⌫로 줄이 바뀌어도 키보드가 안 끊겨요.
@@ -36,12 +36,20 @@ enum MealPaperLine: Identifiable {
         }
     }
 
-    /// `editing`: 고쳐 쓰는 줄 (새 줄이면 nil — 맨 아래). 그 줄이 다른 기기에서 지워졌거나 옮겨 갔어도 쓰는 줄은 남아요.
-    static func lines(_ entries: [MealPlanEntry], isWriting: Bool, editing: UUID?) -> [MealPaperLine] {
+    /// `editing`: 고쳐 쓰는 줄. 새 줄이면 nil — `after` 바로 아래, 그것도 없으면 맨 아래.
+    /// 그 줄이 다른 기기에서 지워졌거나 옮겨 갔어도 쓰는 줄은 남아요.
+    static func lines(_ entries: [MealPlanEntry], isWriting: Bool, editing: UUID?, after: UUID? = nil) -> [MealPaperLine] {
         guard isWriting else { return entries.map(MealPaperLine.row) }
-        var lines = entries.map { $0.id == editing ? MealPaperLine.editor : .row($0) }
-        if !entries.contains(where: { $0.id == editing }) { lines.append(.editor) }
-        return lines
+        let top = above(entries, editing: editing, after: after)
+        let below = entries.dropFirst(top.count).filter { $0.id != editing }
+        return top.map(MealPaperLine.row) + [.editor] + below.map(MealPaperLine.row)
+    }
+
+    /// 쓰는 줄 위에 있는 요리들. 맨 뒤가 ⌫로 올라갈 윗줄이에요.
+    static func above(_ entries: [MealPlanEntry], editing: UUID?, after: UUID? = nil) -> [MealPlanEntry] {
+        if let index = entries.firstIndex(where: { $0.id == editing }) { return Array(entries[..<index]) }
+        if let index = entries.firstIndex(where: { $0.id == after }) { return Array(entries[...index]) }
+        return entries
     }
 }
 
@@ -51,12 +59,22 @@ struct MealPaperEditor {
     let weekday: Int?
     /// 고쳐 쓰는 줄. 새 줄이면 nil.
     let entryID: UUID?
+    /// 새 줄이 들어갈 자리 (`MealPaperSession.after`).
+    var afterID: UUID?
     let text: Binding<String>
     let reset: MealEditorReset
     let onReturn: (Range<Int>) -> MealEditorReset?
     let onBackspaceAtStart: () -> MealEditorReset?
     let onFocusChange: (Bool) -> Void
     let onClose: () -> Void
+
+    func lines(_ entries: [MealPlanEntry]) -> [MealPaperLine] {
+        MealPaperLine.lines(entries, isWriting: true, editing: entryID, after: afterID)
+    }
+
+    func above(_ entries: [MealPlanEntry]) -> [MealPlanEntry] {
+        MealPaperLine.above(entries, editing: entryID, after: afterID)
+    }
 
     /// 쓰는 글자가 요리로 셀 만한지 (빈 칸만 있으면 아님).
     @MainActor var hasName: Bool { !MealPlanStore.normalizedName(text.wrappedValue).isEmpty }
@@ -86,6 +104,34 @@ enum MealPaperSwap {
 
     static func row(_ id: UUID, isWriting: Bool, settledID: UUID?) -> AnyTransition {
         isInstant(id, isWriting: isWriting, settledID: settledID) ? .identity : .opacity
+    }
+}
+
+/// 포스트잇 뷰에서 막 옮겨 온 요리 강조 (`MealArrivalHighlight`).
+struct MealPaperArrival {
+    /// 보여 줄 자리: 이름 위로 머리 높이만큼, 아래로 토스트에 안 가리는 만큼 (`Layout.arrivalBottom`). 다 보이면 스크롤하지 않아요.
+    static let scrollID = "paper-arrival"
+
+    let arrival: MealArrival
+    let isLit: Bool
+    /// 스크롤 → 켜기 → 끄기. 스크롤만 화면이 해요.
+    let run: @MainActor (_ scroll: () -> Void) async -> Void
+}
+
+/// 종이 높이. 줄은 바로 바뀌고 높이만 부드럽게 바뀌어야 할 때(⌫로 줄이 줄어듦 · 두 줄 이름이 한 줄 ↔ 두 줄)를 맡아요 —
+/// 줄까지 같이 움직이면 서로 다른 줄의 글자가 겹쳐 지나가요. 이미 움직임이 있는 바뀜은 그대로 둬요.
+struct MealPaperHeight: ViewModifier {
+    let height: CGFloat
+    /// 쓰는 종이이거나, 방금 다 쓴 종이.
+    let isWriting: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.transaction { transaction in
+            if isWriting, !reduceMotion, transaction.animation == nil { transaction.animation = .easeOut(duration: 0.2) }
+        } body: {
+            $0.frame(height: height, alignment: .top)
+        }
     }
 }
 

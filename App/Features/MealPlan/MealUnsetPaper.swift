@@ -38,14 +38,14 @@ struct MealUnsetPaper<Row: View>: View {
     }
 
     private var editorTop: CGFloat {
-        let above = entries.prefix { $0.id != editor?.entryID }
+        let above = editor?.above(entries) ?? []
         return MealPaperReveal.rowTop(firstRow: MealUnsetLayout.rowY, lineCounts: above.map {
             MealNameLines.lines($0.name, style: MealUnsetLayout.nameStyle, dynamicTypeSize: dynamicTypeSize).count
         })
     }
 
     private var height: CGFloat {
-        editor != nil && saved.isEmpty
+        editor != nil && entries.isEmpty
             ? MealPlannerView.Layout.writingFirstHeight
             : MealUnsetLayout.height(isExpanded: isOpen, lineCounts: lineCounts)
     }
@@ -58,7 +58,7 @@ struct MealUnsetPaper<Row: View>: View {
             if isOpen { list }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: height, alignment: .top)
+        .modifier(MealPaperHeight(height: height, isWriting: editor != nil || entries.contains { $0.id == settledID }))
         .background { paper }
         .clipShape(shape)
         .contentShape(shape)
@@ -106,7 +106,7 @@ struct MealUnsetPaper<Row: View>: View {
     /// 요리 줄 (x 36). 줄 간격은 점선과 같은 44예요.
     private var list: some View {
         VStack(alignment: .leading, spacing: MealPlannerView.Layout.lineSpacing - MealPlannerView.Layout.rowHeight) {
-            ForEach(MealPaperLine.lines(entries, isWriting: editor != nil, editing: editor?.entryID)) { line in
+            ForEach(editor?.lines(entries) ?? entries.map(MealPaperLine.row)) { line in
                 switch line {
                 case .row(let entry):
                     row(entry, MealUnsetLayout.nameStyle)
@@ -165,8 +165,8 @@ enum MealUnsetLayout {
         return Array(stride(from: MealPlannerView.Layout.headerHeight + pitch - DSBorderWidth.s1 / 2, to: height - pitch / 2, by: pitch))
     }
 
-    /// 이름 글꼴 18/28 — 요일 종이와 같아요 (사용자 결정 2026-12-28, 시안은 16/20). 머리(요일 미정 · 개수)는 16 그대로.
+    /// 이름 글꼴 18/28 — 요일 종이 · 시안과 같아요 (사용자 결정 2026-12-28). 머리(요일 미정 · 개수)는 16 그대로.
     static let nameStyle = DSFont.bodyLarge
-    /// 첫 줄 위 끝: 머리 아래(50)와 첫 점선 자리(94)의 가운데 72에 글자 가운데가 오게.
-    static let rowY: CGFloat = 58
+    /// 첫 줄 위 끝: 시안과 요일 종이처럼 59 (글자 가운데는 머리 아래 50 · 첫 점선 94의 가운데보다 1 아래).
+    static let rowY: CGFloat = MealPlannerView.Layout.rowY
 }

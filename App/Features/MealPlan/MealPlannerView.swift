@@ -32,7 +32,7 @@ struct MealPlannerDay: Identifiable {
 
 /// 플래너 화면 — 요일마다 종이 한 장 (Figma `Section 1` 1882:50845: 접힘 1880:40561 · 펼침 1881:44269).
 /// 요일을 안 정한 요리는 맨 위 `요일 미정` 종이에 모여요 (`MealUnsetPaper`).
-/// 요리를 꾹 누르면 요일 메뉴가 뜨고(`MealDishMenu`), 짧게 누르면 꾹 누르라는 안내가 떠요.
+/// 요리를 꾹 누르면 요일 메뉴가 뜨고(`MealDishMenu`), 짧게 누르면 그 자리에서 고쳐요.
 /// 연필 · 지우개는 리스트와 같은 판정을 써요 (이름 자리를 `frames`에 적어 둬요). 빈 요일의 `+`는 요일 미정 요리를 골라 옮기는 시트를 열어요 (미정 요리가 없으면 `+`도 없어요).
 /// 요리가 있는 요일 종이는 접힌 모서리를 끌어 떼요 (`MealPeel.swift`).
 struct MealPlannerView: View {
@@ -59,6 +59,8 @@ struct MealPlannerView: View {
     var editor: MealPaperEditor?
     /// 방금 다 쓴 줄 (`MealPaperSwap`).
     var settledID: UUID?
+    /// 막 옮겨 온 요리들 강조.
+    var arrival: MealPaperArrival?
     /// 종이의 빈 곳을 눌렀어요 (1–7, nil = 요일 미정). 쓰는 중이면 종이 사이를 눌러도 와요 — 키보드를 닫아요.
     var onTapPaper: (Int?) -> Void = { _ in }
     /// VoiceOver 동작으로 그 종이에 적기.
@@ -78,6 +80,8 @@ struct MealPlannerView: View {
         static let side: CGFloat = DSSpacing.s6
         /// 마지막 종이 아래 끝 ~ 화면 아래 끝 (Figma 1880:40561 · 1881:44269 둘 다 140).
         static let bottom: CGFloat = 140
+        /// 막 옮겨 온 요리 이름 아래로 비워 둘 높이 — 같이 뜨는 토스트(위 끝이 화면 아래에서 152)에 띠가 안 가리게.
+        static let arrivalBottom: CGFloat = 160
         /// (임시) 빈 일요일에 `+`가 보일 때만: 맨 끝까지 내렸을 때 일요일 `+`가 지우개(화면 아래 241까지) 위로 올라와요.
         /// 다른 빈 요일은 스크롤하면 연필 · 지우개를 벗어나서 그대로 140이에요.
         static let bottomWithSundayAdd: CGFloat = 240
@@ -107,8 +111,9 @@ struct MealPlannerView: View {
 
     /// 쓰는 동안의 종이 높이 (순수 계산). `saved`: 쓰는 줄 말고 적힌 요리마다 이름 줄 수.
     /// 빈 요일은 한 줄만 펼치고, 요리가 있으면 쓰는 줄을 한 줄로 세요 — 꽉 찬 종이만 한 줄(44) 길어져요.
-    static func writingHeight(saved: [Int]) -> CGFloat {
-        saved.isEmpty ? Layout.writingFirstHeight : dayHeight(lineCounts: saved + [1])
+    /// `isEmptyPaper`: 적힌 요리가 하나도 없는 종이 — 하나뿐인 요리를 고쳐 쓸 땐 종이가 줄지 않아요.
+    static func writingHeight(saved: [Int], isEmptyPaper: Bool) -> CGFloat {
+        isEmptyPaper ? Layout.writingFirstHeight : dayHeight(lineCounts: saved + [1])
     }
 
     /// 마지막 종이 아래 자리 (순수 계산).
@@ -142,6 +147,7 @@ struct MealPlannerView: View {
                 // 쓰는 줄이 늘 키보드 위에 보이게 (리스트와 같은 때: 줄이 바뀔 때 · 글자를 칠 때 · 보이는 높이가 바뀔 때).
                 .onChange(of: editor?.reset.token) { _, _ in reveal(scroller) }
                 .onChange(of: editor?.text.wrappedValue) { _, _ in reveal(scroller, animated: false) }
+                .task(id: arrival?.arrival.token) { await arrival?.run { scroller.scrollTo(MealPaperArrival.scrollID) } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                     viewportHeight = $0
                     reveal(scroller)
@@ -176,14 +182,14 @@ struct MealPlannerView: View {
                     MealUnsetPaper(entries: unset, editor: editor(on: nil), settledID: settledID,
                                    onTapPaper: { onTapPaper(nil) }, onCloseWriting: editor?.onClose, onWrite: { onWrite(nil) },
                                    viewport: viewportHeight, isExpanded: unsetExpanded,
-                                   focus: focus) { row($0, style: $1) }
+                                   focus: focus) { row($0, on: nil, style: $1) }
                 }
                 ForEach(days) { day in
                     MealDayPaper(day: day, editor: editor(on: day.weekday), settledID: settledID, viewport: viewportHeight, focus: focus,
                                  onAdd: unset.isEmpty ? nil : { onAddToDay(day.weekday) },
                                  onTapPaper: { onTapPaper(day.weekday) }, onWrite: { onWrite(day.weekday) },
                                  onPeel: { onPeel($0, day.weekday) }) { entry in
-                        row(entry, ink: MealDayStyle.weekday(day.weekday).ink)
+                        row(entry, on: day.weekday, ink: MealDayStyle.weekday(day.weekday).ink)
                     }
                     // 떼는 동안 이 종이는 맨 위 층이 대신 그려요.
                     .opacity(peel.hiddenWeekday == day.weekday ? 0 : 1)
@@ -204,7 +210,8 @@ struct MealPlannerView: View {
             }
             .background {
                 LongPressCatcher(canPress: { canPress() && dish(at: $0) != nil },
-                                 onPress: { dish(at: $0).map(onPressDish) })
+                                 onPress: { dish(at: $0).map(onPressDish) },
+                                 onLongTouch: { frames.isLongTouch = $0 })
             }
             .modifier(MealScrollMemory(scroller: scroller, start: memory.plannerOffset) { memory.plannerOffset = $0 })
         }
@@ -239,8 +246,31 @@ struct MealPlannerView: View {
         return location.x <= MealStrokeJudge.contentEnd(atY: location.y, lines: lines, tag: nil) + MealStrokeJudge.rowTapSlack
     }
 
+    /// 막 옮겨 온 요리의 형광펜 띠 — 리스트 뷰와 같은 띠예요. 맨 위 요리에는 스크롤 자리도 달아요.
+    @ViewBuilder
+    private func arrivalMark(_ entry: MealPlanEntry, on paper: Int?) -> some View {
+        if let arrival, arrival.arrival.marks(entry.id, on: .init(weekday: paper)) {
+            MealArrivalMark(name: entry.name, wraps: true)
+                .opacity(arrival.isLit ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .background(alignment: .topLeading) {
+                    let dishes = paper.map { day in days.first { $0.weekday == day }?.entries ?? [] } ?? unset
+                    if MealPlanView.arrivalScrollTarget(inserted: arrival.arrival.ids, in: dishes) == entry.id {
+                        Color.clear
+                            .frame(width: 1, height: Layout.headerHeight + Layout.rowHeight + Layout.arrivalBottom)
+                            .id(MealPaperArrival.scrollID)
+                            .padding(.top, -Layout.headerHeight)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+        }
+    }
+
     /// 요리 이름 한 줄 — 요일 종이 · 요일 미정 종이가 같이 써요. 이름 자리를 그 종이 상자에 적고, 지우개 자국을 그려요.
-    private func row(_ entry: MealPlanEntry, style: DSTextStyle = DSFont.bodyLarge,
+    /// `paper`: 이 줄을 그리는 종이 — 요일을 옮기는 동안 사라지는 옛 줄은 `entry.weekday`와 달라요.
+    private func row(_ entry: MealPlanEntry, on paper: Int?, style: DSTextStyle = DSFont.bodyLarge,
                      ink: Color = DSColor.Text.primary) -> some View {
         let id = entry.id
         return MealPinnedFrames(box: frames.box(for: entry.weekday)) { box in
@@ -248,6 +278,7 @@ struct MealPlannerView: View {
                 MealRow(entry.name, strikeSeed: isStruck ? (entry.strokeSeed ?? 0) : nil, linePitch: Layout.lineSpacing,
                         onNameFrame: { box.frames[id] = $0 }, onLineFrame: { box.setLine($0, for: id) },
                         erasure: erasure, style: style, ink: ink)
+                    .background(alignment: .topLeading) { arrivalMark(entry, on: paper) }
             }
             .onDisappear { box.remove(id) }
         }
@@ -255,14 +286,16 @@ struct MealPlannerView: View {
         .contentShape(Rectangle().inset(by: -DSSpacing.s2))
         // 이름(+ 여유 8)을 누르면 요리, 그 오른쪽 빈 곳은 종이를 누른 거예요 (리스트와 같은 판정).
         .onTapGesture { location in
-            if tapsName(entry, at: location) { onTapDish(entry) } else { onTapPaper(entry.weekday) }
+            guard tapsName(entry, at: location) else { return onTapPaper(entry.weekday) }
+            // 쓰는 중에 꾹 눌렀다 뗀 건(메뉴가 안 열려요) 고치기가 아니에요.
+            if !frames.isLongTouch { onTapDish(entry) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("두 번 탭하면 요일을 바꿔요")
-        // VoiceOver는 꾹 누르기 대신 두 번 탭 · "요일 바꾸기"로 메뉴를 열어요.
-        .accessibilityAction { onPressDish(entry) }
+        .accessibilityHint(entry.isDone ? MealPlanView.doneLockedMessage : "두 번 탭하면 고쳐 써요")
+        // 두 번 탭은 리스트 뷰처럼 고쳐 쓰기, 꾹 누르기 메뉴는 "요일 바꾸기" 동작으로 열어요.
+        .accessibilityAction { onTapDish(entry) }
         .modifier(MealRowActions(entry: entry, onChangeDay: onPressDish, onToggleDone: onToggleDone, onDelete: onDelete))
         .accessibilityFocused(focus, equals: .dish(id))
     }
@@ -336,7 +369,7 @@ struct MealDayPaper<Row: View>: View {
     private var style: MealDayStyle { .weekday(day.weekday) }
     /// 쓰는 줄 말고 적힌 요리들.
     private var saved: [MealPlanEntry] { day.entries.filter { $0.id != editor?.entryID } }
-    private var isEmpty: Bool { saved.isEmpty }
+    private var isEmpty: Bool { day.entries.isEmpty }
     private var isWriting: Bool { editor != nil }
 
     private var weekdayName: String { MealDayText.weekdays[day.weekday - 1] }
@@ -345,19 +378,28 @@ struct MealDayPaper<Row: View>: View {
 
     private var height: CGFloat {
         let counts = lines.map(\.count)
-        return isWriting ? MealPlannerView.writingHeight(saved: counts) : MealPlannerView.dayHeight(lineCounts: counts)
+        return isWriting ? MealPlannerView.writingHeight(saved: counts, isEmptyPaper: isEmpty) : MealPlannerView.dayHeight(lineCounts: counts)
     }
 
     private var editorTop: CGFloat {
-        let above = day.entries.prefix { $0.id != editor?.entryID }
+        let above = editor?.above(day.entries) ?? []
         return MealPaperReveal.rowTop(firstRow: MealPlannerView.Layout.rowY,
                                       lineCounts: above.map { MealNameLines.lines($0.name, dynamicTypeSize: dynamicTypeSize).count })
     }
 
     private var doodles: MealDayDoodles {
         guard day.weekday == 2 else { return MealDayDoodles() }
+        // 쓰는 줄은 한 줄이고, 종이에 놓인 그 자리에서 세요.
+        let texts = (editor?.lines(day.entries) ?? day.entries.map(MealPaperLine.row)).flatMap { line -> [(String, Bool)] in
+            switch line {
+            case .row(let entry):
+                MealNameLines.lines(entry.name, dynamicTypeSize: dynamicTypeSize).map { ($0, entry.id == settledID) }
+            case .editor:
+                [(editor?.text.wrappedValue ?? "", false)]
+            }
+        }
         return .visible(weekday: day.weekday,
-                        lineWidths: (lines.joined() + (editor.map { [$0.text.wrappedValue] } ?? [])).map { MealNameLines.width($0, dynamicTypeSize: dynamicTypeSize) },
+                        lines: isEmpty ? [] : texts.map { .init(width: MealNameLines.width($0.0, dynamicTypeSize: dynamicTypeSize), isSettled: $0.1) },
                         paperHeight: height)
     }
 
@@ -367,7 +409,7 @@ struct MealDayPaper<Row: View>: View {
             if !isEmpty || isWriting { list }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: height, alignment: .top)
+        .modifier(MealPaperHeight(height: height, isWriting: isWriting || day.entries.contains { $0.id == settledID }))
         .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, isWriting: isWriting, doodles: doodles, showsFold: showsFold) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTapPaper)
@@ -447,7 +489,7 @@ struct MealDayPaper<Row: View>: View {
     /// 요리 줄 (첫 줄 y 59, 44 간격, x 36). 끼니 태그는 데이터가 없어서 이름만 보여요.
     private var list: some View {
         VStack(alignment: .leading, spacing: DSSpacing.s4) {
-            ForEach(MealPaperLine.lines(day.entries, isWriting: isWriting, editing: editor?.entryID)) { line in
+            ForEach(editor?.lines(day.entries) ?? day.entries.map(MealPaperLine.row)) { line in
                 switch line {
                 case .row(let entry):
                     row(entry).transition(MealPaperSwap.row(entry.id, isWriting: isWriting, settledID: settledID))

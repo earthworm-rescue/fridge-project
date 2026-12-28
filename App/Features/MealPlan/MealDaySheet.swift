@@ -94,6 +94,8 @@ struct MealDaySheet: View {
     /// 접힌 모서리 없이 네모난 종이 — 떼는 동안 `MealPeelPaper`가 접힌 모양을 직접 그려요.
     var showsFold = true
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var style: MealDayStyle { .weekday(weekday) }
 
     var body: some View {
@@ -122,43 +124,73 @@ struct MealDaySheet: View {
 
     private var doodleArt: some View {
         ZStack {
-            if doodles.showsSmiley {
-                Image("meal_day_smiley").position(x: MealDayDoodles.smiley.midX, y: MealDayDoodles.smiley.midY)
-            }
-            if doodles.showsMessage {
+            if doodles.isOnPaper {
+                doodle("meal_day_smiley", doodles.smiley)
+                    .position(x: MealDayDoodles.smiley.midX, y: MealDayDoodles.smiley.midY)
                 // 시안은 종이 맨 아랫줄 칸에 있어요 → 종이가 길어지면 맨 아랫줄을 따라 내려가요.
                 GeometryReader { proxy in
                     let rect = MealDayDoodles.message(paperHeight: proxy.size.height)
-                    Image("meal_day_you_got_this").position(x: rect.midX, y: rect.midY)
+                    doodle("meal_day_you_got_this", doodles.message).position(x: rect.midX, y: rect.midY)
                 }
             }
         }
+    }
+
+    private func doodle(_ name: String, _ state: MealDayDoodles.State) -> some View {
+        Image(name)
+            .opacity(state == .shown ? 1 : 0)
+            .animation(MealDayDoodles.animation(to: state, reduceMotion: reduceMotion), value: state == .shown)
     }
 }
 
 /// 화요일 낙서 두 개(웃는 얼굴 · "you got this!")를 보일지.
 struct MealDayDoodles: Equatable {
-    var showsSmiley = false
-    var showsMessage = false
+    enum State: Equatable {
+        case shown
+        /// 글자가 닿아 숨어요. `atOnce`: 다 적은 이름이 한꺼번에 나타나며 닿았어요 (두 줄 이름의 둘째 줄) — 겹쳐 보이지 않게 바로 숨겨요.
+        case hidden(atOnce: Bool)
+    }
+
+    /// 요리가 있는 화요일 종이인지 — 아니면 낙서가 아예 없어요.
+    var isOnPaper = false
+    var smiley = State.hidden(atOnce: true)
+    var message = State.hidden(atOnce: true)
+
+    /// 숨길 땐 빨리, 다시 보일 땐 종이 높이가 다 바뀐 다음에 — 닿을락 말락 치는 동안 깜박이지 않아요. 동작 줄이기면 바로.
+    static func animation(to state: State, reduceMotion: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        return switch state {
+        case .shown: .easeOut(duration: 0.2).delay(0.2)
+        case .hidden(let atOnce): atOnce ? nil : .easeOut(duration: 0.15)
+        }
+    }
 
     /// 시안 자리 (종이 왼쪽 위 기준).
     static let smiley = CGRect(x: 262, y: 59, width: 51.2167, height: 51.2167)
-    /// 글자 그림 90×50 — 182 종이에서 y 139 (맨 아래 7은 시안처럼 종이 끝에서 잘려요).
+    /// 글자 그림 90×50, 오른쪽 아래 (사용자 결정 2026-12-28 "이 자리로") — 182 종이에서 y 139 (맨 아래 7은 시안처럼 종이 끝에서 잘려요).
     static func message(paperHeight: CGFloat) -> CGRect {
-        CGRect(x: 89, y: paperHeight - 43, width: 90, height: 50)
+        CGRect(x: 243, y: paperHeight - 43, width: 90, height: 50)
     }
 
-    /// 낙서 규칙 (순수 계산): 빈 줄이 하나라도 남아 있고, 요리 이름과 안 겹치는 낙서만 하나씩 따로 보여요.
-    /// - Parameter lineWidths: 위에서부터 글자 줄마다 글자 폭 (줄바꿈된 줄도 하나씩).
-    static func visible(weekday: Int, lineWidths: [CGFloat], paperHeight: CGFloat) -> MealDayDoodles {
+    /// 글자 한 줄 (줄바꿈된 이름은 줄마다 하나씩, 쓰는 중인 글자도).
+    struct Line: Equatable {
+        let width: CGFloat
+        /// 방금 다 적은 요리의 줄 — 글자가 한꺼번에 나타나요.
+        var isSettled = false
+    }
+
+    /// 낙서 규칙 (순수 계산, 결정 2026-12-28): 빈 줄이 없어도 보이고, 글자가 닿은 낙서만 하나씩 따로 숨어요. 글자를 지우면 다시 보여요.
+    /// - Parameter lines: 위에서부터 글자 줄마다. 빈 화요일이면 비어 있어요 (낙서 없음).
+    static func visible(weekday: Int, lines: [Line], paperHeight: CGFloat) -> MealDayDoodles {
         typealias L = MealPlannerView.Layout
-        let slots = Int(((paperHeight - L.headerHeight) / L.lineSpacing).rounded(.down))
-        guard weekday == 2, !lineWidths.isEmpty, lineWidths.count < slots else { return MealDayDoodles() }
-        let names = lineWidths.enumerated().map { index, width in
-            CGRect(x: L.rowX, y: L.rowY + CGFloat(index) * L.lineSpacing, width: width, height: L.rowHeight)
+        guard weekday == 2, !lines.isEmpty else { return MealDayDoodles() }
+        func state(_ rect: CGRect) -> State {
+            let touching = lines.enumerated().filter { index, line in
+                line.width > 0 && CGRect(x: L.rowX, y: L.rowY + CGFloat(index) * L.lineSpacing, width: line.width, height: L.rowHeight).intersects(rect)
+            }
+            return touching.isEmpty ? .shown : .hidden(atOnce: touching.contains { $0.element.isSettled })
         }
-        func isFree(_ rect: CGRect) -> Bool { !names.contains { $0.intersects(rect) } }
-        return MealDayDoodles(showsSmiley: isFree(smiley), showsMessage: isFree(message(paperHeight: paperHeight)))
+        return MealDayDoodles(isOnPaper: true, smiley: state(smiley), message: state(message(paperHeight: paperHeight)))
     }
 }
 

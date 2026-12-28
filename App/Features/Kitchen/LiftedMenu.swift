@@ -375,17 +375,21 @@ struct LongPressCatcher: UIViewRepresentable {
     /// 지금 받을 수 있는지 (누른 자리는 `.global`). `false`면 다른 동작이 그대로 이어져요.
     let canPress: (CGPoint) -> Bool
     let onPress: (CGPoint) -> Void
+    /// 손이 닿으면 `false`, 꾹 누른 만큼 지나면 `true` — `canPress`가 `false`여서 메뉴를 안 열 때도 와요.
+    var onLongTouch: (Bool) -> Void = { _ in }
 
     func makeUIView(context: Context) -> CatcherView { CatcherView() }
 
     func updateUIView(_ view: CatcherView, context: Context) {
         view.canPress = canPress
         view.onPress = onPress
+        view.onLongTouch = onLongTouch
     }
 
     final class CatcherView: UIView, UIGestureRecognizerDelegate {
         var canPress: (CGPoint) -> Bool = { _ in false }
         var onPress: (CGPoint) -> Void = { _ in }
+        var onLongTouch: (Bool) -> Void = { _ in }
         private weak var scroll: UIScrollView?
         private(set) lazy var press = UILongPressGestureRecognizer(target: self, action: #selector(pressed))
 
@@ -421,11 +425,13 @@ struct LongPressCatcher: UIViewRepresentable {
         override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard recognizer === press else { return super.gestureRecognizerShouldBegin(recognizer) }
             if let scroll, scroll.isDragging || scroll.isDecelerating { return false }
+            onLongTouch(true)
             return canPress(press.location(in: nil))
         }
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            Self.accepts(touch.view)
+            onLongTouch(false)
+            return Self.accepts(touch.view)
         }
 
         /// 글자 칸(시스템 글자 메뉴) · 떼어 내기 손잡이처럼 스스로 제스처를 가진 UIKit 뷰에서 시작한 건 받지 않아요.

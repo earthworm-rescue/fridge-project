@@ -99,7 +99,7 @@ struct MealLineField: UIViewRepresentable {
         }
         if coordinator.appliedToken != reset.token { coordinator.apply(reset, to: field) }
         // 처음 한 번만 포커스를 잡아요 (나중에 키보드를 내리면 다시 잡지 않아요).
-        if field.window != nil, field.wantsFocus { field.focusNow() }
+        field.focusIfWanted()
     }
 
     /// 칸 크기: 폭 = 보이는 글자(비면 안내 글자) 폭 + 커서 자리, 제안 폭을 넘지 않음. 높이 = 그 글자 스타일 줄 높이.
@@ -348,7 +348,18 @@ struct MealLineField: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window != nil, wantsFocus { focusNow() }
+            focusIfWanted()
+        }
+
+        /// 처음 한 번 포커스를 잡아요. 다른 칸에서 넘겨받을 땐 바로 — 키보드가 그대로 떠 있고 그 사이 친 글자도 안 사라져요 (B2).
+        /// 아무 칸도 안 쓰던 중이면 화면을 그리는 일이 끝난 바로 다음에 — 그리는 중에 잡으면, 내려가던 키보드가 움직임 없이 툭 올라와요.
+        func focusIfWanted() {
+            guard window != nil, wantsFocus else { return }
+            guard Field.focused == nil else { return focusNow() }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, window != nil, wantsFocus else { return }
+                focusNow()
+            }
         }
 
         /// 바로 포커스를 잡고 커서를 놓아요.
