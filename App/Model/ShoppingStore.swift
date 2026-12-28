@@ -53,10 +53,9 @@ struct ShoppingStore {
     }
 
     /// 세는 데 쓰는 모양 (`ShoppingRules.quantity` · `tidyCount`).
-    static func countRows(_ list: [ShoppingItem], catalog: IngredientCatalog = .bundled) -> [ShoppingRules.CountRow] {
+    static func countRows(_ list: [ShoppingItem]) -> [ShoppingRules.CountRow] {
         list.map {
-            ShoppingRules.CountRow(isNamed: counts($0), isBought: $0.isBought, isStored: $0.isStored,
-                                   hasCategory: space(of: $0, catalog: catalog) != nil)
+            ShoppingRules.CountRow(isNamed: counts($0), isBought: $0.isBought, isStored: $0.isStored)
         }
     }
 
@@ -80,10 +79,15 @@ struct ShoppingStore {
         return (space, ingredient.compartment)
     }
 
-    /// 분류 칸을 눌러 `칸 고르기` 시트를 띄울 수 있는 줄: 이름 있고 · 안 넣은 줄 (결정 2026-12-14 ①,
+    /// 분류 칸을 눌러 `칸 고르기` 시트를 띄울 수 있는 줄: 이름 있고 · 안 산 줄 (산 줄은 체크를 풀어야 고쳐요 — 결정 2026-12-27) (결정 2026-12-14 ①,
     /// 앱 재료 줄도 2026-12-15 "원래 있던 카테고리들도 칸 옮기기 기능 있어도 될 것 같은데").
     static func canPickCompartment(_ item: ShoppingItem) -> Bool {
-        counts(item) && !item.isStored
+        counts(item) && !item.isStored && !item.isBought
+    }
+
+    /// `정리` 시트에 나오는 줄: 이름 있고 · 그었고 · 안 넣은 줄 (분류가 없어도).
+    static func canTidy(_ item: ShoppingItem) -> Bool {
+        counts(item) && item.isBought && !item.isStored
     }
 
     /// 줄에 남길 칸: 카탈로그에 있는 칸이고, 앱 재료면 기본 칸과 다를 때만 (기본 칸이면 nil = 기본).
@@ -225,8 +229,19 @@ struct ShoppingStore {
     @discardableResult
     func setCustomCompartment(_ item: ShoppingItem, space: SpaceKey, compartment: String,
                               at date: Date = .now) throws -> CompartmentResult? {
-        guard Self.canPickCompartment(item),
-              catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == compartment }) ?? false else { return nil }
+        guard Self.canPickCompartment(item) else { return nil }
+        return try saveCompartment(item, space: space, compartment: compartment, at: date)
+    }
+
+    /// `정리` 시트에서 칸이 없는 산 줄의 칸을 정해요 (4-6). 이미 정한 칸은 바꾸지 않아요 — 그러면 false.
+    @discardableResult
+    func assignTidyCompartment(_ id: UUID, space: SpaceKey, compartment: String, at date: Date = .now) throws -> Bool {
+        guard let item = item(id: id), Self.canTidy(item), Self.compartment(of: item, catalog: catalog) == nil else { return false }
+        return try saveCompartment(item, space: space, compartment: compartment, at: date) != nil
+    }
+
+    private func saveCompartment(_ item: ShoppingItem, space: SpaceKey, compartment: String, at date: Date) throws -> CompartmentResult? {
+        guard catalog.space(space.rawValue)?.compartments.contains(where: { $0.key == compartment }) ?? false else { return nil }
         let value = overrideValue(ingredientKey: item.ingredientKey, space: space, compartment: compartment)
         guard item.customSpaceKey != value?.space.rawValue || item.customCompartmentKey != value?.compartment else { return nil }
         let result: CompartmentResult = Self.compartment(of: item, catalog: catalog) == nil ? .assigned : .changed
@@ -388,9 +403,11 @@ struct ShoppingStore {
         case keep
     }
 
-    /// 정리할 줄: 그었고 · 안 넣었고 · 이름 있는 줄.
-    private func tidyTargets(at date: Date) -> [ShoppingItem] {
-        items(inWeekOf: date).filter { $0.isBought && !$0.isStored && Self.counts($0) }
+    /// 정리할 줄: 그었고 · 안 넣었고 · 이름 있는 줄. `ids`를 주면(정리 시트에서 고른 줄) 그 줄만 —
+    /// 시트를 열어 둔 사이 주가 바뀌어도 고른 줄을 넣도록 주로 거르지 않아요. 그사이 체크를 풀거나 지운 줄은 빠져요.
+    private func tidyTargets(ids: [UUID]?, at date: Date) -> [ShoppingItem] {
+        let list = ids.map { $0.compactMap { item(id: $0) }.sorted { $0.order < $1.order } } ?? items(inWeekOf: date)
+        return list.filter(Self.canTidy)
     }
 
     /// 줄 하나를 어떻게 넣을지 — 저장하지 않고 정하기만 해요.
@@ -429,9 +446,9 @@ struct ShoppingStore {
     }
 
     /// `정리`를 누르면 먼저 물어볼 줄 (목록 순서). 비어 있으면 바로 `tidy`. 아무것도 저장하지 않아요.
-    func tidyQuestions(at date: Date = .now) -> [TidyQuestion] {
+    func tidyQuestions(ids: [UUID]? = nil, at date: Date = .now) -> [TidyQuestion] {
         let inventory = KitchenInventory(context: context, catalog: catalog)
-        return tidyTargets(at: date).compactMap {
+        return tidyTargets(ids: ids, at: date).compactMap {
             if case .ask(let question, _) = tidyStep(for: $0, inventory: inventory) { return question }
             return nil
         }
@@ -444,12 +461,13 @@ struct ShoppingStore {
     /// 앱에 없는 재료는 이름으로 넣어요 (`KitchenInventory.addCustom`).
     /// - `skipUnanswered`: 정리 얼럿을 중간에 닫았을 때(결정 2026-12-22) — 답한 장과 묻지 않는 줄은 정리하고,
     ///   아직 답하지 않은 묻는 줄은 넣지 않고 장보기에 남겨요. 다음 `정리` 때 그 줄만 다시 물어요.
+    /// - `ids`: 정리 시트에서 고른 줄만 (없으면 이번 주 모두). 안 고른 줄은 산 채로 남아요.
     @discardableResult
-    func tidy(answers: [UUID: TidyChoice] = [:], skipUnanswered: Bool = false,
+    func tidy(ids: [UUID]? = nil, answers: [UUID: TidyChoice] = [:], skipUnanswered: Bool = false,
               at date: Date = .now) throws -> TidyResult {
         let inventory = KitchenInventory(context: context, catalog: catalog)
         var changes: [TidyResult.Change] = []
-        for item in tidyTargets(at: date) {
+        for item in tidyTargets(ids: ids, at: date) {
             guard let step = tidyStep(for: item, inventory: inventory) else { continue }
             switch step {
             case .fill(let existing):

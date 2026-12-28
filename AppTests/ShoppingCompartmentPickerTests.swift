@@ -26,13 +26,19 @@ struct ShoppingCompartmentPickerTests {
 
     private var inventory: KitchenInventory { KitchenInventory(context: context) }
 
-    @Test("고를 수 있는 줄: 이름 있고 · 안 넣은 줄 (앱 재료 줄도, 결정 2026-12-15)")
+    @Test("고를 수 있는 줄: 이름 있고 · 안 산 줄, 산 줄은 체크를 풀면 다시 (결정 2026-12-27) (앱 재료 줄도, 결정 2026-12-15)")
     func canPick() throws {
         let custom = try store.add(name: "곤드레나물", at: now)
         let known = try store.add(name: "오렌지주스", at: now)
         let blank = try store.add(name: "", at: now)
         #expect(ShoppingStore.canPickCompartment(custom))
         #expect(ShoppingStore.canPickCompartment(known))
+        try store.setBought(custom, true, at: now)
+        #expect(!ShoppingStore.canPickCompartment(custom))
+        #expect(try store.setCustomCompartment(custom, space: .freezer, compartment: "snacksIce", at: now) == nil)
+        #expect(custom.customCompartmentKey == nil)
+        try store.setBought(custom, false, at: now)
+        #expect(ShoppingStore.canPickCompartment(custom))
         known.storedAt = now
         #expect(!ShoppingStore.canPickCompartment(known))
         #expect(!ShoppingStore.canPickCompartment(blank))

@@ -136,14 +136,14 @@ struct ShoppingStoreTests {
         let notBought = try store.add(name: "달걀", at: now)
         for item in [milk, carrot, unknown] { try store.setBought(item, true, at: now) }
         let counts = ShoppingStore.countRows(store.items(inWeekOf: now))
-        #expect(ShoppingRules.tidyCount(counts) == 2)
+        #expect(ShoppingRules.tidyCount(counts) == 3) // 분류가 없어도 세요 (결정 2026-12-27)
 
         let result = try store.tidy(at: now)
         #expect(result.count == 2)
         #expect(existing.amountPercent == 100)
         #expect(inventory.contains(ingredientKey: "carrot", in: .fridge))
         #expect(milk.isStored && carrot.isStored && !unknown.isStored && !notBought.isStored)
-        #expect(ShoppingRules.tidyCount(ShoppingStore.countRows(store.items(inWeekOf: now))) == 0)
+        #expect(ShoppingRules.tidyCount(ShoppingStore.countRows(store.items(inWeekOf: now))) == 1)
 
         try store.undoTidy(result, at: now)
         #expect(existing.amountPercent == 20)

@@ -99,7 +99,9 @@ struct ShoppingTidyDialogTests {
         #expect(custom.spaceKey == "freezer" && custom.amountPercent == 40)
 
         custom.spaceKey = "seasoning"; custom.compartmentKey = "pastesSauces"; custom.setAmountPercent(nil)
+        try store.setBought(item, false, at: now) // 산 줄의 칸은 체크를 풀어야 고쳐요
         try store.setCustomCompartment(item, space: .fridge, compartment: "others", at: now)
+        try store.setBought(item, true, at: now)
         result = try store.tidy(answers: [item.id: .move], at: now)
         #expect(custom.spaceKey == "fridge" && custom.amountPercent == 100)
         try store.undoTidy(result, at: now)
