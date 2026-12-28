@@ -55,6 +55,31 @@ struct TidySheetPartsTests {
         #expect(size(nil) == size("까닭"))
     }
 
+    @Test("Button Group 왼쪽: 한 줄에 들어가면 115, 안 들어갈 때만 글자 + 좌우 여백 32만큼 넓어지고 오른쪽이 그만큼 좁아져요",
+          arguments: [("초기화", DynamicTypeSize.large), ("모두 정리하기", .large), ("초기화", .xLarge), ("모두 정리하기", .xLarge)])
+    func secondaryWidth(title: String, type: DynamicTypeSize) async throws {
+        func fitted<V: View>(_ view: V) -> CGSize {
+            UIHostingController(rootView: view.dynamicTypeSize(type)).sizeThatFits(in: CGSize(width: 2000, height: 500))
+        }
+        let ideal = fitted(Button(title) {}.buttonStyle(TextButtonStyle(.plain, fillsWidth: false)))
+        let expected = max(115, ideal.width)
+        if type == .large || title == "초기화" { #expect(expected == 115) } else { #expect(expected > 115) }
+        for reason in [nil, "까닭"] {
+            var frame = CGRect.zero
+            let group = ButtonGroup(primary: .init("정리") {}, secondary: .init(title) {}, secondaryBlockedReason: reason,
+                                    onSecondaryFrame: { frame = $0 })
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 311, height: 200))
+            window.rootViewController = UIHostingController(rootView: group.dynamicTypeSize(type))
+            window.isHidden = false
+            defer { window.isHidden = true }
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(abs(frame.width - expected) < 0.5, "\(frame.width) ≠ \(expected)")
+            #expect(abs(frame.height - ideal.height) < 0.5) // 한 줄
+            let whole = UIHostingController(rootView: group.dynamicTypeSize(type)).sizeThatFits(in: CGSize(width: 311, height: 500))
+            #expect(whole.width == 311) // 전체 폭은 그대로 — 넓어진 만큼 Primary가 좁아져요
+        }
+    }
+
     @Test("Outline: 둘레 테만 다르고 크기 · 글자 · 눌림 · 비활성은 Plain과 같아요 (Figma `1929:49041` · `49047` · `49053`)", arguments: TextButtonStyle.Size.allCases)
     func outline(size: TextButtonStyle.Size) {
         for kind in TextButtonStyle.Kind.allCases {
