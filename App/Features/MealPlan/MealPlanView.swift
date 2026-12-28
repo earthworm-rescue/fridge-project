@@ -1429,6 +1429,8 @@ struct MealPlanView: View {
     /// 저장하고 키보드를 닫아요 (입력 칸이 사라지며 포커스를 놓아요).
     /// 요리가 하나도 없는 장이면 남은 빈 줄을 지워 처음처럼 빈 장(첫 줄 안내 글)으로 돌려요 (사용자 결정 2026-12-14).
     private func endEditing() {
+        // 종이 움직임(`animatePaper`) 밖에서 먼저 — 안에서 놓으면 종이 높이가 키보드의 출렁이는 곡선을 따라가요.
+        MealLineField.Field.focused?.resignFirstResponder()
         if paper != nil {
             animatePaper {
                 savePaperDraft()
@@ -1443,6 +1445,8 @@ struct MealPlanView: View {
     /// 쓰는 줄이 없어져요 — 키보드가 떠 있으면 다 내려갈 때까지 도구를 숨겨 둬요. `editing`을 비우는 곳은 여기뿐이에요.
     private func stopWriting() {
         toolsGate.stoppedWriting(onPaper: paper != nil)
+        // 입력 칸을 지우기 전에 포커스부터 놓아요 — 칸이 먼저 사라지면 키보드가 내려가는 움직임 없이 툭 없어져요.
+        MealLineField.Field.focused?.resignFirstResponder()
         editing = nil
     }
 

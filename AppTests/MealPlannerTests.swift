@@ -308,8 +308,8 @@ struct MealPlannerTests {
         memory.isUnsetExpanded = true
         let scroll = try await open()
         let monday = try #require(week()[0].entries.first), first = try #require(unset().first)
-        // 요일 미정 첫 줄 = 위 8 + 57, 월요일 첫 줄 = 위 8 + 182 + 8 + 59.
-        #expect(abs((frames.box(for: nil).frames[first.id]?.minY ?? 0) - 65) < 0.5)
+        // 요일 미정 첫 줄 = 위 8 + 58, 월요일 첫 줄 = 위 8 + 182 + 8 + 59.
+        #expect(abs((frames.box(for: nil).frames[first.id]?.minY ?? 0) - 66) < 0.5)
         #expect(abs((frames.box(for: 1).frames[monday.id]?.minY ?? 0) - 257) < 0.5)
         #expect(frames.box(for: 1).frames[monday.id]?.minX == 60)
 
