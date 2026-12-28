@@ -11,6 +11,8 @@ struct MealUnsetPaper<Row: View>: View {
     var editor: MealPaperEditor?
     /// 빈 곳을 눌렀어요 (쓰는 중이면 어디를 눌러도).
     var onTapPaper: () -> Void = {}
+    /// 어느 종이에든 쓰는 중이면 있어요 — 머리를 눌러도 접고 펴지 않고 저장하고 닫기만 해요 (PM 결정 2026-12-28).
+    var onCloseWriting: (() -> Void)?
     /// VoiceOver 동작 "요일 미정에 요리 적기".
     var onWrite: () -> Void = {}
     /// 키보드 위로 보이는 높이 (쓰는 종이를 스크롤로 보여 줄 때).
@@ -67,7 +69,7 @@ struct MealUnsetPaper<Row: View>: View {
     /// 머리 50: `?` 동그라미 30 (x 24, y 12) · 8 · 요일 미정 · 8 · 개수 · 꺾쇠 24 (x 314, y 13). 전체가 누르는 곳이에요.
     private var header: some View {
         Button {
-            guard editor == nil else { return onTapPaper() }
+            if let onCloseWriting { return onCloseWriting() }
             withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) { isExpanded.toggle() }
         } label: {
             HStack(spacing: DSSpacing.s2) {

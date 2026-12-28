@@ -290,6 +290,22 @@ struct MealPaperWritingTests {
         #expect(!field.accessibilityPerformEscape()) // 쓰는 중이 아니면 화면이 받게 넘겨요
     }
 
+    @Test("화요일에 쓰다가 요일 미정 머리를 누르면 저장하고 닫기만 해요 — 접고 펴는 건 그다음부터", arguments: [false, true])
+    func unsetHeaderClosesWriting(isExpanded: Bool) async throws {
+        defer { close() }
+        memory.isUnsetExpanded = isExpanded
+        _ = try store.add(name: "제육덮밥", weekday: nil)
+        try await open()
+        #expect(isShown("제육덮밥") == isExpanded)
+        try await tap(2)
+        try type("카레")
+        try await press("요일 미정, 1개")
+        #expect(field == nil && rows().sorted() == ["제육덮밥 0", "카레 2"])
+        #expect(memory.isUnsetExpanded == isExpanded && isShown("제육덮밥") == isExpanded)
+        try await press("요일 미정, 1개")
+        #expect(memory.isUnsetExpanded == !isExpanded && isShown("제육덮밥") == !isExpanded)
+    }
+
     @Test("쓰다가 탭이 바뀌면 저장하고, 두 번 안 들어가요")
     func leaves() async throws {
         defer { close() }
