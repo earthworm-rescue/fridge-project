@@ -41,6 +41,7 @@ struct MealPaperWritingTests {
     @Observable final class Shell {
         var shows = true
         var hidesTabBar = false
+        var now = Date.now
     }
 
     private struct Host: View {
@@ -49,7 +50,8 @@ struct MealPaperWritingTests {
         var body: some View {
             ZStack {
                 if shell.shows {
-                    MealPlanView(now: .now, memory: memory)
+                    MealPlanView(now: shell.now, memory: memory)
+                        .id(MealWeek.key(for: shell.now)) // `MealPlanTab`과 같아요
                         .onPreferenceChange(AppTabBarHiddenKey.self) { value in MainActor.assumeIsolated { shell.hidesTabBar = value } }
                 }
             }
@@ -671,6 +673,48 @@ struct MealPaperWritingTests {
         shell.shows = true
         try await settle()
         #expect(field == nil && !shell.hidesTabBar && rows() == ["파스타 4"])
+    }
+
+    enum Leaving: CaseIterable { case tab, week }
+
+    @Test("리스트 뷰 · 포스트잇 뷰: 쓰다가 탭 · 주가 바뀌면 조합 중인 글자까지 한 번만 저장해요 — 새 요리 · 뒤로 갔다 와 이어 쓴 요리 · 빈 줄",
+          arguments: [MealPlanScreen.list, .planner], Leaving.allCases)
+    func leavingSaves(screen: MealPlanScreen, leaving: Leaving) async throws {
+        defer { close() }
+        memory.screen = screen
+        let shell = try await open()
+        let thisWeek = shell.now
+        func leave() async throws {
+            switch leaving {
+            case .tab: shell.shows = false
+            case .week: shell.now = thisWeek.addingTimeInterval(7 * 86_400)
+            }
+            try await settle()
+            #expect(field == nil && !MealLineField.isAnyFieldFocused)
+            shell.shows = true
+            shell.now = thisWeek
+            try await settle()
+        }
+        func write() async throws {
+            if screen == .planner { try await tap(4) } else { try await press("새 요리 적기") }
+        }
+        let day = screen == .planner ? 4 : 0
+        try await write()
+        try #require(field).setMarkedText("우동", selectedRange: NSRange(location: 2, length: 0))
+        try await leave()
+        #expect(rows() == ["우동 \(day)"])
+        // 앱이 뒤로 갔다 온 뒤 이어 쓰다가 떠나도 한 줄이에요.
+        try await write()
+        try type("잡")
+        try goBackground()
+        try type("채")
+        try await leave()
+        #expect(rows() == ["우동 \(day)", "잡채 \(day)"])
+        // 안 적고 떠나면 줄이 안 생겨요.
+        try await write()
+        try await leave()
+        #expect(rows() == ["우동 \(day)", "잡채 \(day)"])
+        #expect(store.entries(inWeekOf: thisWeek.addingTimeInterval(7 * 86_400)).isEmpty)
     }
 
     @Test("앱이 뒤로 가면 그 자리에서 저장하고, 이어 써도 한 줄이에요")

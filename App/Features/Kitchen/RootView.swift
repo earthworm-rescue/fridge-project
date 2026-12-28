@@ -60,7 +60,7 @@ struct RootView: View {
                     Spacer(minLength: 0)
                     TabBar(items: AppTab.allCases.map {
                         TabBarItem(id: $0, title: $0.title, onImage: Image($0.onIcon), offImage: Image($0.offIcon))
-                    }, selection: $tab, style: isNight ? .night : .standard)
+                    }, selection: tabSelection, style: isNight ? .night : .standard)
                     // 유리 배경은 알약보다 사방 4pt 커요 (`TabBar`).
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY - DSSpacing.s1 } action: { tabBarMinY = $0 }
                     .padding(.top, DSSpacing.s4)
@@ -198,6 +198,14 @@ struct RootView: View {
         case .shopping: tab = .shopping
         case .light: toggleLight()
         }
+    }
+
+    /// 탭을 바꾸기 전에 쓰던 칸부터 놓아요 — 칸이 화면과 함께 먼저 사라지면 키보드가 움직임 없이 툭 없어져요.
+    private var tabSelection: Binding<AppTab> {
+        Binding(get: { tab }, set: { new in
+            if new != tab { MealLineField.Field.focused?.resignFirstResponder() }
+            tab = new
+        })
     }
 
     /// 밤은 부엌 탭에서만이에요. 다른 탭으로 가면 그 사이 낮으로 보여요 (돌아오면 새로 들어온 것이라 낮).

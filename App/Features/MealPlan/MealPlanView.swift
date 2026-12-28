@@ -257,8 +257,8 @@ struct MealPlanView: View {
                 switchWait = nil
             }
             endPaperArrival()
-            // 종이에 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요.
-            finishPaper()
+            // 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요 (리스트 뷰 · 포스트잇 뷰).
+            if editing != nil { endEditing() }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .task(id: switchWait) {
@@ -732,7 +732,7 @@ struct MealPlanView: View {
         }
     }
 
-    /// 종이에 쓰던 중이면 저장하고 닫아요 (탭 · 주가 바뀜, VoiceOver로 다른 요리를 지우거나 완료함).
+    /// 종이에 쓰던 중이면 저장하고 닫아요 (VoiceOver로 다른 요리를 지우거나 완료함).
     private func finishPaper() {
         if paper != nil { endEditing() }
     }
@@ -1347,7 +1347,8 @@ struct MealPlanView: View {
 
     private var editingEntry: MealPlanEntry? {
         guard case .entry(let id) = editing else { return nil }
-        return entries.first { $0.id == id }
+        // `entries`(Query)는 다음 그리기에서야 바뀌어서, 막 저장한 줄도 찾게 저장소에서 바로 봐요 (화면이 사라질 때 저장).
+        return store.entry(id: id)
     }
 
     /// 쓰는 줄 바로 윗줄 (새 줄이면 마지막 줄). 맨 첫 줄이면 nil.
