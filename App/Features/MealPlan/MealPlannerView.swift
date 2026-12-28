@@ -389,8 +389,17 @@ struct MealDayPaper<Row: View>: View {
 
     private var doodles: MealDayDoodles {
         guard day.weekday == 2 else { return MealDayDoodles() }
+        // 쓰는 줄은 한 줄이고, 종이에 놓인 그 자리에서 세요.
+        let texts = (editor?.lines(day.entries) ?? day.entries.map(MealPaperLine.row)).flatMap { line -> [(String, Bool)] in
+            switch line {
+            case .row(let entry):
+                MealNameLines.lines(entry.name, dynamicTypeSize: dynamicTypeSize).map { ($0, entry.id == settledID) }
+            case .editor:
+                [(editor?.text.wrappedValue ?? "", false)]
+            }
+        }
         return .visible(weekday: day.weekday,
-                        lineWidths: (lines.joined() + (editor.map { [$0.text.wrappedValue] } ?? [])).map { MealNameLines.width($0, dynamicTypeSize: dynamicTypeSize) },
+                        lines: isEmpty ? [] : texts.map { .init(width: MealNameLines.width($0.0, dynamicTypeSize: dynamicTypeSize), isSettled: $0.1) },
                         paperHeight: height)
     }
 

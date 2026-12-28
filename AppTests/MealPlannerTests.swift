@@ -66,24 +66,50 @@ struct MealPlannerTests {
         }
     }
 
-    @Test("화요일 낙서: 빈 줄이 있을 때만 · 이름과 겹치는 낙서만 하나씩 숨겨요")
+    @Test("화요일 낙서: 빈 줄이 없어도 보이고, 글자가 닿은 낙서만 하나씩 숨어요")
     func doodles() {
         func show(_ widths: [CGFloat], height: CGFloat = 182, weekday: Int = 2) -> [Bool] {
-            let result = MealDayDoodles.visible(weekday: weekday, lineWidths: widths, paperHeight: height)
-            return [result.showsSmiley, result.showsMessage]
+            let result = MealDayDoodles.visible(weekday: weekday, lines: widths.map { .init(width: $0) }, paperHeight: height)
+            return [result.smiley == .shown, result.message == .shown]
         }
         #expect(show([90, 60]) == [true, true]) // 시안
         #expect(show([90, 60], weekday: 3) == [false, false])
         #expect(show([]) == [false, false]) // 빈 요일
-        #expect(show([90, 60, 70]) == [false, false]) // 꽉 참
-        #expect(show([90, 60, 70, 80], height: 226) == [false, false])
+        #expect(show([90, 60, 0]) == [true, true]) // 셋째 줄을 시작함
+        #expect(show([90, 60, 70]) == [true, true]) // 꽉 차도 안 닿으면 그대로
+        #expect(show([90, 60, 207]) == [true, true]) // 글자 그림(x 243) 바로 앞까지
+        #expect(show([90, 60, 208]) == [true, false])
+        #expect(show([90, 60, 207]) == [true, true]) // 지우면 다시
         #expect(show([226]) == [true, true]) // 얼굴(x 262) 바로 앞까지
         #expect(show([227]) == [false, true]) // 첫 줄이 얼굴까지 닿음
-        #expect(show([90, 240]) == [false, true])
-        #expect(show([270, 60, 90], height: 226) == [false, true]) // 줄바꿈된 이름 + 하나
-        // 글자는 늘 맨 아랫줄 칸.
-        #expect(MealDayDoodles.message(paperHeight: 182).minY == 139)
+        #expect(show([90, 240]) == [false, true]) // 둘째 줄은 얼굴에만
+        // 종이가 길어지면 글자 그림은 맨 아랫줄로: 셋째 줄이 길어도 넷째 줄이 짧으면 보여요.
+        #expect(show([90, 60, 280, 80], height: 226) == [true, true])
+        #expect(show([90, 60, 70, 280], height: 226) == [true, false])
+        #expect(MealDayDoodles.message(paperHeight: 182) == CGRect(x: 243, y: 139, width: 90, height: 50))
         #expect(MealDayDoodles.message(paperHeight: 226).minY == 183)
+    }
+
+    @Test("화요일 낙서: 치는 글자엔 짧게 흐려지고, 다 적은 이름이 한꺼번에 나타나면 바로 숨고, 동작 줄이기면 늘 바로")
+    func doodleMotion() {
+        func message(_ settled: Bool) -> MealDayDoodles.State {
+            MealDayDoodles.visible(weekday: 2, lines: [.init(width: 90), .init(width: 60), .init(width: 250, isSettled: settled)], paperHeight: 182).message
+        }
+        #expect(message(false) == .hidden(atOnce: false) && message(true) == .hidden(atOnce: true))
+        #expect(MealDayDoodles.animation(to: message(false), reduceMotion: false) != nil)
+        #expect(MealDayDoodles.animation(to: message(true), reduceMotion: false) == nil)
+        #expect(MealDayDoodles.animation(to: .shown, reduceMotion: false) != nil)
+        #expect(MealDayDoodles.animation(to: .shown, reduceMotion: true) == nil)
+        #expect(MealDayDoodles.animation(to: message(false), reduceMotion: true) == nil)
+    }
+
+    @Test("화요일 낙서가 종이 안에 있는지: 390 · 402 · 440 화면은 들어가고, 375 화면은 글자 그림 오른쪽 6이 넘쳐요 (디자인 확인 중)")
+    func doodlesFitPaper() {
+        func paper(_ screen: CGFloat) -> CGFloat { screen - MealPlannerView.Layout.side * 2 }
+        let message = MealDayDoodles.message(paperHeight: 182)
+        for screen in [390, 393, 402, 420, 430, 440] as [CGFloat] { #expect(message.maxX <= paper(screen)) }
+        #expect(message.maxX - paper(375) == 6)
+        #expect(MealDayDoodles.smiley.maxX <= paper(375))
     }
 
     @Test("요일 미정 점선: 이름과 같은 44마다, 종이 아래 끝에는 없어요")
