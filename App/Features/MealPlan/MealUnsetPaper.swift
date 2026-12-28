@@ -165,8 +165,8 @@ enum MealUnsetLayout {
         return Array(stride(from: MealPlannerView.Layout.headerHeight + pitch - DSBorderWidth.s1 / 2, to: height - pitch / 2, by: pitch))
     }
 
-    /// 이름 글꼴 16/20 (Figma 1881:44269 펼친 종이 — 요일 종이의 18/28보다 작아요).
-    static let nameStyle = DSFont.body
-    /// 첫 줄 위 끝 (글자 가운데 y 71).
-    static let rowY: CGFloat = 57
+    /// 이름 글꼴 18/28 — 요일 종이와 같아요 (사용자 결정 2026-12-28, 시안은 16/20). 머리(요일 미정 · 개수)는 16 그대로.
+    static let nameStyle = DSFont.bodyLarge
+    /// 첫 줄 위 끝: 머리 아래(50)와 첫 점선 자리(94)의 가운데 72에 글자 가운데가 오게.
+    static let rowY: CGFloat = 58
 }

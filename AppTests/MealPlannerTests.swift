@@ -93,6 +93,20 @@ struct MealPlannerTests {
         #expect(MealUnsetLayout.ruleYs(height: 226) == [93.5, 137.5, 181.5])
     }
 
+    @Test("요일 미정 요리 이름: 요일 종이와 같은 18/28, 글자 가운데는 줄 칸 가운데, 종이 높이는 그대로")
+    func unsetNames() {
+        typealias L = MealPlannerView.Layout
+        #expect(MealUnsetLayout.nameStyle == DSFont.bodyLarge)
+        #expect(MealUnsetLayout.nameStyle.size == 18 && MealUnsetLayout.nameStyle.lineHeight == L.rowHeight)
+        let rules = MealUnsetLayout.ruleYs(height: 226).map { $0 + 0.5 }
+        for (index, rule) in rules.enumerated() { // 줄 아래 점선에서 반 칸(22) 위
+            #expect(MealUnsetLayout.rowY + CGFloat(index) * L.lineSpacing + L.rowHeight / 2 == rule - L.lineSpacing / 2)
+        }
+        #expect(MealUnsetLayout.height(isExpanded: true, lineCounts: [1, 1, 1]) == 182)
+        #expect(MealUnsetLayout.height(isExpanded: true, lineCounts: [1, 1, 1, 1]) == 226)
+        #expect(MealUnsetLayout.height(isExpanded: false, lineCounts: [1]) == 50)
+    }
+
     // MARK: 요일 묶기
 
     @Test("빈 주도 월~일 7장, 날짜는 그 주 월요일부터")
