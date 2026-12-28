@@ -71,6 +71,7 @@ enum DebugLaunchOptions {
     static var openSpace: SpaceKey? { value(after: "-openSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var selectItemKey: String? { value(after: "-selectItem") }
     static var openCompartment: String? { value(after: "-openCompartment") }
+    static var startsNight: Bool { arguments.contains("-startNight") }
     static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
     static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var pickIngredientKeys: [String] {

@@ -112,7 +112,12 @@ final class KitchenGuide {
         #if DEBUG
         DebugLaunchOptions.applyKitchenGuide(to: store)
         #endif
-        return KitchenGuide(store: store, isVoiceOverRunning: { UIAccessibility.isVoiceOverRunning })
+        let guide = KitchenGuide(store: store, isVoiceOverRunning: { UIAccessibility.isVoiceOverRunning })
+        #if DEBUG
+        // 첫 화면부터 밤이게 (멘트는 `RootView.applyLaunchOptions`가 해요).
+        if DebugLaunchOptions.startsNight { guide.isNight = true }
+        #endif
+        return guide
     }
 
     /// 그림 위에 그릴 첫 방문 안내 (화살표 · 반짝임).
@@ -229,6 +234,13 @@ final class KitchenGuide {
         cancelRotationTimer()
         cancelFirstVisitTimers()
         endDoorScene()
+    }
+
+    /// 다른 탭으로 갔어요. 돌아오면 낮이라(명세 10-4) 떠날 때 바로 낮으로 둬요 — 돌아온 다음에 바꾸면
+    /// 첫 화면에 밤 그림이 낮 바탕 위로 잠깐 보이며 바뀌어요 (QA 2026-12-28).
+    func leaveForOtherTab() {
+        isNight = false
+        leave()
     }
 
     /// 안내 카드를 눌렀어요 (남은 글자는 `FairySpeech.skip`이 보여 줘요). 5초를 처음부터 다시 세요.

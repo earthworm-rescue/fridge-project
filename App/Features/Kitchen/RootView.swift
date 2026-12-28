@@ -138,7 +138,7 @@ struct RootView: View {
             // 탭 바를 숨긴 화면이 사라졌으면 다시 보여요.
             tabBarHidden = false
             if new == .kitchen, old != .kitchen { enterKitchen(.returnFromOtherTab) }
-            if old == .kitchen, new != .kitchen { guide.leave() }
+            if old == .kitchen, new != .kitchen { guide.leaveForOtherTab() }
         }
         // 진짜로 떠남(홈 · 다른 앱). 이 UIKit 알림은 `sceneDidEnterBackground` 안에서 바로 오고, iOS는 그 뒤에 앱 전환기
         // 사진을 찍어요. `scenePhase`의 `.background`는 이보다 0.03~0.1초 늦어요 (시뮬레이터 로그) — 지난번(59f56c8)
@@ -320,7 +320,7 @@ struct RootView: View {
         if tab == .kitchen { enterKitchen(.appLaunch) }
         #if DEBUG
         if let step = DebugLaunchOptions.firstVisitStep { guide.debugHoldFirstVisit(step: step) }
-        if DebugLaunchOptions.arguments.contains("-startNight") { guide.toggleLight(animated: !reduceMotion) }
+        if DebugLaunchOptions.startsNight { guide.toggleLight(animated: !reduceMotion) }
         if let line = DebugLaunchOptions.fairyLine { guide.speech.say(line, animated: false, hop: false) }
         #endif
     }
