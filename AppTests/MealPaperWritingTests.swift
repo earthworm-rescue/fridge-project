@@ -7,7 +7,7 @@ import UIKit
 
 /// 포스트잇 뷰에서 바로 적기 (결정 2026-12-28): 실제 창에 올리고 진짜 입력 칸에 글자를 넣어 봐요.
 @MainActor
-@Suite("Meal paper writing", .serialized)
+@Suite("Meal paper writing", .serialized, .retriesKeyboardDrop)
 struct MealPaperWritingTests {
     let container = Persistence.memoryContainer()
     let memory = MealPlanMemory()
@@ -341,7 +341,7 @@ struct MealPaperWritingTests {
         try await runAction("월요일에 요리 적기") // 지금 쓰는 종이면 그대로
         #expect(field?.logicalText == "된장국")
         try await runAction("수요일에 요리 적기")
-        try await settle()
+        try await wait { field?.accessibilityLabel == "수요일, 요리 이름" && field?.isFirstResponder == true }
         #expect(rows() == ["제육덮밥 1", "된장국 1"])
         #expect(field?.accessibilityLabel == "수요일, 요리 이름" && field?.isFirstResponder == true && field?.logicalText == "")
         try type("카레")
@@ -683,25 +683,33 @@ struct MealPaperWritingTests {
         _ = try store.add(name: "카레", weekday: 1)
         try await open()
         func showsHint() -> Bool { elements(window).contains { ($0.accessibilityLabel ?? "").contains(MealPlanView.pressHint) } }
+        /// 닫아요. 안내는 키보드가 다 내려가 도구가 다시 나올 때 떠서, 그때까지 기다려요.
+        func closePaper() async throws {
+            try await tap(1)
+            try await wait { isShown("리스트 뷰로 바꾸기") }
+            #expect(field == nil && isShown("리스트 뷰로 바꾸기"))
+        }
         try await press("카레")
         #expect(!showsHint())
-        try await tap(1) // 안 고치고 닫음
+        try await closePaper() // 안 고치고 닫음
         #expect(!showsHint() && !MealPressHintRecord().isShown)
         try await tap(1) // 새로 적은 것도 고친 게 아니에요
         try type("우동")
-        try await tap(1)
+        try await closePaper()
         #expect(!showsHint())
         try await press("카레")
         try type("빵")
         try await settle()
         #expect(!showsHint())
-        try await tap(1)
+        try await closePaper()
+        try await wait(until: showsHint)
         #expect(showsHint() && MealPressHintRecord().isShown)
-        try await Task.sleep(for: .seconds(4))
+        try await Task.sleep(for: .seconds(3))
+        try await wait { !showsHint() }
         #expect(!showsHint())
         try await press("카레빵")
         try type("집")
-        try await tap(1)
+        try await closePaper()
         #expect(!showsHint() && rows() == ["카레빵집 1", "우동 1"])
     }
 
