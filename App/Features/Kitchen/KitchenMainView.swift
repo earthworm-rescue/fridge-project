@@ -81,6 +81,7 @@ struct KitchenMainView: View {
                     .frame(height: KitchenHitMap.illustrationSize.height)
                     // 탭 전환 때 화면이 옆에서 밀려 들어오는 만큼(`TabSlide`)은 화면 밖 그림도 그려요 — 안 그러면 가장자리에 바탕색 띠가 보여요.
                     .scrollClipDisabled()
+                    .scrollEdgeBlurHidden()
                     .clipShape(SideBleed(width: TabSlideTuning.distance))
                     .offset(y: illustrationTop)
                     .accessibilityHidden(true)
@@ -334,4 +335,16 @@ struct DebugReplayFirstVisitButton: View {
 private struct SideBleed: Shape {
     let width: CGFloat
     func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: -width, dy: 0)) }
+}
+
+private extension View {
+    /// iOS 26부터 스크롤 화면 가장자리를 저절로 흐리게 하는 효과를 꺼요 — 부엌 그림 맨 위(찬장 · 전등 줄)가 흐려 보였어요. 시안에 없는 효과.
+    @ViewBuilder
+    func scrollEdgeBlurHidden() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectHidden(true, for: .all)
+        } else {
+            self
+        }
+    }
 }
