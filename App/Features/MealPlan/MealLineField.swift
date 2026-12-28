@@ -261,6 +261,12 @@ struct MealLineField: UIViewRepresentable {
             set { super.accessibilityValue = newValue }
         }
 
+        /// VoiceOver 닫기(두 손가락 문지르기): 키보드를 내려요. 화면이 `onFocusChange`를 받아 다른 닫기처럼 저장하고 끝내요.
+        /// UIKit 칸이라 SwiftUI `.accessibilityAction(.escape)`는 여기까지 안 와요.
+        override func accessibilityPerformEscape() -> Bool {
+            isFirstResponder ? resignFirstResponder() : super.accessibilityPerformEscape()
+        }
+
         override func layoutSubviews() {
             super.layoutSubviews()
             // UITextField 기본 안내 글자와 같은 자리 (글자 칸, 세로 가운데). `placeholderRect`는 기본 안내 글자가 없으면 0이라 안 써요.

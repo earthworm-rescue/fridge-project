@@ -275,6 +275,21 @@ struct MealPaperWritingTests {
         #expect(field == nil && rows() == ["우동 7"])
     }
 
+    @Test("VoiceOver 닫기(두 손가락 문지르기): 조합 중인 글자까지 저장하고 닫혀요 — 포스트잇 뷰 · 리스트 뷰", arguments: [MealPlanScreen.planner, .list])
+    func escapes(screen: MealPlanScreen) async throws {
+        defer { close() }
+        memory.screen = screen
+        _ = try store.add(name: "제육덮밥", weekday: 1)
+        try await open()
+        if screen == .planner { try await tap(7) } else { try await press("새 요리 적기") }
+        let field = try #require(field)
+        field.setMarkedText("우동", selectedRange: NSRange(location: 2, length: 0))
+        #expect(field.accessibilityPerformEscape())
+        try await settle()
+        #expect(self.field == nil && rows() == ["제육덮밥 1", screen == .planner ? "우동 7" : "우동 0"])
+        #expect(!field.accessibilityPerformEscape()) // 쓰는 중이 아니면 화면이 받게 넘겨요
+    }
+
     @Test("쓰다가 탭이 바뀌면 저장하고, 두 번 안 들어가요")
     func leaves() async throws {
         defer { close() }

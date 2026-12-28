@@ -76,7 +76,6 @@ struct MealPaperEditorRow: View {
             // 이름 줄(`MealRow`)처럼 글자 크기와 상관없이 28 칸 가운데.
             .frame(maxWidth: .infinity, minHeight: MealPlannerView.Layout.rowHeight,
                    maxHeight: MealPlannerView.Layout.rowHeight, alignment: .leading)
-            .accessibilityAction(.escape) { editor.onClose() }
     }
 }
 
