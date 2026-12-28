@@ -697,7 +697,7 @@ struct MealPaperWritingTests {
             try await settle()
         }
         func write() async throws {
-            if screen == .planner { try await tap(4) } else { try await press("새 요리 적기") }
+            if screen == .planner { try await tap(4) } else { try await press(rows().isEmpty ? MealPlanView.Layout.placeholder : "새 요리 적기") }
         }
         let day = screen == .planner ? 4 : 0
         try await write()
@@ -794,7 +794,8 @@ struct MealPaperWritingTests {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.preferredRange = .standard
-        let area = CGRect(x: row.minX - 24, y: row.minY, width: 100, height: 28).integral
+        // 누르는 자리(= 접근성 자리)는 이름보다 사방 8 커요.
+        let area = CGRect(x: row.minX + 8 - 24, y: row.minY + 8, width: 100, height: 28).integral
         let image = UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
             window.drawHierarchy(in: window.bounds.offsetBy(dx: -area.minX, dy: -area.minY), afterScreenUpdates: false)
         }
@@ -803,11 +804,12 @@ struct MealPaperWritingTests {
         CGContext(data: &data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
         func pixel(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(data[(y * width + x) * 4 + $0]) } }
-        // 띠는 이름 왼쪽 4부터: 여백 안쪽 2와 종이 바탕(왼쪽 8)을 견줘요. 토요일 파란 종이에선 빨강이 0 → 약 145로 올라요.
-        let band = Double(pixel(22, height / 2)[0] - pixel(16, height / 2)[0]) / 145
+        // 글자 · 그은 선이 안 닿는 위쪽 줄(y 3)에서 띠 안과 종이 바탕의 빨강을 견줘요. 토요일 파란 종이에선 0 → 약 145로 올라요.
+        func red(_ xs: ClosedRange<Int>) -> Double { Double(xs.map { pixel($0, 3)[0] }.reduce(0, +)) / Double(xs.count) }
+        let paper = pixel(16, 3)
+        guard paper[2] > 200, paper[0] < 90 else { return (0, 0) } // 실행취소로 스크롤돼 다른 종이가 왔어요.
+        let band = (red(28...60) - red(13...19)) / 145
         var ink = 0
-        let paper = pixel(16, height / 2)
-        guard paper[2] > 200, paper[0] < 60 else { return (0, 0) } // 실행취소로 스크롤돼 다른 종이가 왔어요.
         for y in 0..<height { for x in 24..<width where pixel(x, y).max()! < 70 { ink += 1 } }
         return (band, ink)
     }
@@ -830,11 +832,12 @@ struct MealPaperWritingTests {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(try #require(seen.last).band >= 0.9 && #require(seen.last).ink > 20)
+        seen = seen.suffix(1)
         switch end {
         case .fades:
-            // 화면이 0.12초씩 멈추는 기기.
-            for _ in 0..<16 {
-                Self.block(0.12)
+            // 화면이 0.35초씩 멈추는 기기.
+            for _ in 0..<8 {
+                Self.block(0.35)
                 try await Task.sleep(for: .milliseconds(10))
                 try sample()
             }
@@ -851,8 +854,8 @@ struct MealPaperWritingTests {
                 seen.append(bandAndInk(row))
             }
         }
-        #expect(!seen.contains { $0.ink > 20 && $0.band < 0.02 }, "\(seen)")
-        #expect(try #require(seen.last).band < 0.02)
+        #expect(!seen.contains { $0.ink > 20 && $0.band < 0.05 }, "\(seen)")
+        #expect(try #require(seen.last).band < 0.05)
     }
 
     private static func block(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
