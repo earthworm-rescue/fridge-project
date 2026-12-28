@@ -328,7 +328,9 @@ struct MealDayPaper<Row: View>: View {
         .accessibilityActions {
             if !isEmpty {
                 Button("\(weekdayName) 요리 모두 삭제") { onPeel(.delete) }
-                Button("\(weekdayName) 모든 요리를 미정으로") { onPeel(.unset) }
+                let toggle = MealDoneToggle(isDone: day.entries.allSatisfy(\.isDone))
+                Button("\(weekdayName) 요리 모두 " + (toggle == .complete ? "완료" : MealPlanView.restoreActionName)) { onPeel(.done(toggle)) }
+                Button("\(weekdayName) 요리 모두 요일 미정으로") { onPeel(.unset) }
             }
         }
     }

@@ -314,6 +314,38 @@ struct MealPlannerFlowTests {
         #expect(rows() == before)
     }
 
+    @Test("가운데로 떼면 그날 요리를 모두 완료하고, 모두 완료한 날은 되돌려요 · 실행취소는 바꾼 것만")
+    func peelsDone() async throws {
+        defer { close() }
+        for name in ["카레", "김밥", "나물"] { _ = try store.add(name: name, weekday: 5) }
+        _ = try store.add(name: "라면", weekday: 6)
+        try store.setDone(#require(store.entries(inWeekOf: .now).first), true)
+        memory.screen = .planner
+        try await open()
+        let before = rows()
+        func done() -> [Bool] { store.entries(inWeekOf: .now).map(\.isDone) }
+        func pull() async throws {
+            let handle = try #require(handles().first)
+            handle.onEvent(.began)
+            handle.onEvent(.moved(CGSize(width: -159, height: 130)))
+            handle.onEvent(.ended)
+            try await settle()
+        }
+        try await pull()
+        #expect(done() == [true, true, true, false])
+        #expect(handles().count == 2)
+        #expect(isShown("카레, 다 만들었어요") && isShown("나물, 다 만들었어요") && isShown("라면"))
+        try await press("실행취소")
+        #expect(rows() == before)
+
+        try await pull()
+        let all = rows()
+        try await pull()
+        #expect(done() == [false, false, false, false])
+        try await press("실행취소")
+        #expect(rows() == all)
+    }
+
     @Test("VoiceOver: 요일 머리의 동작으로 떼지 않고 같은 일을 해요")
     func peelActions() async throws {
         defer { close() }
@@ -323,8 +355,12 @@ struct MealPlannerFlowTests {
         try await open()
         let labels = elements(window).compactMap(\.accessibilityLabel)
         let friday = try #require(labels.first { $0.hasPrefix("금요일 ") }), saturday = try #require(labels.first { $0.hasPrefix("토요일 ") })
-        try await runAction("금요일 모든 요리를 미정으로", on: friday)
+        try await runAction("금요일 요리 모두 요일 미정으로", on: friday)
         #expect(dishes(on: nil) == ["카레"])
+        try await runAction("토요일 요리 모두 완료", on: saturday)
+        #expect(store.entries(inWeekOf: .now).map(\.isDone) == [false, true])
+        try await runAction("토요일 요리 모두 안 만든 상태로 되돌리기", on: saturday)
+        #expect(store.entries(inWeekOf: .now).map(\.isDone) == [false, false])
         try await runAction("토요일 요리 모두 삭제", on: saturday)
         #expect(store.entries(inWeekOf: .now).map(\.name) == ["카레"])
         let monday = try #require(labels.first { $0.hasPrefix("월요일 ") })
@@ -438,7 +474,7 @@ struct MealPlannerFlowTests {
         let curry = screen == .planner ? "카레" : "카레, 금요일"
         let friday = elements(window).compactMap(\.accessibilityLabel).first { $0.hasPrefix("금요일 ") }
         let steps = screen == .planner
-            ? [("금요일 요리 모두 삭제", try #require(friday)), ("금요일 모든 요리를 미정으로", try #require(friday)), ("삭제", curry)]
+            ? [("금요일 요리 모두 삭제", try #require(friday)), ("금요일 요리 모두 요일 미정으로", try #require(friday)), ("삭제", curry)]
             : [("삭제", curry)]
         for (action, label) in steps {
             try await runAction(action, on: label, wait: gap)
