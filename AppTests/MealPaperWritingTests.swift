@@ -361,7 +361,8 @@ struct MealPaperWritingTests {
     @Test("⌫로 두 줄 이름에 올라가면 고치는 동안 한 줄, 닫으면 다시 두 줄이에요 · 카운터도 맞아요")
     func backspaceIntoLongName() async throws {
         defer { close() }
-        let long = "기타등등 다른요리오오옹아아아아으으으으으으응"
+        let long = "매콤달콤 제육볶음이랑 바삭한 감자전 그리고 된장국"
+        #expect(MealNameLines.lines(long, dynamicTypeSize: .large).count == 2)
         _ = try store.add(name: long, weekday: 1)
         try await open()
         let counter = "1개 중 0개 완료"

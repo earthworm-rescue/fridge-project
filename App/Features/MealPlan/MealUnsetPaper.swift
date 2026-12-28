@@ -58,7 +58,7 @@ struct MealUnsetPaper<Row: View>: View {
             if isOpen { list }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: height, alignment: .top)
+        .modifier(MealPaperHeight(height: height, isWriting: editor != nil || entries.contains { $0.id == settledID }))
         .background { paper }
         .clipShape(shape)
         .contentShape(shape)

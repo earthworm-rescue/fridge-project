@@ -107,6 +107,23 @@ enum MealPaperSwap {
     }
 }
 
+/// 종이 높이. 줄은 바로 바뀌고 높이만 부드럽게 바뀌어야 할 때(⌫로 줄이 줄어듦 · 두 줄 이름이 한 줄 ↔ 두 줄)를 맡아요 —
+/// 줄까지 같이 움직이면 서로 다른 줄의 글자가 겹쳐 지나가요. 이미 움직임이 있는 바뀜은 그대로 둬요.
+struct MealPaperHeight: ViewModifier {
+    let height: CGFloat
+    /// 쓰는 종이이거나, 방금 다 쓴 종이.
+    let isWriting: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.transaction { transaction in
+            if isWriting, !reduceMotion, transaction.animation == nil { transaction.animation = .easeOut(duration: 0.2) }
+        } body: {
+            $0.frame(height: height, alignment: .top)
+        }
+    }
+}
+
 /// 쓰는 종이에서 스크롤로 보여 줄 만큼. 다 보이면 스크롤하지 않아요 (`MealPlannerView.reveal`).
 struct MealPaperReveal: ViewModifier {
     static let id = "paper-reveal"

@@ -371,7 +371,7 @@ struct MealDayPaper<Row: View>: View {
             if !isEmpty || isWriting { list }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: height, alignment: .top)
+        .modifier(MealPaperHeight(height: height, isWriting: isWriting || day.entries.contains { $0.id == settledID }))
         .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, isWriting: isWriting, doodles: doodles, showsFold: showsFold) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTapPaper)
