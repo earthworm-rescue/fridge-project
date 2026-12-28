@@ -66,7 +66,6 @@ struct RootView: View {
                     .padding(.top, DSSpacing.s4)
                     // Figma: 알약 아래 끝이 화면 아래 끝에서 25pt 위 (4단위로 24)
                     .padding(.bottom, DSSpacing.s6)
-                    .ignoresSafeArea(edges: .bottom)
                     // 4번 다가가기 동안 사라져요 (Figma 4번엔 없음).
                     .opacity(scene.chromeOpacity)
                     .opacity(tab == .mealPlan && tabBarHidden ? 0 : 1)
@@ -83,7 +82,10 @@ struct RootView: View {
                         }
                     }
                 }
-                .ignoresSafeArea(.keyboard, edges: .bottom)
+                // 화면을 꽉 채우는 이 층에서 아래 안전 영역(홈 막대 · 키보드)을 통째로 무시해요. 크기가 정해진 안쪽 `TabBar`에 붙이면
+                // iOS 26에서 안 먹어 탭 바가 34 높았어요 (2026-12-28 사용자 폰, 27에서는 멀쩡).
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea(.all, edges: .bottom)
 
                 // 4번 클로즈업 — 다가가기가 끝난 순간에만 뷰 트리에 들어와요 (냉장고를 누르기 전엔 한 순간도 없음).
                 // 페이드 · 암시적 움직임 없이 한 프레임에 바꿔 끼워요. 탭 바 · 카드까지 덮고, 누르면 남은 움직임을 건너뛰고 바로 시트.
