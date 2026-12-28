@@ -410,7 +410,10 @@ struct MealPlannerTests {
         #expect(P.wait(since: start, now: start) == .seconds(P.total))
         #expect(P.wait(since: start, now: start + .seconds(0.1)) == .seconds(P.total) - .seconds(0.1))
         #expect(P.wait(since: start, now: start + .seconds(2)) == .zero) // 오래 누르고 있다 뗐어요
-        #expect(P.wait(since: nil) == .zero) // 동작 줄이기 · VoiceOver
+        // 동작 줄이기 · VoiceOver는 출렁이지 않아서 바로 바뀌어요.
+        #expect(P.bounces(reduceMotion: false, voiceOver: false))
+        #expect(!P.bounces(reduceMotion: true, voiceOver: false) && !P.bounces(reduceMotion: false, voiceOver: true))
+        #expect(P.wait(since: nil) == .zero)
     }
 
     @Test("귀퉁이 종이: 보이는 곳은 모두 눌리고(돌아간 뒤 종이도), 빈 곳과 탭 바는 안 눌려요", arguments: [CGFloat(375), 402, 440])

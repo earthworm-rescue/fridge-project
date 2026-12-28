@@ -89,7 +89,7 @@ struct MealSwitchPaper: View {
     /// 손가락이 닿는 순간 한 번 출렁이고, 다 출렁인 다음에 화면이 바뀌어요 (사용자 결정 2026-12-28).
     /// 동작 줄이기 · VoiceOver는 출렁임 없이 바로 바뀌어요.
     private func pressed() {
-        guard !reduceMotion, !voiceOverEnabled else { return }
+        guard MealSwitchPress.bounces(reduceMotion: reduceMotion, voiceOver: voiceOverEnabled) else { return }
         pressedAt = .now
         bounce = bounce.next(isHint: false)
     }
@@ -264,6 +264,9 @@ enum MealSwitchPress {
     static let rest = 0.02
     /// 누른 순간부터 화면이 바뀌기 시작할 때까지 (0.45초를 넘지 않게).
     static let total = duration + backDelay + rest
+
+    /// 출렁일지 (순수 규칙). 동작 줄이기 · VoiceOver는 출렁이지 않고 바로 바뀌어요.
+    static func bounces(reduceMotion: Bool, voiceOver: Bool) -> Bool { !reduceMotion && !voiceOver }
 
     /// 누른 순간부터 센, 바뀌기까지 남은 시간 (순수 계산). 오래 누르고 있다 뗐거나 출렁이지 않았으면 0.
     static func wait(since pressedAt: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now) -> Duration {
