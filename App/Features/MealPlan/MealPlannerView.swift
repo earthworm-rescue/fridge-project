@@ -80,6 +80,8 @@ struct MealPlannerView: View {
         static let side: CGFloat = DSSpacing.s6
         /// 마지막 종이 아래 끝 ~ 화면 아래 끝 (Figma 1880:40561 · 1881:44269 둘 다 140).
         static let bottom: CGFloat = 140
+        /// 막 옮겨 온 요리 이름 아래로 비워 둘 높이 — 같이 뜨는 토스트(위 끝이 화면 아래에서 152)에 띠가 안 가리게.
+        static let arrivalBottom: CGFloat = 160
         /// (임시) 빈 일요일에 `+`가 보일 때만: 맨 끝까지 내렸을 때 일요일 `+`가 지우개(화면 아래 241까지) 위로 올라와요.
         /// 다른 빈 요일은 스크롤하면 연필 · 지우개를 벗어나서 그대로 140이에요.
         static let bottomWithSundayAdd: CGFloat = 240
@@ -256,7 +258,7 @@ struct MealPlannerView: View {
                     let dishes = paper.map { day in days.first { $0.weekday == day }?.entries ?? [] } ?? unset
                     if MealPlanView.arrivalScrollTarget(inserted: arrival.arrival.ids, in: dishes) == entry.id {
                         Color.clear
-                            .frame(width: 1, height: Layout.headerHeight + Layout.rowHeight + Layout.bottom)
+                            .frame(width: 1, height: Layout.headerHeight + Layout.rowHeight + Layout.arrivalBottom)
                             .id(MealPaperArrival.scrollID)
                             .padding(.top, -Layout.headerHeight)
                             .allowsHitTesting(false)

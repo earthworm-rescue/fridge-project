@@ -109,7 +109,7 @@ enum MealPaperSwap {
 
 /// 포스트잇 뷰에서 막 옮겨 온 요리 강조 (`MealArrivalHighlight`).
 struct MealPaperArrival {
-    /// 보여 줄 자리: 이름 위로 머리 높이만큼, 아래로 도구 · 탭 바에 안 가리는 만큼. 다 보이면 스크롤하지 않아요.
+    /// 보여 줄 자리: 이름 위로 머리 높이만큼, 아래로 토스트에 안 가리는 만큼 (`Layout.arrivalBottom`). 다 보이면 스크롤하지 않아요.
     static let scrollID = "paper-arrival"
 
     let arrival: MealArrival

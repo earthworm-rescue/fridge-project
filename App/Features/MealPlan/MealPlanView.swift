@@ -1797,10 +1797,12 @@ struct MealPlanView: View {
         // `entries`(Query)는 다음 그리기에서야 새 줄이 들어와요.
         try? await Task.sleep(for: .seconds(timing.scrollDelay))
         guard !Task.isCancelled, arrival?.token == current.token else { return }
+        let offset = memory.plannerOffset
         if current.scrolls, editing == nil {
             withAnimation(reduceMotion ? nil : .easeOut(duration: timing.scrollDuration), scroll)
         }
         try? await Task.sleep(for: .seconds(timing.startDelay))
+        if paper != nil { await paperScrollStops(from: offset) }
         guard !Task.isCancelled, arrival?.token == current.token else { return }
         withAnimation(timing.animation(on: true, reduceMotion: reduceMotion)) { arrivalLit = true }
         try? await Task.sleep(for: .seconds(timing.visibleDuration(reduceMotion: reduceMotion)))
@@ -1808,6 +1810,20 @@ struct MealPlanView: View {
         withAnimation(timing.animation(on: false, reduceMotion: reduceMotion)) { arrivalLit = false }
         try? await Task.sleep(for: .seconds(reduceMotion ? 0 : timing.fadeOut))
         if arrival?.token == current.token { arrival = nil }
+    }
+
+    /// 포스트잇 뷰: 옮겨 간 자리까지 스크롤했으면 다 멈춘 다음에 강조를 켜요 (결정 2026-12-28 "거기까지 스크롤한 다음 켜요").
+    /// 스크롤이 필요 없었으면 바로 돌아가서 리스트 뷰와 같은 시간이에요.
+    private func paperScrollStops(from start: CGFloat) async {
+        guard !reduceMotion, abs(memory.plannerOffset - start) > 1 else { return }
+        let timing = MealArrivalHighlight.self
+        try? await Task.sleep(for: .seconds(timing.scrollDuration - timing.startDelay))
+        // 바쁜 기기 · 손으로 이어 스크롤할 때도 영영 기다리지는 않아요.
+        for _ in 0..<20 {
+            let last = memory.plannerOffset
+            try? await Task.sleep(for: .milliseconds(34))
+            if Task.isCancelled || abs(memory.plannerOffset - last) < 0.5 { return }
+        }
     }
 
     /// 포스트잇 뷰에서 요리를 옮겼어요 (꾹 누르기 메뉴 · 빈 요일의 시트): 옮겨 간 종이의 이름을 모두 강조해요 (사용자 결정 2026-12-28).
