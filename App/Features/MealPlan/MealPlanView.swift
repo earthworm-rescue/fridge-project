@@ -1811,9 +1811,10 @@ struct MealPlanView: View {
         withAnimation(timing.animation(on: true, reduceMotion: reduceMotion)) { arrivalLit = true }
         try? await Task.sleep(for: .seconds(timing.visibleDuration(reduceMotion: reduceMotion)))
         guard !Task.isCancelled, arrival?.token == current.token else { return }
-        withAnimation(timing.animation(on: false, reduceMotion: reduceMotion)) { arrivalLit = false }
-        try? await Task.sleep(for: .seconds(reduceMotion ? 0 : timing.fadeOut))
-        if arrival?.token == current.token { arrival = nil }
+        // 띠는 다 흐려진 다음에 치워요. 시간으로 재면 바쁜 기기에서 띠만 먼저 없어지고 토 · 일 종이에 검은 이름이 잠깐 남아요.
+        withAnimation(timing.animation(on: false, reduceMotion: reduceMotion)) { arrivalLit = false } completion: {
+            if arrival?.token == current.token { arrival = nil }
+        }
     }
 
     /// 포스트잇 뷰: 옮겨 간 자리까지 스크롤했으면 다 멈춘 다음에 강조를 켜요 (결정 2026-12-28 "거기까지 스크롤한 다음 켜요").
