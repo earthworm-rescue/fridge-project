@@ -79,6 +79,9 @@ struct KitchenMainView: View {
                     .scrollDisabled(locksKitchen)
                     .defaultScrollAnchor(Self.initialScrollAnchor)
                     .frame(height: KitchenHitMap.illustrationSize.height)
+                    // 탭 전환 때 화면이 옆에서 밀려 들어오는 만큼(`TabSlide`)은 화면 밖 그림도 그려요 — 안 그러면 가장자리에 바탕색 띠가 보여요.
+                    .scrollClipDisabled()
+                    .clipShape(SideBleed(width: TabSlideTuning.distance))
                     .offset(y: illustrationTop)
                     .accessibilityHidden(true)
 
@@ -326,3 +329,9 @@ struct DebugReplayFirstVisitButton: View {
     }
 }
 #endif
+
+/// 위아래는 그대로 자르고 좌우로만 `width`만큼 더 보여 주는 자르기.
+private struct SideBleed: Shape {
+    let width: CGFloat
+    func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: -width, dy: 0)) }
+}
