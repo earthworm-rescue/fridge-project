@@ -124,21 +124,28 @@ struct MealPaperArrival {
     }
 }
 
-/// 종이 높이. 줄은 바로 바뀌고 높이만 부드럽게 바뀌어야 할 때(⌫로 줄이 줄어듦 · 두 줄 이름이 한 줄 ↔ 두 줄)를 맡아요 —
-/// 줄까지 같이 움직이면 서로 다른 줄의 글자가 겹쳐 지나가요. 이미 움직임이 있는 바뀜은 그대로 둬요.
-struct MealPaperHeight: ViewModifier {
-    let height: CGFloat
-    /// 쓰는 종이이거나, 방금 다 쓴 종이.
-    let isWriting: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// 종이 높이는 부드럽게, 줄은 바로 바뀌는 움직임 (⌫로 줄이 줄어듦 · 두 줄 이름이 한 줄 ↔ 두 줄, `MealPlanView.animatePaper`) —
+/// 줄까지 같이 움직이면 서로 다른 줄의 글자가 겹쳐 지나가요. 높이만 따로 움직이게 하면(`transaction(_:body:)`) 종이와 아래 종이들이 한 번에 튀어서,
+/// 화면 전체를 움직이고 종이 안의 줄만 빼요.
+private struct MealPaperKeepsRowsKey: TransactionKey {
+    static let defaultValue = false
+}
 
-    func body(content: Content) -> some View {
-        content.transaction { transaction in
-            if isWriting, !reduceMotion, transaction.animation == nil { transaction.animation = .easeOut(duration: 0.2) }
-        } body: {
-            $0.frame(height: height, alignment: .top)
-        }
+extension Transaction {
+    var keepsPaperRows: Bool {
+        get { self[MealPaperKeepsRowsKey.self] }
+        set { self[MealPaperKeepsRowsKey.self] = newValue }
     }
+}
+
+extension View {
+    /// 종이의 줄 목록: `keepsPaperRows`면 움직임 없이 바로 바뀌어요.
+    func paperRows() -> some View {
+        transaction { if $0.keepsPaperRows { $0.animation = nil } }
+    }
+
+    /// 종이 높이. 종이 자리는 한 덩어리로 움직여서(`geometryGroup`), 위 종이가 줄고 늘 때 바로 바뀌는 줄도 종이와 같이 가요.
+    func paperHeight(_ height: CGFloat) -> some View { frame(height: height, alignment: .top) }
 }
 
 /// 쓰는 종이에서 스크롤로 보여 줄 만큼. 다 보이면 스크롤하지 않아요 (`MealPlannerView.reveal`).

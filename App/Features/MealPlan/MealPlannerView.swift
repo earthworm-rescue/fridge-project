@@ -423,10 +423,11 @@ struct MealDayPaper<Row: View>: View {
             if !isEmpty || isWriting { list }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .modifier(MealPaperHeight(height: height, isWriting: isWriting || day.entries.contains { $0.id == settledID }))
+        .paperHeight(height)
         .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, isWriting: isWriting, doodles: { doodles(paperWidth: $0) }, showsFold: showsFold) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTapPaper)
+        .geometryGroup()
         .modifier(MealPaperReveal(isWriting: isWriting, paperHeight: height, rowTop: editorTop, viewport: viewport))
         .accessibilityElement(children: .contain)
     }
@@ -514,6 +515,7 @@ struct MealDayPaper<Row: View>: View {
                 }
             }
         }
+        .paperRows()
         .padding(.top, DSSpacing.s2 + DSBorderWidth.s1)
         .padding(.leading, DSSpacing.s6 + DSSpacing.s3)
         .padding(.trailing, DSSpacing.s3)

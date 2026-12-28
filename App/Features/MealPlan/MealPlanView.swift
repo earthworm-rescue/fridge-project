@@ -567,14 +567,15 @@ struct MealPlanView: View {
             return
         }
         finishComposing()
+        if let paper, paper.weekday != entry.weekday { MealLineField.holdFocus() }
         showsTooltip = false
         let open = {
             if editing != nil { savePaperDraft() }
             paper = MealPaperSession(weekday: entry.weekday, tapped: entry.id)
             edit(.entry(entry.id), name: entry.name, weekday: entry.weekday)
         }
-        // 이름 줄 → 입력 칸은 리스트 뷰처럼 바로 바꿔요 (서서히 바꾸면 같은 글자가 겹쳐 보여요. 종이 높이만 부드럽게). 쓰던 빈 줄이 없어질 때만 종이가 부드럽게 줄어요.
-        if editing != nil, MealPlanStore.normalizedName(draft).isEmpty { animatePaper(open) } else { open() }
+        // 이름 줄 → 입력 칸은 리스트 뷰처럼 바로 바꿔요 (서서히 바꾸면 같은 글자가 겹쳐 보여요. 종이 높이만 부드럽게). 쓰던 빈 줄이 없어질 때는 줄도 같이 움직여요.
+        animatePaper(keepsRows: editing == nil || !MealPlanStore.normalizedName(draft).isEmpty, open)
     }
 
     /// 키보드가 다 내려갔어요: 이름을 처음 고쳤으면 꾹 누르기를 한 번 알려요. 다른 토스트가 떠 있으면 다음에 고칠 때로 미뤄요.
@@ -706,6 +707,7 @@ struct MealPlanView: View {
         }
         guard paper.weekday != weekday else { return }
         finishComposing()
+        MealLineField.holdFocus()
         // 닫았다 다시 열지 않고 바로 옮겨 가요 — 키보드가 내려갔다 툭 올라오지 않게.
         animatePaper { savePaperDraftInPlace() }
         guard !MealPlanStore.isFull(store.entries(weekKey: weekKey)) else {
@@ -740,8 +742,11 @@ struct MealPlanView: View {
     }
 
     /// 종이가 펼쳐지고 길어지는 움직임. 동작 줄이기면 바로.
-    private func animatePaper<Result>(_ change: () -> Result) -> Result {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2), change)
+    /// `keepsRows`: 종이 높이와 아래 종이들만 움직이고 줄은 바로 바꿔요 — 같은 글자 · 다른 줄의 글자가 겹쳐 지나가지 않게.
+    private func animatePaper<Result>(keepsRows: Bool = false, _ change: () -> Result) -> Result {
+        var transaction = Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.2))
+        transaction.keepsPaperRows = keepsRows
+        return withTransaction(transaction, change)
     }
 
     /// 쓰는 종이에 보이는 요리들 (적은 순서). 리스트 뷰의 빈 줄은 종이에 없어서 빼요.
@@ -837,16 +842,20 @@ struct MealPlanView: View {
                 closeEditor()
             }
             return nil
-        // 줄은 바로 바꾸고 종이 높이만 부드럽게 (`MealPaperHeight`) — 길게 눌러 이어 지울 때 글자가 겹쳐 지나가지 않게.
+        // 줄은 바로 바꾸고 종이 높이만 부드럽게 — 길게 눌러 이어 지울 때 글자가 겹쳐 지나가지 않게.
         case .deleteLine:
             guard let previous else { return nil }
-            deleteCurrent()
-            return edit(.entry(previous.id), name: previous.name, weekday: paper.weekday)
+            return animatePaper(keepsRows: true) {
+                deleteCurrent()
+                return edit(.entry(previous.id), name: previous.name, weekday: paper.weekday)
+            }
         case .mergeIntoPrevious(let name, _, let cursor):
             guard let previous else { return nil }
-            deleteCurrent()
-            try? store.update(previous, name: name, weekday: paper.weekday)
-            return edit(.entry(previous.id), name: name, weekday: paper.weekday, cursor: cursor)
+            return animatePaper(keepsRows: true) {
+                deleteCurrent()
+                try? store.update(previous, name: name, weekday: paper.weekday)
+                return edit(.entry(previous.id), name: name, weekday: paper.weekday, cursor: cursor)
+            }
         }
     }
 
@@ -1510,8 +1519,9 @@ struct MealPlanView: View {
                 savePaperDraft()
                 closeEditor()
             }
-            // 있던 요리를 고쳤으면 줄은 그 자리 그대로라 종이 높이만 움직여요 (`MealPaperHeight`).
-            if case .entry = editing, !MealPlanStore.normalizedName(draft).isEmpty { close() } else { animatePaper(close) }
+            // 있던 요리를 고쳤으면 줄은 그 자리 그대로라 종이 높이만 움직여요.
+            let keepsRows = if case .entry = editing { !MealPlanStore.normalizedName(draft).isEmpty } else { false }
+            animatePaper(keepsRows: keepsRows, close)
         } else {
             commit()
             closeEditor()

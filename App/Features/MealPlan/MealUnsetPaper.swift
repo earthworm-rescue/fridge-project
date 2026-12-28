@@ -58,11 +58,12 @@ struct MealUnsetPaper<Row: View>: View {
             if isOpen { list }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .modifier(MealPaperHeight(height: height, isWriting: editor != nil || entries.contains { $0.id == settledID }))
+        .paperHeight(height)
         .background { paper }
         .clipShape(shape)
         .contentShape(shape)
         .onTapGesture(perform: onTapPaper)
+        .geometryGroup()
         .modifier(MealPaperReveal(isWriting: editor != nil, paperHeight: height, rowTop: editorTop, viewport: viewport))
         .accessibilityElement(children: .contain)
     }
@@ -118,6 +119,7 @@ struct MealUnsetPaper<Row: View>: View {
                 }
             }
         }
+        .paperRows()
         .padding(.top, MealUnsetLayout.rowY - MealPlannerView.Layout.headerHeight)
         .padding(.leading, MealPlannerView.Layout.rowX)
         .padding(.trailing, DSSpacing.s3)
