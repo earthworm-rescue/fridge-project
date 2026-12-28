@@ -59,6 +59,8 @@ struct MealPlannerView: View {
     var editor: MealPaperEditor?
     /// 방금 다 쓴 줄 (`MealPaperSwap`).
     var settledID: UUID?
+    /// 막 옮겨 온 요리들 강조.
+    var arrival: MealPaperArrival?
     /// 종이의 빈 곳을 눌렀어요 (1–7, nil = 요일 미정). 쓰는 중이면 종이 사이를 눌러도 와요 — 키보드를 닫아요.
     var onTapPaper: (Int?) -> Void = { _ in }
     /// VoiceOver 동작으로 그 종이에 적기.
@@ -143,6 +145,7 @@ struct MealPlannerView: View {
                 // 쓰는 줄이 늘 키보드 위에 보이게 (리스트와 같은 때: 줄이 바뀔 때 · 글자를 칠 때 · 보이는 높이가 바뀔 때).
                 .onChange(of: editor?.reset.token) { _, _ in reveal(scroller) }
                 .onChange(of: editor?.text.wrappedValue) { _, _ in reveal(scroller, animated: false) }
+                .task(id: arrival?.arrival.token) { await arrival?.run { scroller.scrollTo(MealPaperArrival.scrollID) } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                     viewportHeight = $0
                     reveal(scroller)
@@ -177,14 +180,14 @@ struct MealPlannerView: View {
                     MealUnsetPaper(entries: unset, editor: editor(on: nil), settledID: settledID,
                                    onTapPaper: { onTapPaper(nil) }, onCloseWriting: editor?.onClose, onWrite: { onWrite(nil) },
                                    viewport: viewportHeight, isExpanded: unsetExpanded,
-                                   focus: focus) { row($0, style: $1) }
+                                   focus: focus) { row($0, on: nil, style: $1) }
                 }
                 ForEach(days) { day in
                     MealDayPaper(day: day, editor: editor(on: day.weekday), settledID: settledID, viewport: viewportHeight, focus: focus,
                                  onAdd: unset.isEmpty ? nil : { onAddToDay(day.weekday) },
                                  onTapPaper: { onTapPaper(day.weekday) }, onWrite: { onWrite(day.weekday) },
                                  onPeel: { onPeel($0, day.weekday) }) { entry in
-                        row(entry, ink: MealDayStyle.weekday(day.weekday).ink)
+                        row(entry, on: day.weekday, ink: MealDayStyle.weekday(day.weekday).ink)
                     }
                     // 떼는 동안 이 종이는 맨 위 층이 대신 그려요.
                     .opacity(peel.hiddenWeekday == day.weekday ? 0 : 1)
@@ -241,8 +244,31 @@ struct MealPlannerView: View {
         return location.x <= MealStrokeJudge.contentEnd(atY: location.y, lines: lines, tag: nil) + MealStrokeJudge.rowTapSlack
     }
 
+    /// 막 옮겨 온 요리의 형광펜 띠 — 리스트 뷰와 같은 띠예요. 맨 위 요리에는 스크롤 자리도 달아요.
+    @ViewBuilder
+    private func arrivalMark(_ entry: MealPlanEntry, on paper: Int?) -> some View {
+        if let arrival, arrival.arrival.marks(entry.id, on: .init(weekday: paper)) {
+            MealArrivalMark(name: entry.name, wraps: true)
+                .opacity(arrival.isLit ? 1 : 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .background(alignment: .topLeading) {
+                    let dishes = paper.map { day in days.first { $0.weekday == day }?.entries ?? [] } ?? unset
+                    if MealPlanView.arrivalScrollTarget(inserted: arrival.arrival.ids, in: dishes) == entry.id {
+                        Color.clear
+                            .frame(width: 1, height: Layout.headerHeight + Layout.rowHeight + Layout.bottom)
+                            .id(MealPaperArrival.scrollID)
+                            .padding(.top, -Layout.headerHeight)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+                }
+        }
+    }
+
     /// 요리 이름 한 줄 — 요일 종이 · 요일 미정 종이가 같이 써요. 이름 자리를 그 종이 상자에 적고, 지우개 자국을 그려요.
-    private func row(_ entry: MealPlanEntry, style: DSTextStyle = DSFont.bodyLarge,
+    /// `paper`: 이 줄을 그리는 종이 — 요일을 옮기는 동안 사라지는 옛 줄은 `entry.weekday`와 달라요.
+    private func row(_ entry: MealPlanEntry, on paper: Int?, style: DSTextStyle = DSFont.bodyLarge,
                      ink: Color = DSColor.Text.primary) -> some View {
         let id = entry.id
         return MealPinnedFrames(box: frames.box(for: entry.weekday)) { box in
@@ -250,6 +276,7 @@ struct MealPlannerView: View {
                 MealRow(entry.name, strikeSeed: isStruck ? (entry.strokeSeed ?? 0) : nil, linePitch: Layout.lineSpacing,
                         onNameFrame: { box.frames[id] = $0 }, onLineFrame: { box.setLine($0, for: id) },
                         erasure: erasure, style: style, ink: ink)
+                    .background(alignment: .topLeading) { arrivalMark(entry, on: paper) }
             }
             .onDisappear { box.remove(id) }
         }

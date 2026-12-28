@@ -671,6 +671,88 @@ struct MealPlannerFlowTests {
         try await press("키보드 내리기")
     }
 
+    /// 화면에서 형광펜 띠 색(연두)이 칠해진 점 수.
+    private func highlightedPixels() throws -> Int {
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: { let f = UIGraphicsImageRendererFormat(); f.scale = 1; return f }())
+            .image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: false) }
+        let cg = try #require(image.cgImage)
+        var bytes = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+        let context = try #require(CGContext(data: &bytes, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+        // 연두 띠: 초록이 빨강 · 파랑보다 뚜렷하게 커요.
+        return stride(from: 0, to: bytes.count, by: 4).filter {
+            let red = Int(bytes[$0]), green = Int(bytes[$0 + 1]), blue = Int(bytes[$0 + 2])
+            return green > 180 && green - blue > 70 && green - red > 15
+        }.count
+    }
+
+    @Test("포스트잇 뷰에서 메뉴로 옮기면 형광펜 띠가 켜졌다 꺼져요. 실행취소하면 바로 꺼지고 다시 안 켜져요")
+    func highlightsMovedDish() async throws {
+        defer { close() }
+        _ = try store.add(name: "카레", weekday: 1)
+        memory.screen = .planner
+        try await open()
+        let before = try highlightedPixels()
+        try await runAction("요일 바꾸기", on: "카레")
+        let item = try #require(menus.menu?.items.first { $0.title == "수요일" })
+        item.action?()
+        menus.dismiss(animated: false)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(dishes(on: 3) == ["카레"])
+        #expect(try highlightedPixels() > before + 300)
+        try await Task.sleep(for: .milliseconds(1800))
+        #expect(try highlightedPixels() < before + 50)
+
+        try await runAction("요일 바꾸기", on: "카레")
+        let next = try #require(menus.menu?.items.first { $0.title == "목요일" })
+        next.action?()
+        menus.dismiss(animated: false)
+        try await Task.sleep(for: .milliseconds(500))
+        try button("실행취소").accessibilityActivate()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(dishes(on: 3) == ["카레"])
+        #expect(try highlightedPixels() < before + 50)
+    }
+
+    @Test("옮겨 간 자리가 화면 밖이면 거기까지 스크롤하고, 보이면 그대로예요")
+    func scrollsToMovedDish() async throws {
+        defer { close() }
+        for weekday in 1...7 { for index in 0..<3 { _ = try store.add(name: "밥\(weekday)\(index)", weekday: weekday) } }
+        memory.screen = .planner
+        try await open()
+        func move(_ name: String, to day: String) async throws {
+            try await runAction("요일 바꾸기", on: name)
+            let item = try #require(menus.menu?.items.first { $0.title == day })
+            item.action?()
+            menus.dismiss(animated: false)
+            try await Task.sleep(for: .milliseconds(900))
+        }
+        try await move("밥10", to: "화요일")
+        #expect(abs(memory.plannerOffset) < 1)
+        try await move("밥11", to: "일요일")
+        #expect(memory.plannerOffset > 300)
+        let row = try #require(elements(window).first { $0.accessibilityLabel == "밥11" }).accessibilityFrame
+        #expect(row.minY > 100 && row.maxY < window.bounds.height - MealPlannerView.Layout.bottom + 1)
+    }
+
+    @Test("강조할 요리: 옮긴 요리 모두, 그 종이에서만. 접힌 요일 미정으로 가면 없어요")
+    func paperArrivalRules() {
+        let a = UUID(), b = UUID()
+        let changes: [MealUndo] = [.moved(a, from: nil, to: 3), .moved(b, from: nil, to: 3)]
+        let arrival = MealArrival.onPaper(changes, to: 3, isUnsetExpanded: false)
+        #expect(arrival?.ids == [a, b] && arrival?.scrolls == true)
+        #expect(arrival?.marks(a, on: .init(weekday: 3)) == true && arrival?.marks(b, on: .init(weekday: 3)) == true)
+        #expect(arrival?.marks(a, on: .init(weekday: nil)) == false) // 사라지는 옛 줄
+        #expect(arrival?.marks(a, on: nil) == false) // 리스트 뷰
+        #expect(arrival?.marks(UUID(), on: .init(weekday: 3)) == false)
+        #expect(MealArrival.onPaper(changes, to: nil, isUnsetExpanded: false) == nil)
+        #expect(MealArrival.onPaper(changes, to: nil, isUnsetExpanded: true)?.marks(a, on: .init(weekday: nil)) == true)
+        #expect(MealArrival.onPaper([], to: 3, isUnsetExpanded: true) == nil)
+        // 리스트 뷰의 담기 강조는 그대로예요.
+        #expect(MealArrival(ids: [a], scrolls: true).marks(a, on: nil))
+    }
+
     @Test("VoiceOver: 요일 바꾸기로 메뉴를 열고, 떠 있는 동안 뒤 화면은 숨고, 지금 요일은 고른 상태")
     func menuVoiceOver() async throws {
         defer { close() }

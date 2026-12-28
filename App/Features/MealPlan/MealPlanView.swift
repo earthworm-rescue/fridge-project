@@ -256,6 +256,7 @@ struct MealPlanView: View {
                 memory.screen = wait.from.other
                 switchWait = nil
             }
+            endPaperArrival()
             // 종이에 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요.
             finishPaper()
         }
@@ -345,7 +346,7 @@ struct MealPlanView: View {
                                     peel: peel,
                                     canPeel: !toolHeld && menus?.isActive != true && editing == nil,
                                     onPeel: peeled,
-                                    editor: paperEditor, settledID: settledID,
+                                    editor: paperEditor, settledID: settledID, arrival: paperArrival,
                                     onTapPaper: tapPaper,
                                     onWrite: write,
                                     toggledUnset: $toggledUnset,
@@ -419,12 +420,14 @@ struct MealPlanView: View {
         if animated {
             switchScreen(from: wait.from)
         } else {
+            endPaperArrival()
             screen = wait.from.other
         }
     }
 
     private func switchScreen(from kind: MealPlanScreen) {
         guard incoming == nil, screen == kind else { return }
+        endPaperArrival()
         showsTooltip = false
         openSwipe = nil
         guard let animation = MealSwitchMotion.animation(reduceMotion: reduceMotion) else {
@@ -530,7 +533,10 @@ struct MealPlanView: View {
             withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) {
                 moved = Self.move([entry], to: weekday, in: store)
             }
-            if let moved { show(moved) }
+            if let moved {
+                if screen == .planner { arriveOnPaper(moved.undo, to: weekday) }
+                show(moved)
+            }
         case .toggle(let toggle):
             perform(toggle, on: id)
         case .delete:
@@ -635,7 +641,10 @@ struct MealPlanView: View {
             moved = Self.setWeekday(weekday, to: picked, in: store)
         }
         closeMoveSheet(movedTo: moved == nil ? nil : picked.first?.id)
-        if let moved { show(moved) }
+        if let moved {
+            arriveOnPaper(moved.undo, to: weekday)
+            show(moved)
+        }
     }
 
     /// 요일 미정 요리들에 요일을 정하고 실행취소 토스트를 돌려줘요. 적은 순서 · 완료 · 그은 선은 그대로예요.
@@ -908,7 +917,12 @@ struct MealPlanView: View {
             .onChange(of: draft) { _, _ in revealEditor(scroller, animated: false) }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in revealEditor(scroller) }
             // 카드 고르기에서 돌아오면: 새로 들어간 첫 줄까지 스크롤 · 새 줄 강조 (사용자 결정 2026-12-13 A안).
-            .task(id: arrival?.token) { await runArrival(scroller) }
+            .task(id: arrival?.token) {
+                await runArrival(on: nil) {
+                    guard let ids = arrival?.ids, let target = Self.arrivalScrollTarget(inserted: ids, in: entries) else { return }
+                    scroller.scrollTo(target.uuidString, anchor: .center)
+                }
+            }
           }
         }
         .ignoresSafeArea(.container, edges: .bottom)
@@ -1723,6 +1737,7 @@ struct MealPlanView: View {
             arrival = nil
             arrivalLit = false
         }
+        endPaperArrival()
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             MealUndo.undoAll(current.undo, in: store)
             toast = nil
@@ -1745,7 +1760,7 @@ struct MealPlanView: View {
     ///   - extra: 같이 알릴 말 (99개가 차서 못 옮김 · 꽉 참). 옮긴 게 있으면 담았어요 토스트 다음 줄에 붙여 한 토스트로 (문장 끝 줄 바꿈, 사용자 결정 2026-12-13).
     ///   - scrolls: 첫 새 줄까지 스크롤할지 — `직접 써서 추가할래요 →`는 새로 쓰는 줄로 스크롤하니 안 해요.
     private func arrive(_ result: MealPlanStore.MoveResult, extra: String?, scrolls: Bool) {
-        // 플래너에 머물면 강조할 줄이 없어요 (플래너 강조는 시안이 없어요) — 토스트만.
+        // 포스트잇 뷰에서 카드로 담았을 땐 토스트만 — 강조는 요일을 옮길 때만이에요 (`arriveOnPaper`).
         if !result.insertedIDs.isEmpty, screen == .list {
             arrivalLit = false
             arrival = MealArrival(ids: result.insertedIDs, scrolls: scrolls)
@@ -1775,16 +1790,15 @@ struct MealPlanView: View {
     }
 
     /// 도착: (그리기 한 박자 뒤) 첫 새 줄까지 스크롤 → 고르기 화면이 사라진 뒤 강조 켜기 → 1초 → 끄기 (`MealArrivalHighlight`).
-    private func runArrival(_ scroller: ScrollViewProxy) async {
-        guard let current = arrival else { return }
+    /// 포스트잇 뷰도 같은 길이에요 — `paper`가 있는 도착은 포스트잇 뷰가, 없는 도착은 리스트 뷰가 맡아요.
+    private func runArrival(on paper: MealArrival.Paper?, scroll: () -> Void) async {
+        guard let current = arrival, current.paper == paper else { return }
         let timing = MealArrivalHighlight.self
         // `entries`(Query)는 다음 그리기에서야 새 줄이 들어와요.
         try? await Task.sleep(for: .seconds(timing.scrollDelay))
         guard !Task.isCancelled, arrival?.token == current.token else { return }
-        if current.scrolls, editing == nil, let target = Self.arrivalScrollTarget(inserted: current.ids, in: entries) {
-            withAnimation(reduceMotion ? nil : .easeOut(duration: timing.scrollDuration)) {
-                scroller.scrollTo(target.uuidString, anchor: .center)
-            }
+        if current.scrolls, editing == nil {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: timing.scrollDuration), scroll)
         }
         try? await Task.sleep(for: .seconds(timing.startDelay))
         guard !Task.isCancelled, arrival?.token == current.token else { return }
@@ -1796,10 +1810,28 @@ struct MealPlanView: View {
         if arrival?.token == current.token { arrival = nil }
     }
 
+    /// 포스트잇 뷰에서 요리를 옮겼어요 (꾹 누르기 메뉴 · 빈 요일의 시트): 옮겨 간 종이의 이름을 모두 강조해요 (사용자 결정 2026-12-28).
+    private func arriveOnPaper(_ changes: [MealUndo], to weekday: Int?) {
+        arrivalLit = false
+        arrival = .onPaper(changes, to: weekday, isUnsetExpanded: memory.isUnsetExpanded)
+    }
+
+    /// 포스트잇 뷰의 강조를 끝내요 (실행취소 · 뷰 바꿈 · 탭 바꿈 — 돌아왔을 때 또 켜지지 않게).
+    private func endPaperArrival() {
+        guard arrival?.paper != nil else { return }
+        arrival = nil
+        arrivalLit = false
+    }
+
+    private var paperArrival: MealPaperArrival? {
+        guard let arrival, arrival.paper != nil else { return nil }
+        return MealPaperArrival(arrival: arrival, isLit: arrivalLit) { await runArrival(on: arrival.paper, scroll: $0) }
+    }
+
     /// 새 줄 강조 — 이름 글자 뒤에 깔리는 형광펜 띠 (글자 폭 + 양옆 4, 줄 높이 28). 줄 밀기와 같이 움직여요.
     @ViewBuilder
     private func arrivalMark(_ entry: MealPlanEntry) -> some View {
-        if let arrival, arrival.ids.contains(entry.id) {
+        if let arrival, arrival.marks(entry.id, on: nil) {
             MealArrivalMark(name: entry.name, wraps: true)
                 .opacity(arrivalLit ? 1 : 0)
                 .allowsHitTesting(false)
@@ -2070,6 +2102,20 @@ struct MealArrival: Equatable {
     let ids: [UUID]
     /// 첫 새 줄까지 스크롤할지.
     let scrolls: Bool
+    /// 포스트잇 뷰에서 옮겨 간 종이 (없으면 리스트 뷰). 요일을 옮기면 사라지는 옛 줄에는 띠가 안 켜지게 종이까지 봐요.
+    var paper: Paper?
+
+    /// 1(월)–7(일), nil = 요일 미정.
+    struct Paper: Equatable { let weekday: Int? }
+
+    func marks(_ id: UUID, on paper: Paper?) -> Bool { self.paper == paper && ids.contains(id) }
+
+    /// 포스트잇 뷰에서 옮긴 요리들. 접힌 `요일 미정`으로 가면 펴지 않고 토스트만이라 nil이에요 (결정 2026-12-28).
+    static func onPaper(_ changes: [MealUndo], to weekday: Int?, isUnsetExpanded: Bool) -> MealArrival? {
+        let ids = changes.compactMap(\.changedID)
+        guard !ids.isEmpty, weekday != nil || isUnsetExpanded else { return nil }
+        return MealArrival(ids: ids, scrolls: true, paper: Paper(weekday: weekday))
+    }
 }
 
 /// (임시) 도착 강조 값 — Figma 시안이 없어 개발이 정했어요. 휴대폰에서 보고 다듬어요 (`docs/decisions.md` 미정 2026-12-13).
