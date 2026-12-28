@@ -387,7 +387,7 @@ struct MealDayPaper<Row: View>: View {
                                       lineCounts: above.map { MealNameLines.lines($0.name, dynamicTypeSize: dynamicTypeSize).count })
     }
 
-    private var doodles: MealDayDoodles {
+    private func doodles(paperWidth: CGFloat) -> MealDayDoodles {
         guard day.weekday == 2 else { return MealDayDoodles() }
         // 쓰는 줄은 한 줄이고, 종이에 놓인 그 자리에서 세요.
         let texts = (editor?.lines(day.entries) ?? day.entries.map(MealPaperLine.row)).flatMap { line -> [(String, Bool)] in
@@ -400,7 +400,7 @@ struct MealDayPaper<Row: View>: View {
         }
         return .visible(weekday: day.weekday,
                         lines: isEmpty ? [] : texts.map { .init(width: MealNameLines.width($0.0, dynamicTypeSize: dynamicTypeSize), isSettled: $0.1) },
-                        paperHeight: height)
+                        paper: CGSize(width: paperWidth, height: height))
     }
 
     var body: some View {
@@ -410,7 +410,7 @@ struct MealDayPaper<Row: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .modifier(MealPaperHeight(height: height, isWriting: isWriting || day.entries.contains { $0.id == settledID }))
-        .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, isWriting: isWriting, doodles: doodles, showsFold: showsFold) }
+        .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, isWriting: isWriting, doodles: { doodles(paperWidth: $0) }, showsFold: showsFold) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTapPaper)
         .modifier(MealPaperReveal(isWriting: isWriting, paperHeight: height, rowTop: editorTop, viewport: viewport))

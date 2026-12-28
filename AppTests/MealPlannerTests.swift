@@ -68,8 +68,8 @@ struct MealPlannerTests {
 
     @Test("화요일 낙서: 빈 줄이 없어도 보이고, 글자가 닿은 낙서만 하나씩 숨어요")
     func doodles() {
-        func show(_ widths: [CGFloat], height: CGFloat = 182, weekday: Int = 2) -> [Bool] {
-            let result = MealDayDoodles.visible(weekday: weekday, lines: widths.map { .init(width: $0) }, paperHeight: height)
+        func show(_ widths: [CGFloat], height: CGFloat = 182, paperWidth: CGFloat = 354, weekday: Int = 2) -> [Bool] {
+            let result = MealDayDoodles.visible(weekday: weekday, lines: widths.map { .init(width: $0) }, paper: CGSize(width: paperWidth, height: height))
             return [result.smiley == .shown, result.message == .shown]
         }
         #expect(show([90, 60]) == [true, true]) // 시안
@@ -80,20 +80,22 @@ struct MealPlannerTests {
         #expect(show([90, 60, 207]) == [true, true]) // 글자 그림(x 243) 바로 앞까지
         #expect(show([90, 60, 208]) == [true, false])
         #expect(show([90, 60, 207]) == [true, true]) // 지우면 다시
+        // 좁은 종이(327)에선 27 당겨진 자리(x 216)로 세요.
+        #expect(show([90, 60, 180], paperWidth: 327) == [true, true] && show([90, 60, 181], paperWidth: 327) == [true, false])
         #expect(show([226]) == [true, true]) // 얼굴(x 262) 바로 앞까지
         #expect(show([227]) == [false, true]) // 첫 줄이 얼굴까지 닿음
         #expect(show([90, 240]) == [false, true]) // 둘째 줄은 얼굴에만
         // 종이가 길어지면 글자 그림은 맨 아랫줄로: 셋째 줄이 길어도 넷째 줄이 짧으면 보여요.
         #expect(show([90, 60, 280, 80], height: 226) == [true, true])
         #expect(show([90, 60, 70, 280], height: 226) == [true, false])
-        #expect(MealDayDoodles.message(paperHeight: 182) == CGRect(x: 243, y: 139, width: 90, height: 50))
-        #expect(MealDayDoodles.message(paperHeight: 226).minY == 183)
+        #expect(MealDayDoodles.message(paper: CGSize(width: 354, height: 182)) == CGRect(x: 243, y: 139, width: 90, height: 50))
+        #expect(MealDayDoodles.message(paper: CGSize(width: 354, height: 226)).minY == 183)
     }
 
     @Test("화요일 낙서: 치는 글자엔 짧게 흐려지고, 다 적은 이름이 한꺼번에 나타나면 바로 숨고, 동작 줄이기면 늘 바로")
     func doodleMotion() {
         func message(_ settled: Bool) -> MealDayDoodles.State {
-            MealDayDoodles.visible(weekday: 2, lines: [.init(width: 90), .init(width: 60), .init(width: 250, isSettled: settled)], paperHeight: 182).message
+            MealDayDoodles.visible(weekday: 2, lines: [.init(width: 90), .init(width: 60), .init(width: 250, isSettled: settled)], paper: CGSize(width: 354, height: 182)).message
         }
         #expect(message(false) == .hidden(atOnce: false) && message(true) == .hidden(atOnce: true))
         #expect(MealDayDoodles.animation(to: message(false), reduceMotion: false) != nil)
@@ -103,13 +105,18 @@ struct MealPlannerTests {
         #expect(MealDayDoodles.animation(to: message(false), reduceMotion: true) == nil)
     }
 
-    @Test("화요일 낙서가 종이 안에 있는지: 390 · 402 · 440 화면은 들어가고, 375 화면은 글자 그림 오른쪽 6이 넘쳐요 (디자인 확인 중)")
+    @Test("화요일 글자 그림: 좁은 종이에선 오른쪽 여백이 iPhone 17과 같게 당겨지고, 넓은 종이는 그대로")
     func doodlesFitPaper() {
-        func paper(_ screen: CGFloat) -> CGFloat { screen - MealPlannerView.Layout.side * 2 }
-        let message = MealDayDoodles.message(paperHeight: 182)
-        for screen in [390, 393, 402, 420, 430, 440] as [CGFloat] { #expect(message.maxX <= paper(screen)) }
-        #expect(message.maxX - paper(375) == 6)
-        #expect(MealDayDoodles.smiley.maxX <= paper(375))
+        func message(_ screen: CGFloat) -> (rect: CGRect, margin: CGFloat) {
+            let width = screen - MealPlannerView.Layout.side * 2
+            let rect = MealDayDoodles.message(paper: CGSize(width: width, height: 182))
+            return (rect, width - rect.maxX)
+        }
+        #expect(message(402).rect.minX == 243 && message(402).margin == 21)
+        for narrow in [375, 390, 393] as [CGFloat] { #expect(message(narrow).margin == 21) }
+        for wide in [420, 430, 440] as [CGFloat] { #expect(message(wide).rect.minX == 243) }
+        #expect(message(375).rect.minX == 216 && message(375).rect.minY == 139)
+        #expect(MealDayDoodles.smiley.maxX <= 375 - MealPlannerView.Layout.side * 2)
     }
 
     @Test("요일 미정 점선: 이름과 같은 44마다, 종이 아래 끝에는 없어요")
