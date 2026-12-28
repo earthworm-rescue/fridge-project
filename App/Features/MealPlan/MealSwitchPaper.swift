@@ -258,10 +258,10 @@ enum MealSwitchPress {
     /// 가장 높이 올라갔을 때: 위로 18, 오른쪽으로 9° (`MealSwitchHint.degreesPerPoint`).
     static let lift: CGFloat = 18
     /// 종이 한 장이 올라갔다 내려오는 시간 · 뒤 종이가 늦는 시간.
-    static let duration = 0.34
-    static let backDelay = 0.08
-    /// 두 장 모두 제자리에 멈춘 모습이 한 번 그려질 틈.
-    static let rest = 0.02
+    static let duration = 0.31
+    static let backDelay = 0.07
+    /// 두 장 모두 멈춘 뒤 바뀌게 두는 틈 — 누른 뒤 움직임이 그려지기 시작할 때까지 조금 걸려요 (시뮬레이터에서 60ms쯤, 2026-12-28).
+    static let rest = 0.07
     /// 누른 순간부터 화면이 바뀌기 시작할 때까지 (0.45초를 넘지 않게).
     static let total = duration + backDelay + rest
 
