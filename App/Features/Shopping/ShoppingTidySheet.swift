@@ -14,7 +14,7 @@ enum TidySheetText {
     static func stepSuffix(_ page: String) -> String { " 칸 고르기 · \(page)" }
 }
 
-/// 산 재료를 골라 내 주방에 넣는 시트 (Figma `장보기/정리시트_칸고르기남음` `1918:47317`, 칸 고르기 `1904:47441`).
+/// 산 재료를 골라 내 주방에 넣는 시트 (Figma `Floating Sheet` `1929:49555`, 칸 고르기 `1929:50232`).
 /// 띄우기 · 뒤 어둡게 · 닫기는 `dsFloatingSheet`가 맡아요. 명세 `docs/features/shopping.md` 4-6.
 struct ShoppingTidySheet: View {
     /// 지금 장보기의 산 재료들.

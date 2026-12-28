@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 화면 아래에 떠 있는 작은 시트 띄우기 (Figma 칸 고르기 `1756:34571` `Ingredient Sheet`: 화면 아래 20 · 좌우 20, 모서리 32 — 판 모양은 내용이 그려요).
+/// 화면 아래에 떠 있는 작은 시트 띄우기 (Figma `Floating Sheet`, 칸 고르기 `1929:51287`: 화면 아래 20 · 좌우 12, 모서리 32 — 판 모양은 내용이 그려요).
 /// iOS 기본 시트는 화면 아래 · 옆에 붙어 Figma처럼 떠 있지 않아서, `dsDialog`처럼 투명한 전체 화면 덮개 위에 직접 그려요.
 /// - 뒤 어둡게: `bg/dim-sheet`(검정 50%) — 기본 시트에 쓰는 `dsSheetDim`과 같은 토큰, 화면 전체(상태 막대 · 탭 바 포함).
 /// - 나타남: 어둡게는 페이드, 판은 아래에서 올라와요. 사라짐은 반대 (임시 값 `FloatingSheetMotion`, 손 움직임 줄이기면 페이드만).
@@ -33,8 +33,10 @@ public extension View {
 
 /// 떠 있는 시트 움직임 값 (임시 — `docs/decisions.md` 미정, Figma에 없음).
 public enum FloatingSheetMotion {
-    /// 화면 아래 · 좌우 여백 20 (`Spacing/5`, Figma `Ingredient Sheet` x 20 · 아래 20).
-    public static var inset: CGFloat { DSSpacing.s5 }
+    /// 화면 좌우 여백 12 (`Spacing/3`, 402 화면에서 판 378 — 결정 2026-12-28).
+    public static var sideInset: CGFloat { DSSpacing.s3 }
+    /// 화면 아래 여백 20 (`Spacing/5`).
+    public static var bottomInset: CGFloat { DSSpacing.s5 }
     /// 어둡게 페이드 · 판 올라오기 시간.
     public static let duration: Double = 0.3
     /// 아래로 끌어 닫는 거리 — 이만큼 넘게 끌거나,
@@ -129,8 +131,8 @@ struct FloatingSheetOverlay<SheetContent: View>: View {
                 .accessibilityAction(.escape, onDismiss)
             content
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sheetHeight = $0 }
-                .padding(.horizontal, FloatingSheetMotion.inset)
-                .padding(.bottom, FloatingSheetMotion.inset)
+                .padding(.horizontal, FloatingSheetMotion.sideInset)
+                .padding(.bottom, FloatingSheetMotion.bottomInset)
                 .offset(y: hiddenOffset + drag)
                 .opacity(reduceMotion && !visible ? 0 : 1)
                 .gesture(
@@ -153,6 +155,6 @@ struct FloatingSheetOverlay<SheetContent: View>: View {
     /// 숨었을 땐 판 전체 + 아래 여백만큼 아래로 (손 움직임 줄이기면 제자리에서 페이드).
     private var hiddenOffset: CGFloat {
         guard !visible, !reduceMotion else { return 0 }
-        return sheetHeight + FloatingSheetMotion.inset
+        return sheetHeight + FloatingSheetMotion.bottomInset
     }
 }

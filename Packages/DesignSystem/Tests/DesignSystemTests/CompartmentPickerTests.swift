@@ -179,7 +179,7 @@ struct CompartmentPickerTests {
         #expect(ButtonGroup.secondaryWidth == 115)
     }
 
-    @Test("칸 고르기 시트 처음: 판 높이 358 (머리 82 + 위 12 + 공간 4줄 176 + 20 + 버튼 44 + 아래 24, Figma `1756:33998`)")
+    @Test("칸 고르기 시트 처음: 판 높이 358 (머리 82 + 위 12 + 공간 4줄 176 + 20 + 버튼 44 + 아래 24, Figma `1929:51287`)")
     func sheetHeight() {
         let groups = ["fridge", "freezer", "pantry", "seasoning"].map {
             CompartmentPickerSheet.Group(id: $0, title: $0, icon: DSIcon.energy.image,
@@ -187,12 +187,13 @@ struct CompartmentPickerTests {
         }
         let sheet = CompartmentPickerSheet(title: "칸 고르기", confirmTitle: "이 칸으로 정하기", groups: groups,
                                            onConfirm: { _ in }, onCancel: {})
-        #expect(size(sheet, width: 362) == CGSize(width: 362, height: 358))
+        #expect(size(sheet, width: 378) == CGSize(width: 378, height: 358))
     }
 
-    @Test("떠 있는 시트: 아래 · 좌우 20, 끌어 닫기 120 넘게 또는 예상 끝이 판 절반 넘게")
+    @Test("떠 있는 시트: 아래 20 · 좌우 12, 끌어 닫기 120 넘게 또는 예상 끝이 판 절반 넘게")
     func floatingSheet() {
-        #expect(FloatingSheetMotion.inset == 20)
+        #expect(FloatingSheetMotion.sideInset == 12)
+        #expect(FloatingSheetMotion.bottomInset == 20)
         #expect(FloatingSheetMotion.shouldDismiss(translation: 121, predictedEnd: 121, sheetHeight: 358))
         #expect(!FloatingSheetMotion.shouldDismiss(translation: 60, predictedEnd: 100, sheetHeight: 358))
         #expect(FloatingSheetMotion.shouldDismiss(translation: 60, predictedEnd: 200, sheetHeight: 358))

@@ -55,7 +55,7 @@ struct TidySheetPartsTests {
         #expect(size(nil) == size("까닭"))
     }
 
-    @Test("Outline: 둘레 테만 다르고 크기 · 글자 · 눌림은 Plain과 같아요 (눌림은 임시)", arguments: TextButtonStyle.Size.allCases)
+    @Test("Outline: 둘레 테만 다르고 크기 · 글자 · 눌림 · 비활성은 Plain과 같아요 (Figma `1929:49041` · `49047` · `49053`)", arguments: TextButtonStyle.Size.allCases)
     func outline(size: TextButtonStyle.Size) {
         for kind in TextButtonStyle.Kind.allCases {
             #expect(TextButtonStyle.border(kind) == (kind == .outline ? DSColor.Border.default : nil))

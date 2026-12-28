@@ -36,7 +36,7 @@ enum MealMoveText {
     static let addHint = "요일 미정 요리를 골라요"
 }
 
-/// 요일 미정 요리를 골라 그 요일로 옮기는 시트 (Figma `1898:47764` · 요리가 많을 때 `1898:49336`).
+/// 요일 미정 요리를 골라 그 요일로 옮기는 시트 (Figma `Floating Sheet` `1929:50506` · 요리가 많을 때 `1929:50711`).
 /// 띄우기 · 뒤 어둡게 · 닫기는 `dsFloatingSheet`가 맡아요.
 struct MealMoveSheet: View {
     let target: MealMoveTarget

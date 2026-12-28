@@ -60,7 +60,7 @@ public struct CompartmentPickerState: Equatable, Sendable {
 /// 공용 `칸 고르기` 시트 (Figma 장보기 `1756:33998` 처음 · `1756:34571` 고르는 중, 내 주방 칸 옮기기 `1116:36922` · `1116:40360`).
 /// 흰 판(모서리 32 `Radius/8`, 그림자 `Shadow/Float`) 안: `SheetHeader`(손잡이 + 제목 + 닫기 `Button/Icon` Subtle)
 /// · 내용(위 12 · 좌우 20 · 사이 20): 무리 목록(`ListGroupHeader` + 펼친 무리의 `ListOptionRow`) · `ButtonGroup`(Primary) · 아래 24.
-/// 화면에 띄우기(뒤 어둡게 · 아래 20 · 좌우 20)는 `dsFloatingSheet`가 맡아요.
+/// 화면에 띄우기(뒤 어둡게 · 아래 20 · 좌우 12)는 `dsFloatingSheet`가 맡아요.
 /// 다른 시트 안에서 내용만 바꿔 칸을 고를 때는 `CompartmentPickerContent`를 써요.
 public struct CompartmentPickerSheet: View {
     /// 무리 (공간).
