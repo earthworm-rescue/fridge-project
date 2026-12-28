@@ -362,6 +362,22 @@ struct MealPlannerTests {
         }
     }
 
+    @Test("귀퉁이 종이: 시작부터 끝까지 값이 멀쩡하고, 뒤 종이만 늦고, 정확히 제자리로 돌아와요", arguments: [false, true])
+    func switchPaperBounceTrack(isHint: Bool) {
+        func up(_ delay: Double, _ time: Double) -> Double {
+            KeyframeTimeline(initialValue: 0.0) { MealSwitchBounceTrack(isHint: isHint, delay: delay, now: 0) }
+                .value(time: time)
+        }
+        let count = isHint ? 3.0 : 1.0, once = MealSwitchHint.duration, late = MealSwitchHint.backDelay
+        for time in stride(from: 0.0, through: once * count + late, by: 0.01) {
+            let old = time < once * count ? abs(sin(.pi * time / once)) : 0
+            #expect(abs(up(0, time) - old) < 0.01, "앞 \(time)")
+            #expect(abs(up(late, time + late) - old) < 0.01, "뒤 \(time)")
+        }
+        #expect(up(0, 0) == 0 && up(late, 0) == 0 && up(late, late / 2) == 0)
+        #expect(up(0, once * count) == 0 && up(late, once * count + late) == 0)
+    }
+
     @Test("귀퉁이 종이: 보이는 곳은 모두 눌리고(돌아간 뒤 종이도), 빈 곳과 탭 바는 안 눌려요", arguments: [CGFloat(375), 402, 440])
     func switchPaperHitArea(pageWidth: CGFloat) {
         let rect = CGRect(origin: .zero, size: MealSwitchPaper.hitSize)
