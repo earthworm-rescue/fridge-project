@@ -215,6 +215,9 @@ struct MealPlanView: View {
                 switchProgress = progress
             }
             if let index = DebugLaunchOptions.mealMenuOpen { openMenuForDebug(index) }
+            if let weekday = DebugLaunchOptions.mealDayDone {
+                for entry in entries where entry.weekday == weekday && !entry.isDone { try? store.setDone(entry, true) }
+            }
             if let freeze = DebugLaunchOptions.mealPeelFreeze { freezePeel(freeze.weekday, tip: freeze.tip) }
             if let sheet = DebugLaunchOptions.mealMoveSheet { openMoveSheetForDebug(sheet.weekday, selecting: sheet.selected) }
             if DebugLaunchOptions.opensDishPicker { openPicker(animated: false) }
@@ -364,6 +367,11 @@ struct MealPlanView: View {
         switch choice {
         case .delete:
             erase(dishes.map(\.id))
+        // 연필 · 지우개로 한 것과 같은 길 (같은 선 · 토스트 · 실행취소).
+        case .done(.complete):
+            complete(Set(dishes.map(\.id)))
+        case .done(.restore):
+            erase([], restoring: dishes.map(\.id))
         case .unset:
             var moved: MealToast?
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { moved = Self.unsetWeekday(dishes, in: store) }

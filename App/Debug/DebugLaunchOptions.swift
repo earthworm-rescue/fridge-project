@@ -41,7 +41,8 @@ import SwiftData
 /// - `-mealPlannerEnd`: 플래너를 맨 아래까지 내린 채로 열어요.
 /// - `-mealSwitchFreeze <0–1>`: 리스트 ↔ 플래너 전환을 그만큼 커진 순간에 멈춰 그려요 (화면 캡처용).
 /// - `-mealPeelFreeze <요일 1–7>:<x>,<y>`: 플래너에서 그 요일 종이를 떼는 모습에 멈춰요 (x · y = 접힌 모서리 끝, 종이 왼쪽 위 기준).
-///   시안: `3:72,245` (삭제) · `3:247.5,262.5` (모든 요리를 미정으로).
+///   시안: `3:72,245` (삭제) · `3:163,256` (완료 — 모두 완료한 날이면 되돌리기) · `3:247.5,262.5` (요일 미정).
+/// - `-mealDayDone <요일 1–7>`: 식단표를 열 때 그 요일 요리를 모두 완료해 둬요 (떼면 가운데가 `되돌리기`).
 /// - `-mealMenuOpen <줄 번호>`: 식단표를 열면 그 요리(적은 순서, 0부터)의 꾹 누르기 메뉴를 열어요 (다 만든 요리면 `되돌리기`, 아니면 `완료`가 보여요). 플래너는 `-mealScreen planner`와 같이,
 ///   요일 미정 요리는 `-mealUnsetExpanded`, 아래쪽 요일은 `-mealPlannerEnd`도 같이.
 /// - 가져오기 카드 보기: `-openTab mealPlan -mealSeed lastWeek -mealScreen list`.
@@ -98,6 +99,7 @@ enum DebugLaunchOptions {
     static var mealUnsetExpanded: Bool { arguments.contains("-mealUnsetExpanded") }
     static var mealPlannerEnd: Bool { arguments.contains("-mealPlannerEnd") }
     static var mealSwitchFreeze: CGFloat? { value(after: "-mealSwitchFreeze").flatMap(Double.init).map { CGFloat($0) } }
+    static var mealDayDone: Int? { value(after: "-mealDayDone").flatMap(Int.init) }
     static var mealPeelFreeze: (weekday: Int, tip: CGPoint)? { value(after: "-mealPeelFreeze").flatMap(peelFreeze) }
     static func peelFreeze(_ text: String) -> (weekday: Int, tip: CGPoint)? {
         let parts = text.split(separator: ":")

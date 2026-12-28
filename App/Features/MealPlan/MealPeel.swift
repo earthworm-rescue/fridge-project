@@ -2,27 +2,60 @@ import SwiftUI
 import UIKit
 import DesignSystem
 
-// 요일 종이 떼어 내기 (명세 "떼어 내기", 시안 1881:46946 왼쪽 = `삭제` · 1882:49054 오른쪽 = `모든 요리를 미정으로`).
-// 접힌 모서리를 끌면 종이는 제자리에 있고 모서리만 크게 접혀 내려와요. 나머지 화면은 탭 바까지 어두워지고 버튼 2개가 떠요.
+// 요일 종이 떼어 내기 (명세 "떼어 내기", 시안 1881:46946 `삭제` · 1923:53052 `완료` · 1882:49054 `요일 미정`).
+// 접힌 모서리를 끌면 종이는 제자리에 있고 모서리만 크게 접혀 내려와요. 나머지 화면은 탭 바까지 어두워지고 버튼 3개가 떠요.
 // 접힌 모양 · 어느 버튼이 켜지는지 · 움직임 값은 모두 이 파일에만 있어요.
 
+/// 어느 버튼이 켜지는지 정하는 값 — 폰에서 끌어 보고 여기서만 고쳐요 (결정 2026-12-28).
+/// 접힌 모서리 끝의 가로 자리(종이 너비에 대한 비율)로 세 자리를 나눠요. 시안 끝 자리: 삭제 0.20 · 완료 0.46 · 요일 미정 0.70.
+enum MealPeelTuning {
+    /// `삭제` | `완료`가 갈리는 곳 (시안 둘의 가운데).
+    static let deleteEnd: CGFloat = 0.33
+    /// `완료` | `요일 미정`이 갈리는 곳 (시안 둘의 가운데).
+    static let doneEnd: CGFloat = 0.58
+    /// `완료` · `요일 미정`은 접힌 모서리에서 이만큼 아래로 끌어야 켜져요 — 왼쪽으로 곧게 끌 때 `완료`가 스치지 않고,
+    /// 살짝 건드린 걸로 실행되지 않게.
+    static let pullDown: CGFloat = 96
+    /// `요일 미정`은 접힌 모서리에서 손가락까지가 이 각도(가로에서 잰 도)보다 가팔라야 켜져요 — 대각선으로 `완료`에 가는 길에
+    /// 스치지 않게. 시안: 요일 미정 72 · 완료 55.
+    static let unsetAngle: CGFloat = 63
+    /// 켜진 `요일 미정`은 이만큼 더 누워야 꺼져요 (도).
+    static let angleHysteresis: CGFloat = 3
+    /// 켜진 버튼은 경계를 이만큼 더 넘어야 바뀌어요 (경계에서 깜빡이지 않게).
+    static let hysteresis: CGFloat = 8
+    /// 아래로 멀리 끌면 종이가 팽팽해지며 모서리 끝이 왼쪽으로 밀려요. 손가락이 이 자리보다 오른쪽이면 끝도 여기서 멈춰요
+    /// (시안 `요일 미정` 끝 자리) — 곧게 아래로 끌 때 `완료`로 넘어가지 않게.
+    static let unsetRest: CGFloat = 0.7
+}
+
 /// 떼는 중에 켜지는 버튼.
-enum MealPeelChoice: Equatable, Sendable {
+enum MealPeelChoice: Hashable, Sendable {
     /// 그날 요리 모두 삭제 (왼쪽).
     case delete
+    /// 그날 요리 모두 완료 (가운데). 이미 모두 완료한 날은 되돌리기.
+    case done(MealDoneToggle)
     /// 그날 요리 모두 요일 미정으로 (오른쪽).
     case unset
 
-    /// 종이 가운데에서 이만큼은 어느 쪽도 아니에요 (양옆 20씩).
-    static let centerGap: CGFloat = DSSpacing.s5
-    /// `모든 요리를 미정으로`는 접힌 모서리에서 이만큼 아래로 끌어야 켜져요 — 살짝 건드린 걸로 실행되지 않게.
-    static let pullDown: CGFloat = 96
-
-    /// 접힌 모서리 끝(`tip`, 종이 왼쪽 위 기준)이 종이 가운데보다 왼쪽이면 삭제, 오른쪽이면서 충분히 내려왔으면 미정 (순수 계산).
-    static func at(_ tip: CGPoint, paper: CGSize) -> MealPeelChoice? {
-        if tip.x < paper.width / 2 - centerGap { return .delete }
-        if tip.x > paper.width / 2 + centerGap, tip.y >= MealFoldedPaper.foldSize + pullDown { return .unset }
-        return nil
+    /// 접힌 모서리 끝(`tip`, 종이 왼쪽 위 기준)이 가리키는 버튼 (순수 계산).
+    /// - Parameters:
+    ///   - finger: 손가락 자리 — 끈 방향은 이걸로 봐요 (짧은 종이에선 끝이 먼저 멈춰서). 없으면 `tip`.
+    ///   - toggle: 가운데 버튼이 `완료`인지 `되돌리기`인지.
+    ///   - current: 지금 켜진 버튼 — 경계를 `hysteresis`만큼 더 넘어야 바뀌어요.
+    static func at(_ tip: CGPoint, finger: CGPoint? = nil, paper: CGSize, toggle: MealDoneToggle = .complete,
+                   current: MealPeelChoice? = nil) -> MealPeelChoice? {
+        typealias T = MealPeelTuning
+        let slack = T.hysteresis
+        let deleteEnd = paper.width * T.deleteEnd + (current == .delete ? slack : current == nil ? 0 : -slack)
+        if tip.x < deleteEnd { return .delete }
+        let isLow = current != nil && current != .delete
+        guard tip.y >= MealFoldedPaper.foldSize + T.pullDown - (isLow ? slack : 0) else { return nil }
+        let rest = MealPeelFold.restTip(paper: paper), end = finger ?? tip
+        let angle = atan2(end.y - rest.y, max(rest.x - end.x, 0)) * 180 / .pi
+        let isSteep = angle >= T.unsetAngle - (current == .unset ? T.angleHysteresis : 0)
+        let doneEnd = paper.width * T.doneEnd + (current == .done(toggle) ? slack : current == .unset && isSteep ? -slack : 0)
+        if tip.x < doneEnd { return .done(toggle) }
+        return isSteep ? .unset : nil
     }
 }
 
@@ -31,7 +64,7 @@ enum MealPeelChoice: Equatable, Sendable {
 /// 규칙: 모서리를 `tip`으로 옮긴 진짜 접기(접는 선 = 모서리와 `tip`의 수직이등분선)에서 시작하되, 시안 두 장에 맞춰
 /// - 접는 선 위 끝은 x 72보다 왼쪽으로 못 가요 (시안 둘 다 72),
 /// - 많이 접을수록 접는 선 오른쪽 끝이 진짜 접기보다 위에 있어요 (0.767배).
-/// 처음 모습(끝 = 모서리에서 32 · 32)은 평소 접힌 모서리와 똑같고, 시안 두 장과는 2pt 안에서 맞아요.
+/// 처음 모습(끝 = 모서리에서 32 · 32)은 평소 접힌 모서리와 똑같고, 시안 세 장과는 2pt 안에서 맞아요.
 struct MealPeelFold: Equatable, Sendable {
     let top: CGPoint
     let side: CGPoint
@@ -43,6 +76,10 @@ struct MealPeelFold: Equatable, Sendable {
     private static let topScale: CGFloat = 1.15
     private static let sideScale: CGFloat = 0.767
     private static let fullPull: CGFloat = 240
+    /// 오른쪽 끝 비율에 더하는 값 — 시안 `완료`(모서리에서 가로 191)만 접는 선이 11 낮아요. 양옆 `midSpread`에서 0이 돼요.
+    private static let midScale: CGFloat = 0.056
+    private static let midPull: CGFloat = 191
+    private static let midSpread: CGFloat = 85
     /// 고정된 위 끝에서 모서리 끝까지 늘어나는 한계 (시안 오른쪽 316 / 282). 넘게 끌면 종이가 팽팽해져 더 안 가요.
     private static let stretch: CGFloat = 1.13
 
@@ -57,7 +94,10 @@ struct MealPeelFold: Equatable, Sendable {
         let reach = (paper.width - pinX) * stretch
         let distance = hypot(tip.x - pinX, tip.y)
         if distance > reach {
-            tip = CGPoint(x: pinX + (tip.x - pinX) * reach / distance, y: tip.y * reach / distance)
+            // 손가락 쪽으로 팽팽하게 당긴 자리. 손가락보다 왼쪽으로 밀리는 건 시안 `요일 미정` 자리까지만 — 거기서부턴 손가락을 따라가요.
+            let pulled = pinX + (tip.x - pinX) * reach / distance
+            let x = max(pulled, min(tip.x, paper.width * MealPeelTuning.unsetRest))
+            tip = CGPoint(x: x, y: (reach * reach - (x - pinX) * (x - pinX)).squareRoot())
         }
         // 짧은 종이에서도 종이 아래 끝을 넘지 않아요 (아래 버튼을 가리지 않게).
         tip.y = max(min(tip.y, paper.height - DSSpacing.s1), rest.y)
@@ -73,7 +113,9 @@ struct MealPeelFold: Equatable, Sendable {
         // 진짜 접기의 접는 선이 위 변 · 오른쪽 변과 만나는 곳 (모서리에서 잰 길이).
         let trueTop = distance * distance / (2 * dx), trueSide = distance * distance / (2 * dy)
         let a = min(trueTop * (1 + (Self.topScale - 1) * pull), paper.width - Self.pinX)
-        let b = min(trueSide * (1 + (Self.sideScale - 1) * pull), paper.height - DSRadius.s3)
+        let offCenter = (dx - Self.midPull) / Self.midSpread
+        let sideScale = Self.sideScale + Self.midScale * max(1 - offCenter * offCenter, 0)
+        let b = min(trueSide * (1 + (sideScale - 1) * pull), paper.height - DSRadius.s3)
         self.tip = tip
         top = CGPoint(x: paper.width - a, y: 0)
         side = CGPoint(x: paper.width, y: b)
@@ -149,6 +191,13 @@ final class MealPeelModel {
     private(set) var dim = 0.0
     private(set) var paperOpacity = 1.0
 
+    /// 켜진 버튼.
+    private(set) var choice: MealPeelChoice?
+    /// 가운데 버튼 — 떼기 시작할 때 정해요 (모두 완료한 날이면 되돌리기).
+    private(set) var toggle = MealDoneToggle.complete
+
+    /// 사본의 원래 요리들 — `완료` · `되돌리기`를 한 뒤 선을 사본에도 옮겨요.
+    @ObservationIgnored private var source: [MealPlanEntry] = []
     @ObservationIgnored private var frames: [Int: CGRect] = [:]
     @ObservationIgnored private var reduceMotion = false
     /// 돌아가기 · 사라지기를 움직이는 방법. 테스트가 끝나는 때를 붙잡아 중간을 봐요.
@@ -162,9 +211,6 @@ final class MealPeelModel {
 
     var isActive: Bool { day != nil }
     var tip: CGPoint { MealPeelFold.clamped(finger, paper: frame.size) }
-    var choice: MealPeelChoice? {
-        phase != nil && frame.width > 0 ? MealPeelChoice.at(tip, paper: frame.size) : nil
-    }
 
     func setFrame(_ rect: CGRect, for weekday: Int) {
         frames[weekday] = rect
@@ -179,6 +225,9 @@ final class MealPeelModel {
         self.reduceMotion = reduceMotion
         self.clipTop = clipTop
         self.day = day.detached()
+        source = day.entries
+        toggle = MealDoneToggle(isDone: day.entries.allSatisfy(\.isDone))
+        choice = nil
         hiddenWeekday = day.weekday
         frame = rect
         finger = MealPeelFold.restTip(paper: rect.size)
@@ -193,12 +242,24 @@ final class MealPeelModel {
         guard phase == .dragging, day?.weekday == weekday else { return }
         let rest = MealPeelFold.restTip(paper: frame.size)
         finger = CGPoint(x: rest.x + translation.width, y: rest.y + translation.height)
+        let next = MealPeelChoice.at(tip, finger: finger, paper: frame.size, toggle: toggle, current: choice)
+        if next != choice { choice = next }
     }
 
     /// 손을 뗐어요. 켜진 버튼이 있으면 `perform`으로 바로 실행하고, 없으면 제자리로.
     func release(_ weekday: Int, perform: (MealPeelChoice, _ weekday: Int) -> Void) {
         guard phase == .dragging, day?.weekday == weekday else { return }
         guard let choice else { cancel(); return }
+        if case .done = choice {
+            // 종이는 떨어지지 않아요: 제자리로 돌아가면서 선이 그어지거나 지워져요.
+            phase = .returning
+            perform(choice, weekday)
+            settle {
+                self.finger = MealPeelFold.restTip(paper: self.frame.size)
+                self.copyMarks()
+            }
+            return
+        }
         // 먼저 바꿔요: 요리를 지우는 도중에도 화면이 다시 그려져서 줄어든 종이 자리가 `setFrame`으로 와요.
         phase = .committed
         perform(choice, weekday)
@@ -214,7 +275,16 @@ final class MealPeelModel {
     func cancel(_ weekday: Int? = nil) {
         guard phase == .dragging, weekday == nil || day?.weekday == weekday else { return }
         phase = .returning
+        choice = nil
         settle { self.finger = MealPeelFold.restTip(paper: self.frame.size) }
+    }
+
+    /// 원래 요리의 긋기 선을 떼는 종이의 사본에도.
+    private func copyMarks() {
+        for (copy, entry) in zip(day?.entries ?? [], source) where copy.id == entry.id {
+            copy.strokeSeed = entry.strokeSeed
+            copy.isDone = entry.isDone
+        }
     }
 
     private func settle(_ changes: @escaping () -> Void) {
@@ -233,6 +303,8 @@ final class MealPeelModel {
         day = nil
         hiddenWeekday = nil
         phase = nil
+        choice = nil
+        source = []
         dim = 0
     }
 }
@@ -280,7 +352,7 @@ extension View {
     }
 }
 
-/// 어두운 바탕 → 떼는 종이 → 버튼 2개.
+/// 어두운 바탕 → 떼는 종이 → 버튼 3개.
 private nonisolated struct MealPeelLayer: View {
     let model: MealPeelModel
 
@@ -298,7 +370,8 @@ private nonisolated struct MealPeelLayer: View {
                         .opacity(model.paperOpacity)
                         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
                         .mask { Rectangle().padding(.top, max(model.clipTop - screen.minY, 0)) }
-                    MealPeelButtons(choice: model.choice)
+                    MealPeelButtons(choice: model.choice, toggle: model.toggle,
+                                    hasShadow: MealPeelButtons.overlaps(paper: paper, screenHeight: screen.height))
                         .frame(width: paper.width)
                         .offset(x: paper.minX, y: MealPeelButtons.top(paperBottom: paper.maxY, screenHeight: screen.height))
                         .opacity(model.dim)
@@ -329,51 +402,100 @@ private struct MealPeelPaper: View {
     }
 }
 
-/// `삭제` · `모든 요리를 미정으로` (Figma `Button/Text` Medium · Full): 꺼짐 = 흰 알약, 켜짐 = Tinted · Info + 아래 테 4.
-/// 보여 주기만 해요 — 손을 떼면 켜진 쪽이 실행돼요.
-private struct MealPeelButtons: View {
+/// `삭제` · `완료`(모두 완료한 날은 `되돌리기`) · `요일 미정` (Figma `Button/Text` Medium · Full):
+/// 꺼짐 = 흰 알약, 켜짐 = Tinted · Filled · Info + 아래 테 4. 보여 주기만 해요 — 손을 떼면 켜진 쪽이 실행돼요.
+struct MealPeelButtons: View {
     let choice: MealPeelChoice?
+    let toggle: MealDoneToggle
+    /// 버튼 줄이 종이에 겹쳤을 때만 (시안처럼 종이 아래에 있으면 그림자 없음, 사용자 결정 2026-12-28).
+    var hasShadow = false
+
+    /// 글자가 커서 자리가 모자라도 버튼 사이는 이만큼 (그땐 종이 양옆으로 똑같이 넘쳐요).
+    static let minGap: CGFloat = DSSpacing.s2
 
     /// 종이 아래 끝에서 10 (시안). 화면 아래로 나가면 화면 아래 끝에서 24 위로 올려요 (임시 — 종이 위에 겹쳐요).
     static func top(paperBottom: CGFloat, screenHeight: CGFloat) -> CGFloat {
-        let height = DSSize.s10 + DSSpacing.s1
-        return min(paperBottom + 10, screenHeight - DSSpacing.s6 - height)
+        min(paperBottom + 10, screenHeight - DSSpacing.s6 - height)
+    }
+
+    /// 버튼 줄의 높이 (켜진 버튼의 아래 테까지).
+    private static let height = DSSize.s10 + DSSpacing.s1
+
+    /// 버튼 줄이 종이에 겹치는지 — 세 버튼이 늘 같게 줄 전체로 봐요. 접어도 종이 왼쪽은 아래 끝까지 남고 접힌 조각은 종이 안에
+    /// 있어서, 접힌 모양과 상관없이 종이 자리만 봐요 (끄는 동안 그림자가 깜빡이지 않아요).
+    static func overlaps(paper: CGRect, screenHeight: CGFloat) -> Bool {
+        let top = top(paperBottom: paper.maxY, screenHeight: screenHeight)
+        return top < paper.maxY && top + height > paper.minY
     }
 
     var body: some View {
+        // 시안: 양 끝은 종이 끝에, 가운데는 두 버튼에서 같은 거리 (꺼짐 145 · 켜짐 147).
         HStack(spacing: 0) {
             pill(.delete)
-            Spacer(minLength: 0)
-            // 시안: 오른쪽 버튼 가운데가 종이 오른쪽 끝에서 81 — 꺼짐(164)은 종이보다 1 나가고 켜짐(160)은 1 들어와요.
-            pill(.unset, isOn: false)
-                .hidden()
-                .overlay { pill(.unset) }
-                .offset(x: 1)
+            Spacer(minLength: Self.minGap)
+            pill(.done(toggle))
+            Spacer(minLength: Self.minGap)
+            pill(.unset)
         }
         .allowsHitTesting(false)
     }
 
-    private func pill(_ kind: MealPeelChoice) -> some View { pill(kind, isOn: choice == kind) }
+    private func title(_ kind: MealPeelChoice) -> String {
+        switch kind {
+        case .delete: "삭제"
+        case .done(let toggle): toggle.title
+        case .unset: "요일 미정"
+        }
+    }
 
-    @ViewBuilder
-    private func pill(_ kind: MealPeelChoice, isOn: Bool) -> some View {
-        let isDelete = kind == .delete
-        Button {} label: {
+    private func icon(_ kind: MealPeelChoice) -> DSIcon {
+        switch kind {
+        case .delete: .trash
+        case .done(let toggle): toggle.icon
+        case .unset: .memo
+        }
+    }
+
+    private func style(_ kind: MealPeelChoice) -> TextButtonStyle.Kind {
+        switch kind {
+        case .delete: .tinted
+        case .done: .filled
+        case .unset: .info
+        }
+    }
+
+    private func pill(_ kind: MealPeelChoice) -> some View {
+        let isOn = choice == kind
+        return Button {} label: {
             HStack(spacing: DSSpacing.s1) {
-                // 시안: 쪽지 그림은 꺼짐 24 · 켜짐 20.
-                (isDelete ? DSIcon.trash : DSIcon.memo).view(side: isDelete || isOn ? DSSize.s5 : DSSize.s6)
-                Text(isDelete ? "삭제" : "모든 요리를 미정으로")
+                // 시안: 휴지통은 늘 20, 연필 · 쪽지는 꺼짐 24 · 켜짐 20.
+                icon(kind).view(side: kind == .delete || isOn ? DSSize.s5 : DSSize.s6)
+                Text(title(kind))
             }
             .fixedSize()
         }
-        .buttonStyle(TextButtonStyle(isOn ? (isDelete ? .tinted : .info) : .plain, size: .medium, radius: .full))
+        .buttonStyle(TextButtonStyle(isOn ? style(kind) : .plain, size: .medium, radius: .full))
         .background {
             if !isOn {
                 Capsule().fill(DSColor.Background.default)
-            } else if !isDelete {
+            } else if kind == .unset {
                 // DS Info에는 아래 테가 없어서 여기서 그려요 (시안 `primitive/cyan/500`).
                 Capsule().fill(DSColor.Primitive.cyan500).offset(y: DSSpacing.s1)
             }
+        }
+        .modifier(MealPeelButtonShadow(isOn: hasShadow))
+    }
+}
+
+/// 버튼(아래 테까지) 모양 하나에 그림자 하나 — 안쪽 층마다 겹쳐 생기지 않게 먼저 한 장으로 합쳐요.
+private struct MealPeelButtonShadow: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.compositingGroup().dsShadow(DSShadow.float)
+        } else {
+            content
         }
     }
 }
