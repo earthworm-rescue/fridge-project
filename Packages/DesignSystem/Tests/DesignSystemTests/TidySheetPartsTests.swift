@@ -80,7 +80,7 @@ struct TidySheetPartsTests {
         }
     }
 
-    @Test("Outline: 둘레 테만 다르고 크기 · 글자 · 눌림 · 비활성은 Plain과 같아요 (Figma `1929:49041` · `49047` · `49053`)", arguments: TextButtonStyle.Size.allCases)
+    @Test("Outline: 둘레 테와 그만큼(좌우 1씩) 넓은 폭만 다르고 높이 · 글자 · 눌림 · 비활성은 Plain과 같아요 (Figma `1929:49041` · `49047` · `49053`)", arguments: TextButtonStyle.Size.allCases)
     func outline(size: TextButtonStyle.Size) {
         for kind in TextButtonStyle.Kind.allCases {
             #expect(TextButtonStyle.border(kind) == (kind == .outline ? DSColor.Border.default : nil))
@@ -94,10 +94,11 @@ struct TidySheetPartsTests {
             }
         }
         func fitted(_ kind: TextButtonStyle.Kind) -> CGSize {
-            UIHostingController(rootView: Button("칸 고르기") {}.buttonStyle(TextButtonStyle(kind, size: size)))
+            UIHostingController(rootView: Button("칸 고르기") {}.buttonStyle(TextButtonStyle(kind, size: size, fillsWidth: false)))
                 .sizeThatFits(in: CGSize(width: 300, height: 100))
         }
-        #expect(fitted(.outline) == fitted(.plain))
+        #expect(abs(fitted(.outline).width - fitted(.plain).width - 2) < 0.01)
+        #expect(fitted(.outline).height == fitted(.plain).height)
     }
 
     @Test("제목이 길어도 한 줄 높이 그대로, 뒤 글자는 다 보여요")
