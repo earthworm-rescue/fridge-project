@@ -95,9 +95,29 @@ struct MealPeelTests {
             #expect(try lit(to: CGSize(width: -size.width, height: drift), on: size) == [nil, .delete], "왼쪽 \(drift)")
             #expect(try lit(to: CGSize(width: drift, height: 700), on: size) == [nil, .unset], "아래 \(drift)")
         }
+        // 아래로 짧게만 끌어도 (끝에서 60 비뚤어진 채).
+        #expect(try lit(to: CGSize(width: -60, height: 140), on: size).last == .unset)
         let reach = size.width * 0.45
         #expect(try lit(to: CGSize(width: -reach, height: reach), on: size).last == .done(.complete))
         #expect(try lit(to: CGSize(width: -size.width * 0.75, height: 200), on: size).last == .delete)
+    }
+
+    @Test("대각선으로 곧게 끌면 요일 미정이 스치지 않아요: 꺼짐 → 완료 → (멀리 끌면) 삭제", arguments: papers)
+    func diagonalPulls(size: CGSize) throws {
+        _ = try store.add(name: "카레", weekday: 3)
+        for degrees in [35, 40, 45, 50, 55, 60] as [CGFloat] {
+            let angle = degrees * .pi / 180
+            for length in [200, 260, 320, 500, 900] as [CGFloat] {
+                let seen = try lit(to: CGSize(width: -cos(angle) * length, height: sin(angle) * length), on: size)
+                let path: [MealPeelChoice?] = [nil, .done(.complete), .delete]
+                #expect(seen == Array(path.prefix(seen.count)), "\(degrees)도 \(length): \(seen)")
+            }
+        }
+        // 45도: 모서리에서 `삭제` 경계까지의 가로 거리 × √2를 넘으면 삭제.
+        let edge = (size.width * (1 - MealPeelTuning.deleteEnd) - MealFoldedPaper.foldSize + MealPeelTuning.hysteresis)
+        for (across, end) in [(edge - 3, MealPeelChoice.done(.complete)), (edge + 3, .delete)] {
+            #expect(try lit(to: CGSize(width: -across, height: across), on: size).last == end)
+        }
     }
 
     @Test("경계에서 손이 조금 떨려도 켜진 버튼이 안 바뀌어요")
@@ -111,17 +131,23 @@ struct MealPeelTests {
         ]
         for (left, right, edge) in kinds {
             for x in [edge - T.hysteresis + 1, edge + T.hysteresis - 1] {
-                #expect(at(x, 240, left) == left)
-                #expect(at(x, 240, right) == right)
+                #expect(at(x, 258, left) == left)
+                #expect(at(x, 258, right) == right)
             }
-            #expect(at(edge + T.hysteresis + 1, 240, left) == right)
-            #expect(at(edge - T.hysteresis - 1, 240, right) == left)
+            #expect(at(edge + T.hysteresis + 1, 258, left) == right)
+            #expect(at(edge - T.hysteresis - 1, 258, right) == left)
         }
         // 아래로 당긴 거리의 경계도.
         let low = MealFoldedPaper.foldSize + T.pullDown
-        #expect(at(250, low - 1, nil) == nil)
-        #expect(at(250, low - 1, .unset) == .unset)
-        #expect(at(250, low - T.hysteresis - 1, .unset) == nil)
+        #expect(at(300, low - 1, nil) == nil)
+        #expect(at(300, low - 1, .unset) == .unset)
+        #expect(at(300, low - T.hysteresis - 1, .unset) == nil)
+        // 각도의 경계도 (모서리에서 아래로 150 — `완료` 자리보다 오른쪽).
+        func across(_ degrees: CGFloat) -> CGFloat { 322 - 150 / tan(degrees * .pi / 180) }
+        #expect(at(across(T.unsetAngle - 1), 182, nil) == nil)
+        #expect(at(across(T.unsetAngle + 1), 182, nil) == .unset)
+        #expect(at(across(T.unsetAngle - 1), 182, .unset) == .unset)
+        #expect(at(across(T.unsetAngle - T.angleHysteresis - 1), 182, .unset) == nil)
     }
 
     @Test("위로 미는 건 스크롤, 나머지 방향은 떼기")

@@ -16,6 +16,11 @@ enum MealPeelTuning {
     /// `완료` · `요일 미정`은 접힌 모서리에서 이만큼 아래로 끌어야 켜져요 — 왼쪽으로 곧게 끌 때 `완료`가 스치지 않고,
     /// 살짝 건드린 걸로 실행되지 않게.
     static let pullDown: CGFloat = 96
+    /// `요일 미정`은 접힌 모서리에서 손가락까지가 이 각도(가로에서 잰 도)보다 가팔라야 켜져요 — 대각선으로 `완료`에 가는 길에
+    /// 스치지 않게. 시안: 요일 미정 72 · 완료 55.
+    static let unsetAngle: CGFloat = 63
+    /// 켜진 `요일 미정`은 이만큼 더 누워야 꺼져요 (도).
+    static let angleHysteresis: CGFloat = 3
     /// 켜진 버튼은 경계를 이만큼 더 넘어야 바뀌어요 (경계에서 깜빡이지 않게).
     static let hysteresis: CGFloat = 8
     /// 아래로 멀리 끌면 종이가 팽팽해지며 모서리 끝이 왼쪽으로 밀려요. 손가락이 이 자리보다 오른쪽이면 끝도 여기서 멈춰요
@@ -34,17 +39,23 @@ enum MealPeelChoice: Hashable, Sendable {
 
     /// 접힌 모서리 끝(`tip`, 종이 왼쪽 위 기준)이 가리키는 버튼 (순수 계산).
     /// - Parameters:
+    ///   - finger: 손가락 자리 — 끈 방향은 이걸로 봐요 (짧은 종이에선 끝이 먼저 멈춰서). 없으면 `tip`.
     ///   - toggle: 가운데 버튼이 `완료`인지 `되돌리기`인지.
     ///   - current: 지금 켜진 버튼 — 경계를 `hysteresis`만큼 더 넘어야 바뀌어요.
-    static func at(_ tip: CGPoint, paper: CGSize, toggle: MealDoneToggle = .complete, current: MealPeelChoice? = nil) -> MealPeelChoice? {
+    static func at(_ tip: CGPoint, finger: CGPoint? = nil, paper: CGSize, toggle: MealDoneToggle = .complete,
+                   current: MealPeelChoice? = nil) -> MealPeelChoice? {
         typealias T = MealPeelTuning
         let slack = T.hysteresis
         let deleteEnd = paper.width * T.deleteEnd + (current == .delete ? slack : current == nil ? 0 : -slack)
         if tip.x < deleteEnd { return .delete }
         let isLow = current != nil && current != .delete
         guard tip.y >= MealFoldedPaper.foldSize + T.pullDown - (isLow ? slack : 0) else { return nil }
-        let doneEnd = paper.width * T.doneEnd + (current == .done(toggle) ? slack : current == .unset ? -slack : 0)
-        return tip.x < doneEnd ? .done(toggle) : .unset
+        let rest = MealPeelFold.restTip(paper: paper), end = finger ?? tip
+        let angle = atan2(end.y - rest.y, max(rest.x - end.x, 0)) * 180 / .pi
+        let isSteep = angle >= T.unsetAngle - (current == .unset ? T.angleHysteresis : 0)
+        let doneEnd = paper.width * T.doneEnd + (current == .done(toggle) ? slack : current == .unset && isSteep ? -slack : 0)
+        if tip.x < doneEnd { return .done(toggle) }
+        return isSteep ? .unset : nil
     }
 }
 
@@ -231,7 +242,7 @@ final class MealPeelModel {
         guard phase == .dragging, day?.weekday == weekday else { return }
         let rest = MealPeelFold.restTip(paper: frame.size)
         finger = CGPoint(x: rest.x + translation.width, y: rest.y + translation.height)
-        let next = MealPeelChoice.at(tip, paper: frame.size, toggle: toggle, current: choice)
+        let next = MealPeelChoice.at(tip, finger: finger, paper: frame.size, toggle: toggle, current: choice)
         if next != choice { choice = next }
     }
 
