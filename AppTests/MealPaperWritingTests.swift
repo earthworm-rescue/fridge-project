@@ -405,6 +405,7 @@ struct MealPaperWritingTests {
         try await press("김밥라면")
         let field = try #require(field)
         field.restoreSelection(utf16Offset: MealLineSentinel.utf16Offset(character: 2, in: field.text ?? ""))
+        try await settle() // 커서를 옮긴 바로 그 순간의 return은 키보드가 옮긴 것으로 봐요 (`MealReturnCaretTracker`)
         try pressReturn()
         try await settle()
         #expect(rows() == ["카레 1", "김밥 1", "라면 1", "우동 1"])
