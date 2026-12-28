@@ -74,6 +74,11 @@ struct MealPaperWritingTests {
 
     private func settle() async throws { try await Task.sleep(for: .milliseconds(700)) }
 
+    /// 바쁜 기기에서도 흔들리지 않게 될 때까지 기다려요 (안 되면 3초).
+    private func wait(until isDone: () -> Bool) async throws {
+        for _ in 0..<60 where !isDone() { try await Task.sleep(for: .milliseconds(50)) }
+    }
+
     private func elements(_ root: NSObject, depth: Int = 0) -> [NSObject] {
         guard depth < 60 else { return [] }
         var found = [root]
@@ -152,6 +157,8 @@ struct MealPaperWritingTests {
         try type("  ")
         try pressReturn()
         try await settle()
+        // 도구는 키보드가 다 내려간 다음에 나와요 — 바쁜 기기에선 0.7초를 넘겨요.
+        try await wait { !shell.hidesTabBar && isShown("리스트 뷰로 바꾸기") }
         #expect(field == nil && !shell.hidesTabBar && isShown("리스트 뷰로 바꾸기"))
         #expect(rows() == ["제육덮밥 1", "된장국 1", "김밥 1"])
         #expect(memory.screen == .planner)
@@ -1070,6 +1077,8 @@ struct MealPaperWritingTests {
         try type("김밥")
         try pressReturn()
         try await settle()
+        // 스크롤은 줄이 그려진 다음에 끝나요 — 바쁜 기기에선 0.7초를 넘겨요 (늘 제자리로 와요, 2026-12-29에 화면을 멈춰 가며 재 봤어요).
+        try await wait { field.map { abs($0.convert(CGPoint.zero, to: window).y - y) < 1 } == true }
         #expect(abs(try #require(field).convert(CGPoint.zero, to: window).y - y) < 1)
     }
 
