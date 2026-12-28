@@ -277,7 +277,7 @@ struct MealPlannerView: View {
             MealErasableRow(slot: eraseBoard.slot(id), isDone: entry.isDone) { erasure, isStruck in
                 MealRow(entry.name, strikeSeed: isStruck ? (entry.strokeSeed ?? 0) : nil, linePitch: Layout.lineSpacing,
                         onNameFrame: { box.frames[id] = $0 }, onLineFrame: { box.setLine($0, for: id) },
-                        erasure: erasure, style: style, ink: ink)
+                        erasure: erasure, style: style, ink: arrival?.ink(id, on: paper, paperInk: ink) ?? ink)
                     .background(alignment: .topLeading) { arrivalMark(entry, on: paper) }
             }
             .onDisappear { box.remove(id) }
