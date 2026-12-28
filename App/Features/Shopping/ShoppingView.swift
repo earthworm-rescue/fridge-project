@@ -222,6 +222,8 @@ struct ShoppingView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { saveDraftInPlace() }
         }
+        // 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요 (식단표와 같아요).
+        .onDisappear { if editing != nil { endEditing() } }
     }
 
     // MARK: 위 바
@@ -1097,7 +1099,8 @@ struct ShoppingView: View {
 
     private var editingItem: ShoppingItem? {
         guard case .item(let id) = editing else { return nil }
-        return items.first { $0.id == id }
+        // `items`(Query)는 다음 그리기에서야 바뀌어서, 막 저장한 줄도 찾게 저장소에서 바로 봐요 (화면이 사라질 때 저장).
+        return store.item(id: id)
     }
 
     /// 보이는 순서에서 쓰는 줄 바로 윗줄 (새 줄이면 마지막 줄).
