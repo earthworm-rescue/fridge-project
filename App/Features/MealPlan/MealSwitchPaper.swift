@@ -38,7 +38,8 @@ struct MealSwitchPaper: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 이번에 들어와서 이미 들썩였는지 — 한 번 들어올 때 한 번만.
     @State private var hinted = false
-    @State private var hintTrigger = 0
+    /// 지금 시킨 들썩임 — 바뀔 때마다 지금 모습에서 이어서 들썩여요.
+    @State private var bounce = MealSwitchBounce()
 
     var body: some View {
         // 숨길 땐 아예 빼요 — 바깥 화면의 `accessibilityHidden(false)`가 이겨서, 안 보여도 VoiceOver에 남았어요.
@@ -55,19 +56,25 @@ struct MealSwitchPaper: View {
             action()
         } label: {
             art
-                .keyframeAnimator(initialValue: 0.0, trigger: hintTrigger) { content, phase in
-                    let pose = MealSwitchHint.pose(phase: phase)
+                .keyframeAnimator(initialValue: 0.0, trigger: bounce) { content, up in
+                    let pose = MealSwitchHint.pose(up: up)
                     content
                         .rotationEffect(.degrees(pose.degrees), anchor: .bottomLeading)
                         .offset(y: pose.y)
                 } keyframes: { _ in
-                    LinearKeyframe(Double(MealSwitchHint.count),
-                                   duration: Double(MealSwitchHint.count) * MealSwitchHint.duration)
+                    // 되풀이 문(`for`)은 여기서 타입을 못 정해서 펼쳐 써요.
+                    if bounce.isHint {
+                        MealSwitchBounceOnce()
+                        MealSwitchBounceOnce()
+                        MealSwitchBounceOnce()
+                    } else {
+                        MealSwitchBounceOnce()
+                    }
                 }
                 .frame(width: Self.hitSize.width, height: Self.hitSize.height, alignment: .topLeading)
                 .contentShape(MealSwitchHitShape(pageWidth: pageWidth))
         }
-        .buttonStyle(MealSwitchPaperStyle())
+        .buttonStyle(MealSwitchPaperStyle(onPress: pressed))
         .accessibilityLabel(Self.accessibilityLabel(from: view))
     }
 
@@ -84,7 +91,13 @@ struct MealSwitchPaper: View {
         try? await Task.sleep(for: .seconds(MealSwitchHint.delay))
         guard !Task.isCancelled, MealSwitchHintRecord().shouldHint(reduceMotion: reduceMotion) else { return }
         hinted = true
-        hintTrigger += 1
+        bounce = bounce.next(isHint: true)
+    }
+
+    /// 손가락이 닿는 순간 한 번 들썩여요 (사용자 결정 2026-12-28). 전환은 손을 뗄 때 `action`이 바로 해요.
+    private func pressed() {
+        guard !reduceMotion else { return }
+        bounce = bounce.next(isHint: false)
     }
 
     private var art: some View {
@@ -145,9 +158,16 @@ struct MealSwitchHitShape: Shape {
     }
 }
 
-/// 눌림 모습은 시안에 없어서 그대로 둬요.
+/// 색 같은 눌림 모습은 시안에 없어서 그대로 두고, 눌리는 순간만 알려요.
 private struct MealSwitchPaperStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label }
+    let onPress: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, isPressed in
+                if isPressed { onPress() }
+            }
+    }
 }
 
 /// 앞 종이: 플래너 = 오른쪽 위가 접힌 노란 포스트잇, 리스트 = 회색 공책 종이. 전환 때는 이 종이가 커져요.
@@ -235,26 +255,41 @@ struct MealFoldShape: Shape {
     }
 }
 
-// MARK: 들썩임 (처음 들어왔을 때 힌트)
+// MARK: 들썩임 (처음 들어왔을 때 힌트 · 누를 때마다 한 번)
 
 /// (임시) 들썩임 값 — 명세엔 "2~3번 살짝"만 있어요. 휴대폰에서 보고 정해요.
 enum MealSwitchHint {
-    /// 들썩이는 횟수 · 한 번에 걸리는 시간.
-    static let count = 3
+    /// 한 번 들썩이는 데 걸리는 시간.
     static let duration = 0.35
     /// 가장 높이 올라갔을 때: 위로 6, 오른쪽으로 3° (왼쪽 아래 기준).
     static let lift: CGFloat = 6
     static let degrees: Double = 3
 
-    /// `phase` 0 → `count`: 1마다 한 번 올라갔다 내려와요. 끝나면 정확히 제자리.
-    static func pose(phase: Double) -> (y: CGFloat, degrees: Double) {
-        guard phase > 0, phase < Double(count) else { return (0, 0) }
-        let up = abs(sin(.pi * phase))
-        return (-lift * up, degrees * up)
-    }
+    /// `up` 0 = 제자리, 1 = 가장 높이.
+    static func pose(up: Double) -> (y: CGFloat, degrees: Double) { (-lift * up, degrees * up) }
+
+    /// 올라가고 내려오는 곡선 (사인 반쪽씩).
+    static let rise = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.39, y: 0.575), endControlPoint: UnitPoint(x: 0.565, y: 1))
+    static let fall = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.47, y: 0), endControlPoint: UnitPoint(x: 0.745, y: 0.715))
 
     /// 화면에 들어온 뒤 들썩이기까지.
     static let delay = 0.6
+}
+
+/// 들썩임 한 묶음: 처음 힌트면 3번, 누를 때는 1번. `id`가 달라서 또 시켜도 다시 움직여요.
+struct MealSwitchBounce: Equatable {
+    private(set) var id = 0
+    private(set) var isHint = false
+
+    func next(isHint: Bool) -> MealSwitchBounce { MealSwitchBounce(id: id + 1, isHint: isHint) }
+}
+
+/// 한 번 올라갔다 내려오기. 끝나면 정확히 제자리.
+private struct MealSwitchBounceOnce: KeyframeTrackContent {
+    var body: some KeyframeTrackContent<Double> {
+        LinearKeyframe(1, duration: MealSwitchHint.duration / 2, timingCurve: MealSwitchHint.rise)
+        LinearKeyframe(0, duration: MealSwitchHint.duration / 2, timingCurve: MealSwitchHint.fall)
+    }
 }
 
 /// 귀퉁이 종이를 한 번이라도 눌렀는지 — 누르기 전엔 들어올 때마다 들썩이고, 누른 뒤엔 다시 안 해요.
