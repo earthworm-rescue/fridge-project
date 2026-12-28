@@ -370,7 +370,8 @@ private nonisolated struct MealPeelLayer: View {
                         .opacity(model.paperOpacity)
                         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
                         .mask { Rectangle().padding(.top, max(model.clipTop - screen.minY, 0)) }
-                    MealPeelButtons(choice: model.choice, toggle: model.toggle)
+                    MealPeelButtons(choice: model.choice, toggle: model.toggle,
+                                    hasShadow: MealPeelButtons.overlaps(paper: paper, screenHeight: screen.height))
                         .frame(width: paper.width)
                         .offset(x: paper.minX, y: MealPeelButtons.top(paperBottom: paper.maxY, screenHeight: screen.height))
                         .opacity(model.dim)
@@ -406,14 +407,25 @@ private struct MealPeelPaper: View {
 struct MealPeelButtons: View {
     let choice: MealPeelChoice?
     let toggle: MealDoneToggle
+    /// 버튼 줄이 종이에 겹쳤을 때만 (시안처럼 종이 아래에 있으면 그림자 없음, 사용자 결정 2026-12-28).
+    var hasShadow = false
 
     /// 글자가 커서 자리가 모자라도 버튼 사이는 이만큼 (그땐 종이 양옆으로 똑같이 넘쳐요).
     static let minGap: CGFloat = DSSpacing.s2
 
     /// 종이 아래 끝에서 10 (시안). 화면 아래로 나가면 화면 아래 끝에서 24 위로 올려요 (임시 — 종이 위에 겹쳐요).
     static func top(paperBottom: CGFloat, screenHeight: CGFloat) -> CGFloat {
-        let height = DSSize.s10 + DSSpacing.s1
-        return min(paperBottom + 10, screenHeight - DSSpacing.s6 - height)
+        min(paperBottom + 10, screenHeight - DSSpacing.s6 - height)
+    }
+
+    /// 버튼 줄의 높이 (켜진 버튼의 아래 테까지).
+    private static let height = DSSize.s10 + DSSpacing.s1
+
+    /// 버튼 줄이 종이에 겹치는지 — 세 버튼이 늘 같게 줄 전체로 봐요. 접어도 종이 왼쪽은 아래 끝까지 남고 접힌 조각은 종이 안에
+    /// 있어서, 접힌 모양과 상관없이 종이 자리만 봐요 (끄는 동안 그림자가 깜빡이지 않아요).
+    static func overlaps(paper: CGRect, screenHeight: CGFloat) -> Bool {
+        let top = top(paperBottom: paper.maxY, screenHeight: screenHeight)
+        return top < paper.maxY && top + height > paper.minY
     }
 
     var body: some View {
@@ -470,6 +482,20 @@ struct MealPeelButtons: View {
                 // DS Info에는 아래 테가 없어서 여기서 그려요 (시안 `primitive/cyan/500`).
                 Capsule().fill(DSColor.Primitive.cyan500).offset(y: DSSpacing.s1)
             }
+        }
+        .modifier(MealPeelButtonShadow(isOn: hasShadow))
+    }
+}
+
+/// 버튼(아래 테까지) 모양 하나에 그림자 하나 — 안쪽 층마다 겹쳐 생기지 않게 먼저 한 장으로 합쳐요.
+private struct MealPeelButtonShadow: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View {
+        if isOn {
+            content.compositingGroup().dsShadow(DSShadow.float)
+        } else {
+            content
         }
     }
 }

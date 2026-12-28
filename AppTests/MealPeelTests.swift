@@ -294,6 +294,37 @@ struct MealPeelTests {
         }
     }
 
+    @Test("그림자: 버튼 줄이 종이에 겹칠 때만, 접힌 모양과 상관없이")
+    func shadowOnlyWhenOverlapping() {
+        func overlaps(_ minY: CGFloat, _ height: CGFloat, screen: CGFloat = 874) -> Bool {
+            MealPeelButtons.overlaps(paper: CGRect(x: 24, y: minY, width: 354, height: height), screenHeight: screen)
+        }
+        #expect(!overlaps(432, 270)) // 시안: 종이 아래 10
+        // 버튼이 화면 아래에서 멈추는 자리(806)에 종이 끝이 닿을 때까지는 없음.
+        #expect(!overlaps(500, 296))
+        #expect(!overlaps(500, 306))
+        #expect(overlaps(500, 307))
+        #expect(overlaps(200, 1200))
+        #expect(overlaps(-600, 1450)) // 위가 화면 밖인 긴 종이
+        #expect(overlaps(780, 182)) // 아래에 조금만 보이는 종이
+        #expect(!overlaps(850, 182)) // 버튼 줄보다 아래에서 시작
+        #expect(overlaps(400, 270, screen: 667))
+        #expect(!overlaps(190, 182, screen: 667))
+    }
+
+    /// 접어도 버튼 줄 자리(종이 아래쪽)엔 늘 종이가 남아 있어요 — 그래서 종이 자리만 보면 돼요.
+    @Test("어떻게 접어도 종이 왼쪽은 아래 끝까지 남아요", arguments: papers)
+    func leftStripStays(size: CGSize) {
+        for x in stride(from: CGFloat(-300), through: 400, by: 50) {
+            for y in stride(from: CGFloat(0), through: 1300, by: 50) {
+                let path = MealPeelPaperShape(tip: CGPoint(x: x, y: y)).path(in: CGRect(origin: .zero, size: size))
+                for down in stride(from: CGFloat(20), to: size.height - 20, by: 40) {
+                    #expect(path.contains(CGPoint(x: 40, y: down)), "\(size) \(x),\(y) \(down)")
+                }
+            }
+        }
+    }
+
     @Test("버튼 세 개: 시안 자리(가운데 145 · 147), 가장 큰 글자로 375 화면에서도 안 겹치고 안 잘려요")
     func buttonLayout() {
         func size(_ choice: MealPeelChoice?, _ toggle: MealDoneToggle, _ type: DynamicTypeSize) -> CGSize {
