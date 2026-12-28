@@ -939,8 +939,11 @@ struct MealPaperWritingTests {
         format.preferredRange = .standard
         // 누르는 자리(= 접근성 자리)는 이름보다 사방 8 커요.
         let area = CGRect(x: row.minX + 8 - 24, y: row.minY + 8, width: 100, height: 28).integral
-        let image = UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
-            window.drawHierarchy(in: window.bounds.offsetBy(dx: -area.minX, dy: -area.minY), afterScreenUpdates: false)
+        // 움직이는 중인 지금 모습(`presentation`)을 바로 그려요. `drawHierarchy`는 화면 그리는 쪽을 기다리느라 한 번에 6초를 넘기기도 해서,
+        // 그 사이 토스트(6초)가 사라졌어요.
+        let image = UIGraphicsImageRenderer(size: area.size, format: format).image { context in
+            context.cgContext.translateBy(x: -area.minX, y: -area.minY)
+            (window.layer.presentation() ?? window.layer).render(in: context.cgContext)
         }
         let width = Int(area.width), height = Int(area.height)
         var data = [UInt8](repeating: 0, count: width * height * 4)
