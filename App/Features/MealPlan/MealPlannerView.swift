@@ -107,8 +107,9 @@ struct MealPlannerView: View {
 
     /// 쓰는 동안의 종이 높이 (순수 계산). `saved`: 쓰는 줄 말고 적힌 요리마다 이름 줄 수.
     /// 빈 요일은 한 줄만 펼치고, 요리가 있으면 쓰는 줄을 한 줄로 세요 — 꽉 찬 종이만 한 줄(44) 길어져요.
-    static func writingHeight(saved: [Int]) -> CGFloat {
-        saved.isEmpty ? Layout.writingFirstHeight : dayHeight(lineCounts: saved + [1])
+    /// `isEmptyPaper`: 적힌 요리가 하나도 없는 종이 — 하나뿐인 요리를 고쳐 쓸 땐 종이가 줄지 않아요.
+    static func writingHeight(saved: [Int], isEmptyPaper: Bool) -> CGFloat {
+        isEmptyPaper ? Layout.writingFirstHeight : dayHeight(lineCounts: saved + [1])
     }
 
     /// 마지막 종이 아래 자리 (순수 계산).
@@ -336,7 +337,7 @@ struct MealDayPaper<Row: View>: View {
     private var style: MealDayStyle { .weekday(day.weekday) }
     /// 쓰는 줄 말고 적힌 요리들.
     private var saved: [MealPlanEntry] { day.entries.filter { $0.id != editor?.entryID } }
-    private var isEmpty: Bool { saved.isEmpty }
+    private var isEmpty: Bool { day.entries.isEmpty }
     private var isWriting: Bool { editor != nil }
 
     private var weekdayName: String { MealDayText.weekdays[day.weekday - 1] }
@@ -345,11 +346,11 @@ struct MealDayPaper<Row: View>: View {
 
     private var height: CGFloat {
         let counts = lines.map(\.count)
-        return isWriting ? MealPlannerView.writingHeight(saved: counts) : MealPlannerView.dayHeight(lineCounts: counts)
+        return isWriting ? MealPlannerView.writingHeight(saved: counts, isEmptyPaper: isEmpty) : MealPlannerView.dayHeight(lineCounts: counts)
     }
 
     private var editorTop: CGFloat {
-        let above = day.entries.prefix { $0.id != editor?.entryID }
+        let above = editor?.above(day.entries) ?? []
         return MealPaperReveal.rowTop(firstRow: MealPlannerView.Layout.rowY,
                                       lineCounts: above.map { MealNameLines.lines($0.name, dynamicTypeSize: dynamicTypeSize).count })
     }
@@ -447,7 +448,7 @@ struct MealDayPaper<Row: View>: View {
     /// 요리 줄 (첫 줄 y 59, 44 간격, x 36). 끼니 태그는 데이터가 없어서 이름만 보여요.
     private var list: some View {
         VStack(alignment: .leading, spacing: DSSpacing.s4) {
-            ForEach(MealPaperLine.lines(day.entries, isWriting: isWriting, editing: editor?.entryID)) { line in
+            ForEach(editor?.lines(day.entries) ?? day.entries.map(MealPaperLine.row)) { line in
                 switch line {
                 case .row(let entry):
                     row(entry).transition(MealPaperSwap.row(entry.id, isWriting: isWriting, settledID: settledID))

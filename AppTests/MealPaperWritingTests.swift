@@ -204,27 +204,168 @@ struct MealPaperWritingTests {
         #expect(field == nil && rows() == ["제육덮밥 1", "된장국 1", "카레 3"])
     }
 
-    @Test("⌫: 이번에 적은 줄까지만 올라가고, 전부터 있던 요리는 그대로예요")
-    func backspace() async throws {
+    /// ⌫ 한 번 (화면 키보드가 길게 누를 때도 이걸 되풀이해요).
+    private func backspace(_ count: Int = 1) throws { for _ in 0..<count { try #require(field).deleteBackward() } }
+
+    @Test("⌫: 빈 새 줄에서 전부터 있던 요리 글자 끝으로 올라가 이어 지워요 — 요일 종이 · 요일 미정", arguments: [1, nil] as [Int?])
+    func backspaceIntoOldDish(weekday: Int?) async throws {
         defer { close() }
-        _ = try store.add(name: "제육덮밥", weekday: 1)
+        memory.isUnsetExpanded = true
+        let old = try store.add(name: "제육덮밥", weekday: weekday, dishKey: "제육덮밥")
+        _ = try store.add(name: "김밥", weekday: 3)
+        let day = weekday ?? 0, order = old.order
+        try await open()
+        try await tap(weekday)
+        let first = try #require(field)
+        try backspace()
+        #expect(first.logicalText == "제육덮밥" && old.dishKey == "제육덮밥") // 올라가기만 하면 그대로예요
+        try await settle()
+        #expect(field === first && first.isFirstResponder && first.characterSelection == 4..<4)
+        try backspace()
+        try await settle()
+        try await tap(weekday)
+        // 요일 · 순서는 그대로, 이름이 바뀌면 레시피 연결은 풀려요 (리스트 뷰와 같은 `MealPlanStore.update`).
+        #expect(rows() == ["제육덮 \(day)", "김밥 3"] && old.order == order && old.dishKey == nil)
+    }
+
+    @Test("⌫ 길게 누르기: 옛 요리 여러 개를 이어 지우고 첫 줄 맨 앞에서 멈춰요 — 다른 종이로 안 넘어가고, 닫으면 빈 줄이 없어요")
+    func backspaceHeld() async throws {
+        defer { close() }
+        _ = try store.add(name: "김밥", weekday: 1)
+        for name in ["카레", "우동", "라면"] { _ = try store.add(name: name, weekday: 2) }
+        try await open()
+        try await tap(2)
+        let first = try #require(field)
+        // 빈 줄 1 + 라면 2 + 빈 줄 1 + 우동 2 + 빈 줄 1 + 카레 2, 그 뒤는 아무 일도 없어요.
+        for _ in 0..<15 {
+            try backspace()
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        try await settle()
+        #expect(field === first && first.isFirstResponder && first.logicalText.isEmpty)
+        #expect(rows() == ["김밥 1", "카레 2"]) // 저장은 닫을 때
+        try await tap(2)
+        #expect(field == nil && rows() == ["김밥 1"])
+        #expect(store.entries(inWeekOf: .now).count == 1)
+    }
+
+    @Test("⌫: 글자가 있는 줄 맨 앞이면 윗줄에 붙고, 30자를 넘으면 그대로예요")
+    func backspaceMerges() async throws {
+        defer { close() }
+        let long = String(repeating: "가", count: 28)
+        _ = try store.add(name: "된장", weekday: 1)
+        _ = try store.add(name: long, weekday: 2)
+        try await open()
+        func typeAtStart(_ text: String) throws {
+            try type(text)
+            let field = try #require(field)
+            field.restoreSelection(utf16Offset: MealLineSentinel.utf16Offset(character: 0, in: field.text ?? ""))
+        }
+        try await tap(1)
+        try typeAtStart("국수")
+        try backspace()
+        try await settle()
+        #expect(field?.logicalText == "된장국수" && field?.characterSelection == 2..<2)
+        try await tap(1)
+        #expect(rows() == ["된장국수 1", "\(long) 2"])
+        try await tap(2)
+        try typeAtStart("국수집")
+        try backspace()
+        try await settle()
+        #expect(field?.logicalText == "국수집")
+        try await tap(2)
+        #expect(rows() == ["된장국수 1", "\(long) 2", "국수집 2"])
+    }
+
+    @Test("⌫: 윗줄이 그은 요리면 빈 줄만 지우고 키보드를 내려요. 글자가 있으면 아무 일도 없어요")
+    func backspaceUnderDone() async throws {
+        defer { close() }
+        let done = try store.add(name: "제육덮밥", weekday: 1)
+        try store.setDone(done, true)
         try await open()
         try await tap(1)
-        try #require(field).deleteBackward()
+        try type("국")
+        let field = try #require(field)
+        field.restoreSelection(utf16Offset: MealLineSentinel.utf16Offset(character: 0, in: field.text ?? ""))
+        try backspace()
+        #expect(field.logicalText == "국")
+        field.restoreSelection(utf16Offset: MealLineSentinel.utf16Offset(character: 1, in: field.text ?? ""))
+        try backspace(2)
         try await settle()
-        #expect(field?.logicalText == "" && rows() == ["제육덮밥 1"])
-        try type("된장국")
-        try pressReturn()
-        try await settle()
-        try #require(field).deleteBackward()
-        try await settle()
-        #expect(field?.logicalText == "된장국" && field?.isFirstResponder == true)
-        // 글자를 다 지우고 한 번 더 눌러도 옛 요리로 안 가요. 닫으면 그 줄이 사라져요.
-        for _ in 0..<5 { try #require(field).deleteBackward() }
-        try await settle()
-        #expect(field?.logicalText == "")
+        #expect(self.field == nil && rows() == ["제육덮밥 1"] && done.isDone)
+    }
+
+    @Test("⌫: 한글 조합 중엔 자모만 지우고, 리스트 뷰의 빈 줄은 건너뛰어요")
+    func backspaceComposing() async throws {
+        defer { close() }
+        _ = try store.add(name: "제육덮밥", weekday: 1)
+        _ = try store.add(name: "", weekday: 1) // 리스트 뷰에만 보이는 태그 달린 빈 줄
+        try await open()
         try await tap(1)
-        #expect(rows() == ["제육덮밥 1"])
+        try #require(field).setMarkedText("ㄱ", selectedRange: NSRange(location: 1, length: 0))
+        try backspace()
+        try await settle()
+        #expect(field?.logicalText == "" && field?.isFirstResponder == true)
+        try backspace()
+        try await settle()
+        #expect(field?.logicalText == "제육덮밥")
+    }
+
+    @Test("⌫로 두 줄 이름에 올라가면 고치는 동안 한 줄, 닫으면 다시 두 줄이에요 · 카운터도 맞아요")
+    func backspaceIntoLongName() async throws {
+        defer { close() }
+        let long = "기타등등 다른요리오오옹아아아아으으으으으으응"
+        _ = try store.add(name: long, weekday: 1)
+        try await open()
+        let counter = "1개 중 0개 완료"
+        #expect(isShown(counter))
+        try await tap(1)
+        try backspace()
+        try await settle()
+        #expect(field?.logicalText == long && field?.bounds.height == 28)
+        #expect(isShown(counter)) // 고쳐 쓰는 요리도 하나로 세요
+        try await tap(1)
+        #expect(rows() == ["\(long) 1"] && isShown(long))
+    }
+
+    @Test("⌫로 고친 뒤에도 실행취소가 맞아요: 옮기기는 새 이름 그대로 원래 요일로, 지운 요리는 그대로 돌아와요")
+    func undoAfterBackspace() async throws {
+        defer { close() }
+        let moved = try store.add(name: "카레", weekday: 1)
+        let gone = try store.add(name: "우동", weekday: 1)
+        #expect(MealPlanView.assign(2, to: moved, in: store))
+        let removed = try store.delete(gone)
+        try await open()
+        try await tap(2)
+        try backspace(2)
+        try await settle()
+        try await tap(2)
+        #expect(rows() == ["카 2"])
+        MealUndo.undoAll([.moved(moved.id, from: 1, to: 2), .deleted(removed)], in: store)
+        #expect(rows() == ["카 1", "우동 1"])
+        // 그 사이 ⌫로 없어진 요리의 실행취소는 아무 일도 안 해요.
+        _ = try store.delete(moved)
+        MealUndo.undoAll([.moved(moved.id, from: 2, to: 1), .completed(moved.id)], in: store)
+        #expect(rows() == ["우동 1"])
+    }
+
+    @Test("요리 위로 올라가 return: 리스트 뷰처럼 바로 아래에 새 줄이 생기고, 이어 적으면 그 순서예요")
+    func returnUnderOldDish() async throws {
+        defer { close() }
+        for name in ["카레", "우동"] { _ = try store.add(name: name, weekday: 1) }
+        try await open()
+        try await tap(1)
+        try backspace(4) // 빈 줄 → 우동 → 글자 둘 → 빈 줄 → 카레
+        try await settle()
+        #expect(field?.logicalText == "카레")
+        try type("빵")
+        try pressReturn()
+        try type("라면")
+        try pressReturn()
+        try type("김밥")
+        try await settle()
+        try await tap(1)
+        #expect(rows() == ["카레빵 1", "라면 1", "김밥 1"])
     }
 
     @Test("글자 가운데 return: 두 줄로 나뉘고 둘 다 그 요일이에요")
@@ -457,6 +598,38 @@ struct MealPaperWritingTests {
         #expect(abs(memory.plannerOffset - before) < 1)
     }
 
+    @Test("긴 종이에서 ⌫로 계속 올라가도 쓰는 줄이 늘 보여요")
+    func backspaceScrolls() async throws {
+        defer { close() }
+        for index in 0..<14 { _ = try store.add(name: "밥\(index % 10)", weekday: 1) }
+        try await open()
+        try await tap(1)
+        #expect(try rowIsAboveKeyboard())
+        for _ in 0..<10 {
+            try backspace(3)
+            try await Task.sleep(for: .milliseconds(60))
+        }
+        try await settle()
+        let field = try #require(field), top = try frame("요리 카드 고르기").maxY
+        #expect(try rowIsAboveKeyboard() && field.convert(CGPoint.zero, to: window).y >= top)
+    }
+
+    @Test("요리가 가득(99개) · 줄이 가득(198줄)이어도 있는 요리는 ⌫로 고쳐요")
+    func backspaceWhenFull() async throws {
+        defer { close() }
+        for index in 0..<98 { _ = try store.add(name: "요리\(index)", weekday: 1) }
+        for _ in 0..<99 { _ = try store.add(name: "") }
+        try await open()
+        try await tap(2)
+        try type("카레") // 요리 99 · 줄 198
+        try pressReturn()
+        try await settle()
+        #expect(field?.logicalText == "카레" && store.entries(inWeekOf: .now).count == 198)
+        try backspace()
+        try await tap(2)
+        #expect(rows().last == "카 2" && store.entries(inWeekOf: .now).count == 198)
+    }
+
     @Test("종이가 화면보다 길면 쓰는 줄이 먼저 보여요")
     func longPaper() async throws {
         defer { close() }
@@ -494,10 +667,12 @@ struct MealPaperWritingTests {
 
     @Test("쓰는 동안의 종이 높이: 빈 요일 96, 자리가 남으면 그대로, 꽉 차면 한 줄 더")
     func heights() {
-        #expect(MealPlannerView.writingHeight(saved: []) == 96)
-        #expect(MealPlannerView.writingHeight(saved: [1, 1]) == 182)
-        #expect(MealPlannerView.writingHeight(saved: [1, 1, 1]) == 226)
-        #expect(MealPlannerView.writingHeight(saved: [1, 1, 1, 1, 1]) == 314)
+        func height(_ saved: [Int], isEmptyPaper: Bool = false) -> CGFloat { MealPlannerView.writingHeight(saved: saved, isEmptyPaper: isEmptyPaper) }
+        #expect(height([], isEmptyPaper: true) == 96)
+        #expect(height([]) == 182) // 하나뿐인 요리를 고쳐 쓸 땐 종이가 그대로
+        #expect(height([1, 1]) == 182)
+        #expect(height([1, 1, 1]) == 226)
+        #expect(height([1, 1, 1, 1, 1]) == 314)
     }
 
     @Test("쓰는 줄 자리: 새 줄은 맨 아래, 고쳐 쓰는 줄은 그 자리, 줄이 사라졌으면 맨 아래")
@@ -506,6 +681,10 @@ struct MealPaperWritingTests {
         func ids(_ editing: UUID?) -> [String] { MealPaperLine.lines(entries, isWriting: true, editing: editing).map(\.id) }
         let (a, b, editor) = (entries[0].id.uuidString, entries[1].id.uuidString, MealPaperLine.editor.id)
         #expect(ids(nil) == [a, b, editor] && ids(entries[0].id) == [editor, b] && ids(UUID()) == [a, b, editor])
+        #expect(MealPaperLine.lines(entries, isWriting: true, editing: nil, after: entries[0].id).map(\.id) == [a, editor, b])
+        #expect(MealPaperLine.above(entries, editing: entries[1].id).map(\.name) == ["가"])
+        #expect(MealPaperLine.above(entries, editing: nil, after: entries[0].id).map(\.name) == ["가"])
+        #expect(MealPaperLine.above(entries, editing: entries[0].id, after: entries[1].id).isEmpty)
         #expect(MealPaperLine.lines(entries, isWriting: false, editing: nil).map(\.id) == [a, b])
     }
 }

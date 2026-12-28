@@ -38,14 +38,14 @@ struct MealUnsetPaper<Row: View>: View {
     }
 
     private var editorTop: CGFloat {
-        let above = entries.prefix { $0.id != editor?.entryID }
+        let above = editor?.above(entries) ?? []
         return MealPaperReveal.rowTop(firstRow: MealUnsetLayout.rowY, lineCounts: above.map {
             MealNameLines.lines($0.name, style: MealUnsetLayout.nameStyle, dynamicTypeSize: dynamicTypeSize).count
         })
     }
 
     private var height: CGFloat {
-        editor != nil && saved.isEmpty
+        editor != nil && entries.isEmpty
             ? MealPlannerView.Layout.writingFirstHeight
             : MealUnsetLayout.height(isExpanded: isOpen, lineCounts: lineCounts)
     }
@@ -106,7 +106,7 @@ struct MealUnsetPaper<Row: View>: View {
     /// 요리 줄 (x 36). 줄 간격은 점선과 같은 44예요.
     private var list: some View {
         VStack(alignment: .leading, spacing: MealPlannerView.Layout.lineSpacing - MealPlannerView.Layout.rowHeight) {
-            ForEach(MealPaperLine.lines(entries, isWriting: editor != nil, editing: editor?.entryID)) { line in
+            ForEach(editor?.lines(entries) ?? entries.map(MealPaperLine.row)) { line in
                 switch line {
                 case .row(let entry):
                     row(entry, MealUnsetLayout.nameStyle)

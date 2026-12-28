@@ -644,7 +644,7 @@ struct MealPlanView: View {
     private var paperEditor: MealPaperEditor? {
         guard let paper, let editing else { return nil }
         let entryID: UUID? = if case .entry(let id) = editing { id } else { nil }
-        return MealPaperEditor(weekday: paper.weekday, entryID: entryID, text: $draft, reset: editorReset,
+        return MealPaperEditor(weekday: paper.weekday, entryID: entryID, afterID: paper.after, text: $draft, reset: editorReset,
                                onReturn: { submitOnPaper(selection: $0) },
                                onBackspaceAtStart: backspaceOnPaper,
                                onFocusChange: focusChanged, onClose: endEditing)
@@ -699,9 +699,9 @@ struct MealPlanView: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2), change)
     }
 
-    /// 쓰는 종이의 줄들 (적은 순서).
+    /// 쓰는 종이에 보이는 요리들 (적은 순서). 리스트 뷰의 빈 줄은 종이에 없어서 빼요.
     private var paperEntries: [MealPlanEntry] {
-        store.entries(weekKey: weekKey).filter { $0.weekday == paper?.weekday }
+        store.entries(weekKey: weekKey).filter { $0.weekday == paper?.weekday && MealPlanStore.counts($0) }
     }
 
     /// 쓰던 글자를 이 종이에 저장하고 그 줄을 돌려줘요. 포스트잇엔 빈 줄이 없어서, 글자가 없으면 줄을 지워요 (nil).
@@ -715,8 +715,13 @@ struct MealPlanView: View {
             if let current { _ = try? store.delete(current) }
             return nil
         }
-        guard let saved = try? store.saveDraft(current, name: name, weekday: paper.weekday) else { return nil }
-        self.paper?.wrote(saved.id)
+        let saved: MealPlanEntry?
+        if current == nil, let after = paper.after.flatMap({ store.entry(id: $0) }) {
+            saved = try? store.add(name: name, weekday: paper.weekday, after: after)
+        } else {
+            saved = try? store.saveDraft(current, name: name, weekday: paper.weekday)
+        }
+        guard let saved else { return nil }
         settledID = saved.id
         // 접혀 있던 요일 미정 종이는 적은 요리가 보이게 펼쳐 둬요.
         if paper.weekday == nil {
@@ -746,12 +751,13 @@ struct MealPlanView: View {
                     show(MealToast(message: Self.pageFullMessage, icon: nil))
                     return edit(.entry(saved.id), name: saved.name, weekday: paper.weekday)
                 }
+                // 적힌 요리에서 누르면 리스트 뷰처럼 바로 아래에, 맨 아래 새 줄에서 누르면 그대로 맨 아래에.
+                if editing != .new || paper.after != nil { self.paper?.after = saved.id }
                 return edit(.new, name: "", weekday: paper.weekday)
             case .split(let upper, let lower):
                 // 맨 앞에서 누르면 윗줄이 비어요 — 빈 줄은 안 만들어요.
                 guard !upper.isEmpty, let saved = savePaperDraft(upper),
                       let inserted = try? store.add(name: lower, weekday: paper.weekday, after: saved) else { return nil }
-                self.paper?.wrote(inserted.id)
                 return edit(.entry(inserted.id), name: inserted.name, weekday: paper.weekday, cursor: 0)
             case .keep:
                 savePaperDraftInPlace()
@@ -761,24 +767,43 @@ struct MealPlanView: View {
         }
     }
 
-    /// 빈 칸 · 맨 앞 ⌫: 이번에 적은 윗줄로만 올라가요 (`MealPaperSession.previous`). 규칙은 리스트 뷰와 같아요.
+    /// 빈 칸 · 맨 앞 ⌫: 리스트 뷰와 같은 규칙으로 같은 종이의 윗줄 요리로 올라가요 (전부터 있던 요리도, 사용자 결정 2026-12-28).
+    /// 종이의 첫 줄 맨 앞에서 멈추고 다른 종이로는 안 넘어가요.
     private func backspaceOnPaper() -> MealEditorReset? {
         guard let paper, let editing else { return nil }
         let currentID: UUID? = if case .entry(let id) = editing { id } else { nil }
-        guard let previous = paper.previous(in: paperEntries, current: currentID) else { return nil }
+        let previous = MealPaperLine.above(paperEntries, editing: currentID, after: paper.after).last
         // 요일은 종이가 정해서 태그 규칙은 안 써요.
-        let action = MealLineEditing.backspaceAtStart(current: .init(name: draft, weekday: nil),
-                                                      previous: .init(name: previous.name, weekday: nil, isDone: previous.isDone))
-        let merged: (name: String, cursor: Int?)
-        switch action {
-        case .none, .removeTag, .deleteLineAndClose: return nil
-        case .deleteLine: merged = (previous.name, nil)
-        case .mergeIntoPrevious(let name, _, let cursor): merged = (name, cursor)
-        }
-        return animatePaper {
+        let action = MealLineEditing.backspaceAtStart(
+            current: .init(name: draft, weekday: nil),
+            previous: previous.map { .init(name: $0.name, weekday: nil, isDone: $0.isDone) })
+        func deleteCurrent() {
             if let currentID, let current = store.entry(id: currentID) { _ = try? store.delete(current) }
-            try? store.update(previous, name: merged.name, weekday: paper.weekday)
-            return edit(.entry(previous.id), name: merged.name, weekday: paper.weekday, cursor: merged.cursor)
+        }
+        switch action {
+        case .none, .removeTag:
+            return nil
+        case .deleteLineAndClose:
+            // 윗줄이 그은 요리라 못 올라가요: 빈 줄만 지우고 키보드를 내려요. 포커스는 `endEditing`처럼 종이 움직임 밖에서 먼저.
+            MealLineField.Field.focused?.resignFirstResponder()
+            animatePaper {
+                deleteCurrent()
+                closeEditor()
+            }
+            return nil
+        case .deleteLine:
+            guard let previous else { return nil }
+            return animatePaper {
+                deleteCurrent()
+                return edit(.entry(previous.id), name: previous.name, weekday: paper.weekday)
+            }
+        case .mergeIntoPrevious(let name, _, let cursor):
+            guard let previous else { return nil }
+            return animatePaper {
+                deleteCurrent()
+                try? store.update(previous, name: name, weekday: paper.weekday)
+                return edit(.entry(previous.id), name: name, weekday: paper.weekday, cursor: cursor)
+            }
         }
     }
 
