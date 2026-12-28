@@ -106,21 +106,27 @@ public struct TextButtonStyle: ButtonStyle {
     public let type: ButtonType
     public let radius: Radius
     public let fillsWidth: Bool
+    let appearsDisabled: Bool
     @Environment(\.isEnabled) private var isEnabled
 
     /// - Parameters:
     ///   - type: 없으면 Style 기본(`Kind.defaultType`).
     ///   - radius: 없으면 Info · Inverse는 Full, 나머지는 Basic.
-    public init(_ kind: Kind, size: Size = .large, type: ButtonType? = nil, radius: Radius? = nil, fillsWidth: Bool? = nil) {
+    ///   - appearsDisabled: 꺼진 모습(State Disabled)이지만 누르면 동작하는 버튼 — 눌러서 왜 꺼졌는지 알려 줄 때.
+    public init(_ kind: Kind, size: Size = .large, type: ButtonType? = nil, radius: Radius? = nil, fillsWidth: Bool? = nil,
+                appearsDisabled: Bool = false) {
         self.kind = kind
         self.size = size
         self.type = type ?? kind.defaultType
         self.radius = radius ?? (kind == .info || kind == .inverse ? .full : .basic)
         self.fillsWidth = fillsWidth ?? (size == .large)
+        self.appearsDisabled = appearsDisabled
     }
 
     /// 아래 테 색 — Extrude이고 Style에 테 색이 있을 때만.
-    var rimColor: Color? { Self.rim(kind, type: type, isEnabled: isEnabled) }
+    var rimColor: Color? { Self.rim(kind, type: type, isEnabled: looksEnabled) }
+
+    private var looksEnabled: Bool { isEnabled && !appearsDisabled }
 
     public func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
@@ -128,7 +134,7 @@ public struct TextButtonStyle: ButtonStyle {
         let rimColor = rimColor
         configuration.label
             .dsFont(size.textStyle)
-            .foregroundStyle(Self.foreground(kind, isEnabled: isEnabled))
+            .foregroundStyle(Self.foreground(kind, isEnabled: looksEnabled))
             .padding(.horizontal, size.horizontalPadding)
             .padding(.vertical, size.verticalPadding)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: size.height)
@@ -140,7 +146,7 @@ public struct TextButtonStyle: ButtonStyle {
                 if let rim = rimColor {
                     shape.fill(rim).offset(y: pressed ? 0 : size.rimHeight)
                 }
-                if let fill = Self.background(kind, pressed: pressed, isEnabled: isEnabled) {
+                if let fill = Self.background(kind, pressed: pressed, isEnabled: looksEnabled) {
                     shape.fill(fill)
                 }
             }
