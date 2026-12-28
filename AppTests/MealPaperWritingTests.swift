@@ -186,6 +186,24 @@ struct MealPaperWritingTests {
         #expect(rows() == ["감자전 0"] && memory.isUnsetExpanded && isShown("감자전"))
     }
 
+    @Test("VoiceOver: 월요일에 쓰던 중 '수요일에 요리 적기'를 하면 저장하고 수요일로 옮겨 가요")
+    func movesBetweenPapers() async throws {
+        defer { close() }
+        _ = try store.add(name: "제육덮밥", weekday: 1)
+        try await open()
+        try await tap(1)
+        try type("된장국")
+        try await runAction("월요일에 요리 적기") // 지금 쓰는 종이면 그대로
+        #expect(field?.logicalText == "된장국")
+        try await runAction("수요일에 요리 적기")
+        try await settle()
+        #expect(rows() == ["제육덮밥 1", "된장국 1"])
+        #expect(field?.accessibilityLabel == "수요일, 요리 이름" && field?.isFirstResponder == true && field?.logicalText == "")
+        try type("카레")
+        try await tap(3)
+        #expect(field == nil && rows() == ["제육덮밥 1", "된장국 1", "카레 3"])
+    }
+
     @Test("⌫: 이번에 적은 줄까지만 올라가고, 전부터 있던 요리는 그대로예요")
     func backspace() async throws {
         defer { close() }

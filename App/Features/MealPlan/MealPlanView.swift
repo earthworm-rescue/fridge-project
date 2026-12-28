@@ -327,7 +327,7 @@ struct MealPlanView: View {
                                     onPeel: peeled,
                                     editor: paperEditor,
                                     onTapPaper: tapPaper,
-                                    onWrite: { if canOpenMenu { startWriting(on: $0) } },
+                                    onWrite: write,
                                     toggledUnset: $toggledUnset,
                                     frames: plannerFrames, eraseBoard: eraseBoard, memory: memory)
                 }
@@ -636,6 +636,21 @@ struct MealPlanView: View {
             endEditing()
         } else if canOpenMenu { // 꾹 눌러 메뉴를 연 손가락을 떼는 것은 누르기가 아니에요.
             startWriting(on: weekday)
+        }
+    }
+
+    /// VoiceOver 동작 "수요일에 요리 적기". 다른 종이에 쓰던 중이면 닫을 때처럼 저장하고 그 종이로 옮겨 가요.
+    private func write(on weekday: Int?) {
+        guard let paper, editing != nil else {
+            if canOpenMenu { startWriting(on: weekday) }
+            return
+        }
+        guard paper.weekday != weekday else { return }
+        endEditing()
+        Task { @MainActor in
+            // 앞 입력 칸이 포커스를 다 놓은 다음에 열어요 — 바로 열면 `focusChanged`가 새로 쓰는 줄까지 닫아요.
+            try? await Task.sleep(for: .milliseconds(100))
+            if canOpenMenu { startWriting(on: weekday) }
         }
     }
 
