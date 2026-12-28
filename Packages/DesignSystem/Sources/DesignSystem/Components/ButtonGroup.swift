@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// `Button Group` (Figma `1065:1809`) — 바텀시트 아래 버튼 묶음. 사이 8(`Spacing/2`), 위 맞춤.
-/// - Secondary(선택, Figma `Show secondary`): `Button/Text` Plain Large, 폭 115.
+/// - Secondary(선택, Figma `Show secondary`): `Button/Text` Plain Large, 폭 115. 큰 글자에서 한 줄에 안 들어갈 때만 글자만큼 넓어지고, Primary가 그만큼 좁아져요 (결정 2026-12-28).
 /// - Primary: `Button/Text` Tinted Large(남은 폭), 글자 뒤 아이콘 20(선택, 보통 `Icon/stroke/arrow_curl`, 글자색).
 ///   꺼짐(`isPrimaryEnabled == false`)은 `Button/Text` Disabled — 바탕 `bg/disabled` · 아래 테 `shadow/neutral` · 글자 · 아이콘 `text/on-disabled`
 ///   (칸 고르기 처음 `1756:34279`).
@@ -21,27 +21,30 @@ public struct ButtonGroup: View {
         }
     }
 
-    /// Secondary 폭 115 — Figma도 변수 없는 고정 폭이에요.
+    /// Secondary 기본 폭 115 — Figma도 변수 없는 고정 폭이에요. 글자가 한 줄에 안 들어가면 더 넓어져요.
     public static let secondaryWidth: CGFloat = 115
 
     let primary: Item
     let secondary: Item?
     let isPrimaryEnabled: Bool
     let secondaryBlockedReason: String?
+    let onSecondaryFrame: ((CGRect) -> Void)?
 
+    /// - Parameter onSecondaryFrame: Secondary가 실제로 놓인 자리(화면 기준). 폭이 글자에 따라 달라져서, 자리가 필요한 화면이 받아요.
     public init(primary: Item, secondary: Item? = nil, isPrimaryEnabled: Bool = true,
-                secondaryBlockedReason: String? = nil) {
+                secondaryBlockedReason: String? = nil, onSecondaryFrame: ((CGRect) -> Void)? = nil) {
         self.primary = primary
         self.secondary = secondary
         self.isPrimaryEnabled = isPrimaryEnabled
         self.secondaryBlockedReason = secondaryBlockedReason
+        self.onSecondaryFrame = onSecondaryFrame
     }
 
     public var body: some View {
         HStack(alignment: .top, spacing: DSSpacing.s2) {
             if let secondary {
-                secondaryButton(secondary)
-                    .frame(width: Self.secondaryWidth)
+                SecondaryWidthLayout(minWidth: Self.secondaryWidth) { secondaryButton(secondary) }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onSecondaryFrame?($0) }
             }
             Button(action: primary.action) {
                 HStack(spacing: DSSpacing.s1) {
@@ -65,6 +68,25 @@ public struct ButtonGroup: View {
             Button(item.title, action: item.action)
                 .buttonStyle(TextButtonStyle(.plain))
         }
+    }
+}
+
+/// 폭 = `minWidth`와 한 줄 글자 폭(좌우 여백 포함) 중 큰 쪽. 버튼이 그 폭을 꽉 채워요.
+private struct SecondaryWidthLayout: Layout {
+    let minWidth: CGFloat
+
+    private func width(_ subviews: Subviews) -> CGFloat {
+        max(minWidth, subviews.first?.sizeThatFits(.unspecified).width ?? 0)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = width(subviews)
+        return CGSize(width: width,
+                      height: subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

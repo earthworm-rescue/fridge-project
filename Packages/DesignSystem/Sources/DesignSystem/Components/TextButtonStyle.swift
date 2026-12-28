@@ -6,8 +6,9 @@ import SwiftUI
 /// - Tinted: 바탕 `Background.tinted` · 눌림 `tintedPressed` + 아래 테 `Shadow.tinted`, 글자 `Text.onTinted`.
 /// - Filled: 바탕 `Background.filled` · 눌림 `filledPressed` + 아래 테 `Shadow.filled`, 글자 `Text.primary`.
 /// - Plain: 바탕 없음 (눌림만 `Background.subtlePressed`), 글자 `Text.primary`.
-/// - Outline: 바탕 없음, 안쪽 테 `Border.default` 1, 글자 `Text.primary` (장보기 정리 시트 `칸 고르기` `1918:47502`, 결정 2026-12-28).
-///   (임시) 눌림 · 비활성은 Plain과 같아요 — Figma에 `Pressed` · `Disabled`가 그려지면 맞춰요.
+/// - Outline: 바탕 없음, 안쪽 테 `Border.default` 1, 글자 `Text.primary` (Flat · Basic · Small `1929:49041`, 장보기 정리 시트 `칸 고르기`, 결정 2026-12-28).
+///   눌림(`1929:49047`) · 비활성(`1929:49053`)은 Plain에 같은 테를 두른 모양이에요.
+///   테 1은 좌우 여백 바깥에 자리를 차지해서 Plain보다 폭이 2 넓어요 (높이는 그대로).
 /// - Info: 바탕 `Background.info`(primitive/cyan/300), 글자 `Text.onInfo`(primitive/cyan/800),
 ///   눌림 `Background.infoPressed`(`bg/info-pressed` = primitive/cyan/400) (결정 2026-12-14, 사용자 Figma `1707:33467` `State=Pressed`).
 /// - Inverse: 바탕 `Background.inverse`(gray/900), 눌림 `Background.inversePressed`(`bg/inverse-pressed` = black — 누르면 더 진해짐, Figma `1707:33477`), 글자 `Text.inverse`
@@ -137,7 +138,7 @@ public struct TextButtonStyle: ButtonStyle {
         configuration.label
             .dsFont(size.textStyle)
             .foregroundStyle(Self.foreground(kind, isEnabled: looksEnabled))
-            .padding(.horizontal, size.horizontalPadding)
+            .padding(.horizontal, size.horizontalPadding + (Self.border(kind) == nil ? 0 : DSBorderWidth.s1))
             .padding(.vertical, size.verticalPadding)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: size.height)
             // 큰 글자에서 글자 칸 + 위아래 여백이 최소 높이보다 커지면 `minHeight` 틀이 세로로 늘었다 줄었다 해요
