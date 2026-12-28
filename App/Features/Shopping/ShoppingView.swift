@@ -144,7 +144,7 @@ struct ShoppingView: View {
                        sort: [SortDescriptor(\.order), SortDescriptor(\.addedAt)])
     }
 
-    private var store: ShoppingStore { ShoppingStore(context: context) }
+    private var store: ShoppingStore { ShoppingStore(context: context, page: now) }
     private var weekKey: String { MealWeek.key(for: now) }
     private var isFull: Bool { ShoppingStore.isFull(items) }
     private var sortOrder: ShoppingRules.SortOrder { ShoppingRules.SortOrder(rawValue: sortRaw) ?? .written }
