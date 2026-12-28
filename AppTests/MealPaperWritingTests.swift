@@ -691,7 +691,8 @@ struct MealPaperWritingTests {
             case .week: shell.now = thisWeek.addingTimeInterval(7 * 86_400)
             }
             try await settle()
-            #expect(field == nil && !MealLineField.isAnyFieldFocused)
+            #expect(field == nil)
+            #expect(!MealLineField.isAnyFieldFocused)
             shell.shows = true
             shell.now = thisWeek
             try await settle()

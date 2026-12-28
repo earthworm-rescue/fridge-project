@@ -74,6 +74,10 @@ struct MealLineField: UIViewRepresentable {
         field.accessibilityLabel = fieldLabel
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // 긴 이름은 포커스를 잡기 전까지 끝이 "…"로 줄어 보여요 — 줄이지 않고 그대로 잘라요.
+        let clipped = NSMutableParagraphStyle()
+        clipped.lineBreakMode = .byClipping
+        field.defaultTextAttributes[.paragraphStyle] = clipped
         field.text = MealLineSentinel.shown("")
         field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         field.onBackspaceAtStart = { [weak coordinator = context.coordinator, weak field] in
@@ -348,6 +352,8 @@ struct MealLineField: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            // 화면과 함께 사라지면 `textFieldDidEndEditing`이 안 올 수 있어요 — 없는 칸을 쓰는 중으로 기억하지 않게.
+            if window == nil, Field.focused === self { Field.focused = nil }
             focusIfWanted()
         }
 
