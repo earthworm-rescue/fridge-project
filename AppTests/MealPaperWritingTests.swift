@@ -95,7 +95,10 @@ struct MealPaperWritingTests {
 
     private func tap(_ weekday: Int?) async throws {
         let tap = try #require(memory.tapPaper)
+        let wasWriting = field != nil
         tap(weekday)
+        // 바쁜 기기에서도 흔들리지 않게 입력 칸이 생기거나 사라질 때까지 기다려요 (꽉 찬 주처럼 안 바뀌면 3초).
+        for _ in 0..<30 where (field != nil) == wasWriting { try await Task.sleep(for: .milliseconds(100)) }
         try await settle()
     }
 
@@ -315,6 +318,108 @@ struct MealPaperWritingTests {
         #expect(store.entries(inWeekOf: .now).count == 99 && field == nil)
         try await tap(3)
         #expect(field == nil && store.entries(inWeekOf: .now).count == 99)
+    }
+
+    // MARK: 스크롤
+
+    private func frame(_ label: String) throws -> CGRect {
+        try #require(elements(window).last { $0.accessibilityLabel == label }, "\(label) 없음").accessibilityFrame
+    }
+
+    /// 쓰는 줄 아래 끝이 키보드(없으면 창 아래) 위에 있는지.
+    private func rowIsAboveKeyboard() throws -> Bool {
+        let field = try #require(field)
+        let bottom = field.convert(field.bounds, to: window).maxY
+        return bottom <= window.keyboardLayoutGuide.layoutFrame.minY || window.keyboardLayoutGuide.layoutFrame.isEmpty && bottom <= window.bounds.maxY
+    }
+
+    private func seedWeek(unset: Int = 2) throws {
+        for index in 0..<unset { _ = try store.add(name: "미정\(index)") }
+        for day in 1...7 { for index in 0..<3 { _ = try store.add(name: "요리\(day)\(index)", weekday: day) } }
+    }
+
+    @Test("맨 아래로 내린 채 직접 쓰기: 요일 미정 종이가 머리부터 보이고, 이어 써도 머리가 그대로 있어요")
+    func revealsWholePaper() async throws {
+        defer { close() }
+        try seedWeek()
+        memory.plannerOffset = 5000
+        try await open()
+        let bottom = memory.plannerOffset
+        #expect(bottom > 300)
+        try await press("요리 카드 고르기")
+        try await press("직접 써서 추가할래요")
+        try await settle()
+        let top = try frame("요리 카드 고르기").maxY
+        let header = try frame("요일 미정, 2개")
+        #expect(header.minY >= top && header.minY < top + 40)
+        #expect(try frame("미정0").minY > header.minY)
+        #expect(try rowIsAboveKeyboard())
+        for name in ["김밥", "라면", "우동"] {
+            try type(name)
+            try pressReturn()
+            try await settle()
+            #expect(abs(try frame("요일 미정, \(store.entries(inWeekOf: .now).filter { $0.weekday == nil }.count)개").minY - header.minY) < 1)
+        }
+    }
+
+    @Test("머리가 위로 잘린 요일 종이에 쓰면 머리까지 내려와요")
+    func revealsCutHeader() async throws {
+        defer { close() }
+        try seedWeek(unset: 0)
+        memory.plannerOffset = 190 + 60 // 화요일 머리가 위로 가려진 자리
+        try await open()
+        let top = try frame("요리 카드 고르기").maxY
+        #expect(try frame("화요일 \(dayNumber(2))일").minY < top)
+        try await tap(2)
+        #expect(try frame("화요일 \(dayNumber(2))일").minY >= top)
+        #expect(try rowIsAboveKeyboard())
+    }
+
+    @Test("종이가 다 보이면 스크롤하지 않아요")
+    func staysWhenVisible() async throws {
+        defer { close() }
+        try seedWeek(unset: 0)
+        memory.plannerOffset = 100 // 화요일 종이가 다 보이는 자리
+        try await open()
+        let before = memory.plannerOffset
+        #expect(abs(before - 100) < 1)
+        try await tap(2)
+        try type("김밥")
+        try await settle()
+        #expect(abs(memory.plannerOffset - before) < 1)
+    }
+
+    @Test("종이가 화면보다 길면 쓰는 줄이 먼저 보여요")
+    func longPaper() async throws {
+        defer { close() }
+        try seedWeek(unset: 20)
+        memory.plannerOffset = 5000
+        memory.isUnsetExpanded = true
+        try await open()
+        try await tap(nil)
+        try await settle()
+        #expect(try rowIsAboveKeyboard())
+        #expect(try frame("요일 미정, 20개").minY < 0)
+        let y = try #require(field).convert(CGPoint.zero, to: window).y
+        try type("김밥")
+        try pressReturn()
+        try await settle()
+        #expect(abs(try #require(field).convert(CGPoint.zero, to: window).y - y) < 1)
+    }
+
+    private func dayNumber(_ weekday: Int) -> Int {
+        let day = MealPlannerDay.week(of: .now, entries: [])[weekday - 1].date
+        return MealWeek.calendar().component(.day, from: day)
+    }
+
+    @Test("보여 줄 자리: 들어가면 종이 전체, 안 들어가면 쓰는 줄 아래부터 위로")
+    func revealRange() {
+        #expect(MealPaperReveal.range(paperHeight: 182, rowTop: 147, viewport: 400) == -8...190)
+        #expect(MealPaperReveal.range(paperHeight: 384, rowTop: 59, viewport: 400) == -8...392)
+        #expect(MealPaperReveal.range(paperHeight: 600, rowTop: 560, viewport: 400) == 196...596)
+        #expect(MealPaperReveal.range(paperHeight: 600, rowTop: 59, viewport: 400) == -8...95)
+        #expect(MealPaperReveal.rowTop(firstRow: 59, lineCounts: []) == 59)
+        #expect(MealPaperReveal.rowTop(firstRow: 59, lineCounts: [2, 1]) == 191)
     }
 
     // MARK: 순수 계산

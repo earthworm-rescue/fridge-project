@@ -67,10 +67,6 @@ struct MealPaperEditorRow: View {
     let editor: MealPaperEditor
     var style: DSTextStyle = DSFont.bodyLarge
     var ink: Color = DSColor.Text.primary
-    /// 스크롤로 보여 줄 때 줄 위로 같이 보일 만큼.
-    var revealAbove: CGFloat = DSSpacing.s2
-
-    static let revealID = "paper-editor-reveal"
 
     var body: some View {
         MealLineField(text: editor.text, reset: editor.reset, placeholder: "", textStyle: style, ink: ink,
@@ -80,13 +76,46 @@ struct MealPaperEditorRow: View {
             // 이름 줄(`MealRow`)처럼 글자 크기와 상관없이 28 칸 가운데.
             .frame(maxWidth: .infinity, minHeight: MealPlannerView.Layout.rowHeight,
                    maxHeight: MealPlannerView.Layout.rowHeight, alignment: .leading)
-            .background {
-                Color.clear
-                    .id(Self.revealID)
-                    .padding(.top, -revealAbove)
-                    .padding(.bottom, -DSSpacing.s2)
-            }
             .accessibilityAction(.escape) { editor.onClose() }
+    }
+}
+
+/// 쓰는 종이에서 스크롤로 보여 줄 만큼. 다 보이면 스크롤하지 않아요 (`MealPlannerView.reveal`).
+struct MealPaperReveal: ViewModifier {
+    static let id = "paper-reveal"
+
+    let isWriting: Bool
+    let paperHeight: CGFloat
+    /// 쓰는 줄 위 끝 (종이 위 끝 기준).
+    let rowTop: CGFloat
+    /// 키보드 위로 보이는 높이.
+    let viewport: CGFloat
+
+    func body(content: Content) -> some View {
+        content.background(alignment: .top) {
+            if isWriting {
+                let range = Self.range(paperHeight: paperHeight, rowTop: rowTop, viewport: viewport)
+                Color.clear
+                    .frame(height: range.upperBound - range.lowerBound)
+                    .id(Self.id)
+                    .padding(.top, range.lowerBound)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// 보여 줄 세로 자리 (순수 계산, 종이 위 끝 기준). 머리까지 종이 전체가 들어가면 전체(위아래 8),
+    /// 안 들어가면 쓰는 줄이 먼저고 그 위로 들어가는 만큼.
+    static func range(paperHeight: CGFloat, rowTop: CGFloat, viewport: CGFloat) -> ClosedRange<CGFloat> {
+        let gap = DSSpacing.s2
+        guard paperHeight + gap * 2 > viewport else { return -gap...paperHeight + gap }
+        let bottom = rowTop + MealPlannerView.Layout.rowHeight + gap
+        return min(max(-gap, bottom - viewport), rowTop)...bottom
+    }
+
+    /// 쓰는 줄 위 끝 (순수 계산). `firstRow`: 첫 줄 위 끝, `lineCounts`: 쓰는 줄 위에 있는 요리마다 이름 줄 수.
+    static func rowTop(firstRow: CGFloat, lineCounts: [Int]) -> CGFloat {
+        firstRow + CGFloat(lineCounts.reduce(0) { $0 + max($1, 1) }) * MealPlannerView.Layout.lineSpacing
     }
 }
 

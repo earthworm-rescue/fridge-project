@@ -129,6 +129,8 @@ struct MealPlannerView: View {
         return entries.first { $0.id == id }
     }
 
+    @State private var viewportHeight: CGFloat = 0
+
     var body: some View {
         ScrollViewReader { scroller in
             scroll(scroller)
@@ -138,16 +140,19 @@ struct MealPlannerView: View {
                 // 쓰는 줄이 늘 키보드 위에 보이게 (리스트와 같은 때: 줄이 바뀔 때 · 글자를 칠 때 · 보이는 높이가 바뀔 때).
                 .onChange(of: editor?.reset.token) { _, _ in reveal(scroller) }
                 .onChange(of: editor?.text.wrappedValue) { _, _ in reveal(scroller, animated: false) }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in reveal(scroller) }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                    viewportHeight = $0
+                    reveal(scroller)
+                }
         }
     }
 
-    /// 쓰는 줄이 보이게 가장 적게 스크롤해요. 종이가 다시 그려진 다음에 재도록 한 박자 뒤에 해요.
+    /// 쓰는 종이가 머리까지 보이게 가장 적게 스크롤해요 (다 안 들어가면 쓰는 줄 먼저, `MealPaperReveal`). 종이가 다시 그려진 다음에 재도록 한 박자 뒤에 해요.
     private func reveal(_ scroller: ScrollViewProxy, animated: Bool = true) {
         guard editor != nil else { return }
         DispatchQueue.main.async {
             withAnimation(animated && !reduceMotion ? .easeOut(duration: 0.2) : nil) {
-                scroller.scrollTo(MealPaperEditorRow.revealID)
+                scroller.scrollTo(MealPaperReveal.id)
             }
         }
     }
@@ -168,11 +173,11 @@ struct MealPlannerView: View {
                 if !unset.isEmpty || editor(on: nil) != nil {
                     MealUnsetPaper(entries: unset, editor: editor(on: nil),
                                    onTapPaper: { onTapPaper(nil) }, onWrite: { onWrite(nil) },
-                                   isExpanded: unsetExpanded,
+                                   viewport: viewportHeight, isExpanded: unsetExpanded,
                                    focus: focus) { row($0, style: $1) }
                 }
                 ForEach(days) { day in
-                    MealDayPaper(day: day, editor: editor(on: day.weekday), focus: focus,
+                    MealDayPaper(day: day, editor: editor(on: day.weekday), viewport: viewportHeight, focus: focus,
                                  onAdd: unset.isEmpty ? nil : { onAddToDay(day.weekday) },
                                  onTapPaper: { onTapPaper(day.weekday) }, onWrite: { onWrite(day.weekday) },
                                  onPeel: { onPeel($0, day.weekday) }) { entry in
@@ -311,6 +316,8 @@ struct MealDayPaper<Row: View>: View {
     var showsFold = true
     /// 이 종이에 쓰는 줄.
     var editor: MealPaperEditor?
+    /// 키보드 위로 보이는 높이 (쓰는 종이를 스크롤로 보여 줄 때).
+    var viewport: CGFloat = 0
     var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding?
     /// 빈 요일의 `+`. nil이면 `+`가 없어요 (옮겨 올 요일 미정 요리가 없을 때).
     var onAdd: (() -> Void)?
@@ -338,6 +345,12 @@ struct MealDayPaper<Row: View>: View {
         return isWriting ? MealPlannerView.writingHeight(saved: counts) : MealPlannerView.dayHeight(lineCounts: counts)
     }
 
+    private var editorTop: CGFloat {
+        let above = day.entries.prefix { $0.id != editor?.entryID }
+        return MealPaperReveal.rowTop(firstRow: MealPlannerView.Layout.rowY,
+                                      lineCounts: above.map { MealNameLines.lines($0.name, dynamicTypeSize: dynamicTypeSize).count })
+    }
+
     private var doodles: MealDayDoodles {
         guard day.weekday == 2 else { return MealDayDoodles() }
         return .visible(weekday: day.weekday,
@@ -355,6 +368,7 @@ struct MealDayPaper<Row: View>: View {
         .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, isWriting: isWriting, doodles: doodles, showsFold: showsFold) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTapPaper)
+        .modifier(MealPaperReveal(isWriting: isWriting, paperHeight: height, rowTop: editorTop, viewport: viewport))
         .accessibilityElement(children: .contain)
     }
 
@@ -435,8 +449,7 @@ struct MealDayPaper<Row: View>: View {
                 case .row(let entry): row(entry)
                 case .editor:
                     if let editor {
-                        MealPaperEditorRow(editor: editor, ink: style.ink,
-                                           revealAbove: isEmpty ? MealPlannerView.Layout.rowY : DSSpacing.s2)
+                        MealPaperEditorRow(editor: editor, ink: style.ink)
                     }
                 }
             }

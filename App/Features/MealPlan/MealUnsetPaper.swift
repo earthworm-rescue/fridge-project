@@ -13,6 +13,8 @@ struct MealUnsetPaper<Row: View>: View {
     var onTapPaper: () -> Void = {}
     /// VoiceOver 동작 "요일 미정에 요리 적기".
     var onWrite: () -> Void = {}
+    /// 키보드 위로 보이는 높이 (쓰는 종이를 스크롤로 보여 줄 때).
+    var viewport: CGFloat = 0
     @Binding var isExpanded: Bool
     /// 메뉴에서 옮긴 요리가 접힌 이 종이로 들어오면 VoiceOver 초점이 머리로 와요.
     var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding
@@ -30,6 +32,13 @@ struct MealUnsetPaper<Row: View>: View {
     private var lineCounts: [Int] {
         saved.map { MealNameLines.lines($0.name, style: MealUnsetLayout.nameStyle, dynamicTypeSize: dynamicTypeSize).count }
             + (editor == nil ? [] : [1])
+    }
+
+    private var editorTop: CGFloat {
+        let above = entries.prefix { $0.id != editor?.entryID }
+        return MealPaperReveal.rowTop(firstRow: MealUnsetLayout.rowY, lineCounts: above.map {
+            MealNameLines.lines($0.name, style: MealUnsetLayout.nameStyle, dynamicTypeSize: dynamicTypeSize).count
+        })
     }
 
     private var height: CGFloat {
@@ -51,6 +60,7 @@ struct MealUnsetPaper<Row: View>: View {
         .clipShape(shape)
         .contentShape(shape)
         .onTapGesture(perform: onTapPaper)
+        .modifier(MealPaperReveal(isWriting: editor != nil, paperHeight: height, rowTop: editorTop, viewport: viewport))
         .accessibilityElement(children: .contain)
     }
 
@@ -98,8 +108,7 @@ struct MealUnsetPaper<Row: View>: View {
                 case .row(let entry): row(entry, MealUnsetLayout.nameStyle)
                 case .editor:
                     if let editor {
-                        MealPaperEditorRow(editor: editor, style: MealUnsetLayout.nameStyle,
-                                           revealAbove: saved.isEmpty ? MealUnsetLayout.rowY : DSSpacing.s2)
+                        MealPaperEditorRow(editor: editor, style: MealUnsetLayout.nameStyle)
                     }
                 }
             }
