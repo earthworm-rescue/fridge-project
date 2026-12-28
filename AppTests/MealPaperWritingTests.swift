@@ -41,6 +41,7 @@ struct MealPaperWritingTests {
     @Observable final class Shell {
         var shows = true
         var hidesTabBar = false
+        var now = Date.now
     }
 
     private struct Host: View {
@@ -49,7 +50,8 @@ struct MealPaperWritingTests {
         var body: some View {
             ZStack {
                 if shell.shows {
-                    MealPlanView(now: .now, memory: memory)
+                    MealPlanView(now: shell.now, memory: memory)
+                        .id(MealWeek.key(for: shell.now)) // `MealPlanTab`과 같아요
                         .onPreferenceChange(AppTabBarHiddenKey.self) { value in MainActor.assumeIsolated { shell.hidesTabBar = value } }
                 }
             }
@@ -57,8 +59,9 @@ struct MealPaperWritingTests {
     }
 
     @discardableResult
-    private func open() async throws -> Shell {
+    private func open(now: Date = .now) async throws -> Shell {
         let shell = Shell()
+        shell.now = now
         window.rootViewController = UIHostingController(rootView: Host(shell: shell, memory: memory)
             .hostedToastLayer(tabBarTop: nil, tabBarHidden: false)
             .mealPeelLayer()
@@ -70,6 +73,11 @@ struct MealPaperWritingTests {
     }
 
     private func settle() async throws { try await Task.sleep(for: .milliseconds(700)) }
+
+    /// 바쁜 기기에서도 흔들리지 않게 될 때까지 기다려요 (안 되면 3초).
+    private func wait(until isDone: () -> Bool) async throws {
+        for _ in 0..<60 where !isDone() { try await Task.sleep(for: .milliseconds(50)) }
+    }
 
     private func elements(_ root: NSObject, depth: Int = 0) -> [NSObject] {
         guard depth < 60 else { return [] }
@@ -149,6 +157,8 @@ struct MealPaperWritingTests {
         try type("  ")
         try pressReturn()
         try await settle()
+        // 도구는 키보드가 다 내려간 다음에 나와요 — 바쁜 기기에선 0.7초를 넘겨요.
+        try await wait { !shell.hidesTabBar && isShown("리스트 뷰로 바꾸기") }
         #expect(field == nil && !shell.hidesTabBar && isShown("리스트 뷰로 바꾸기"))
         #expect(rows() == ["제육덮밥 1", "된장국 1", "김밥 1"])
         #expect(memory.screen == .planner)
@@ -189,6 +199,99 @@ struct MealPaperWritingTests {
         try await tap(nil)
         #expect(rows() == ["감자전 0"] && memory.isUnsetExpanded && isShown("감자전"))
     }
+
+    // MARK: 쓰는 중에 다른 요리 꾹 누르기 (사용자 2026-12-29)
+
+    private func catcher() throws -> LongPressCatcher.CatcherView {
+        func all(_ view: UIView) -> [LongPressCatcher.CatcherView] {
+            (view as? LongPressCatcher.CatcherView).map { [$0] } ?? view.subviews.flatMap(all)
+        }
+        return try #require(all(window).first)
+    }
+
+    private func pressFrame(_ label: String) throws -> CGRect {
+        let element = try #require(elements(window).first { ($0.accessibilityLabel ?? "").hasPrefix(label) }, "\(label) 없음")
+        return window.convert(element.accessibilityFrame, from: window.screen.coordinateSpace)
+    }
+
+    /// 꾹 눌러요. 메뉴가 못 뜨면 `false`.
+    private func longPress(_ label: String) throws -> Bool {
+        let catcher = try catcher(), frame = try pressFrame(label)
+        let point = CGPoint(x: frame.minX + 20, y: frame.midY)
+        guard catcher.canPress(point) else { return false }
+        catcher.onPress(point)
+        return true
+    }
+
+    enum PressCase: CaseIterable { case samePaper, otherPaper, fromUnset, list }
+
+    @Test("쓰다가 다른 요리를 꾹 누르면: 조합 중인 글자까지 저장하고 키보드를 내리며 바로 그 요리의 메뉴가 떠요. 도구 · 탭 바는 메뉴가 닫힌 뒤에", arguments: PressCase.allCases)
+    func longPressWhileWriting(at place: PressCase) async throws {
+        defer { close() }
+        memory.screen = place == .list ? .list : .planner
+        for (name, day) in [("카레", 1), ("김밥", 1), ("탕수육", 3)] { _ = try store.add(name: name, weekday: day) }
+        if place == .fromUnset { _ = try store.add(name: "라면", weekday: nil); memory.isUnsetExpanded = true }
+        let shell = try await open()
+        let target = place == .otherPaper ? "탕수육" : "김밥"
+        let dish = try #require(store.entries(inWeekOf: .now).first { $0.name == target })
+        let day: Int? = switch place { case .samePaper, .otherPaper: 1; case .fromUnset, .list: nil }
+        if place == .list { try await press("새 요리 적기") } else { try await tap(day) }
+        try #require(field).setMarkedText("우동", selectedRange: NSRange(location: 2, length: 0))
+        let before = try pressFrame(target)
+        #expect(try longPress(target))
+        // 기다리지 않고 바로, 누른 그 자리에서.
+        let menu = try #require(menus.menu)
+        #expect(menus.isActive && menu.sourceID == dish.id && menu.title == "\(target) 메뉴")
+        #expect(abs(menu.origin.y + MealLiftedRow.padding.height - (before.minY + (place == .list ? before.height - 28 : 16) / 2)) < 9)
+        #expect(rows().contains("우동 \(day ?? 0)") && rows().filter { $0.hasPrefix("우동") }.count == 1)
+        // 손가락을 떼는 것은 누르기가 아니에요.
+        memory.tapPaper?(day)
+        try await Task.sleep(for: .milliseconds(1500))
+        #expect(field == nil && !MealLineField.isAnyFieldFocused && menus.isActive)
+        #expect(shell.hidesTabBar == (place != .list))
+        menus.dismiss()
+        #expect(menus.returnOrigin == menu.sourceOrigin())
+        try await settle()
+        #expect(menus.menu == nil && !shell.hidesTabBar && isShown(place == .list ? "포스트잇 뷰로 바꾸기" : "리스트 뷰로 바꾸기"))
+        // 메뉴가 하는 일 · 실행취소는 누른 요리에.
+        #expect(try longPress(target))
+        try await settle()
+        menus.perform(try #require(menus.menu?.items.first { $0.title == "금요일" }))
+        try await settle()
+        #expect(dish.weekday == 5)
+        try await press("실행취소")
+        #expect(dish.weekday == (place == .otherPaper ? 3 : 1))
+    }
+
+    @Test("쓰다가 꾹 누르기: 빈 새 줄은 없어지고 줄이 옮겨 간 새 자리로 돌아가요, 쓰는 그 줄은 메뉴가 안 떠요")
+    func longPressWhileRowsMove() async throws {
+        defer { close() }
+        // 두 줄 이름을 고치는 동안은 한 줄이라, 닫으면 아래 줄이 44 내려가요.
+        _ = try store.add(name: Self.twoLines, weekday: 1)
+        let dish = try store.add(name: "김밥", weekday: 1)
+        try await open()
+        try await press(Self.twoLines)
+        let editing = try #require(field)
+        let own = editing.convert(editing.bounds, to: window)
+        #expect(try !catcher().canPress(CGPoint(x: own.minX + 20, y: own.midY)))
+        #expect(try longPress("김밥"))
+        let start = try #require(menus.menu).origin
+        try await settle()
+        menus.perform(LiftedMenuItem(id: "", icon: .memo, title: "", action: nil))
+        #expect(abs(try #require(menus.returnOrigin).y - start.y - 44) < 1 && menus.returnOrigin?.x == start.x)
+        try await settle()
+        // 빈 새 줄.
+        try await tap(1)
+        #expect(try longPress("김밥"))
+        #expect(rows() == ["\(Self.twoLines) 1", "김밥 1"])
+        menus.perform(try #require(menus.menu?.items.last))
+        try await settle()
+        #expect(rows() == ["\(Self.twoLines) 1"] && store.entry(id: dish.id) == nil)
+        try await press("실행취소")
+        #expect(rows() == ["\(Self.twoLines) 1", "김밥 1"])
+    }
+
+    private static let twoLines = "매콤달콤 제육볶음이랑 바삭한 감자전 그리고 된장국"
 
     @Test("VoiceOver: 월요일에 쓰던 중 '수요일에 요리 적기'를 하면 저장하고 수요일로 옮겨 가요")
     func movesBetweenPapers() async throws {
@@ -673,6 +776,70 @@ struct MealPaperWritingTests {
         #expect(field == nil && !shell.hidesTabBar && rows() == ["파스타 4"])
     }
 
+    enum Leaving: CaseIterable { case tab, week }
+
+    @Test("리스트 뷰 · 포스트잇 뷰: 쓰다가 탭 · 주가 바뀌면 조합 중인 글자까지 한 번만 저장해요 — 새 요리 · 뒤로 갔다 와 이어 쓴 요리 · 빈 줄",
+          arguments: [MealPlanScreen.list, .planner], Leaving.allCases)
+    func leavingSaves(screen: MealPlanScreen, leaving: Leaving) async throws {
+        defer { close() }
+        memory.screen = screen
+        let shell = try await open()
+        let thisWeek = shell.now
+        func leave() async throws {
+            switch leaving {
+            case .tab: shell.shows = false
+            case .week: shell.now = thisWeek.addingTimeInterval(7 * 86_400)
+            }
+            try await settle()
+            #expect(field == nil)
+            #expect(!MealLineField.isAnyFieldFocused)
+            shell.shows = true
+            shell.now = thisWeek
+            try await settle()
+        }
+        func write() async throws {
+            if screen == .planner { try await tap(4) } else { try await press(rows().isEmpty ? MealPlanView.Layout.placeholder : "새 요리 적기") }
+        }
+        let day = screen == .planner ? 4 : 0
+        try await write()
+        try #require(field).setMarkedText("우동", selectedRange: NSRange(location: 2, length: 0))
+        try await leave()
+        #expect(rows() == ["우동 \(day)"])
+        // 앱이 뒤로 갔다 온 뒤 이어 쓰다가 떠나도 한 줄이에요.
+        try await write()
+        try type("잡")
+        try goBackground()
+        try type("채")
+        try await leave()
+        #expect(rows() == ["우동 \(day)", "잡채 \(day)"])
+        // 안 적고 떠나면 줄이 안 생겨요.
+        try await write()
+        try await leave()
+        #expect(rows() == ["우동 \(day)", "잡채 \(day)"])
+        #expect(store.entries(inWeekOf: thisWeek.addingTimeInterval(7 * 86_400)).isEmpty)
+    }
+
+    @Test("일요일 자정을 넘겨 적어도 보던 주에 남고 화면에 보여요: return · 닫기 · 앱이 뒤로 감 — 리스트 뷰 · 포스트잇 뷰", arguments: [MealPlanScreen.list, .planner])
+    func writesPastMidnight(screen: MealPlanScreen) async throws {
+        defer { close() }
+        memory.screen = screen
+        // 화면은 지난주 장인데 지금 시각은 이번 주 = 자정을 넘긴 채 켜 둔 앱.
+        let page = Date.now.addingTimeInterval(-7 * 86_400)
+        _ = try store.add(name: "김밥", weekday: 7, at: page)
+        try await open(now: page)
+        if screen == .planner { try await tap(7) } else { try await press("새 요리 적기") }
+        try type("우동")
+        try pressReturn()
+        try type("잡채")
+        try goBackground()
+        #expect(rows().isEmpty)
+        try type("밥")
+        try #require(field).resignFirstResponder()
+        try await settle()
+        #expect(store.entries(inWeekOf: page).map(\.name) == ["김밥", "우동", "잡채밥"] && rows().isEmpty)
+        #expect(isShown("우동") && isShown("잡채밥"))
+    }
+
     @Test("앱이 뒤로 가면 그 자리에서 저장하고, 이어 써도 한 줄이에요")
     func backgrounds() async throws {
         defer { close() }
@@ -720,6 +887,79 @@ struct MealPaperWritingTests {
         try await tap(3)
         #expect(field == nil && store.entries(inWeekOf: .now).count == 99)
     }
+
+    // MARK: 형광펜 띠
+
+    /// 이름 왼쪽 여백의 띠 진하기(0–1)와 이름 자리의 거의 검은 점 수. 어두운 종이에서만 써요.
+    private func bandAndInk(_ row: CGRect) -> (band: Double, ink: Int) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        // 누르는 자리(= 접근성 자리)는 이름보다 사방 8 커요.
+        let area = CGRect(x: row.minX + 8 - 24, y: row.minY + 8, width: 100, height: 28).integral
+        let image = UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: -area.minX, dy: -area.minY), afterScreenUpdates: false)
+        }
+        let width = Int(area.width), height = Int(area.height)
+        var data = [UInt8](repeating: 0, count: width * height * 4)
+        CGContext(data: &data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
+        func pixel(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(data[(y * width + x) * 4 + $0]) } }
+        // 글자 · 그은 선이 안 닿는 위쪽 줄(y 3)에서 띠 안과 종이 바탕의 빨강을 견줘요. 토요일 파란 종이에선 0 → 약 145로 올라요.
+        func red(_ xs: ClosedRange<Int>) -> Double { Double(xs.map { pixel($0, 3)[0] }.reduce(0, +)) / Double(xs.count) }
+        let paper = pixel(16, 3)
+        guard paper[2] > 200, paper[0] < 90 else { return (0, 0) } // 실행취소로 스크롤돼 다른 종이가 왔어요.
+        let band = (red(28...60) - red(13...19)) / 145
+        var ink = 0
+        for y in 0..<height { for x in 24..<width where pixel(x, y).max()! < 70 { ink += 1 } }
+        return (band, ink)
+    }
+
+    enum BandEnd: CaseIterable { case fades, undone }
+
+    @Test("토요일로 옮긴 두 줄 · 그은 요리: 바쁜 기기에서 띠가 꺼져도, 꺼지는 중에 실행취소해도 검은 이름만 남지 않아요", arguments: BandEnd.allCases)
+    func blackInkEndsWithBand(end: BandEnd) async throws {
+        defer { close() }
+        let name = "매콤달콤 제육볶음이랑 바삭한 감자전 그리고 된장국"
+        try store.setDone(store.add(name: name, weekday: 5), true)
+        try await open()
+        try await runAction("요일 바꾸기")
+        try await press("토요일")
+        let label = "\(name), 다 만들었어요"
+        var seen: [(band: Double, ink: Int)] = []
+        func sample() throws { seen.append(bandAndInk(try frame(label))) }
+        for _ in 0..<200 where (seen.last?.band ?? 0) < 0.9 {
+            try sample()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try #require(seen.last).band >= 0.9 && #require(seen.last).ink > 20)
+        seen = seen.suffix(1)
+        switch end {
+        case .fades:
+            // 화면이 0.35초씩 멈추는 기기.
+            for _ in 0..<8 {
+                Self.block(0.35)
+                try await Task.sleep(for: .milliseconds(10))
+                try sample()
+            }
+        case .undone:
+            for _ in 0..<200 where try #require(seen.last).band > 0.85 {
+                try await Task.sleep(for: .milliseconds(8))
+                try sample()
+            }
+            let undo = try #require(elements(window).last { $0.accessibilityLabel == "실행취소" })
+            let row = try frame(label)
+            _ = undo.accessibilityActivate()
+            for _ in 0..<12 {
+                try await Task.sleep(for: .milliseconds(16))
+                seen.append(bandAndInk(row))
+            }
+        }
+        #expect(!seen.contains { $0.ink > 20 && $0.band < 0.05 }, "\(seen)")
+        #expect(try #require(seen.last).band < 0.05)
+    }
+
+    private static func block(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
 
     // MARK: 스크롤
 
@@ -837,6 +1077,8 @@ struct MealPaperWritingTests {
         try type("김밥")
         try pressReturn()
         try await settle()
+        // 스크롤은 줄이 그려진 다음에 끝나요 — 바쁜 기기에선 0.7초를 넘겨요 (늘 제자리로 와요, 2026-12-29에 화면을 멈춰 가며 재 봤어요).
+        try await wait { field.map { abs($0.convert(CGPoint.zero, to: window).y - y) < 1 } == true }
         #expect(abs(try #require(field).convert(CGPoint.zero, to: window).y - y) < 1)
     }
 

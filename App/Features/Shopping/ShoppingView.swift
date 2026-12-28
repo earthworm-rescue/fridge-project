@@ -43,7 +43,7 @@ struct ShoppingView: View {
     /// 빈 화면 툴팁 ① · ② (nil = 없음).
     @State private var tooltipStep: Int?
 
-    @State private var rowFrames = RowFrameBox()
+    @State private var rowFrames: RowFrameBox
     @State private var viewport: CGRect = .zero
     /// 수정테이프 한 번 끌기 — 왼쪽 → 오른쪽으로 한 번 쭉 (문지르기 없음, 결정 12-13 ⑤).
     @State private var tapeTracker = MealStrokeJudge.PassTracker()
@@ -135,14 +135,16 @@ struct ShoppingView: View {
         static let fieldLabel = "재료 이름"
     }
 
-    init(now: Date) {
+    /// `rowFrames`: 줄 자리를 테스트가 볼 때만 넣어요.
+    init(now: Date, rowFrames: RowFrameBox = RowFrameBox()) {
         self.now = now
+        _rowFrames = State(initialValue: rowFrames)
         let key = MealWeek.key(for: now)
         _items = Query(filter: #Predicate<ShoppingItem> { $0.weekKey == key },
                        sort: [SortDescriptor(\.order), SortDescriptor(\.addedAt)])
     }
 
-    private var store: ShoppingStore { ShoppingStore(context: context) }
+    private var store: ShoppingStore { ShoppingStore(context: context, page: now) }
     private var weekKey: String { MealWeek.key(for: now) }
     private var isFull: Bool { ShoppingStore.isFull(items) }
     private var sortOrder: ShoppingRules.SortOrder { ShoppingRules.SortOrder(rawValue: sortRaw) ?? .written }
@@ -220,6 +222,8 @@ struct ShoppingView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { saveDraftInPlace() }
         }
+        // 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요 (식단표와 같아요).
+        .onDisappear { if editing != nil { endEditing() } }
     }
 
     // MARK: 위 바
@@ -1095,7 +1099,8 @@ struct ShoppingView: View {
 
     private var editingItem: ShoppingItem? {
         guard case .item(let id) = editing else { return nil }
-        return items.first { $0.id == id }
+        // `items`(Query)는 다음 그리기에서야 바뀌어서, 막 저장한 줄도 찾게 저장소에서 바로 봐요 (화면이 사라질 때 저장).
+        return store.item(id: id)
     }
 
     /// 보이는 순서에서 쓰는 줄 바로 윗줄 (새 줄이면 마지막 줄).
@@ -1344,7 +1349,7 @@ struct ShoppingView: View {
             for id in ids {
                 guard let item = items.first(where: { $0.id == id }), let gone = try? store.delete(item) else { continue }
                 if editing == .item(id) { editing = nil }
-                rowFrames.frames[id] = nil
+                // 줄 자리(`rowFrames`)는 여기서 지우지 않아요 — 바로 실행취소하면 같은 줄이 자리를 다시 재지 않아 연필 · 수정테이프가 안 먹어요 (`RowFrameBox.remove`).
                 removed.append(.deleted(gone))
             }
         }

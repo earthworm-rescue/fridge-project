@@ -41,8 +41,8 @@ struct MealPlannerView: View {
     /// 요리를 짧게 / 꾹 눌렀어요.
     var onTapDish: (MealPlanEntry) -> Void = { _ in }
     var onPressDish: (MealPlanEntry) -> Void = { _ in }
-    /// 꾹 누르기를 받을 수 있는지 (연필 · 떼어 내기 · 전환 중엔 `false`).
-    var canPress: () -> Bool = { false }
+    /// 꾹 누르기를 받을 수 있는지 (연필 · 떼어 내기 · 전환 중 · 지금 쓰는 줄이면 `false`).
+    var canPress: (MealPlanEntry) -> Bool = { _ in false }
     /// 메뉴와 함께 떠오른 요리 — 원래 자리는 비워 둬요.
     var liftedID: UUID?
     var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding
@@ -61,6 +61,9 @@ struct MealPlannerView: View {
     var settledID: UUID?
     /// 막 옮겨 온 요리들 강조.
     var arrival: MealPaperArrival?
+    /// 강조를 도중에 끝낼 때마다 하나씩 늘어요. 꺼지는 중이던 검은 이름 · 선도 띠와 함께 바로 끝나게 이름을 새로 그려요 —
+    /// 색은 벌써 종이 색으로 바뀌는 중이라, 띠만 없애면 어두운 종이에 검은 글자가 남아 흐려져요 (QA 2026-12-28).
+    var arrivalCuts = 0
     /// 종이의 빈 곳을 눌렀어요 (1–7, nil = 요일 미정). 쓰는 중이면 종이 사이를 눌러도 와요 — 키보드를 닫아요.
     var onTapPaper: (Int?) -> Void = { _ in }
     /// VoiceOver 동작으로 그 종이에 적기.
@@ -146,13 +149,22 @@ struct MealPlannerView: View {
                 .onChange(of: unset.isEmpty) { _, isEmpty in if isEmpty { unsetExpanded.wrappedValue = false } }
                 // 쓰는 줄이 늘 키보드 위에 보이게 (리스트와 같은 때: 줄이 바뀔 때 · 글자를 칠 때 · 보이는 높이가 바뀔 때).
                 .onChange(of: editor?.reset.token) { _, _ in reveal(scroller) }
-                .onChange(of: editor?.text.wrappedValue) { _, _ in reveal(scroller, animated: false) }
+                .onChange(of: TypedText(paper: editor.map { $0.weekday ?? 0 }, text: editor?.text.wrappedValue)) { old, new in
+                    // 이름을 눌러 쓰기 시작하거나 다른 종이로 옮겨 가도 글자가 바뀌어요 — 친 게 아니니 위의 부드러운 스크롤을 끊지 않아요.
+                    if old.paper == new.paper { reveal(scroller, animated: false) }
+                }
                 .task(id: arrival?.arrival.token) { await arrival?.run { scroller.scrollTo(MealPaperArrival.scrollID) } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                     viewportHeight = $0
                     reveal(scroller)
                 }
         }
+    }
+
+    private struct TypedText: Equatable {
+        /// 쓰는 종이 (0 = 요일 미정). 안 쓰면 nil.
+        let paper: Int?
+        let text: String?
     }
 
     /// 쓰는 종이가 머리까지 보이게 가장 적게 스크롤해요 (다 안 들어가면 쓰는 줄 먼저, `MealPaperReveal`). 종이가 다시 그려진 다음에 재도록 한 박자 뒤에 해요.
@@ -209,7 +221,7 @@ struct MealPlannerView: View {
                 }
             }
             .background {
-                LongPressCatcher(canPress: { canPress() && dish(at: $0) != nil },
+                LongPressCatcher(canPress: { dish(at: $0).map(canPress) == true },
                                  onPress: { dish(at: $0).map(onPressDish) },
                                  onLongTouch: { frames.isLongTouch = $0 })
             }
@@ -278,6 +290,8 @@ struct MealPlannerView: View {
                 MealRow(entry.name, strikeSeed: isStruck ? (entry.strokeSeed ?? 0) : nil, linePitch: Layout.lineSpacing,
                         onNameFrame: { box.frames[id] = $0 }, onLineFrame: { box.setLine($0, for: id) },
                         erasure: erasure, style: style, ink: arrival?.ink(id, on: paper, paperInk: ink) ?? ink)
+                    .id(arrivalCuts)
+                    .transition(.identity)
                     .background(alignment: .topLeading) { arrivalMark(entry, on: paper) }
             }
             .onDisappear { box.remove(id) }
@@ -409,10 +423,11 @@ struct MealDayPaper<Row: View>: View {
             if !isEmpty || isWriting { list }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .modifier(MealPaperHeight(height: height, isWriting: isWriting || day.entries.contains { $0.id == settledID }))
+        .paperHeight(height)
         .background { MealDaySheet(weekday: day.weekday, isEmpty: isEmpty, isWriting: isWriting, doodles: { doodles(paperWidth: $0) }, showsFold: showsFold) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTapPaper)
+        .geometryGroup()
         .modifier(MealPaperReveal(isWriting: isWriting, paperHeight: height, rowTop: editorTop, viewport: viewport))
         .accessibilityElement(children: .contain)
     }
@@ -500,6 +515,7 @@ struct MealDayPaper<Row: View>: View {
                 }
             }
         }
+        .paperRows()
         .padding(.top, DSSpacing.s2 + DSBorderWidth.s1)
         .padding(.leading, DSSpacing.s6 + DSSpacing.s3)
         .padding(.trailing, DSSpacing.s3)

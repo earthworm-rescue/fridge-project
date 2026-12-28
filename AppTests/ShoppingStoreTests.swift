@@ -6,6 +6,27 @@ import Testing
 @MainActor
 @Suite("Shopping data")
 struct ShoppingStoreTests {
+    @Test("일요일 자정을 넘겨도 보던 주에 넣어요: 새 줄 · 이어 쓰기 · 재료 보기 담기 · 실행취소. 내 주방에서 담는 건 지금 주예요")
+    func pageWeekAfterMidnight() throws {
+        let monday = MealWeek.start(of: Date(timeIntervalSince1970: 1_798_000_000), calendar: MealWeek.calendar())
+        let page = monday.addingTimeInterval(-60), after = monday.addingTimeInterval(60)
+        let container = Persistence.memoryContainer()
+        let store = ShoppingStore(context: container.mainContext, page: page)
+        let old = try store.add(name: "당근", at: page)
+        let draft = try #require(try store.saveDraft(nil, name: "두", at: after))
+        _ = try store.saveDraft(draft, name: "두부", at: after)
+        _ = try store.add(name: "쪽파", after: old, at: after)
+        #expect(try store.addIngredients(["milk"], at: after).insertedIDs.count == 1)
+        let rows = store.items(inWeekOf: page)
+        #expect(rows.prefix(3).map(\.name) == ["당근", "쪽파", "두부"] && rows.count == 4)
+        #expect(Set(rows.map(\.weekStart)) == [MealWeek.start(of: page, calendar: MealWeek.calendar())])
+        #expect(draft.addedAt == after) // 시각은 진짜 시각
+        _ = try store.restore(store.delete(old), at: after)
+        #expect(store.items(inWeekOf: page).count == 4 && store.items(inWeekOf: after).isEmpty)
+        ShoppingStore(context: container.mainContext).insertFromKitchen(ingredientKey: nil, name: "참기름", at: after)
+        #expect(store.items(inWeekOf: after).map(\.name) == ["참기름"])
+    }
+
     let container: ModelContainer
     let context: ModelContext
     let store: ShoppingStore

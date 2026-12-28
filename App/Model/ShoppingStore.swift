@@ -10,6 +10,9 @@ struct ShoppingStore {
     let context: ModelContext
     var calendar: Calendar = MealWeek.calendar()
     var catalog: IngredientCatalog = .bundled
+    /// 보고 있는 장(주)의 날짜. 있으면 새 줄은 지금 시각과 상관없이 그 주에 넣어요 — 일요일 자정을 넘겨 적어도 보던 장에 남게
+    /// (`MealPlanStore.page`와 같아요). 담은 · 고친 시각은 그대로 진짜 시각이에요.
+    var page: Date?
 
     static let maxNameLength = MealPlanStore.maxNameLength
     nonisolated static let maxItemsPerWeek = MealPlanStore.maxDishesPerWeek
@@ -161,7 +164,8 @@ struct ShoppingStore {
     @discardableResult
     func add(name: String, pickedKey: String? = nil, after: ShoppingItem? = nil,
              at date: Date = .now) throws -> ShoppingItem {
-        let list = items(inWeekOf: date)
+        let week = page ?? date
+        let list = items(inWeekOf: week)
         guard list.count < Self.maxLinesPerWeek else { throw ShoppingError.pageFull }
         let name = Self.normalizedName(name)
         if !name.isEmpty, Self.itemCount(list) >= Self.maxItemsPerWeek { throw ShoppingError.pageFull }
@@ -173,8 +177,8 @@ struct ShoppingStore {
             order = (list.map(\.order).max() ?? -1) + 1
         }
         let item = ShoppingItem(ingredientKey: Self.resolvedKey(name: name, picked: pickedKey, catalog: catalog),
-                                name: name, addedAt: date, weekKey: weekKey(for: date),
-                                weekStart: MealWeek.start(of: date, calendar: calendar), order: order)
+                                name: name, addedAt: date, weekKey: weekKey(for: week),
+                                weekStart: MealWeek.start(of: week, calendar: calendar), order: order)
         context.insert(item)
         try context.save()
         return item
@@ -317,13 +321,14 @@ struct ShoppingStore {
     /// 고른 재료를 고른 순서대로 넣어요 — 자리는 식단표 담기와 같은 규칙(`MealPlanStore.insertionOrders`, 마지막 적힌 줄 아래).
     @discardableResult
     func addIngredients(_ keys: [String], at date: Date = .now) throws -> AddResult {
-        let list = items(inWeekOf: date)
+        let week = page ?? date
+        let list = items(inWeekOf: week)
         let ingredients = keys.compactMap { catalog.ingredient(forKey: $0) }
         let orders = MealPlanStore.insertionOrders(
             rows: list.map { (order: $0.order, named: Self.counts($0)) }, count: ingredients.count,
             maxDishes: Self.maxItemsPerWeek, maxLines: Self.maxLinesPerWeek)
-        let key = weekKey(for: date)
-        let start = MealWeek.start(of: date, calendar: calendar)
+        let key = weekKey(for: week)
+        let start = MealWeek.start(of: week, calendar: calendar)
         var ids: [UUID] = []
         for (offset, order) in orders.enumerated() {
             let ingredient = ingredients[offset]

@@ -12,6 +12,9 @@ import SwiftData
 struct MealPlanStore {
     let context: ModelContext
     var calendar: Calendar = MealWeek.calendar()
+    /// 보고 있는 장(주)의 날짜. 있으면 새 줄은 지금 시각과 상관없이 그 주에 넣어요 — 일요일 자정을 넘겨 적어도 보던 장에 남게 (결정 2026-12-28).
+    /// 만든 · 고친 시각은 그대로 진짜 시각이에요.
+    var page: Date?
 
     static let maxNameLength = 30
     /// 한 주(한 장)에 적을 수 있는 요리 수 = 이름 있는 줄 수 (카운터 "적은 요리"와 같아요). 빈 줄은 안 세요.
@@ -121,7 +124,8 @@ struct MealPlanStore {
     @discardableResult
     func add(name: String, weekday: Int? = nil, dishKey: String? = nil, after: MealPlanEntry? = nil,
              at date: Date = .now) throws -> MealPlanEntry {
-        let list = entries(inWeekOf: date)
+        let week = page ?? date
+        let list = entries(inWeekOf: week)
         guard list.count < Self.maxLinesPerWeek else { throw MealPlanError.pageFull }
         if !Self.normalizedName(name).isEmpty, Self.dishCount(list) >= Self.maxDishesPerWeek { throw MealPlanError.pageFull }
         let order: Double
@@ -133,8 +137,8 @@ struct MealPlanStore {
             order = (list.map(\.order).max() ?? -1) + 1
         }
         let entry = MealPlanEntry(
-            weekKey: MealWeek.key(for: date, calendar: calendar),
-            weekStart: MealWeek.start(of: date, calendar: calendar),
+            weekKey: MealWeek.key(for: week, calendar: calendar),
+            weekStart: MealWeek.start(of: week, calendar: calendar),
             name: Self.normalizedName(name), dishKey: dishKey, weekday: Self.validWeekday(weekday),
             order: order, createdAt: date)
         context.insert(entry)
@@ -189,10 +193,11 @@ struct MealPlanStore {
     /// 자리는 `insertionOrders` — 마지막 적힌 줄 아래부터 담은 순서대로. `maxDishesPerWeek`줄을 넘는 요리는 넣지 않고 `skipped`로 돌려줘요.
     @discardableResult
     func moveDishes(_ dishes: [DishCatalog.Dish], at date: Date = .now) throws -> MoveResult {
-        let list = entries(inWeekOf: date)
+        let week = page ?? date
+        let list = entries(inWeekOf: week)
         let orders = Self.insertionOrders(rows: list.map { (order: $0.order, named: Self.counts($0)) }, count: dishes.count)
-        let weekKey = MealWeek.key(for: date, calendar: calendar)
-        let weekStart = MealWeek.start(of: date, calendar: calendar)
+        let weekKey = MealWeek.key(for: week, calendar: calendar)
+        let weekStart = MealWeek.start(of: week, calendar: calendar)
         var ids: [UUID] = []
         for (offset, order) in orders.enumerated() {
             let dish = dishes[offset]

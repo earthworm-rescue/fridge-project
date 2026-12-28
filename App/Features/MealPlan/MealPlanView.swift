@@ -102,6 +102,8 @@ struct MealPlanView: View {
     @State private var arrival: MealArrival?
     /// 도착 강조가 켜져 있는지 (켜고 끄는 걸 애니메이션해요 — 손 움직임 줄이기면 바로).
     @State private var arrivalLit = false
+    /// 강조를 도중에 끝낸 횟수 (`MealPlannerView.arrivalCuts`).
+    @State private var arrivalCuts = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.scenePhase) private var scenePhase
@@ -183,7 +185,7 @@ struct MealPlanView: View {
                          sort: [SortDescriptor(\.order), SortDescriptor(\.createdAt)])
     }
 
-    private var store: MealPlanStore { MealPlanStore(context: context) }
+    private var store: MealPlanStore { MealPlanStore(context: context, page: now) }
     private var weekKey: String { MealWeek.key(for: now) }
     /// 요리 99개(빈 줄은 안 셈) 또는 빈 줄까지 198줄 — 새 줄을 더 못 써요.
     private var isFull: Bool { MealPlanStore.isFull(entries) }
@@ -257,8 +259,8 @@ struct MealPlanView: View {
                 switchWait = nil
             }
             endPaperArrival()
-            // 종이에 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요.
-            finishPaper()
+            // 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요 (리스트 뷰 · 포스트잇 뷰).
+            if editing != nil { endEditing() }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         .task(id: switchWait) {
@@ -274,6 +276,9 @@ struct MealPlanView: View {
             guard toolsGate.wait != nil else { return }
             try? await Task.sleep(for: MealToolsGate.timeout)
             if !Task.isCancelled { withAnimation(MealToolsGate.fade) { toolsGate.timedOut() } }
+        }
+        .onChange(of: menus?.isActive == true) { _, isActive in
+            if !isActive { withAnimation(MealToolsGate.fade) { toolsGate.menuClosed() } }
         }
         .onChange(of: showsTools) { _, shows in
             guard shows else { return }
@@ -339,14 +344,14 @@ struct MealPlanView: View {
                                     unset: MealPlannerDay.unset(entries: entries),
                                     onTapDish: tapPlannerDish,
                                     onPressDish: { openMenu($0, from: .planner) },
-                                    canPress: { canOpenMenu }, liftedID: menus?.liftedID, focus: $focus,
+                                    canPress: canPressMenu, liftedID: menus?.liftedID, focus: $focus,
                                     onAddToDay: { editing == nil ? openMoveSheet($0) : endEditing() },
                                     onToggleDone: { perform(MealDoneToggle(isDone: $0.isDone), on: $0.id) },
                                     onDelete: delete,
                                     peel: peel,
                                     canPeel: !toolHeld && menus?.isActive != true && editing == nil,
                                     onPeel: peeled,
-                                    editor: paperEditor, settledID: settledID, arrival: paperArrival,
+                                    editor: paperEditor, settledID: settledID, arrival: paperArrival, arrivalCuts: arrivalCuts,
                                     onTapPaper: tapPaper,
                                     onWrite: write,
                                     toggledUnset: $toggledUnset,
@@ -501,19 +506,31 @@ struct MealPlanView: View {
 
     // MARK: 꾹 누르면 뜨는 요일 메뉴 (Figma 1886:51878)
 
-    /// 연필 · 지우개를 들었거나, 떼는 중 · 전환 중 · 쓰는 중(키보드 — 시스템 글자 메뉴 그대로)이면 안 열려요.
-    private var canOpenMenu: Bool {
-        !toolHeld && !peel.isActive && incoming == nil && switchWait == nil && editing == nil && picker == nil && menus?.isActive != true
+    /// 연필 · 지우개를 들었거나, 떼는 중 · 전환 중이면 안 열려요.
+    private var isMenuFree: Bool {
+        !toolHeld && !peel.isActive && incoming == nil && switchWait == nil && picker == nil && menus?.isActive != true
     }
+
+    /// 쓰는 중도 아니고 메뉴도 열 수 있는 때 (짧게 누르기 · 빈 곳 누르기).
+    private var canOpenMenu: Bool { isMenuFree && editing == nil }
+
+    /// 쓰는 중에도 다른 요리는 꾹 누르면 메뉴가 떠요 (사용자 2026-12-29 "커서가 있을 경우 … 메뉴가 안뜨네"). 쓰는 그 줄은 시스템 글자 메뉴 그대로.
+    private func canPressMenu(_ entry: MealPlanEntry) -> Bool { isMenuFree && editing != .entry(entry.id) }
 
     /// 누른 요리를 띄우고 메뉴를 열어요. 다 만든 요리도 같아요 (그은 채로 옮겨 가요).
     private func openMenu(_ entry: MealPlanEntry, from kind: MealPlanScreen) {
-        guard let menus, canOpenMenu, screen == kind, MealPlanStore.counts(entry) else { return }
+        guard let menus, canPressMenu(entry), screen == kind, MealPlanStore.counts(entry) else { return }
         let box = kind == .planner ? plannerFrames.box(for: entry.weekday) : rowFrames
         guard let name = box.frames[entry.id] else { return }
         showsTooltip = false
         openSwipe = nil
         let id = entry.id
+        // 쓰던 줄은 저장하고 키보드를 내려요. 떠오르는 것은 누른 그 자리에서 시작하고(자리는 위에서 먼저 쟀어요),
+        // 쓰던 줄 · 키보드가 없어지며 줄이 움직였으면 닫을 때 새 자리로 돌아가요.
+        if editing != nil {
+            endEditing()
+            toolsGate.menuOpened()
+        }
         menus.present(LiftedMenu(
             sourceID: id,
             origin: MealDishMenu.liftedOrigin(name: name, on: kind),
@@ -521,7 +538,8 @@ struct MealPlanView: View {
             items: MealDishMenu.items(for: entry.weekday, isDone: entry.isDone) { perform($0, on: id) },
             preview: AnyView(MealLiftedRow(name: entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
                                            weekday: entry.weekday, screen: kind)),
-            onClose: { _ in returnFocus(to: id) }))
+            onClose: { _ in returnFocus(to: id) },
+            sourceOrigin: { box.frames[id].map { MealDishMenu.liftedOrigin(name: $0, on: kind) } }))
     }
 
     private func perform(_ action: MealDishMenu.Action, on id: UUID) {
@@ -565,14 +583,15 @@ struct MealPlanView: View {
             return
         }
         finishComposing()
+        if let paper, paper.weekday != entry.weekday { MealLineField.holdFocus() }
         showsTooltip = false
         let open = {
             if editing != nil { savePaperDraft() }
             paper = MealPaperSession(weekday: entry.weekday, tapped: entry.id)
             edit(.entry(entry.id), name: entry.name, weekday: entry.weekday)
         }
-        // 이름 줄 → 입력 칸은 리스트 뷰처럼 바로 바꿔요 (서서히 바꾸면 같은 글자가 겹쳐 보여요. 종이 높이만 부드럽게). 쓰던 빈 줄이 없어질 때만 종이가 부드럽게 줄어요.
-        if editing != nil, MealPlanStore.normalizedName(draft).isEmpty { animatePaper(open) } else { open() }
+        // 이름 줄 → 입력 칸은 리스트 뷰처럼 바로 바꿔요 (서서히 바꾸면 같은 글자가 겹쳐 보여요. 종이 높이만 부드럽게). 쓰던 빈 줄이 없어질 때는 줄도 같이 움직여요.
+        animatePaper(keepsRows: editing == nil || !MealPlanStore.normalizedName(draft).isEmpty, open)
     }
 
     /// 키보드가 다 내려갔어요: 이름을 처음 고쳤으면 꾹 누르기를 한 번 알려요. 다른 토스트가 떠 있으면 다음에 고칠 때로 미뤄요.
@@ -704,6 +723,7 @@ struct MealPlanView: View {
         }
         guard paper.weekday != weekday else { return }
         finishComposing()
+        MealLineField.holdFocus()
         // 닫았다 다시 열지 않고 바로 옮겨 가요 — 키보드가 내려갔다 툭 올라오지 않게.
         animatePaper { savePaperDraftInPlace() }
         guard !MealPlanStore.isFull(store.entries(weekKey: weekKey)) else {
@@ -732,14 +752,17 @@ struct MealPlanView: View {
         }
     }
 
-    /// 종이에 쓰던 중이면 저장하고 닫아요 (탭 · 주가 바뀜, VoiceOver로 다른 요리를 지우거나 완료함).
+    /// 종이에 쓰던 중이면 저장하고 닫아요 (VoiceOver로 다른 요리를 지우거나 완료함).
     private func finishPaper() {
         if paper != nil { endEditing() }
     }
 
     /// 종이가 펼쳐지고 길어지는 움직임. 동작 줄이기면 바로.
-    private func animatePaper<Result>(_ change: () -> Result) -> Result {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2), change)
+    /// `keepsRows`: 종이 높이와 아래 종이들만 움직이고 줄은 바로 바꿔요 — 같은 글자 · 다른 줄의 글자가 겹쳐 지나가지 않게.
+    private func animatePaper<Result>(keepsRows: Bool = false, _ change: () -> Result) -> Result {
+        var transaction = Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.2))
+        transaction.keepsPaperRows = keepsRows
+        return withTransaction(transaction, change)
     }
 
     /// 쓰는 종이에 보이는 요리들 (적은 순서). 리스트 뷰의 빈 줄은 종이에 없어서 빼요.
@@ -835,16 +858,20 @@ struct MealPlanView: View {
                 closeEditor()
             }
             return nil
-        // 줄은 바로 바꾸고 종이 높이만 부드럽게 (`MealPaperHeight`) — 길게 눌러 이어 지울 때 글자가 겹쳐 지나가지 않게.
+        // 줄은 바로 바꾸고 종이 높이만 부드럽게 — 길게 눌러 이어 지울 때 글자가 겹쳐 지나가지 않게.
         case .deleteLine:
             guard let previous else { return nil }
-            deleteCurrent()
-            return edit(.entry(previous.id), name: previous.name, weekday: paper.weekday)
+            return animatePaper(keepsRows: true) {
+                deleteCurrent()
+                return edit(.entry(previous.id), name: previous.name, weekday: paper.weekday)
+            }
         case .mergeIntoPrevious(let name, _, let cursor):
             guard let previous else { return nil }
-            deleteCurrent()
-            try? store.update(previous, name: name, weekday: paper.weekday)
-            return edit(.entry(previous.id), name: name, weekday: paper.weekday, cursor: cursor)
+            return animatePaper(keepsRows: true) {
+                deleteCurrent()
+                try? store.update(previous, name: name, weekday: paper.weekday)
+                return edit(.entry(previous.id), name: name, weekday: paper.weekday, cursor: cursor)
+            }
         }
     }
 
@@ -890,7 +917,7 @@ struct MealPlanView: View {
                 .background(alignment: .top) { NotebookPaper(.notebook) }
                 .background {
                     // 열린 줄 밀기가 있으면 꾹 눌러도 메뉴는 안 떠요 (먼저 닫아요).
-                    LongPressCatcher(canPress: { canOpenMenu && openSwipe == nil && listDish(at: $0) != nil },
+                    LongPressCatcher(canPress: { openSwipe == nil && listDish(at: $0).map(canPressMenu) == true },
                                      onPress: { listDish(at: $0).map { openMenu($0, from: .list) } })
                 }
                 // 공책 왼쪽 여백(Figma `Leftside` `1648:40781`: x 0–24 흰 바탕 + 가로 줄 + 오른쪽 여백 선)은 줄들 **위** 층이에요 —
@@ -1209,7 +1236,7 @@ struct MealPlanView: View {
     private var hostedToast: HostedToast? {
         guard let toast else { return nil }
         // 쓰는 중(키보드 위)엔 요일 띠 · 체크 버튼 위 8 — 키보드가 탭 바를 가려 탭 바 규칙 대신 이 자리.
-        let onPaper = paper != nil || toolsGate.wait?.onPaper == true
+        let onPaper = toolsGate.hidesTabBar(isWritingOnPaper: paper != nil)
         let minBottom: CGFloat? = onPaper
             ? nil
             : editing != nil
@@ -1328,6 +1355,8 @@ struct MealPlanView: View {
     }
 
     private func tapBlank() {
+        // 꾹 눌러 메뉴를 연 손가락을 떼는 것은 누르기가 아니에요.
+        guard menus?.isActive != true else { return }
         showsTooltip = false
         if closeSwipe() { return }
         if editing != nil {
@@ -1347,7 +1376,8 @@ struct MealPlanView: View {
 
     private var editingEntry: MealPlanEntry? {
         guard case .entry(let id) = editing else { return nil }
-        return entries.first { $0.id == id }
+        // `entries`(Query)는 다음 그리기에서야 바뀌어서, 막 저장한 줄도 찾게 저장소에서 바로 봐요 (화면이 사라질 때 저장).
+        return store.entry(id: id)
     }
 
     /// 쓰는 줄 바로 윗줄 (새 줄이면 마지막 줄). 맨 첫 줄이면 nil.
@@ -1426,7 +1456,7 @@ struct MealPlanView: View {
     static func returnOnNewLine(name: String, weekday: Int?, in store: MealPlanStore,
                                 at date: Date = .now) -> NewLineReturn? {
         guard let saved = try? store.add(name: name, weekday: weekday, at: date) else { return nil }
-        return MealPlanStore.isFull(store.entries(inWeekOf: date)) ? .stay(saved) : .nextLine
+        return MealPlanStore.isFull(store.entries(weekKey: saved.weekKey)) ? .stay(saved) : .nextLine
     }
 
     /// 빈 칸 · 맨 앞에서 ⌫ (한글 조합 중이 아닐 때) — 메모장 규칙 (`MealLineEditing`, 2026-12-11 사용자 결정).
@@ -1507,8 +1537,9 @@ struct MealPlanView: View {
                 savePaperDraft()
                 closeEditor()
             }
-            // 있던 요리를 고쳤으면 줄은 그 자리 그대로라 종이 높이만 움직여요 (`MealPaperHeight`).
-            if case .entry = editing, !MealPlanStore.normalizedName(draft).isEmpty { close() } else { animatePaper(close) }
+            // 있던 요리를 고쳤으면 줄은 그 자리 그대로라 종이 높이만 움직여요.
+            let keepsRows = if case .entry = editing { !MealPlanStore.normalizedName(draft).isEmpty } else { false }
+            animatePaper(keepsRows: keepsRows, close)
         } else {
             commit()
             closeEditor()
@@ -1833,6 +1864,7 @@ struct MealPlanView: View {
 
     /// 포스트잇 뷰에서 요리를 옮겼어요 (꾹 누르기 메뉴 · 빈 요일의 시트): 옮겨 간 종이의 이름을 모두 강조해요 (사용자 결정 2026-12-28).
     private func arriveOnPaper(_ changes: [MealUndo], to weekday: Int?) {
+        endPaperArrival()
         arrivalLit = false
         arrival = .onPaper(changes, to: weekday, isUnsetExpanded: memory.isUnsetExpanded)
     }
@@ -1842,6 +1874,7 @@ struct MealPlanView: View {
         guard arrival?.paper != nil else { return }
         arrival = nil
         arrivalLit = false
+        arrivalCuts += 1
     }
 
     private var paperArrival: MealPaperArrival? {
@@ -1924,7 +1957,7 @@ struct MealPlanView: View {
         }
         closePicker()
         // `entries`(Query)는 다음 그리기에서야 늘어나서, 꽉 찼는지는 저장소에서 바로 봐요.
-        let full = MealPlanStore.isFull(store.entries(inWeekOf: .now))
+        let full = MealPlanStore.isFull(store.entries(weekKey: weekKey))
         let outcome = Self.typeInsteadOutcome(fullAfterMove: full, skipped: result.skipped.count)
         var extra: String?
         if case .toast(let message) = outcome { extra = message }

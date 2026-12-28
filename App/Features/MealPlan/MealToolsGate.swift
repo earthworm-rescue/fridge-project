@@ -16,15 +16,18 @@ struct MealToolsGate: Equatable {
         let onPaper: Bool
     }
     private var count = 0
+    /// 쓰다가 꾹 눌러 연 메뉴가 떠 있는 동안: 키보드가 다 내려가도 도구 · 탭 바가 메뉴 뒤에서 튀어나오지 않고, 메뉴가 닫힐 때 나와요.
+    private var menu: Menu?
+    private struct Menu: Equatable { let onPaper: Bool }
 
     /// 키보드가 내려갔다는 알림을 기다리는 가장 긴 시간.
     static let timeout: Duration = .seconds(1)
     static let fade = Animation.easeOut(duration: 0.2)
 
-    func showsTools(isWriting: Bool) -> Bool { !isWriting && wait == nil }
+    func showsTools(isWriting: Bool) -> Bool { !isWriting && wait == nil && menu == nil }
 
     /// 탭 바를 숨길지. `isWritingOnPaper`: 지금 포스트잇에 쓰는 중.
-    func hidesTabBar(isWritingOnPaper: Bool) -> Bool { isWritingOnPaper || wait?.onPaper == true }
+    func hidesTabBar(isWritingOnPaper: Bool) -> Bool { isWritingOnPaper || wait?.onPaper == true || menu?.onPaper == true }
 
     mutating func keyboardShows() { isKeyboardUp = true }
 
@@ -40,6 +43,10 @@ struct MealToolsGate: Equatable {
         count += 1
         wait = Wait(id: count, onPaper: onPaper)
     }
+
+    /// 다 쓰고(`stoppedWriting`) 바로 메뉴를 열었어요. 화면 키보드가 없으면 도구가 벌써 나와 있어서 그대로 둬요.
+    mutating func menuOpened() { menu = wait.map { Menu(onPaper: $0.onPaper) } }
+    mutating func menuClosed() { menu = nil }
 
     mutating func timedOut() { keyboardHid() }
 }

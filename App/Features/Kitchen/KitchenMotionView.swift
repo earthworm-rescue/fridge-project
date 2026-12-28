@@ -48,7 +48,8 @@ final class KitchenMotionUIView: UIView {
     private let animationView: LottieAnimationView
     /// 밤 Lottie. 낮 Lottie와 늘 같이 재생하고, 보이기만 바꿔요.
     private let nightView: LottieAnimationView?
-    private var isNight = false
+    /// 처음 정해지기 전엔 nil — 막 만든 그림은 움직임 없이 바로 그 모습이에요 (밤 부엌이 낮에서 바뀌어 보이지 않게).
+    private var isNight: Bool?
     /// 밤 정도를 바깥이 정하는 중인지 (`setNightLevel`).
     private var isNightDriven = false
     /// 낮 ↔ 밤이 바뀌는 시간 (임시 — Figma에 값이 없어요).
@@ -145,6 +146,9 @@ final class KitchenMotionUIView: UIView {
         }
     }
 
+    /// 낮 ↔ 밤을 천천히 바꿀지 (순수 규칙): 보이던 그림이 바뀔 때만.
+    static func fadesNight(from old: Bool?, animated: Bool) -> Bool { old != nil && animated }
+
     func setNight(_ night: Bool, animated: Bool) {
         if isNightDriven, let nightView {
             // 바깥이 정하던 밤 정도가 끝났어요 → 움직임 없이 원래 모습으로 (시트 뒤에서 되돌려요).
@@ -154,6 +158,7 @@ final class KitchenMotionUIView: UIView {
             return
         }
         guard night != isNight, let nightView else { return }
+        let animated = Self.fadesNight(from: isNight, animated: animated)
         isNight = night
         let change = { nightView.alpha = night ? 1 : 0 }
         if animated {

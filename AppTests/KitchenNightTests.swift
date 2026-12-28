@@ -59,6 +59,27 @@ struct KitchenNightTests {
         #expect(!guide.isNight)
     }
 
+    @Test("밤에 다른 탭으로 가면 떠날 때 이미 낮 — 돌아온 첫 화면부터 낮이에요. 홈으로 나갈 땐 밤 그대로")
+    func leavingTabTurnsDayBeforeReturn() throws {
+        let guide = try makeGuide("KitchenNightTests.leaveTab")
+        guide.enter(.appLaunch, animated: false)
+        guide.toggleLight(animated: false)
+        guide.leave() // 백그라운드
+        #expect(guide.isNight)
+        guide.enter(.returnFromBackground, animated: false)
+        guide.leaveForOtherTab()
+        #expect(!guide.isNight) // `enter` 전 = 돌아온 첫 화면
+        guide.enter(.returnFromOtherTab, animated: false)
+        #expect(!guide.isNight)
+    }
+
+    @Test("막 만든 부엌 그림은 움직임 없이 바로 밤 · 낮, 보이던 그림이 바뀔 때만 천천히")
+    func freshMotionShowsNightAtOnce() {
+        #expect(!KitchenMotionUIView.fadesNight(from: nil, animated: true))
+        #expect(KitchenMotionUIView.fadesNight(from: false, animated: true) && KitchenMotionUIView.fadesNight(from: true, animated: true))
+        #expect(!KitchenMotionUIView.fadesNight(from: false, animated: false))
+    }
+
     @Test("낮에 홈에서 다시 열면 낮 그대로예요")
     func returnFromBackgroundKeepsDay() throws {
         let guide = try makeGuide("KitchenNightTests.resumeDay")

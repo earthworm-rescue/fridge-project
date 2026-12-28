@@ -74,6 +74,10 @@ struct MealLineField: UIViewRepresentable {
         field.accessibilityLabel = fieldLabel
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // 긴 이름은 포커스를 잡기 전까지 끝이 "…"로 줄어 보여요 — 줄이지 않고 그대로 잘라요.
+        let clipped = NSMutableParagraphStyle()
+        clipped.lineBreakMode = .byClipping
+        field.defaultTextAttributes[.paragraphStyle] = clipped
         field.text = MealLineSentinel.shown("")
         field.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         field.onBackspaceAtStart = { [weak coordinator = context.coordinator, weak field] in
@@ -227,7 +231,7 @@ struct MealLineField: UIViewRepresentable {
         }
     }
 
-    final class Field: UITextField {
+    class Field: UITextField {
         @MainActor static weak var focused: Field?
 
         var wantsFocus = false
@@ -348,6 +352,8 @@ struct MealLineField: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            // 화면과 함께 사라지면 `textFieldDidEndEditing`이 안 올 수 있어요 — 없는 칸을 쓰는 중으로 기억하지 않게.
+            if window == nil, Field.focused === self { Field.focused = nil }
             focusIfWanted()
         }
 
@@ -373,6 +379,38 @@ struct MealLineField: UIViewRepresentable {
         func placeCursor() {
             let utf16 = MealLineSentinel.utf16Offset(character: pendingCursor ?? logicalText.count, in: text ?? "")
             select(utf16: utf16..<utf16)
+        }
+    }
+}
+
+extension MealLineField {
+    /// 다른 종이로 옮겨 가는 동안 포커스를 잠깐 맡아요. 종이가 한 덩어리로 움직여서(`geometryGroup`) 옛 칸이 새 칸보다 먼저 없어지는데,
+    /// 그 사이 포커스를 쥔 칸이 없으면 키보드가 내려갔다 올라와요. 새 칸이 받아 가면(`focusIfWanted`) 없어져요.
+    @MainActor static func holdFocus() {
+        guard let field = Field.focused, let window = field.window else { return }
+        let holder = Holder(frame: .zero)
+        holder.autocorrectionType = field.autocorrectionType
+        holder.spellCheckingType = field.spellCheckingType
+        holder.smartInsertDeleteType = field.smartInsertDeleteType
+        holder.returnKeyType = field.returnKeyType
+        holder.enablesReturnKeyAutomatically = field.enablesReturnKeyAutomatically
+        holder.accessibilityElementsHidden = true
+        holder.alpha = 0
+        window.addSubview(holder)
+        guard holder.becomeFirstResponder() else { return holder.removeFromSuperview() }
+        Field.focused = holder
+        // 새 칸이 안 생기면 키보드를 붙잡고 있지 않아요.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak holder] in
+            if let holder, holder.isFirstResponder { holder.resignFirstResponder() }
+        }
+    }
+
+    private final class Holder: Field {
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            if Field.focused === self { Field.focused = nil }
+            DispatchQueue.main.async { self.removeFromSuperview() }
+            return true
         }
     }
 }

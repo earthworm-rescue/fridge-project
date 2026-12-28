@@ -34,6 +34,8 @@ struct LiftedMenu {
     let preview: AnyView
     /// 다 사라진 뒤 (VoiceOver 초점을 되돌리는 때).
     var onClose: (LiftedMenu.Outcome) -> Void = { _ in }
+    /// 지금 그 줄의 자리 (`.global`). 떠 있는 사이 줄이 움직였으면(쓰던 줄 · 키보드가 없어짐) 닫을 때 새 자리로 돌아가요. nil이면 `origin`.
+    var sourceOrigin: () -> CGPoint? = { nil }
 }
 
 /// 지금 뜬 메뉴. 앱 틀이 하나 들고 `liftedMenuLayer`로 안쪽 화면에 나눠 줘요.
@@ -45,6 +47,8 @@ final class LiftedMenuPresenter {
     private(set) var isLifted = false
     /// 떠오른 것의 ID. 항목을 고르면 바로 nil — 새 자리의 줄이 나타나요.
     private(set) var liftedID: UUID?
+    /// 닫을 때 돌아갈 자리 (`LiftedMenu.sourceOrigin`).
+    private(set) var returnOrigin: CGPoint?
     private var isClosing = false
 
     /// (임시) 시안에 움직임이 없어요 — 떠오르기는 시스템 메뉴와 비슷한 스프링, 사라지기는 줄 지우기와 같은 0.2초.
@@ -61,6 +65,7 @@ final class LiftedMenuPresenter {
         isShown = false
         isLifted = false
         menu = new
+        returnOrigin = nil
         liftedID = new.sourceID
         return true
     }
@@ -90,6 +95,8 @@ final class LiftedMenuPresenter {
         guard isActive else { return }
         isClosing = true
         guard animated else { return finish(.dismissed, token: menu?.token) }
+        // 떠 있는 동안(lift 1)엔 돌아갈 자리가 바뀌어도 안 움직여요.
+        returnOrigin = menu?.sourceOrigin()
         close(.dismissed) {
             self.isShown = false
             if !reduceMotion { self.isLifted = false }
@@ -156,6 +163,8 @@ struct LiftedMenuPlacement: Equatable {
 /// 아이 둘(떠오른 것 · 메뉴)을 재서 놓아요. `lift` 0이면 떠오른 것이 원래 자리에 있어요.
 private struct LiftedMenuLayout: Layout {
     let origin: CGPoint
+    /// 떠오르기 시작한 자리 · 돌아갈 자리.
+    let source: CGPoint
     let insets: EdgeInsets
     var lift: CGFloat
 
@@ -176,8 +185,8 @@ private struct LiftedMenuLayout: Layout {
         let menu = CGSize(width: menuWidth,
                           height: subviews[1].sizeThatFits(ProposedViewSize(width: menuWidth, height: nil)).height)
         let place = LiftedMenuPlacement.make(origin: origin, preview: preview, menu: menu, screen: bounds.size, insets: insets)
-        let from = CGPoint(x: origin.x + (place.preview.minX - origin.x) * lift,
-                           y: origin.y + (place.preview.minY - origin.y) * lift)
+        let from = CGPoint(x: source.x + (place.preview.minX - source.x) * lift,
+                           y: source.y + (place.preview.minY - source.y) * lift)
         subviews[0].place(at: CGPoint(x: bounds.minX + from.x, y: bounds.minY + from.y),
                           proposal: ProposedViewSize(place.preview.size))
         subviews[1].place(at: CGPoint(x: bounds.minX + place.menu.minX, y: bounds.minY + place.menu.minY),
@@ -234,7 +243,9 @@ private struct LiftedMenuOverlay: View {
                                 height: safe.height + insets.top + insets.bottom)
             ZStack(alignment: .topLeading) {
                 backdrop
+                let source = presenter.returnOrigin ?? menu.origin
                 LiftedMenuLayout(origin: CGPoint(x: menu.origin.x - screen.minX, y: menu.origin.y - screen.minY),
+                                 source: CGPoint(x: source.x - screen.minX, y: source.y - screen.minY),
                                  insets: insets, lift: presenter.isLifted ? 1 : 0) {
                     preview
                     card
@@ -243,6 +254,8 @@ private struct LiftedMenuOverlay: View {
             .frame(width: screen.width, height: screen.height)
             .offset(x: -insets.leading, y: -insets.top)
         }
+        // 쓰다가 열면 키보드가 내려가는 중이에요 — 자리는 처음부터 키보드가 없는 화면으로 잡아서 메뉴가 따라 움직이지 않아요.
+        .ignoresSafeArea(.keyboard)
         .allowsHitTesting(presenter.isActive)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(menu.title)
