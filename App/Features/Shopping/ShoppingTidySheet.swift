@@ -38,8 +38,6 @@ struct ShoppingTidySheet: View {
 
     /// 목록 ↔ 칸 고르기에서 시트 높이 · 내용이 바뀌는 시간.
     static let stepAnimation: Animation = .easeInOut(duration: FloatingSheetMotion.duration)
-    /// 나누는 줄의 선과 글자 사이 — Figma `1918:47486` 값 그대로 (변수 없는 10이에요).
-    static let dividerSpacing: CGFloat = 10
 
     init(rows: [TidySheetState.Row], isOpen: Bool, groups: [CompartmentPickerSheet.Group],
          initial: TidySheetState.Initial = .init(),
@@ -163,11 +161,7 @@ struct ShoppingTidySheet: View {
     private func missingRow(_ row: TidySheetState.Row) -> some View {
         ListOptionRow(row.name, branch: nil, maxLines: 2) {
             Button(TidySheetText.pick) { pick(row.id) }
-                .buttonStyle(TextButtonStyle(.plain, size: .small))
-                .overlay {
-                    RoundedRectangle(cornerRadius: TextButtonStyle.Size.small.cornerRadius)
-                        .strokeBorder(DSColor.Border.default, lineWidth: DSBorderWidth.s1)
-                }
+                .buttonStyle(TextButtonStyle(.outline, size: .small))
                 // 보이는 버튼은 28, 누르는 자리는 44.
                 .contentShape(Rectangle().inset(by: -(DSSize.s11 - DSSize.s7) / 2))
                 .padding(.leading, Self.actionLeading)
@@ -181,7 +175,7 @@ struct ShoppingTidySheet: View {
     }
 
     private var missingDivider: some View {
-        HStack(spacing: Self.dividerSpacing) {
+        HStack(spacing: DSSpacing.s3) { // 12 (결정 2026-12-28)
             dividerLine
             Text(TidySheetText.missing)
                 .dsFont(DSFont.label)
@@ -192,6 +186,7 @@ struct ShoppingTidySheet: View {
             dividerLine
         }
         .padding(.vertical, DSSpacing.s3)
+        .sheetListRowNeverCut()
     }
 
     private var dividerLine: some View {

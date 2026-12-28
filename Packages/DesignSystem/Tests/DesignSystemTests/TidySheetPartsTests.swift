@@ -55,6 +55,26 @@ struct TidySheetPartsTests {
         #expect(size(nil) == size("까닭"))
     }
 
+    @Test("Outline: 둘레 테만 다르고 크기 · 글자 · 눌림은 Plain과 같아요 (눌림은 임시)", arguments: TextButtonStyle.Size.allCases)
+    func outline(size: TextButtonStyle.Size) {
+        for kind in TextButtonStyle.Kind.allCases {
+            #expect(TextButtonStyle.border(kind) == (kind == .outline ? DSColor.Border.default : nil))
+        }
+        for isEnabled in [true, false] {
+            #expect(TextButtonStyle.foreground(.outline, isEnabled: isEnabled) == TextButtonStyle.foreground(.plain, isEnabled: isEnabled))
+            #expect(TextButtonStyle.rim(.outline, isEnabled: isEnabled) == nil)
+            for pressed in [true, false] {
+                #expect(TextButtonStyle.background(.outline, pressed: pressed, isEnabled: isEnabled)
+                    == TextButtonStyle.background(.plain, pressed: pressed, isEnabled: isEnabled))
+            }
+        }
+        func fitted(_ kind: TextButtonStyle.Kind) -> CGSize {
+            UIHostingController(rootView: Button("칸 고르기") {}.buttonStyle(TextButtonStyle(kind, size: size)))
+                .sizeThatFits(in: CGSize(width: 300, height: 100))
+        }
+        #expect(fitted(.outline) == fitted(.plain))
+    }
+
     @Test("제목이 길어도 한 줄 높이 그대로, 뒤 글자는 다 보여요")
     func titleSuffix() async throws {
         let suffix = " 칸 고르기 · 1/2"

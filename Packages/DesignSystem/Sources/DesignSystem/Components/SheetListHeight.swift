@@ -3,6 +3,7 @@ import SwiftUI
 /// 목록이 든 바텀시트의 높이 규칙 (사용자 결정 2026-12-28 "목록 바텀시트의 최대 높이: 화면의 70%").
 /// - 내용이 70% 안이면 내용만큼만 커지고 스크롤되지 않아요.
 /// - 넘치면 목록만 스크롤되고, 처음 열었을 때 마지막에 보이는 줄이 반쯤 잘리도록 70% 안에서 조금 줄여요 (아래에 더 있다는 표시).
+///   목록 가운데의 나누는 글자 줄(`.sheetListRowNeverCut()`)에 걸리면, 거기서 자르지 않고 바로 위 줄이 반쯤 보이게 더 줄여요.
 ///
 /// 쓰는 법: 시트 내용의 목록을 `SheetList`로, 시트 전체에 `.sheetListHeightLimit()`을 붙여요 (`dsFloatingSheet` 안에서).
 public enum SheetListHeight {
@@ -12,16 +13,17 @@ public enum SheetListHeight {
     /// 시트의 가장 큰 높이.
     public static func maxHeight(screen: CGFloat) -> CGFloat { screen * maxScreenFraction }
 
-    /// 목록 높이. `rows`: 줄마다 실제 높이(위 → 아래), `available`: 손잡이 · 제목 · 버튼을 뺀 목록 자리.
-    public static func list(rows: [CGFloat], available: CGFloat) -> CGFloat {
+    /// 목록 높이. `rows`: 줄마다 실제 높이(위 → 아래), `available`: 손잡이 · 제목 · 버튼을 뺀 목록 자리,
+    /// `neverCut`: 반쯤 자르지 않는 줄 번호.
+    public static func list(rows: [CGFloat], neverCut: Set<Int> = [], available: CGFloat) -> CGFloat {
         let limit = max(available, 0)
         guard rows.reduce(0, +) > limit + tolerance else { return min(rows.reduce(0, +), limit) }
         var top: CGFloat = 0
         var best: CGFloat?
-        for row in rows {
+        for (index, row) in rows.enumerated() {
             let half = top + row / 2
             guard half <= limit + tolerance else { break }
-            best = half
+            if !neverCut.contains(index) { best = half }
             top += row
         }
         // 첫 줄 반도 안 들어가는 아주 좁은 자리면 있는 만큼만.
@@ -35,6 +37,13 @@ public enum SheetListHeight {
 public extension View {
     /// 시트 전체 높이를 화면의 70%까지로 (안의 `SheetList`가 그 안에서 마지막 줄이 반쯤 보이게 맞춰요).
     func sheetListHeightLimit() -> some View { modifier(SheetListHeightLimit()) }
+
+    /// `SheetList`의 줄 하나에 붙여요: 목록이 넘쳐도 이 줄에서 반쯤 자르지 않아요 (나누는 글자 줄 — 잘리면 목록이 끝난 것처럼 보여요).
+    func sheetListRowNeverCut() -> some View { layoutValue(key: SheetListNeverCutKey.self, value: true) }
+}
+
+private struct SheetListNeverCutKey: LayoutValueKey {
+    static let defaultValue = false
 }
 
 public extension EnvironmentValues {
@@ -80,9 +89,14 @@ public struct SheetList<Rows: View>: View {
 /// (상태로 돌려주면 한 박자 늦어 시트가 튀어요). 배치는 다른 스레드에서도 불릴 수 있어 잠가요.
 final class SheetRowHeights: @unchecked Sendable {
     private let lock = NSLock()
-    private var byWidth: [CGFloat: [CGFloat]] = [:]
+    private var byWidth: [CGFloat: Rows] = [:]
 
-    subscript(width: CGFloat) -> [CGFloat]? {
+    struct Rows {
+        var heights: [CGFloat]
+        var neverCut: Set<Int> = []
+    }
+
+    subscript(width: CGFloat) -> Rows? {
         get { lock.withLock { byWidth[width.rounded()] } }
         set { lock.withLock { byWidth[width.rounded()] = newValue } }
     }
@@ -94,7 +108,10 @@ private struct SheetRowStack: Layout {
 
     private func measure(_ width: CGFloat?, _ subviews: Subviews) -> [CGSize] {
         let sizes = subviews.map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
-        if let width { heights[width] = sizes.map(\.height) }
+        if let width {
+            heights[width] = .init(heights: sizes.map(\.height),
+                                   neverCut: Set(subviews.indices.filter { subviews[$0][SheetListNeverCutKey.self] }))
+        }
         return sizes
     }
 
@@ -121,8 +138,8 @@ private struct SheetListLayout: Layout {
         let ideal = scroll.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
         let width = proposal.width ?? ideal.width
         guard let available = proposal.height else { return CGSize(width: width, height: ideal.height) }
-        let rows = heights[width] ?? [ideal.height]
-        return CGSize(width: width, height: SheetListHeight.list(rows: rows, available: available))
+        let rows = heights[width] ?? .init(heights: [ideal.height])
+        return CGSize(width: width, height: SheetListHeight.list(rows: rows.heights, neverCut: rows.neverCut, available: available))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

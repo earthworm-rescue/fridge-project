@@ -53,7 +53,42 @@ struct SheetListHeightTests {
         }
     }
 
+    @Test("나누는 글자 줄에 걸리면 바로 위 줄이 반쯤 — 그 아래 줄이 반쯤 들어가면 거기서")
+    func neverCut() {
+        let rows: [CGFloat] = [40, 40, 44, 40, 40]
+        func list(_ available: CGFloat, _ neverCut: Set<Int> = [2]) -> CGFloat {
+            SheetListHeight.list(rows: rows, neverCut: neverCut, available: available)
+        }
+        #expect(list(110, []) == 102 && list(110) == 60)
+        #expect(list(143) == 60 && list(144) == 144) // 나누는 줄 전체 + 다음 줄 반
+        #expect(list(204) == 204)
+        #expect(list(30, [0]) == 30) // 첫 줄이 나누는 줄인데 아주 좁은 자리면 있는 만큼
+        for available in stride(from: CGFloat(30), to: 220, by: 3) {
+            #expect(list(available) <= available && list(list(available)) == list(available))
+        }
+    }
+
     // MARK: 실제 배치
+
+    @Test("시트 안에서도 표시한 줄은 안 잘려요")
+    func neverCutInSheet() {
+        func height(_ marks: Bool) -> CGFloat {
+            let sheet = VStack(spacing: 0) {
+                Color.clear.frame(height: 100)
+                SheetList {
+                    ForEach(0..<6, id: \.self) { _ in Color.clear.frame(height: 40) }
+                    if marks { Color.clear.frame(height: 44).sheetListRowNeverCut() } else { Color.clear.frame(height: 44) }
+                    Color.clear.frame(height: 40)
+                }
+                Color.clear.frame(height: 82)
+            }
+            .sheetListHeightLimit()
+            .environment(\.sheetScreenHeight, 640) // 목록 자리 448 − 182 = 266
+            return UIHostingController(rootView: sheet).sizeThatFits(in: CGSize(width: 335, height: 1000)).height
+        }
+        #expect(abs(height(false) - (182 + 262)) < 0.5)
+        #expect(abs(height(true) - (182 + 220)) < 0.5)
+    }
 
     @Observable final class Model { var rows: [CGFloat]; var picked = false; init(_ rows: [CGFloat]) { self.rows = rows } }
     private struct Sheet: View {

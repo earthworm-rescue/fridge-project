@@ -6,6 +6,8 @@ import SwiftUI
 /// - Tinted: 바탕 `Background.tinted` · 눌림 `tintedPressed` + 아래 테 `Shadow.tinted`, 글자 `Text.onTinted`.
 /// - Filled: 바탕 `Background.filled` · 눌림 `filledPressed` + 아래 테 `Shadow.filled`, 글자 `Text.primary`.
 /// - Plain: 바탕 없음 (눌림만 `Background.subtlePressed`), 글자 `Text.primary`.
+/// - Outline: 바탕 없음, 안쪽 테 `Border.default` 1, 글자 `Text.primary` (장보기 정리 시트 `칸 고르기` `1918:47502`, 결정 2026-12-28).
+///   (임시) 눌림 · 비활성은 Plain과 같아요 — Figma에 `Pressed` · `Disabled`가 그려지면 맞춰요.
 /// - Info: 바탕 `Background.info`(primitive/cyan/300), 글자 `Text.onInfo`(primitive/cyan/800),
 ///   눌림 `Background.infoPressed`(`bg/info-pressed` = primitive/cyan/400) (결정 2026-12-14, 사용자 Figma `1707:33467` `State=Pressed`).
 /// - Inverse: 바탕 `Background.inverse`(gray/900), 눌림 `Background.inversePressed`(`bg/inverse-pressed` = black — 누르면 더 진해짐, Figma `1707:33477`), 글자 `Text.inverse`
@@ -13,20 +15,20 @@ import SwiftUI
 /// 비활성: 바탕 있는 Style(Tinted·Filled·Info·Inverse)은 바탕 `Background.disabled`, Extrude 테는 `Shadow.neutral`, 글자는 모두 `Text.onDisabled`.
 ///
 /// Figma에 있는 조합 (기본값이 이걸 따라요 — 지금 화면들은 그대로예요):
-/// Tinted·Filled = Extrude, Plain = Flat, 모두 Radius Basic, Info · Inverse = Flat · Full · Medium.
+/// Tinted·Filled = Extrude, Plain · Outline = Flat, 모두 Radius Basic, Info · Inverse = Flat · Full · Medium.
 ///
 /// 폭: Figma는 내용에 맞춰 줄고, 넓게 쓸 땐 인스턴스를 Fill로 바꿔요.
 /// 지금 화면들이 Large를 꽉 채워 쓰므로 `fillsWidth` 기본값은 Large = 채움, Medium·Small = 내용 폭이에요.
 public struct TextButtonStyle: ButtonStyle {
     /// Figma `Style`.
     public enum Kind: CaseIterable, Sendable {
-        case tinted, filled, plain, info, inverse
+        case tinted, filled, plain, outline, info, inverse
 
-        /// Figma에 있는 Type — Tinted·Filled Extrude, Plain·Info·Inverse Flat.
+        /// Figma에 있는 Type — Tinted·Filled Extrude, Plain·Outline·Info·Inverse Flat.
         public var defaultType: ButtonType {
             switch self {
             case .tinted, .filled: .extrude
-            case .plain, .info, .inverse: .flat
+            case .plain, .outline, .info, .inverse: .flat
             }
         }
     }
@@ -149,6 +151,9 @@ public struct TextButtonStyle: ButtonStyle {
                 if let fill = Self.background(kind, pressed: pressed, isEnabled: looksEnabled) {
                     shape.fill(fill)
                 }
+                if let border = Self.border(kind) {
+                    shape.strokeBorder(border, lineWidth: DSBorderWidth.s1)
+                }
             }
             // 테가 있는 버튼은 눌리면 테 쪽으로 2pt 내려가요 (Figma에는 움직임 표시가 없어 기존 동작 유지).
             .offset(y: rimColor != nil && pressed ? DSSpacing.s0_5 : 0)
@@ -161,7 +166,7 @@ public struct TextButtonStyle: ButtonStyle {
         guard isEnabled else { return DSColor.Text.onDisabled }
         switch kind {
         case .tinted: return DSColor.Text.onTinted
-        case .filled, .plain: return DSColor.Text.primary
+        case .filled, .plain, .outline: return DSColor.Text.primary
         case .info: return DSColor.Text.onInfo
         case .inverse: return DSColor.Text.inverse
         }
@@ -175,7 +180,7 @@ public struct TextButtonStyle: ButtonStyle {
         case .filled:
             guard isEnabled else { return DSColor.Background.disabled }
             return pressed ? DSColor.Background.filledPressed : DSColor.Background.filled
-        case .plain:
+        case .plain, .outline:
             return isEnabled && pressed ? DSColor.Background.subtlePressed : nil
         case .info:
             guard isEnabled else { return DSColor.Background.disabled }
@@ -186,11 +191,14 @@ public struct TextButtonStyle: ButtonStyle {
         }
     }
 
-    /// 아래 테 색. Flat · Plain · Info는 테가 없어요 (Info Extrude는 Figma에 없어요).
+    /// 둘레 테 색 — Outline만.
+    static func border(_ kind: Kind) -> Color? { kind == .outline ? DSColor.Border.default : nil }
+
+    /// 아래 테 색. Flat · Plain · Outline · Info는 테가 없어요 (Info Extrude는 Figma에 없어요).
     static func rim(_ kind: Kind, type: ButtonType? = nil, isEnabled: Bool) -> Color? {
         guard (type ?? kind.defaultType) == .extrude else { return nil }
         switch kind {
-        case .plain, .info, .inverse: return nil
+        case .plain, .outline, .info, .inverse: return nil
         case .tinted: return isEnabled ? DSColor.Shadow.tinted : DSColor.Shadow.neutral
         case .filled: return isEnabled ? DSColor.Shadow.filled : DSColor.Shadow.neutral
         }
@@ -218,7 +226,7 @@ public struct TextButtonStyle: ButtonStyle {
 #Preview("Text Button — Figma에 있는 조합 (Type · Radius · Style × Size × State)") {
     ScrollView {
         VStack(alignment: .leading, spacing: DSSpacing.s4) {
-            ForEach([TextButtonStyle.Kind.tinted, .plain, .filled], id: \.self) { kind in
+            ForEach([TextButtonStyle.Kind.tinted, .plain, .outline, .filled], id: \.self) { kind in
                 ForEach(TextButtonStyle.Size.allCases, id: \.self) { size in
                     HStack(spacing: DSSpacing.s6) {
                         Button("Label") {}.buttonStyle(TextButtonStyle(kind, size: size, fillsWidth: false))
