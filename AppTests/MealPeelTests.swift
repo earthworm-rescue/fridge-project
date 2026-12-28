@@ -353,7 +353,7 @@ struct MealPeelTests {
         }
         let before = snapshot()
         let toast = try #require(MealPlanView.unsetWeekday(day(3).entries, in: store))
-        #expect(CountText.visible(toast.message) == "요리 3개를 미정으로 옮겼어요.")
+        #expect(CountText.visible(toast.message) == "요리 3개를 미정으로 이동했어요.")
         #expect(store.entries(inWeekOf: .now).map(\.weekday) == [nil, 5, nil, nil])
         #expect(done.isDone)
         MealUndo.undoAll(toast.undo, in: store)
@@ -365,7 +365,7 @@ struct MealPeelTests {
     func undoKeepsLaterChoice() throws {
         let entry = try store.add(name: "카레", weekday: 3)
         let toast = try #require(MealPlanView.unsetWeekday([entry], in: store))
-        #expect(toast.message == "요리를 미정으로 옮겼어요.")
+        #expect(toast.message == "요리를 미정으로 이동했어요.")
         MealPlanView.assign(6, to: entry, in: store)
         MealUndo.undoAll(toast.undo, in: store)
         #expect(entry.weekday == 6)

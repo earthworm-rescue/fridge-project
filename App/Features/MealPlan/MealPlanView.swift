@@ -401,18 +401,18 @@ struct MealPlanView: View {
     /// 요리들의 요일만 빼고 실행취소 토스트를 돌려줘요. 다 만든 요리도 그은 채로 같이 가요
     /// (사용자 결정 2026-12-27 "미정으로").
     static func unsetWeekday(_ dishes: [MealPlanEntry], in store: MealPlanStore) -> MealToast? {
-        var changes: [MealUndo] = []
-        for entry in dishes {
-            guard let weekday = entry.weekday,
-                  (try? store.update(entry, name: entry.name, weekday: nil)) != nil else { continue }
-            changes.append(.unassigned(entry.id, weekday: weekday))
-        }
-        return changes.isEmpty ? nil : MealToast(unassigning: changes)
+        move(dishes, to: nil, in: store)
     }
 
-    /// 미정으로 옮긴 토스트 문구 — 시안이 없어요.
-    static func unassignedMessage(count: Int) -> String {
-        (count == 1 ? "요리를" : "요리 \(CountText.count(count, "개를"))") + " 미정으로 옮겼어요."
+    /// 요리들을 그 요일로(nil = 요일 미정) 옮기고 실행취소 토스트를 돌려줘요. 적은 순서 · 완료 · 그은 선은 그대로예요.
+    /// 이미 그 요일인 요리는 건드리지 않아요 — 옮긴 게 없으면 토스트도 없어요.
+    static func move(_ dishes: [MealPlanEntry], to weekday: Int?, in store: MealPlanStore) -> MealToast? {
+        var changes: [MealUndo] = []
+        for entry in dishes where entry.weekday != weekday {
+            let from = entry.weekday
+            if assign(weekday, to: entry, in: store) { changes.append(.moved(entry.id, from: from, to: weekday)) }
+        }
+        return changes.isEmpty ? nil : MealToast(changingDay: changes, to: weekday)
     }
 
     #if DEBUG
@@ -457,13 +457,12 @@ struct MealPlanView: View {
         guard let entry = entries.first(where: { $0.id == id }) else { return }
         switch action {
         case .assign(let weekday):
-            var moved = false
+            // 다른 옮기기와 같은 토스트 · 실행취소 (사용자 결정 2026-12-28). VoiceOver도 이 토스트를 읽어요.
+            var moved: MealToast?
             withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) {
-                moved = Self.assign(weekday, to: entry, in: store)
+                moved = Self.move([entry], to: weekday, in: store)
             }
-            guard moved else { return }
-            let place = weekday.map { Layout.weekdayNames[$0 - 1] + "로" } ?? "요일 미정으로"
-            AccessibilityNotification.Announcement("\(entry.name), \(place) 옮겼어요").post()
+            if let moved { show(moved) }
         case .toggle(let toggle):
             perform(toggle, on: id)
         case .delete:
@@ -555,8 +554,7 @@ struct MealPlanView: View {
 
     /// 요일 미정 요리들에 요일을 정하고 실행취소 토스트를 돌려줘요. 적은 순서 · 완료 · 그은 선은 그대로예요.
     static func setWeekday(_ weekday: Int, to dishes: [MealPlanEntry], in store: MealPlanStore) -> MealToast? {
-        let moved = dishes.filter { $0.weekday == nil && assign(weekday, to: $0, in: store) }.map(\.id)
-        return moved.isEmpty ? nil : MealToast(assigning: moved, weekday: weekday)
+        move(dishes.filter { $0.weekday == nil }, to: weekday, in: store)
     }
 
     #if DEBUG
@@ -1818,10 +1816,9 @@ enum MealUndo: Equatable {
     case restored(UUID, doneAt: Date?, strokeSeed: Int?)
     /// 카드 고르기에서 옮겨 넣은 줄 — 실행취소하면 빼요 (다른 줄의 `order`는 안 바꿨으니 전과 똑같아요, 사용자 결정 2026-12-13 A안).
     case inserted(UUID)
-    /// 종이를 떼어 요일 미정으로 옮긴 요리 — 실행취소하면 원래 요일로 (그 사이 다른 요일을 골랐으면 그대로 둬요).
-    case unassigned(UUID, weekday: Int)
-    /// 빈 요일의 `+`로 그 요일에 옮긴 요리 — 실행취소하면 다시 요일 미정으로 (그 사이 다른 요일로 옮겼으면 그대로 둬요).
-    case assigned(UUID, weekday: Int)
+    /// 요일을 옮긴 요리 (메뉴 · 떼어 내기 · 빈 요일의 `+`, nil = 요일 미정) — 실행취소하면 원래 요일로
+    /// (그 사이 또 다른 요일로 옮겼으면 그대로 둬요).
+    case moved(UUID, from: Int?, to: Int?)
 
     /// 토스트 하나의 실행취소: 바꾼 것을 모두 한 번에, 거꾸로 되돌려요 (지우개 한 번 끌기로 지운 여러 줄도 같은 자리 · 같은 값으로).
     @MainActor
@@ -1838,13 +1835,9 @@ enum MealUndo: Equatable {
                 }
             case .inserted(let id):
                 if let entry = store.entry(id: id) { _ = try? store.delete(entry) }
-            case .unassigned(let id, let weekday):
-                if let entry = store.entry(id: id), entry.weekday == nil {
-                    try? store.update(entry, name: entry.name, weekday: weekday)
-                }
-            case .assigned(let id, let weekday):
-                if let entry = store.entry(id: id), entry.weekday == weekday {
-                    try? store.update(entry, name: entry.name, weekday: nil)
+            case .moved(let id, let from, let to):
+                if let entry = store.entry(id: id), entry.weekday == to {
+                    try? store.update(entry, name: entry.name, weekday: from)
                 }
             }
         }
@@ -1899,15 +1892,10 @@ struct MealToast: Equatable {
                   icon: deleted.isEmpty && !restored.isEmpty ? .change : .trash, undo: deleted + restored)
     }
 
-    /// 종이를 떼어 미정으로 옮긴 토스트: 버튼과 같은 쪽지 그림 + 실행취소 (한 번에 되돌려요).
-    init(unassigning changes: [MealUndo]) {
-        self.init(message: MealPlanView.unassignedMessage(count: changes.count), icon: .memo, undo: changes)
-    }
-
-    /// 빈 요일의 `+`로 옮긴 토스트: 그 요일 그림 (메뉴 · 태그와 같은 그림) + 실행취소 (한 번에 되돌려요).
-    init(assigning ids: [UUID], weekday: Int) {
-        self.init(message: MealMoveText.moved(count: ids.count, weekday: weekday), icon: DSIcon.weekday(weekday),
-                  undo: ids.map { .assigned($0, weekday: weekday) })
+    /// 요일을 옮긴 토스트: 그 요일 그림 (메뉴 · 태그와 같은 그림), 미정이면 쪽지 그림 + 실행취소 (한 번에 되돌려요).
+    init(changingDay changes: [MealUndo], to weekday: Int?) {
+        self.init(message: MealMoveText.moved(count: changes.count, weekday: weekday),
+                  icon: weekday.map(DSIcon.weekday) ?? .memo, undo: changes)
     }
 
     /// 카드 고르기 도착 토스트 (사용자 결정 2026-12-13 A안): 삭제 · 완료 토스트와 같은 틀 · 체크 동그라미(`Icon/illust/check_circle`, 재료 추가

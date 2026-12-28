@@ -193,19 +193,42 @@ struct MealPlannerTests {
         #expect(week()[3].entries.map(\.name) == ["카레", "잡채"] && unset().map(\.name) == ["김밥"])
         #expect(udon.weekday == 6) // 이미 요일이 있으면 건드리지 않아요
         #expect(jap.isDone && jap.strokeSeed == seed && store.entries(inWeekOf: now).map(\.order) == orders)
-        #expect(CountText.visible(toast.message) == "요리 2개를 목요일로 옮겼어요." && toast.icon == .weekdayThu)
+        #expect(CountText.visible(toast.message) == "요리 2개를 목요일로 이동했어요." && toast.icon == .weekdayThu)
         try store.update(jap, name: jap.name, weekday: 2) // 그 사이 다른 요일로 옮긴 요리는 그대로 둬요
         MealUndo.undoAll(toast.undo, in: store)
         #expect(unset().map(\.name) == ["카레", "김밥"] && jap.weekday == 2)
         #expect(MealPlanView.setWeekday(4, to: [udon], in: store) == nil)
     }
 
+    @Test("메뉴로 요일 옮기기: 그 요일 그림 토스트 · 실행취소하면 요일 · 순서 · 그은 선이 그대로 · 같은 요일이면 토스트 없음")
+    func moveBetweenDays() throws {
+        for (index, name) in ["카레", "김밥", "잡채"].enumerated() {
+            _ = try store.add(name: name, weekday: index == 2 ? nil : 1, at: now.addingTimeInterval(Double(index)))
+        }
+        let all = store.entries(inWeekOf: now), curry = all[0], jap = all[2]
+        try store.setDone(curry, true, at: now)
+        func snapshot() -> [String] {
+            store.entries(inWeekOf: now).map { "\($0.name) \($0.weekday ?? 0) \($0.order) \($0.isDone) \($0.strokeSeed ?? -1) \($0.doneAt?.timeIntervalSince1970 ?? 0)" }
+        }
+        let before = snapshot()
+        for (dish, day, icon, message) in [(curry, 3, DSIcon.weekdayWed, "요리를 수요일로 이동했어요."),
+                                           (curry, nil, .memo, "요리를 미정으로 이동했어요."),
+                                           (jap, 7, .weekdaySun, "요리를 일요일로 이동했어요.")] as [(MealPlanEntry, Int?, DSIcon, String)] {
+            let toast = try #require(MealPlanView.move([dish], to: day, in: store))
+            #expect(dish.weekday == day && toast.message == message && toast.icon == icon)
+            #expect(snapshot() != before)
+            MealUndo.undoAll(toast.undo, in: store)
+            #expect(snapshot() == before)
+        }
+        #expect(MealPlanView.move([curry], to: 1, in: store) == nil && MealPlanView.move([jap], to: nil, in: store) == nil)
+    }
+
     @Test("옮기기 글자: 제목은 요일, 버튼은 고른 개수 (없으면 개수 없이)")
     func moveText() {
         #expect(MealMoveText.title(2) == "화요일로 옮기기")
         #expect([0, 1, 12].map(MealMoveText.button) == ["옮기기", "1개 옮기기", "12개 옮기기"])
-        #expect(MealMoveText.moved(count: 1, weekday: 2) == "요리를 화요일로 옮겼어요.")
-        #expect(CountText.visible(MealMoveText.moved(count: 3, weekday: 7)) == "요리 3개를 일요일로 옮겼어요.")
+        #expect(MealMoveText.moved(count: 1, weekday: 2) == "요리를 화요일로 이동했어요.")
+        #expect(CountText.visible(MealMoveText.moved(count: 3, weekday: 7)) == "요리 3개를 일요일로 이동했어요.")
     }
 
     @Test("새 줄은 글자나 고른 요일이 있을 때만 남겨요")

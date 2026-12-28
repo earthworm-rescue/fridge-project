@@ -127,7 +127,7 @@ struct MealPlannerFlowTests {
         #expect(rows() == before)
         try await activate("2개 옮기기")
         #expect(dishes(on: 2) == [names[0], names[2]] && dishes(on: nil) == [names[1]] && done.isDone)
-        #expect(!isShown("화요일로 옮기기") && isShown("요리 2개를 화요일로 옮겼어요."))
+        #expect(!isShown("화요일로 옮기기") && isShown("요리 2개를 화요일로 이동했어요."))
         #expect(!isShown("화요일로 요리 옮기기")) // 이제 빈 요일이 아니에요
         #expect(memory.screen == .planner)
         try await activate("실행취소")
@@ -162,7 +162,7 @@ struct MealPlannerFlowTests {
         try await activate("화요일로 요리 옮기기")
         try await activate("김밥")
         try await activate("1개 옮기기")
-        #expect(dish.weekday == 2 && isShown("요리를 화요일로 옮겼어요."))
+        #expect(dish.weekday == 2 && isShown("요리를 화요일로 이동했어요."))
         #expect(!elements(window).contains { ($0.accessibilityLabel ?? "").hasSuffix("로 요리 옮기기") })
     }
 
@@ -495,17 +495,23 @@ struct MealPlannerFlowTests {
         #expect(menu.items.map(\.title) == MealDayText.weekdays + ["완료", "요일 미정으로", "삭제"])
         #expect(menu.items.filter(\.startsSection).map(\.title) == ["완료"])
         #expect(menu.items.filter { $0.state == .selected }.map(\.title) == ["월요일"])
-        try await press("수요일")
-        #expect(dish.weekday == 3 && !menus.isActive && menus.menu == nil && menus.liftedID == nil)
+        let updatedAt = dish.updatedAt
+        try await press("월요일") // 체크된 지금 요일
+        #expect(dish.weekday == 1 && dish.updatedAt == updatedAt && !menus.isActive && menus.menu == nil)
+        #expect(!isShown("실행취소"))
 
         #expect(try await longPress("카레"))
-        let updatedAt = dish.updatedAt
-        try await press("수요일") // 체크된 지금 요일
-        #expect(dish.weekday == 3 && dish.updatedAt == updatedAt && !menus.isActive && menus.menu == nil)
-        #expect(!isShown("실행취소"))
+        try await press("수요일")
+        #expect(dish.weekday == 3 && !menus.isActive && menus.menu == nil && menus.liftedID == nil)
+        #expect(isShown("요리를 수요일로 이동했어요."))
+        try await press("실행취소")
+        #expect(dish.weekday == 1 && !isShown("실행취소"))
+
         #expect(try await longPress("카레"))
         try await press("요일 미정으로")
-        #expect(dish.weekday == nil)
+        #expect(dish.weekday == nil && isShown("요리를 미정으로 이동했어요."))
+        try await press("실행취소")
+        #expect(dish.weekday == 1)
 
         try MealPlanView.assign(5, to: #require(store.entry(id: dish.id)), in: store)
         try await settle()

@@ -29,8 +29,9 @@ enum MealMoveText {
 
     static func title(_ weekday: Int) -> String { place(weekday) + " 옮기기" }
     static func button(count: Int) -> String { count == 0 ? "옮기기" : "\(count)개 옮기기" }
-    static func moved(count: Int, weekday: Int) -> String {
-        (count == 1 ? "요리를" : "요리 \(CountText.count(count, "개를"))") + " \(place(weekday)) 옮겼어요."
+    /// 옮긴 토스트 (메뉴 · 떼어 내기 · 빈 요일 시트가 같이 써요). nil = 요일 미정.
+    static func moved(count: Int, weekday: Int?) -> String {
+        (count == 1 ? "요리를" : "요리 \(CountText.count(count, "개를"))") + " \(weekday.map(place) ?? "미정으로") 이동했어요."
     }
     static func addLabel(_ weekday: Int) -> String { place(weekday) + " 요리 옮기기" }
     static let addHint = "요일 미정 요리를 골라요"
