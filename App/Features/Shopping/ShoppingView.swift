@@ -1349,7 +1349,7 @@ struct ShoppingView: View {
             for id in ids {
                 guard let item = items.first(where: { $0.id == id }), let gone = try? store.delete(item) else { continue }
                 if editing == .item(id) { editing = nil }
-                rowFrames.frames[id] = nil
+                // 줄 자리(`rowFrames`)는 여기서 지우지 않아요 — 바로 실행취소하면 같은 줄이 자리를 다시 재지 않아 연필 · 수정테이프가 안 먹어요 (`RowFrameBox.remove`).
                 removed.append(.deleted(gone))
             }
         }
