@@ -26,6 +26,10 @@ final class MealPlanMemory {
     #if DEBUG
     /// 테스트용: 지우개를 이 화면 자리로 끌어요 (`nil` = 손을 뗌).
     var dragEraser: ((CGPoint?) -> Void)?
+    /// 테스트용: 종이의 빈 곳을 눌러요 (nil = 요일 미정).
+    var tapPaper: ((Int?) -> Void)?
+    /// 테스트용: 앱이 뒤로 갈 때처럼 쓰던 줄을 그 자리에서 저장해요.
+    var saveDraft: (() -> Void)?
     #endif
 
     /// 이 주의 장을 열어요. 기억한 주와 다르면 스크롤 · 펼침은 처음으로.

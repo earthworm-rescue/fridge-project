@@ -420,7 +420,8 @@ private struct MealSwitchRevealShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        guard progress < 1 else { return Path(rect) }
+        // 다 바뀐 화면은 아래쪽을 자르지 않아요 — 포스트잇에 쓰는 동안 종이가 키보드 뒤로 이어져요.
+        guard progress < 1 else { return MealOpenBottomShape().path(in: rect) }
         let left = CGFloat(MealSwitchMotion.paperOpacity(progress: progress))
         let grown = MealSwitchMotion.rect(progress: progress, in: rect.size).offsetBy(dx: rect.minX, dy: rect.minY)
         return MealFoldedPaperShape(fold: screen == .planner ? MealFoldedPaper.foldSize * left : 0,

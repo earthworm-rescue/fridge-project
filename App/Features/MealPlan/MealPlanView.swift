@@ -40,6 +40,12 @@ struct MealPlanView: View {
     /// 입력 칸에 넣을 글자 · 커서 (줄을 옮길 때마다 새 `token`). ⌫로 윗줄과 합치면 커서는 이은 자리.
     @State private var editorReset = MealEditorReset()
 
+    /// 포스트잇 뷰의 종이에 바로 쓰는 중이면 그 종이 (`MealPaperWriting.swift`). 리스트 뷰에서 쓰거나 안 쓰면 nil.
+    /// 쓰는 줄(`editing` · `draft`)은 리스트 뷰와 같이 써요.
+    @State private var paper: MealPaperSession?
+    /// 요일 미정 종이를 이번에 접거나 편 상태 (안 건드렸으면 nil).
+    @State private var toggledUnset: Bool?
+
     @State private var showsTooltip = false
     @AppStorage(MealPlanTooltipRecord.key) private var tooltipShown = false
     /// 이 주의 가져오기 카드가 끝났는지 (× · 가져오기 · 요리 저장, `MealImportCardRecord`). 끝나기 전엔 탭을 열 때마다
@@ -228,12 +234,18 @@ struct MealPlanView: View {
         }
         #if DEBUG
         .onChange(of: entries.map(\.id), initial: true) {
+            memory.tapPaper = tapPaper
+            memory.saveDraft = saveDraftInPlace
             memory.dragEraser = { point in if let point { eraserMoved(point) } else { eraserEnded() } }
         }
         #endif
         .onChange(of: screen) { _, new in memory.screen = new }
         // 다른 탭으로 가면 메뉴도 같이 닫혀요.
-        .onDisappear { menus?.dismiss(animated: false) }
+        .onDisappear {
+            menus?.dismiss(animated: false)
+            // 종이에 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요.
+            finishPaper()
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
         // 토스트 시간 (DS `Toast.displayDuration`: 실행취소 6초 · 글자만 3초 · VoiceOver 실행취소 10초).
         .task(id: toast?.id) {
@@ -291,15 +303,19 @@ struct MealPlanView: View {
                 page(.planner) {
                     MealPlannerView(days: MealPlannerDay.week(of: now, entries: entries),
                                     unset: MealPlannerDay.unset(entries: entries),
-                                    onTapDish: { _ in tapPlannerDish() },
+                                    onTapDish: { _ in editing == nil ? tapPlannerDish() : endEditing() },
                                     onPressDish: { openMenu($0, from: .planner) },
                                     canPress: { canOpenMenu }, liftedID: menus?.liftedID, focus: $focus,
-                                    onAddToDay: openMoveSheet,
+                                    onAddToDay: { editing == nil ? openMoveSheet($0) : endEditing() },
                                     onToggleDone: { perform(MealDoneToggle(isDone: $0.isDone), on: $0.id) },
                                     onDelete: delete,
                                     peel: peel,
-                                    canPeel: !toolHeld && menus?.isActive != true,
+                                    canPeel: !toolHeld && menus?.isActive != true && editing == nil,
                                     onPeel: peeled,
+                                    editor: paperEditor,
+                                    onTapPaper: tapPaper,
+                                    onWrite: { if canOpenMenu { startWriting(on: $0) } },
+                                    toggledUnset: $toggledUnset,
                                     frames: plannerFrames, eraseBoard: eraseBoard, memory: memory)
                 }
             }
@@ -313,6 +329,8 @@ struct MealPlanView: View {
                     .allowsHitTesting(incoming == nil)
             }
         }
+        // 종이에 쓰는 동안엔 탭 바도 숨겨요 (리스트 뷰는 지금처럼 키보드 뒤에 가려져요).
+        .background { Color.clear.preference(key: AppTabBarHiddenKey.self, value: paper != nil) }
         // 토스트는 여기서 그리지 않고 앱 틀(`RootView`)의 탭 바 위 층에 올려요 (사용자 실기기 2026-12-11 "토스트가 탭 바 아래에 뜸").
         .hostedToast(hostedToast)
         // 떼는 종이 · 어두운 바탕도 앱 틀의 맨 위 층에 (탭 바까지 어두워져요).
@@ -363,6 +381,7 @@ struct MealPlanView: View {
 
     /// 켜진 버튼을 실행하고 실행취소 토스트를 띄워요. VoiceOver 동작도 이 길이에요.
     private func peeled(_ choice: MealPeelChoice, weekday: Int) {
+        finishPaper()
         let dishes = entries.filter { $0.weekday == weekday && MealPlanStore.counts($0) }
         switch choice {
         case .delete:
@@ -560,11 +579,134 @@ struct MealPlanView: View {
         (try? store.update(entry, name: entry.name, weekday: weekday)) != nil
     }
 
-    /// 직접 쓰기는 리스트에서 해요 — 플래너에서 열었어도 리스트로 가요. 요리를 담기만 하면 보던 화면에 그대로 있어요.
-    private func returnToList() {
-        screen = .list
-        incoming = nil
-        switchProgress = 1
+    // MARK: 포스트잇에 바로 적기 (결정 2026-12-28, Figma 1929:51529 · 1929:52967 · 1929:54386)
+
+    private var paperEditor: MealPaperEditor? {
+        guard let paper, let editing else { return nil }
+        let entryID: UUID? = if case .entry(let id) = editing { id } else { nil }
+        return MealPaperEditor(weekday: paper.weekday, entryID: entryID, text: $draft, reset: editorReset,
+                               onReturn: { submitOnPaper(selection: $0) },
+                               onBackspaceAtStart: backspaceOnPaper,
+                               onFocusChange: focusChanged, onClose: endEditing)
+    }
+
+    /// 종이의 빈 곳을 눌렀어요: 쓰는 중이면 리스트 뷰처럼 닫기만 하고, 아니면 그 종이에 새 줄을 써요.
+    private func tapPaper(_ weekday: Int?) {
+        if editing != nil {
+            endEditing()
+        } else if canOpenMenu { // 꾹 눌러 메뉴를 연 손가락을 떼는 것은 누르기가 아니에요.
+            startWriting(on: weekday)
+        }
+    }
+
+    private func startWriting(on weekday: Int?) {
+        showsTooltip = false
+        // `entries`(Query)는 다음 그리기에서야 늘어나서 저장소에서 바로 봐요 (담은 요리를 막 옮긴 뒤 `직접 쓰기`).
+        guard !MealPlanStore.isFull(store.entries(weekKey: weekKey)) else {
+            show(MealToast(message: Self.pageFullMessage, icon: nil))
+            return
+        }
+        animatePaper {
+            paper = MealPaperSession(weekday: weekday)
+            edit(.new, name: "", weekday: weekday)
+        }
+    }
+
+    /// 종이에 쓰던 중이면 저장하고 닫아요 (탭 · 주가 바뀜, VoiceOver로 다른 요리를 지우거나 완료함).
+    private func finishPaper() {
+        if paper != nil { endEditing() }
+    }
+
+    /// 종이가 펼쳐지고 길어지는 움직임. 동작 줄이기면 바로.
+    private func animatePaper<Result>(_ change: () -> Result) -> Result {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2), change)
+    }
+
+    /// 쓰는 종이의 줄들 (적은 순서).
+    private var paperEntries: [MealPlanEntry] {
+        store.entries(weekKey: weekKey).filter { $0.weekday == paper?.weekday }
+    }
+
+    /// 쓰던 글자를 이 종이에 저장하고 그 줄을 돌려줘요. 포스트잇엔 빈 줄이 없어서, 글자가 없으면 줄을 지워요 (nil).
+    /// 고쳐 쓰던 줄이 그 사이 다른 기기에서 지워졌으면 새 줄로 남겨요.
+    @discardableResult
+    private func savePaperDraft(_ name: String? = nil) -> MealPlanEntry? {
+        guard let paper, let editing else { return nil }
+        let name = name ?? draft
+        let current: MealPlanEntry? = if case .entry(let id) = editing { store.entry(id: id) } else { nil }
+        guard !MealPlanStore.normalizedName(name).isEmpty else {
+            if let current { _ = try? store.delete(current) }
+            return nil
+        }
+        guard let saved = try? store.saveDraft(current, name: name, weekday: paper.weekday) else { return nil }
+        self.paper?.wrote(saved.id)
+        // 접혀 있던 요일 미정 종이는 적은 요리가 보이게 펼쳐 둬요.
+        if paper.weekday == nil {
+            toggledUnset = true
+            memory.isUnsetExpanded = true
+        }
+        return saved
+    }
+
+    /// return: 저장하고 같은 종이의 다음 줄로. 빈 줄이면 끝나요 (리스트 뷰는 빈 줄을 하나 더 남겨요 — 포스트잇엔 빈 줄이 없어요).
+    /// 글자 가운데면 리스트 뷰처럼 두 줄로 나눠요 (둘 다 이 종이).
+    private func submitOnPaper(selection: Range<Int>) -> MealEditorReset? {
+        guard let paper, let editing else { return nil }
+        guard !MealPlanStore.normalizedName(draft).isEmpty else {
+            endEditing()
+            return nil
+        }
+        let others = store.entries(weekKey: weekKey).filter { editing != .entry($0.id) }
+        let action = MealLineEditing.returnPressed(current: .init(name: draft, weekday: paper.weekday), selection: selection,
+                                                   dishCount: MealPlanStore.dishCount(others) + 1,
+                                                   lineCount: others.count + 1)
+        return animatePaper {
+            switch action {
+            case .newLineBelow:
+                guard let saved = savePaperDraft() else { return nil }
+                if MealPlanStore.isFull(store.entries(weekKey: weekKey)) {
+                    show(MealToast(message: Self.pageFullMessage, icon: nil))
+                    return edit(.entry(saved.id), name: saved.name, weekday: paper.weekday)
+                }
+                return edit(.new, name: "", weekday: paper.weekday)
+            case .split(let upper, let lower):
+                // 맨 앞에서 누르면 윗줄이 비어요 — 빈 줄은 안 만들어요.
+                guard !upper.isEmpty, let saved = savePaperDraft(upper),
+                      let inserted = try? store.add(name: lower, weekday: paper.weekday, after: saved) else { return nil }
+                self.paper?.wrote(inserted.id)
+                return edit(.entry(inserted.id), name: inserted.name, weekday: paper.weekday, cursor: 0)
+            case .keep:
+                savePaperDraftInPlace()
+                show(MealToast(message: Self.pageFullMessage, icon: nil))
+                return nil
+            }
+        }
+    }
+
+    /// 빈 칸 · 맨 앞 ⌫: 이번에 적은 윗줄로만 올라가요 (`MealPaperSession.previous`). 규칙은 리스트 뷰와 같아요.
+    private func backspaceOnPaper() -> MealEditorReset? {
+        guard let paper, let editing else { return nil }
+        let currentID: UUID? = if case .entry(let id) = editing { id } else { nil }
+        guard let previous = paper.previous(in: paperEntries, current: currentID) else { return nil }
+        // 요일은 종이가 정해서 태그 규칙은 안 써요.
+        let action = MealLineEditing.backspaceAtStart(current: .init(name: draft, weekday: nil),
+                                                      previous: .init(name: previous.name, weekday: nil, isDone: previous.isDone))
+        let merged: (name: String, cursor: Int?)
+        switch action {
+        case .none, .removeTag, .deleteLineAndClose: return nil
+        case .deleteLine: merged = (previous.name, nil)
+        case .mergeIntoPrevious(let name, _, let cursor): merged = (name, cursor)
+        }
+        return animatePaper {
+            if let currentID, let current = store.entry(id: currentID) { _ = try? store.delete(current) }
+            try? store.update(previous, name: merged.name, weekday: paper.weekday)
+            return edit(.entry(previous.id), name: merged.name, weekday: paper.weekday, cursor: merged.cursor)
+        }
+    }
+
+    /// 키보드를 닫지 않고 저장해요 (앱이 뒤로 갈 때). 다음에 또 저장해도 줄이 두 번 생기지 않게 그 줄을 고쳐 쓰는 걸로 바꿔요.
+    private func savePaperDraftInPlace() {
+        editing = savePaperDraft().map { .entry($0.id) } ?? .new
     }
 
     // MARK: 공책
@@ -840,7 +982,7 @@ struct MealPlanView: View {
     @ViewBuilder
     private var dayPicker: some View {
         // Figma `657:24954`: 키보드 위 8. 글자가 없어도 보여요 — 요일을 먼저 고를 수 있어요 (2026-12-11 사용자 결정).
-        if editing != nil {
+        if editing != nil, paper == nil {
             VStack(alignment: .trailing, spacing: Layout.doneButtonGap) {
                 // 키보드 내리기 체크 버튼 (사용자 결정 2026-12-11, Figma `657:24954` `1583:25311`): 쓰던 줄을 저장하고 키보드를 내려요.
                 // DS `IconButton` Tinted: 원 44 · 체크 20 · 아래 테 4, 색은 `Button/Text` Tinted와 같은 토큰 (사용자 결정).
@@ -918,7 +1060,9 @@ struct MealPlanView: View {
     private var hostedToast: HostedToast? {
         guard let toast else { return nil }
         // 쓰는 중(키보드 위)엔 요일 띠 · 체크 버튼 위 8 — 키보드가 탭 바를 가려 탭 바 규칙 대신 이 자리.
-        let minBottom: CGFloat? = editing != nil
+        let minBottom: CGFloat? = paper != nil
+            ? nil
+            : editing != nil
             ? HostedToast.keyboardGap(accessory: Layout.dayPickerInset)
             : showsImportCard && picker == nil
             ? Layout.importCardBottom + importCardHeight + DSSpacing.s2
@@ -927,6 +1071,8 @@ struct MealPlanView: View {
                            actionTitle: toast.undo.isEmpty ? nil : "실행취소",
                            action: toast.undo.isEmpty ? nil : { undo(toast) },
                            minBottom: minBottom,
+                           // 종이에 쓰는 중엔 키보드 위에 띠가 없어서 키보드 위 8 (장보기와 같아요).
+                           keyboardBottom: paper != nil ? HostedToast.keyboardGap() : nil,
                            // 탭 바를 숨기는 건 카드 고르기(선택한 메뉴 보기)뿐 — 닫혀 있으면 탭 바가 보여요. 고르기를 닫으며 띄운
                            // 담았어요 토스트도 처음부터 탭 바 위 자리에 (앱 틀의 숨김 값은 고르기가 다 사라진 뒤에 풀려요, QA 2026-12-13).
                            tabBarShown: picker == nil,
@@ -1188,6 +1334,7 @@ struct MealPlanView: View {
     /// 입력 칸은 같은 자리 · 같은 글자라 그대로예요 (`editorReset`을 바꾸지 않아요).
     private func saveDraftInPlace() {
         guard let editing else { return }
+        guard paper == nil else { return savePaperDraftInPlace() }
         let current: MealPlanEntry?
         switch editing {
         case .new:
@@ -1202,7 +1349,19 @@ struct MealPlanView: View {
     /// 저장하고 키보드를 닫아요 (입력 칸이 사라지며 포커스를 놓아요).
     /// 요리가 하나도 없는 장이면 남은 빈 줄을 지워 처음처럼 빈 장(첫 줄 안내 글)으로 돌려요 (사용자 결정 2026-12-14).
     private func endEditing() {
-        commit()
+        if paper != nil {
+            animatePaper {
+                savePaperDraft()
+                closeEditor()
+            }
+        } else {
+            commit()
+            closeEditor()
+        }
+    }
+
+    private func closeEditor() {
+        paper = nil
         _ = try? store.clearBlankPage(inWeekOf: now)
         editing = nil
         draft = ""
@@ -1347,6 +1506,7 @@ struct MealPlanView: View {
 
     /// 줄 밀기 · 메뉴 · VoiceOver 동작의 `완료` / `되돌리기` — 연필 / 지우개로 한 것과 같은 길이에요 (같은 선 · 토스트 · 실행취소).
     private func perform(_ toggle: MealDoneToggle, on id: UUID) {
+        finishPaper()
         switch toggle {
         case .complete: complete([id])
         case .restore: erase([], restoring: [id])
@@ -1385,6 +1545,7 @@ struct MealPlanView: View {
 
     /// VoiceOver 동작 "삭제" — 지우개와 같은 실행취소 토스트.
     private func delete(_ entry: MealPlanEntry) {
+        finishPaper()
         if editing == .entry(entry.id) { editing = nil }
         guard let removed = try? store.delete(entry) else { return }
         eraseBoard.remove(entry.id)
@@ -1554,14 +1715,13 @@ struct MealPlanView: View {
     }
 
     /// `직접 써서 추가할래요 →`: 담은 요리를 체크와 같은 규칙(마지막 적힌 줄 아래 · 담은 순서 · 요일 없음 · 빈 줄 그대로 · 요리 99개)으로 옮기고,
-    /// 닫고 공책 맨 아래 새 줄에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
+    /// 닫고 새 줄(리스트 뷰는 공책 맨 아래, 포스트잇 뷰는 요일 미정 종이)에 커서 + 키보드 (임시: 키보드도 바로 열어요). 다 못 옮겼거나 꽉 찼으면 새 줄 없이 토스트.
     /// 도착은 체크와 같아요 — 옮긴 줄 강조 · 담았어요 실행취소 토스트 (사용자 결정 2026-12-13 A안). 스크롤은 새 줄이 열리면 새로 쓰는 줄 쪽, 99개가 차서 안 열리면 체크처럼 첫 새 줄로 (`typeInsteadScrollsToArrival`).
     private func typeInsteadOfPicker(_ dishes: [DishCatalog.Dish]) {
         var result = MealPlanStore.MoveResult(inserted: 0, skipped: [])
         if !dishes.isEmpty {
             result = (try? store.moveDishes(dishes)) ?? MealPlanStore.MoveResult(inserted: 0, skipped: dishes)
         }
-        returnToList()
         closePicker()
         // `entries`(Query)는 다음 그리기에서야 늘어나서, 꽉 찼는지는 저장소에서 바로 봐요.
         let full = MealPlanStore.isFull(store.entries(inWeekOf: .now))
@@ -1570,7 +1730,9 @@ struct MealPlanView: View {
         if case .toast(let message) = outcome { extra = message }
         arrive(result, extra: extra, scrolls: Self.typeInsteadScrollsToArrival(outcome))
         // 옮긴 요리가 있으면 빈 공책이 아니라서 첫 입력 툴팁은 띄우지 않아요.
-        if outcome == .newRow { startNew(allowsTooltip: dishes.isEmpty) }
+        guard outcome == .newRow else { return }
+        // 보던 화면에 그대로 있어요 — 포스트잇 뷰면 요일 미정 종이에 써요 (결정 2026-12-28).
+        if screen == .planner { startWriting(on: nil) } else { startNew(allowsTooltip: dishes.isEmpty) }
     }
 
     private func importLastWeek() {

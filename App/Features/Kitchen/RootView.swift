@@ -133,6 +133,8 @@ struct RootView: View {
             applyLaunchOptions()
         }
         .onChange(of: tab) { old, new in
+            // 탭 바를 숨긴 화면이 사라졌으면 다시 보여요.
+            tabBarHidden = false
             if new == .kitchen, old != .kitchen { enterKitchen(.returnFromOtherTab) }
             if old == .kitchen, new != .kitchen { guide.leave() }
         }
