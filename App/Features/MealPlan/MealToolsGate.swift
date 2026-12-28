@@ -9,8 +9,6 @@ struct MealToolsGate: Equatable {
     private(set) var isKeyboardUp = false
     /// 다 썼는데 키보드가 아직 내려가는 중이면 그 차례. 차례가 바뀌면 기다림도 새로 시작해요.
     private(set) var wait: Wait?
-    /// 다른 종이로 옮겨 가는 중 (VoiceOver "수요일에 요리 적기") — 사이에 도구가 번쩍 보이지 않게.
-    private(set) var isMoving = false
 
     struct Wait: Equatable {
         let id: Int
@@ -23,10 +21,10 @@ struct MealToolsGate: Equatable {
     static let timeout: Duration = .seconds(1)
     static let fade = Animation.easeOut(duration: 0.2)
 
-    func showsTools(isWriting: Bool) -> Bool { !isWriting && !isMoving && wait == nil }
+    func showsTools(isWriting: Bool) -> Bool { !isWriting && wait == nil }
 
     /// 탭 바를 숨길지. `isWritingOnPaper`: 지금 포스트잇에 쓰는 중.
-    func hidesTabBar(isWritingOnPaper: Bool) -> Bool { isWritingOnPaper || isMoving || wait?.onPaper == true }
+    func hidesTabBar(isWritingOnPaper: Bool) -> Bool { isWritingOnPaper || wait?.onPaper == true }
 
     mutating func keyboardShows() { isKeyboardUp = true }
 
@@ -35,10 +33,7 @@ struct MealToolsGate: Equatable {
         wait = nil
     }
 
-    mutating func startedWriting() {
-        wait = nil
-        isMoving = false
-    }
+    mutating func startedWriting() { wait = nil }
 
     mutating func stoppedWriting(onPaper: Bool) {
         guard isKeyboardUp else { return }
@@ -47,6 +42,4 @@ struct MealToolsGate: Equatable {
     }
 
     mutating func timedOut() { keyboardHid() }
-
-    mutating func movesPaper(_ moving: Bool) { isMoving = moving }
 }
