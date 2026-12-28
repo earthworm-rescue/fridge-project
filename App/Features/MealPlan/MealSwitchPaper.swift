@@ -56,21 +56,6 @@ struct MealSwitchPaper: View {
             action()
         } label: {
             art
-                .keyframeAnimator(initialValue: 0.0, trigger: bounce) { content, up in
-                    let pose = MealSwitchHint.pose(up: up)
-                    content
-                        .rotationEffect(.degrees(pose.degrees), anchor: .bottomLeading)
-                        .offset(y: pose.y)
-                } keyframes: { _ in
-                    // 되풀이 문(`for`)은 여기서 타입을 못 정해서 펼쳐 써요.
-                    if bounce.isHint {
-                        MealSwitchBounceOnce()
-                        MealSwitchBounceOnce()
-                        MealSwitchBounceOnce()
-                    } else {
-                        MealSwitchBounceOnce()
-                    }
-                }
                 .frame(width: Self.hitSize.width, height: Self.hitSize.height, alignment: .topLeading)
                 .contentShape(MealSwitchHitShape(pageWidth: pageWidth))
         }
@@ -106,9 +91,11 @@ struct MealSwitchPaper: View {
                 .frame(width: Self.paperSide, height: Self.paperSide)
                 .rotationEffect(.degrees(Self.backAngle), anchor: .topLeading)
                 .offset(x: Self.backOrigin.x, y: Self.backOrigin.y)
+                .modifier(MealSwitchBounceEffect(bounce: bounce, delay: MealSwitchHint.backDelay))
             MealSwitchFrontPaper(screen: view.other)
                 .frame(width: Self.paperSide, height: Self.paperSide)
                 .offset(y: Self.frontY)
+                .modifier(MealSwitchBounceEffect(bounce: bounce, delay: 0))
         }
         .frame(width: Self.artSize.width, height: Self.artSize.height, alignment: .topLeading)
         .offset(x: Self.artX)
@@ -272,6 +259,9 @@ enum MealSwitchHint {
     static let rise = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.39, y: 0.575), endControlPoint: UnitPoint(x: 0.565, y: 1))
     static let fall = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.47, y: 0), endControlPoint: UnitPoint(x: 0.745, y: 0.715))
 
+    /// 뒤 종이는 앞 종이보다 이만큼 늦게 따라와요 — 두 장이 따로 들썩여요 (사용자 결정 2026-12-28).
+    static let backDelay = 0.1
+
     /// 화면에 들어온 뒤 들썩이기까지.
     static let delay = 0.6
 }
@@ -282,6 +272,35 @@ struct MealSwitchBounce: Equatable {
     private(set) var isHint = false
 
     func next(isHint: Bool) -> MealSwitchBounce { MealSwitchBounce(id: id + 1, isHint: isHint) }
+}
+
+/// 종이 한 장의 들썩임. 두 장 모두 그림 틀(162×152)의 왼쪽 아래를 축으로 돌아요.
+private struct MealSwitchBounceEffect: ViewModifier {
+    let bounce: MealSwitchBounce
+    let delay: Double
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: MealSwitchPaper.artSize.width, height: MealSwitchPaper.artSize.height, alignment: .topLeading)
+            // 두 클로저는 `@Sendable` — SwiftUI가 메인 밖에서 불러도 멈추지 않아요 (토스트 층 크래시와 같은 까닭).
+            .keyframeAnimator(initialValue: 0.0, trigger: bounce) { @Sendable content, up in
+                let pose = MealSwitchHint.pose(up: up)
+                content
+                    .rotationEffect(.degrees(pose.degrees), anchor: .bottomLeading)
+                    .offset(y: pose.y)
+            } keyframes: { @Sendable [bounce, delay] now in
+                // 늦게 시작하는 동안엔 지금 모습 그대로 기다려요.
+                LinearKeyframe(now, duration: delay)
+                // 되풀이 문(`for`)은 여기서 타입을 못 정해서 펼쳐 써요.
+                if bounce.isHint {
+                    MealSwitchBounceOnce()
+                    MealSwitchBounceOnce()
+                    MealSwitchBounceOnce()
+                } else {
+                    MealSwitchBounceOnce()
+                }
+            }
+    }
 }
 
 /// 한 번 올라갔다 내려오기. 끝나면 정확히 제자리.
