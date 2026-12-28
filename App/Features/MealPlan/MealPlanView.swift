@@ -63,6 +63,8 @@ struct MealPlanView: View {
     @State private var rowFrames = RowFrameBox()
     /// 공책이 보이는 자리 (`.global`) — 위 바 뒤로 스크롤된 줄은 판정에서 빼요.
     @State private var notebookViewport: CGRect = .zero
+    /// 쓰는 동안 요일 고르기 띠의 위 끝 (`.global`).
+    @State private var dayPickerTop: CGFloat?
     /// 지우개 문지르기 · 왼쪽 → 오른쪽 한 번 긋기 — 한 번 끌기에 여러 줄, 줄마다 따로 판정 (사용자 결정 2026-12-12 연속 지우기).
     @State private var eraserTracker = MealStrokeJudge.EraserTracker()
     /// 지우개 자국 (문지른 자리가 지워져 보여요, 사용자 결정 2026-12-12). 줄마다 따로 관찰해 문지르는 줄만 다시 그려요.
@@ -606,9 +608,15 @@ struct MealPlanView: View {
 
     static let pressHint = "꾹 누르면 요일을 바꿀 수 있어요."
 
+    /// 줄이 보이는 곳. 쓰는 동안 `viewport`는 체크 버튼 위까지라(`Layout.dayPickerInset`), 그 옆에 보이는 줄도 눌리게 요일 띠 위 끝까지 늘려요.
+    static func shownArea(_ viewport: CGRect, dayPickerTop: CGFloat?) -> CGRect {
+        guard let dayPickerTop, dayPickerTop > viewport.minY else { return viewport }
+        return CGRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: dayPickerTop - viewport.minY)
+    }
+
     /// 리스트에서 누른 자리의 줄 (빈 줄 빼고).
     private func listDish(at point: CGPoint) -> MealPlanEntry? {
-        guard notebookViewport.contains(point) else { return nil }
+        guard Self.shownArea(notebookViewport, dayPickerTop: editing == nil ? nil : dayPickerTop).contains(point) else { return nil }
         var rows: [UUID: CGRect] = [:]
         for entry in entries where MealPlanStore.counts(entry) {
             guard let name = rowFrames.frames[entry.id] else { continue }
@@ -1167,6 +1175,7 @@ struct MealPlanView: View {
                     .frame(width: DSSize.s11, height: DSSize.s11)
                     .padding(.trailing, Layout.doneButtonGap - DSSpacing.s2)
                 DayPicker(selection: $draftWeekday)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dayPickerTop = $0 }
             }
             .padding(.horizontal, DSSpacing.s2)
             .padding(.bottom, DSSpacing.s2)

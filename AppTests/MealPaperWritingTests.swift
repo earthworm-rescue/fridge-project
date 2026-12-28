@@ -291,6 +291,63 @@ struct MealPaperWritingTests {
         #expect(rows() == ["\(Self.twoLines) 1", "김밥 1"])
     }
 
+    @Test("쓰는 중에 화면 아래쪽 줄 꾹 누르기: 리스트 뷰는 요일 띠, 포스트잇 뷰는 키보드 바로 위까지 되고 그 뒤에 가린 줄은 안 돼요 — 고쳐 쓰는 중 · 빈 새 줄",
+          arguments: [MealPlanScreen.list, .planner], [true, false])
+    func longPressDownToTheEdge(screen: MealPlanScreen, startsNew: Bool) async throws {
+        defer { close() }
+        memory.screen = screen
+        memory.listOffset = 0
+        let keyboard = KeyboardLog()
+        for index in 0..<20 { _ = try store.add(name: "요리\(index)", weekday: screen == .list ? nil : 1) }
+        try await open()
+        if !startsNew { try await press("요리1") } else if screen == .list { try await press("새 요리 적기") } else { try await tap(1) }
+        try await settle()
+        // 가리는 것의 위 끝: 요일 띠(`월` 버튼) 또는 키보드. 빈 새 줄은 맨 아래라 그 줄 바로 위 요리까지예요.
+        let edge: CGFloat
+        if startsNew {
+            let field = try #require(field)
+            edge = field.convert(field.bounds, to: window).minY
+        } else if screen == .list {
+            let bar = try #require(elements(window).first { ($0.accessibilityLabel ?? "").hasPrefix("월요일") && $0.accessibilityTraits.contains(.button) })
+            edge = window.convert(bar.accessibilityFrame, from: window.screen.coordinateSpace).minY
+        } else {
+            edge = try #require(keyboard.top)
+        }
+        let catcher = try catcher()
+        // 줄 간격 44마다 이름이 있어서, 가려진 곳까지 한 줄 높이를 훑으면 꼭 이름을 지나요.
+        func hits(_ range: StrideTo<CGFloat>) -> [CGFloat] { range.filter { catcher.canPress(CGPoint(x: 80, y: $0)) } }
+        let visible = hits(stride(from: edge - 43, to: edge - 1, by: 2)), hidden = startsNew ? [] : hits(stride(from: edge + 8, to: edge + 52, by: 2))
+        #expect(visible.count > 15, "\(visible)")
+        #expect(hidden.isEmpty, "\(hidden)")
+        let y = try #require(visible.last)
+        let count = rows().count
+        catcher.onPress(CGPoint(x: 80, y: y))
+        #expect(menus.isActive)
+        try await wait { field == nil }
+        #expect(field == nil && rows().count == count) // 빈 새 줄은 안 남아요
+        menus.dismiss()
+        try await settle()
+    }
+
+    @Test("쓰다가 연 메뉴가 닫힌 뒤에도 귀퉁이 종이 버튼의 VoiceOver 자리는 종이만큼이에요 (화면 전체가 아니에요)", arguments: [MealPlanScreen.list, .planner])
+    func switchPaperFrameAfterMenu(screen: MealPlanScreen) async throws {
+        defer { close() }
+        memory.screen = screen
+        for name in ["카레", "김밥"] { _ = try store.add(name: name, weekday: 1) }
+        try await open()
+        let label = MealSwitchPaper.accessibilityLabel(from: screen)
+        let before = try pressFrame(label)
+        #expect(before.width <= MealSwitchPaper.hitSize.width && before.height <= MealSwitchPaper.hitSize.height)
+        if screen == .list { try await press("새 요리 적기") } else { try await tap(1) }
+        try type("우동")
+        #expect(try longPress("김밥"))
+        try await settle()
+        menus.dismiss()
+        try await wait { isShown(label) }
+        try await settle()
+        #expect(try pressFrame(label) == before)
+    }
+
     private static let twoLines = "매콤달콤 제육볶음이랑 바삭한 감자전 그리고 된장국"
 
     @Test("VoiceOver: 월요일에 쓰던 중 '수요일에 요리 적기'를 하면 저장하고 수요일로 옮겨 가요")
@@ -314,11 +371,15 @@ struct MealPaperWritingTests {
     /// 키보드가 내려가려 했는지.
     private final class KeyboardLog: NSObject {
         private(set) var hides = 0
+        /// 떠 있는 키보드의 위 끝 (화면 좌표).
+        private(set) var top: CGFloat?
         override init() {
             super.init()
             NotificationCenter.default.addObserver(self, selector: #selector(hid), name: UIResponder.keyboardWillHideNotification, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(shows), name: UIResponder.keyboardWillShowNotification, object: nil)
         }
         @objc private func hid() { hides += 1 }
+        @objc private func shows(_ note: Notification) { top = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY }
     }
 
     @Test("다른 종이로 옮겨 갈 때 키보드가 안 내려가요: 이름 누르기 · VoiceOver '수요일에 요리 적기'", arguments: [true, false])

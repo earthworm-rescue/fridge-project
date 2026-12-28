@@ -50,6 +50,8 @@ struct MealSwitchPaper: View {
         ZStack {
             if isActive { button }
         }
+        // 메뉴가 닫히는 때(바깥이 다시 읽히기 시작)에 나타나면 버튼 자리가 화면 전체로 잡혀요 — 종이 자리에 묶어 둬요.
+        .accessibilityElement(children: .contain)
         .task(id: isActive) { await hint() }
     }
 
