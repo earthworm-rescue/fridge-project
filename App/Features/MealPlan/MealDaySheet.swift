@@ -90,7 +90,8 @@ struct MealDaySheet: View {
     var isEmpty = false
     /// 빈 요일에 첫 줄을 쓰는 중: 접힌 모서리 없이 무늬만 있어요.
     var isWriting = false
-    var doodles = MealDayDoodles()
+    /// 종이 폭마다 낙서를 보일지 (좁은 종이는 글자 그림이 왼쪽으로 당겨져요).
+    var doodles: (_ paperWidth: CGFloat) -> MealDayDoodles = { _ in MealDayDoodles() }
     /// 접힌 모서리 없이 네모난 종이 — 떼는 동안 `MealPeelPaper`가 접힌 모양을 직접 그려요.
     var showsFold = true
 
@@ -124,12 +125,13 @@ struct MealDaySheet: View {
 
     private var doodleArt: some View {
         ZStack {
-            if doodles.isOnPaper {
-                doodle("meal_day_smiley", doodles.smiley)
-                    .position(x: MealDayDoodles.smiley.midX, y: MealDayDoodles.smiley.midY)
-                // 시안은 종이 맨 아랫줄 칸에 있어요 → 종이가 길어지면 맨 아랫줄을 따라 내려가요.
-                GeometryReader { proxy in
-                    let rect = MealDayDoodles.message(paperHeight: proxy.size.height)
+            GeometryReader { proxy in
+                let doodles = doodles(proxy.size.width)
+                if doodles.isOnPaper {
+                    doodle("meal_day_smiley", doodles.smiley)
+                        .position(x: MealDayDoodles.smiley.midX, y: MealDayDoodles.smiley.midY)
+                    // 시안은 종이 맨 아랫줄 칸에 있어요 → 종이가 길어지면 맨 아랫줄을 따라 내려가요.
+                    let rect = MealDayDoodles.message(paper: proxy.size)
                     doodle("meal_day_you_got_this", doodles.message).position(x: rect.midX, y: rect.midY)
                 }
             }
@@ -168,9 +170,12 @@ struct MealDayDoodles: Equatable {
     /// 시안 자리 (종이 왼쪽 위 기준).
     static let smiley = CGRect(x: 262, y: 59, width: 51.2167, height: 51.2167)
     /// 글자 그림 90×50, 오른쪽 아래 (사용자 결정 2026-12-28 "이 자리로") — 182 종이에서 y 139 (맨 아래 7은 시안처럼 종이 끝에서 잘려요).
-    static func message(paperHeight: CGFloat) -> CGRect {
-        CGRect(x: 243, y: paperHeight - 43, width: 90, height: 50)
+    /// 시안보다 좁은 종이(iPhone SE 등)에선 오른쪽 여백이 시안과 같게 왼쪽으로 당겨요. 넓은 종이는 그대로 243 (사용자 결정 2026-12-28).
+    static func message(paper: CGSize) -> CGRect {
+        CGRect(x: 243 - max(designWidth - paper.width, 0), y: paper.height - 43, width: 90, height: 50)
     }
+    /// 시안의 종이 폭 (iPhone 17).
+    private static let designWidth: CGFloat = 354
 
     /// 글자 한 줄 (줄바꿈된 이름은 줄마다 하나씩, 쓰는 중인 글자도).
     struct Line: Equatable {
@@ -181,7 +186,7 @@ struct MealDayDoodles: Equatable {
 
     /// 낙서 규칙 (순수 계산, 결정 2026-12-28): 빈 줄이 없어도 보이고, 글자가 닿은 낙서만 하나씩 따로 숨어요. 글자를 지우면 다시 보여요.
     /// - Parameter lines: 위에서부터 글자 줄마다. 빈 화요일이면 비어 있어요 (낙서 없음).
-    static func visible(weekday: Int, lines: [Line], paperHeight: CGFloat) -> MealDayDoodles {
+    static func visible(weekday: Int, lines: [Line], paper: CGSize) -> MealDayDoodles {
         typealias L = MealPlannerView.Layout
         guard weekday == 2, !lines.isEmpty else { return MealDayDoodles() }
         func state(_ rect: CGRect) -> State {
@@ -190,7 +195,7 @@ struct MealDayDoodles: Equatable {
             }
             return touching.isEmpty ? .shown : .hidden(atOnce: touching.contains { $0.element.isSettled })
         }
-        return MealDayDoodles(isOnPaper: true, smiley: state(smiley), message: state(message(paperHeight: paperHeight)))
+        return MealDayDoodles(isOnPaper: true, smiley: state(smiley), message: state(message(paper: paper)))
     }
 }
 
