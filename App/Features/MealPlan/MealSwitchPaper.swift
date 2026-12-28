@@ -22,7 +22,8 @@ struct MealSwitchPaper: View {
     var pageWidth: CGFloat = 0
     /// 화면에 보이고 누를 수 있는지 (글을 쓰는 중 · 요리 추천이 덮은 동안 · 전환 중엔 `false`). 들썩임은 `true`가 된 뒤 시작해요.
     var isActive = true
-    let action: () -> Void
+    /// 눌렀어요. `wait`: 출렁임이 끝날 때까지 남은 시간 — 그만큼 기다렸다가 바꿔요 (바로 바꿀 땐 0).
+    let action: (_ wait: Duration) -> Void
 
     /// Figma 틀: x −70, 162×152, 아래 끝 = 화면 아래 끝.
     static let artSize = CGSize(width: 162, height: 152)
@@ -36,10 +37,13 @@ struct MealSwitchPaper: View {
     static let backAngle: Double = 15
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     /// 이번에 들어와서 이미 들썩였는지 — 한 번 들어올 때 한 번만.
     @State private var hinted = false
     /// 지금 시킨 들썩임 — 바뀔 때마다 지금 모습에서 이어서 들썩여요.
     @State private var bounce = MealSwitchBounce()
+    /// 손가락이 닿은 순간 (출렁임이 시작된 때).
+    @State private var pressedAt: ContinuousClock.Instant?
 
     var body: some View {
         // 숨길 땐 아예 빼요 — 바깥 화면의 `accessibilityHidden(false)`가 이겨서, 안 보여도 VoiceOver에 남았어요.
@@ -53,7 +57,10 @@ struct MealSwitchPaper: View {
         Button {
             // 한 번이라도 누르면 다음부터 안 들썩여요.
             MealSwitchHintRecord().markTapped()
-            action()
+            // 손가락 없이 눌렀으면(음성 명령 · 키보드) 출렁임도 여기서 시작해요.
+            if pressedAt == nil { pressed() }
+            action(MealSwitchPress.wait(since: pressedAt))
+            pressedAt = nil
         } label: {
             art
                 .frame(width: Self.hitSize.width, height: Self.hitSize.height, alignment: .topLeading)
@@ -79,9 +86,11 @@ struct MealSwitchPaper: View {
         bounce = bounce.next(isHint: true)
     }
 
-    /// 손가락이 닿는 순간 한 번 들썩여요 (사용자 결정 2026-12-28). 전환은 손을 뗄 때 `action`이 바로 해요.
+    /// 손가락이 닿는 순간 한 번 출렁이고, 다 출렁인 다음에 화면이 바뀌어요 (사용자 결정 2026-12-28).
+    /// 동작 줄이기 · VoiceOver는 출렁임 없이 바로 바뀌어요.
     private func pressed() {
-        guard !reduceMotion else { return }
+        guard MealSwitchPress.bounces(reduceMotion: reduceMotion, voiceOver: voiceOverEnabled) else { return }
+        pressedAt = .now
         bounce = bounce.next(isHint: false)
     }
 
@@ -91,11 +100,11 @@ struct MealSwitchPaper: View {
                 .frame(width: Self.paperSide, height: Self.paperSide)
                 .rotationEffect(.degrees(Self.backAngle), anchor: .topLeading)
                 .offset(x: Self.backOrigin.x, y: Self.backOrigin.y)
-                .modifier(MealSwitchBounceEffect(bounce: bounce, delay: MealSwitchHint.backDelay))
+                .modifier(MealSwitchBounceEffect(bounce: bounce, isBack: true))
             MealSwitchFrontPaper(screen: view.other)
                 .frame(width: Self.paperSide, height: Self.paperSide)
                 .offset(y: Self.frontY)
-                .modifier(MealSwitchBounceEffect(bounce: bounce, delay: 0))
+                .modifier(MealSwitchBounceEffect(bounce: bounce, isBack: false))
         }
         .frame(width: Self.artSize.width, height: Self.artSize.height, alignment: .topLeading)
         .offset(x: Self.artX)
@@ -244,16 +253,38 @@ struct MealFoldShape: Shape {
 
 // MARK: 들썩임 (처음 들어왔을 때 힌트 · 누를 때마다 한 번)
 
-/// (임시) 들썩임 값 — 명세엔 "2~3번 살짝"만 있어요. 휴대폰에서 보고 정해요.
+/// (임시) 누를 때의 출렁임 값 — 휴대폰에서 보고 여기만 고쳐요. 처음 힌트(`MealSwitchHint`)보다 세요.
+enum MealSwitchPress {
+    /// 가장 높이 올라갔을 때: 위로 18, 오른쪽으로 9° (`MealSwitchHint.degreesPerPoint`).
+    static let lift: CGFloat = 18
+    /// 종이 한 장이 올라갔다 내려오는 시간 · 뒤 종이가 늦는 시간.
+    static let duration = 0.31
+    static let backDelay = 0.07
+    /// 두 장 모두 멈춘 뒤 바뀌게 두는 틈 — 누른 뒤 움직임이 그려지기 시작할 때까지 조금 걸려요 (시뮬레이터에서 60ms쯤, 2026-12-28).
+    static let rest = 0.07
+    /// 누른 순간부터 화면이 바뀌기 시작할 때까지 (0.45초를 넘지 않게).
+    static let total = duration + backDelay + rest
+
+    /// 출렁일지 (순수 규칙). 동작 줄이기 · VoiceOver는 출렁이지 않고 바로 바뀌어요.
+    static func bounces(reduceMotion: Bool, voiceOver: Bool) -> Bool { !reduceMotion && !voiceOver }
+
+    /// 누른 순간부터 센, 바뀌기까지 남은 시간 (순수 계산). 오래 누르고 있다 뗐거나 출렁이지 않았으면 0.
+    static func wait(since pressedAt: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now) -> Duration {
+        guard let pressedAt else { return .zero }
+        return max(.zero, .seconds(total) - (now - pressedAt))
+    }
+}
+
+/// (임시) 처음 들어왔을 때의 들썩임 값 — 명세엔 "2~3번 살짝"만 있어요. 휴대폰에서 보고 정해요.
 enum MealSwitchHint {
     /// 한 번 들썩이는 데 걸리는 시간.
     static let duration = 0.35
     /// 가장 높이 올라갔을 때: 위로 6, 오른쪽으로 3° (왼쪽 아래 기준).
     static let lift: CGFloat = 6
-    static let degrees: Double = 3
+    static let degreesPerPoint = 0.5
 
-    /// `up` 0 = 제자리, 1 = 가장 높이.
-    static func pose(up: Double) -> (y: CGFloat, degrees: Double) { (-lift * up, degrees * up) }
+    /// `lift`: 지금 올라간 높이 (0 = 제자리). 힌트와 누를 때가 같은 값을 써서, 힌트 도중에 눌러도 안 튀어요.
+    static func pose(lift: Double) -> (y: CGFloat, degrees: Double) { (-lift, lift * degreesPerPoint) }
 
     /// 올라가고 내려오는 곡선 (사인 반쪽씩).
     static let rise = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.329, y: 0.5173), endControlPoint: UnitPoint(x: 0.6397, y: 1))
@@ -277,7 +308,8 @@ struct MealSwitchBounce: Equatable {
 /// 종이 한 장의 들썩임. 두 장 모두 화면 왼쪽 아래 끝을 축으로 돌아요.
 private struct MealSwitchBounceEffect: ViewModifier {
     let bounce: MealSwitchBounce
-    let delay: Double
+    /// 뒤 종이는 조금 늦어요.
+    let isBack: Bool
 
     /// 그림 틀은 화면 왼쪽 밖 70에서 시작해서, 화면 왼쪽 끝이 틀 안에서는 70 / 162예요.
     static let anchor = UnitPoint(x: -MealSwitchPaper.artX / MealSwitchPaper.artSize.width, y: 1)
@@ -286,13 +318,13 @@ private struct MealSwitchBounceEffect: ViewModifier {
         content
             .frame(width: MealSwitchPaper.artSize.width, height: MealSwitchPaper.artSize.height, alignment: .topLeading)
             // 두 클로저는 `@Sendable` — SwiftUI가 메인 밖에서 불러도 멈추지 않아요 (토스트 층 크래시와 같은 까닭).
-            .keyframeAnimator(initialValue: 0.0, trigger: bounce) { @Sendable content, up in
-                let pose = MealSwitchHint.pose(up: up)
+            .keyframeAnimator(initialValue: 0.0, trigger: bounce) { @Sendable content, lift in
+                let pose = MealSwitchHint.pose(lift: lift)
                 content
                     .rotationEffect(.degrees(pose.degrees), anchor: Self.anchor)
                     .offset(y: pose.y)
-            } keyframes: { @Sendable [bounce, delay] now in
-                MealSwitchBounceTrack(isHint: bounce.isHint, delay: delay, now: now)
+            } keyframes: { @Sendable [bounce, isBack] now in
+                MealSwitchBounceTrack(isHint: bounce.isHint, isBack: isBack, now: now)
             }
     }
 }
@@ -300,8 +332,10 @@ private struct MealSwitchBounceEffect: ViewModifier {
 /// 종이 한 장의 움직임 전체: (늦으면) 지금 모습으로 기다렸다가, 힌트면 3번 · 누를 때는 1번.
 struct MealSwitchBounceTrack: KeyframeTrackContent {
     let isHint: Bool
-    let delay: Double
+    let isBack: Bool
     let now: Double
+
+    private var delay: Double { !isBack ? 0 : isHint ? MealSwitchHint.backDelay : MealSwitchPress.backDelay }
 
     var body: some KeyframeTrackContent<Double> {
         // 0초짜리 키프레임은 시작 값이 숫자가 아니게 돼서 종이가 한 순간 사라져요 — 늦을 때만 넣어요.
@@ -320,20 +354,23 @@ private struct MealSwitchBounces: KeyframeTrackContent {
     var body: some KeyframeTrackContent<Double> {
         // 되풀이 문(`for`)은 여기서 타입을 못 정해서 펼쳐 써요.
         if isHint {
-            MealSwitchBounceOnce()
-            MealSwitchBounceOnce()
-            MealSwitchBounceOnce()
+            MealSwitchBounceOnce(lift: MealSwitchHint.lift, duration: MealSwitchHint.duration)
+            MealSwitchBounceOnce(lift: MealSwitchHint.lift, duration: MealSwitchHint.duration)
+            MealSwitchBounceOnce(lift: MealSwitchHint.lift, duration: MealSwitchHint.duration)
         } else {
-            MealSwitchBounceOnce()
+            MealSwitchBounceOnce(lift: MealSwitchPress.lift, duration: MealSwitchPress.duration)
         }
     }
 }
 
 /// 한 번 올라갔다 내려오기. 끝나면 정확히 제자리.
 private struct MealSwitchBounceOnce: KeyframeTrackContent {
+    let lift: Double
+    let duration: Double
+
     var body: some KeyframeTrackContent<Double> {
-        LinearKeyframe(1, duration: MealSwitchHint.duration / 2, timingCurve: MealSwitchHint.rise)
-        LinearKeyframe(0, duration: MealSwitchHint.duration / 2, timingCurve: MealSwitchHint.fall)
+        LinearKeyframe(lift, duration: duration / 2, timingCurve: MealSwitchHint.rise)
+        LinearKeyframe(0, duration: duration / 2, timingCurve: MealSwitchHint.fall)
     }
 }
 
@@ -435,7 +472,7 @@ private struct MealSwitchRevealShape: Shape {
         ForEach(MealPlanScreen.allCases, id: \.self) { view in
             Color.clear
                 .frame(width: 190, height: 190)
-                .overlay(alignment: .bottomLeading) { MealSwitchPaper(view: view) {} }
+                .overlay(alignment: .bottomLeading) { MealSwitchPaper(view: view) { _ in } }
                 .background(DSColor.Background.default)
                 .clipped()
         }

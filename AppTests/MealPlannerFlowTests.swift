@@ -127,7 +127,7 @@ struct MealPlannerFlowTests {
         #expect(rows() == before)
         try await activate("2개 옮기기")
         #expect(dishes(on: 2) == [names[0], names[2]] && dishes(on: nil) == [names[1]] && done.isDone)
-        #expect(!isShown("화요일로 옮기기") && isShown("요리 2개를 화요일로 옮겼어요."))
+        #expect(!isShown("화요일로 옮기기") && isShown("요리 2개를 화요일로 이동했어요."))
         #expect(!isShown("화요일로 요리 옮기기")) // 이제 빈 요일이 아니에요
         #expect(memory.screen == .planner)
         try await activate("실행취소")
@@ -162,7 +162,7 @@ struct MealPlannerFlowTests {
         try await activate("화요일로 요리 옮기기")
         try await activate("김밥")
         try await activate("1개 옮기기")
-        #expect(dish.weekday == 2 && isShown("요리를 화요일로 옮겼어요."))
+        #expect(dish.weekday == 2 && isShown("요리를 화요일로 이동했어요."))
         #expect(!elements(window).contains { ($0.accessibilityLabel ?? "").hasSuffix("로 요리 옮기기") })
     }
 
@@ -242,6 +242,7 @@ struct MealPlannerFlowTests {
         try scroll().setContentOffset(CGPoint(x: 0, y: 250), animated: false)
         try await settle()
         try await press("포스트잇 뷰로 바꾸기")
+        try await settle() // 출렁임 0.44초 + 전환 0.3초
         #expect(memory.screen == .planner)
         #expect(abs(try scroll().contentOffset.y) < 1)
         try scroll().setContentOffset(CGPoint(x: 0, y: 420), animated: false)
@@ -250,7 +251,54 @@ struct MealPlannerFlowTests {
         #expect(isShown("리스트 뷰로 바꾸기"))
         #expect(abs(try scroll().contentOffset.y - 420) < 1)
         try await press("리스트 뷰로 바꾸기")
+        try await settle() // 출렁임 0.44초 + 전환 0.3초
         #expect(abs(try scroll().contentOffset.y - 250) < 1)
+    }
+
+    // MARK: 귀퉁이 종이
+
+    /// 귀퉁이 종이만 누르고 기다리지 않아요.
+    private func tapSwitchPaper(_ label: String) throws {
+        #expect(try #require(elements(window).first { $0.accessibilityLabel == label }, "\(label) 없음").accessibilityActivate())
+    }
+
+    @Test("귀퉁이 종이: 출렁이는 동안엔 그대로, 또 눌러도 한 번만 바뀌어요")
+    func switchWaitsForBounce() async throws {
+        defer { close() }
+        try seed()
+        try await open()
+        try tapSwitchPaper("포스트잇 뷰로 바꾸기")
+        try tapSwitchPaper("포스트잇 뷰로 바꾸기")
+        #expect(memory.screen == .list)
+        try await settle()
+        try await settle()
+        #expect(memory.screen == .planner && isShown("리스트 뷰로 바꾸기") && !isShown("포스트잇 뷰로 바꾸기"))
+    }
+
+    @Test("출렁이는 동안 탭을 옮기면 돌아왔을 때 바뀐 화면이에요")
+    func switchWaitLeavesTab() async throws {
+        defer { close() }
+        try seed()
+        try await open()
+        try tapSwitchPaper("포스트잇 뷰로 바꾸기")
+        try await Task.sleep(for: .milliseconds(50))
+        window.rootViewController = UIViewController()
+        try await settle()
+        #expect(memory.screen == .planner)
+        try await open()
+        #expect(isShown("리스트 뷰로 바꾸기"))
+    }
+
+    @Test("출렁이는 동안 카드 고르기를 열면 뒤에서 화면이 안 바뀌어요")
+    func switchWaitDropsForPicker() async throws {
+        defer { close() }
+        try seed()
+        try await open()
+        try tapSwitchPaper("포스트잇 뷰로 바꾸기")
+        try await Task.sleep(for: .milliseconds(50))
+        try await press("요리 카드 고르기")
+        try await settle()
+        #expect(memory.screen == .list)
     }
 
     // MARK: 떼어 내기
@@ -495,17 +543,23 @@ struct MealPlannerFlowTests {
         #expect(menu.items.map(\.title) == MealDayText.weekdays + ["완료", "요일 미정으로", "삭제"])
         #expect(menu.items.filter(\.startsSection).map(\.title) == ["완료"])
         #expect(menu.items.filter { $0.state == .selected }.map(\.title) == ["월요일"])
-        try await press("수요일")
-        #expect(dish.weekday == 3 && !menus.isActive && menus.menu == nil && menus.liftedID == nil)
+        let updatedAt = dish.updatedAt
+        try await press("월요일") // 체크된 지금 요일
+        #expect(dish.weekday == 1 && dish.updatedAt == updatedAt && !menus.isActive && menus.menu == nil)
+        #expect(!isShown("실행취소"))
 
         #expect(try await longPress("카레"))
-        let updatedAt = dish.updatedAt
-        try await press("수요일") // 체크된 지금 요일
-        #expect(dish.weekday == 3 && dish.updatedAt == updatedAt && !menus.isActive && menus.menu == nil)
-        #expect(!isShown("실행취소"))
+        try await press("수요일")
+        #expect(dish.weekday == 3 && !menus.isActive && menus.menu == nil && menus.liftedID == nil)
+        #expect(isShown("요리를 수요일로 이동했어요."))
+        try await press("실행취소")
+        #expect(dish.weekday == 1 && !isShown("실행취소"))
+
         #expect(try await longPress("카레"))
         try await press("요일 미정으로")
-        #expect(dish.weekday == nil)
+        #expect(dish.weekday == nil && isShown("요리를 미정으로 이동했어요."))
+        try await press("실행취소")
+        #expect(dish.weekday == 1)
 
         try MealPlanView.assign(5, to: #require(store.entry(id: dish.id)), in: store)
         try await settle()

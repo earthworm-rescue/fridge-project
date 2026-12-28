@@ -186,6 +186,24 @@ struct MealPaperWritingTests {
         #expect(rows() == ["감자전 0"] && memory.isUnsetExpanded && isShown("감자전"))
     }
 
+    @Test("VoiceOver: 월요일에 쓰던 중 '수요일에 요리 적기'를 하면 저장하고 수요일로 옮겨 가요")
+    func movesBetweenPapers() async throws {
+        defer { close() }
+        _ = try store.add(name: "제육덮밥", weekday: 1)
+        try await open()
+        try await tap(1)
+        try type("된장국")
+        try await runAction("월요일에 요리 적기") // 지금 쓰는 종이면 그대로
+        #expect(field?.logicalText == "된장국")
+        try await runAction("수요일에 요리 적기")
+        try await settle()
+        #expect(rows() == ["제육덮밥 1", "된장국 1"])
+        #expect(field?.accessibilityLabel == "수요일, 요리 이름" && field?.isFirstResponder == true && field?.logicalText == "")
+        try type("카레")
+        try await tap(3)
+        #expect(field == nil && rows() == ["제육덮밥 1", "된장국 1", "카레 3"])
+    }
+
     @Test("⌫: 이번에 적은 줄까지만 올라가고, 전부터 있던 요리는 그대로예요")
     func backspace() async throws {
         defer { close() }
@@ -255,6 +273,37 @@ struct MealPaperWritingTests {
         try #require(field).resignFirstResponder()
         try await settle()
         #expect(field == nil && rows() == ["우동 7"])
+    }
+
+    @Test("VoiceOver 닫기(두 손가락 문지르기): 조합 중인 글자까지 저장하고 닫혀요 — 포스트잇 뷰 · 리스트 뷰", arguments: [MealPlanScreen.planner, .list])
+    func escapes(screen: MealPlanScreen) async throws {
+        defer { close() }
+        memory.screen = screen
+        _ = try store.add(name: "제육덮밥", weekday: 1)
+        try await open()
+        if screen == .planner { try await tap(7) } else { try await press("새 요리 적기") }
+        let field = try #require(field)
+        field.setMarkedText("우동", selectedRange: NSRange(location: 2, length: 0))
+        #expect(field.accessibilityPerformEscape())
+        try await settle()
+        #expect(self.field == nil && rows() == ["제육덮밥 1", screen == .planner ? "우동 7" : "우동 0"])
+        #expect(!field.accessibilityPerformEscape()) // 쓰는 중이 아니면 화면이 받게 넘겨요
+    }
+
+    @Test("화요일에 쓰다가 요일 미정 머리를 누르면 저장하고 닫기만 해요 — 접고 펴는 건 그다음부터", arguments: [false, true])
+    func unsetHeaderClosesWriting(isExpanded: Bool) async throws {
+        defer { close() }
+        memory.isUnsetExpanded = isExpanded
+        _ = try store.add(name: "제육덮밥", weekday: nil)
+        try await open()
+        #expect(isShown("제육덮밥") == isExpanded)
+        try await tap(2)
+        try type("카레")
+        try await press("요일 미정, 1개")
+        #expect(field == nil && rows().sorted() == ["제육덮밥 0", "카레 2"])
+        #expect(memory.isUnsetExpanded == isExpanded && isShown("제육덮밥") == isExpanded)
+        try await press("요일 미정, 1개")
+        #expect(memory.isUnsetExpanded == !isExpanded && isShown("제육덮밥") == !isExpanded)
     }
 
     @Test("쓰다가 탭이 바뀌면 저장하고, 두 번 안 들어가요")

@@ -250,6 +250,22 @@ struct ShoppingTidySheetScreenTests {
         func stored() throws -> [String] { try items().filter(\.isStored).map(\.name) }
     }
 
+    @Test("VoiceOver 닫기(두 손가락 문지르기): 쓰던 재료를 저장하고 칸이 닫혀요")
+    func escapeClosesWriting() async throws {
+        let screen = try await Screen(ready: ["당근"], missing: [])
+        defer { screen.close() }
+        func field(_ view: UIView) -> MealLineField.Field? {
+            (view as? MealLineField.Field) ?? view.subviews.lazy.compactMap(field).first
+        }
+        try await screen.press("새 재료 적기")
+        let writing = try #require(field(screen.window))
+        writing.setMarkedText("두부", selectedRange: NSRange(location: 2, length: 0))
+        #expect(writing.accessibilityPerformEscape())
+        try await screen.wait(700)
+        #expect(field(screen.window) == nil)
+        #expect(try screen.items().map(\.name).sorted() == ["당근", "두부"])
+    }
+
     @Test("고른 것만 정리 → 시트 닫힘 · 실행취소 → 장보기로 돌아옴")
     func tidySelected() async throws {
         let screen = try await Screen(ready: ["당근", "토마토", "사과"], missing: [])

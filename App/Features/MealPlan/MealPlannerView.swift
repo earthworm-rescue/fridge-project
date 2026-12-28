@@ -172,7 +172,7 @@ struct MealPlannerView: View {
             VStack(spacing: Layout.spacing) {
                 if !unset.isEmpty || editor(on: nil) != nil {
                     MealUnsetPaper(entries: unset, editor: editor(on: nil),
-                                   onTapPaper: { onTapPaper(nil) }, onWrite: { onWrite(nil) },
+                                   onTapPaper: { onTapPaper(nil) }, onCloseWriting: editor?.onClose, onWrite: { onWrite(nil) },
                                    viewport: viewportHeight, isExpanded: unsetExpanded,
                                    focus: focus) { row($0, style: $1) }
                 }

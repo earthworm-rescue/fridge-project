@@ -84,6 +84,8 @@ struct MealPlanView: View {
     @State private var screen: MealPlanScreen
     /// 전환 중이면 나타나는 화면 (`screen`은 다 덮은 뒤에 바뀌어요). nil이면 전환 중 아님.
     @State private var incoming: MealPlanScreen?
+    /// 귀퉁이 종이를 눌러 출렁임이 끝나기를 기다리는 중 (`MealSwitchPress`). 그동안 식단표는 눌리지 않아요.
+    @State private var switchWait: SwitchWait?
     /// 귀퉁이 종이가 커진 정도 (0 = 귀퉁이 종이, 1 = 다 덮음).
     @State private var switchProgress: CGFloat = 1
     /// 꾹 누르면 뜨는 요일 메뉴 (앱 틀이 그려요). 앱 틀 밖(미리보기)이면 nil.
@@ -243,10 +245,20 @@ struct MealPlanView: View {
         // 다른 탭으로 가면 메뉴도 같이 닫혀요.
         .onDisappear {
             menus?.dismiss(animated: false)
+            // 귀퉁이 종이가 출렁이는 동안 탭을 옮겼으면, 돌아왔을 때 바뀐 화면이 보여요.
+            if let wait = switchWait {
+                memory.screen = wait.from.other
+                switchWait = nil
+            }
             // 종이에 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요.
             finishPaper()
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+        .task(id: switchWait) {
+            guard let wait = switchWait else { return }
+            try? await Task.sleep(for: wait.duration, tolerance: .zero)
+            if !Task.isCancelled { finishSwitchWait() }
+        }
         // 토스트 시간 (DS `Toast.displayDuration`: 실행취소 6초 · 글자만 3초 · VoiceOver 실행취소 10초).
         .task(id: toast?.id) {
             guard let current = toast else { return }
@@ -271,6 +283,7 @@ struct MealPlanView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 saveDraftInPlace()
+                finishSwitchWait(animated: false)
                 // 떼는 중에 앱을 떠나면 실행하지 않고 제자리로.
                 peel.cancel()
             }
@@ -314,7 +327,7 @@ struct MealPlanView: View {
                                     onPeel: peeled,
                                     editor: paperEditor,
                                     onTapPaper: tapPaper,
-                                    onWrite: { if canOpenMenu { startWriting(on: $0) } },
+                                    onWrite: write,
                                     toggledUnset: $toggledUnset,
                                     frames: plannerFrames, eraseBoard: eraseBoard, memory: memory)
                 }
@@ -326,7 +339,7 @@ struct MealPlanView: View {
             if editing == nil {
                 bottomDecor
                     // 플래너에서도 리스트와 똑같이 긋고 지워요. 화면이 바뀌는 중엔 쉬어요.
-                    .allowsHitTesting(incoming == nil)
+                    .allowsHitTesting(incoming == nil && switchWait == nil)
             }
         }
         // 종이에 쓰는 동안엔 탭 바도 숨겨요 (리스트 뷰는 지금처럼 키보드 뒤에 가려져요).
@@ -345,14 +358,43 @@ struct MealPlanView: View {
     private func page(_ kind: MealPlanScreen, @ViewBuilder content: () -> some View) -> some View {
         ZStack(alignment: .bottomLeading) {
             content()
-            MealSwitchPaper(view: kind, pageWidth: pageWidth, isActive: editing == nil && picker == nil) { switchScreen(from: kind) }
+            MealSwitchPaper(view: kind, pageWidth: pageWidth, isActive: editing == nil && picker == nil) { requestSwitch(from: kind, after: $0) }
         }
         .background(DSColor.Background.default)
         .modifier(MealSwitchReveal(screen: kind, progress: incoming == kind ? switchProgress : 1))
         .ignoresSafeArea(.container, edges: .bottom)
-        .allowsHitTesting(incoming == nil)
+        .allowsHitTesting(incoming == nil && switchWait == nil)
         .accessibilityHidden(incoming != nil && incoming != kind)
         .zIndex(incoming == kind ? 1 : 0)
+    }
+
+    private struct SwitchWait: Equatable {
+        let id = UUID()
+        let from: MealPlanScreen
+        let duration: Duration
+    }
+
+    /// 귀퉁이 종이를 눌렀어요: 출렁임이 끝난 다음에 바꿔요. 기다리는 동안 또 눌러도 한 번만 바뀌어요.
+    private func requestSwitch(from kind: MealPlanScreen, after wait: Duration) {
+        guard switchWait == nil else { return }
+        if wait > .zero {
+            switchWait = SwitchWait(from: kind, duration: wait)
+        } else {
+            switchScreen(from: kind)
+        }
+    }
+
+    /// 기다림이 끝났어요. 그 사이 다른 일(쓰기 · 카드 고르기 · 메뉴 · 떼기 · 연필)이 시작됐으면 안 바꿔요.
+    /// `animated` false: 앱이 뒤로 가서 다 못 기다렸어요 — 누른 건 살리고 움직임 없이 바꿔요.
+    private func finishSwitchWait(animated: Bool = true) {
+        guard let wait = switchWait else { return }
+        switchWait = nil
+        guard !toolHeld, !peel.isActive, editing == nil, picker == nil, moveTarget == nil, menus?.isActive != true else { return }
+        if animated {
+            switchScreen(from: wait.from)
+        } else {
+            screen = wait.from.other
+        }
     }
 
     private func switchScreen(from kind: MealPlanScreen) {
@@ -401,18 +443,18 @@ struct MealPlanView: View {
     /// 요리들의 요일만 빼고 실행취소 토스트를 돌려줘요. 다 만든 요리도 그은 채로 같이 가요
     /// (사용자 결정 2026-12-27 "미정으로").
     static func unsetWeekday(_ dishes: [MealPlanEntry], in store: MealPlanStore) -> MealToast? {
-        var changes: [MealUndo] = []
-        for entry in dishes {
-            guard let weekday = entry.weekday,
-                  (try? store.update(entry, name: entry.name, weekday: nil)) != nil else { continue }
-            changes.append(.unassigned(entry.id, weekday: weekday))
-        }
-        return changes.isEmpty ? nil : MealToast(unassigning: changes)
+        move(dishes, to: nil, in: store)
     }
 
-    /// 미정으로 옮긴 토스트 문구 — 시안이 없어요.
-    static func unassignedMessage(count: Int) -> String {
-        (count == 1 ? "요리를" : "요리 \(CountText.count(count, "개를"))") + " 미정으로 옮겼어요."
+    /// 요리들을 그 요일로(nil = 요일 미정) 옮기고 실행취소 토스트를 돌려줘요. 적은 순서 · 완료 · 그은 선은 그대로예요.
+    /// 이미 그 요일인 요리는 건드리지 않아요 — 옮긴 게 없으면 토스트도 없어요.
+    static func move(_ dishes: [MealPlanEntry], to weekday: Int?, in store: MealPlanStore) -> MealToast? {
+        var changes: [MealUndo] = []
+        for entry in dishes where entry.weekday != weekday {
+            let from = entry.weekday
+            if assign(weekday, to: entry, in: store) { changes.append(.moved(entry.id, from: from, to: weekday)) }
+        }
+        return changes.isEmpty ? nil : MealToast(changingDay: changes, to: weekday)
     }
 
     #if DEBUG
@@ -432,7 +474,7 @@ struct MealPlanView: View {
 
     /// 연필 · 지우개를 들었거나, 떼는 중 · 전환 중 · 쓰는 중(키보드 — 시스템 글자 메뉴 그대로)이면 안 열려요.
     private var canOpenMenu: Bool {
-        !toolHeld && !peel.isActive && incoming == nil && editing == nil && picker == nil && menus?.isActive != true
+        !toolHeld && !peel.isActive && incoming == nil && switchWait == nil && editing == nil && picker == nil && menus?.isActive != true
     }
 
     /// 누른 요리를 띄우고 메뉴를 열어요. 다 만든 요리도 같아요 (그은 채로 옮겨 가요).
@@ -457,13 +499,12 @@ struct MealPlanView: View {
         guard let entry = entries.first(where: { $0.id == id }) else { return }
         switch action {
         case .assign(let weekday):
-            var moved = false
+            // 다른 옮기기와 같은 토스트 · 실행취소 (사용자 결정 2026-12-28). VoiceOver도 이 토스트를 읽어요.
+            var moved: MealToast?
             withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) {
-                moved = Self.assign(weekday, to: entry, in: store)
+                moved = Self.move([entry], to: weekday, in: store)
             }
-            guard moved else { return }
-            let place = weekday.map { Layout.weekdayNames[$0 - 1] + "로" } ?? "요일 미정으로"
-            AccessibilityNotification.Announcement("\(entry.name), \(place) 옮겼어요").post()
+            if let moved { show(moved) }
         case .toggle(let toggle):
             perform(toggle, on: id)
         case .delete:
@@ -555,8 +596,7 @@ struct MealPlanView: View {
 
     /// 요일 미정 요리들에 요일을 정하고 실행취소 토스트를 돌려줘요. 적은 순서 · 완료 · 그은 선은 그대로예요.
     static func setWeekday(_ weekday: Int, to dishes: [MealPlanEntry], in store: MealPlanStore) -> MealToast? {
-        let moved = dishes.filter { $0.weekday == nil && assign(weekday, to: $0, in: store) }.map(\.id)
-        return moved.isEmpty ? nil : MealToast(assigning: moved, weekday: weekday)
+        move(dishes.filter { $0.weekday == nil }, to: weekday, in: store)
     }
 
     #if DEBUG
@@ -596,6 +636,21 @@ struct MealPlanView: View {
             endEditing()
         } else if canOpenMenu { // 꾹 눌러 메뉴를 연 손가락을 떼는 것은 누르기가 아니에요.
             startWriting(on: weekday)
+        }
+    }
+
+    /// VoiceOver 동작 "수요일에 요리 적기". 다른 종이에 쓰던 중이면 닫을 때처럼 저장하고 그 종이로 옮겨 가요.
+    private func write(on weekday: Int?) {
+        guard let paper, editing != nil else {
+            if canOpenMenu { startWriting(on: weekday) }
+            return
+        }
+        guard paper.weekday != weekday else { return }
+        endEditing()
+        Task { @MainActor in
+            // 앞 입력 칸이 포커스를 다 놓은 다음에 열어요 — 바로 열면 `focusChanged`가 새로 쓰는 줄까지 닫아요.
+            try? await Task.sleep(for: .milliseconds(100))
+            if canOpenMenu { startWriting(on: weekday) }
         }
     }
 
@@ -1818,10 +1873,9 @@ enum MealUndo: Equatable {
     case restored(UUID, doneAt: Date?, strokeSeed: Int?)
     /// 카드 고르기에서 옮겨 넣은 줄 — 실행취소하면 빼요 (다른 줄의 `order`는 안 바꿨으니 전과 똑같아요, 사용자 결정 2026-12-13 A안).
     case inserted(UUID)
-    /// 종이를 떼어 요일 미정으로 옮긴 요리 — 실행취소하면 원래 요일로 (그 사이 다른 요일을 골랐으면 그대로 둬요).
-    case unassigned(UUID, weekday: Int)
-    /// 빈 요일의 `+`로 그 요일에 옮긴 요리 — 실행취소하면 다시 요일 미정으로 (그 사이 다른 요일로 옮겼으면 그대로 둬요).
-    case assigned(UUID, weekday: Int)
+    /// 요일을 옮긴 요리 (메뉴 · 떼어 내기 · 빈 요일의 `+`, nil = 요일 미정) — 실행취소하면 원래 요일로
+    /// (그 사이 또 다른 요일로 옮겼으면 그대로 둬요).
+    case moved(UUID, from: Int?, to: Int?)
 
     /// 토스트 하나의 실행취소: 바꾼 것을 모두 한 번에, 거꾸로 되돌려요 (지우개 한 번 끌기로 지운 여러 줄도 같은 자리 · 같은 값으로).
     @MainActor
@@ -1838,13 +1892,9 @@ enum MealUndo: Equatable {
                 }
             case .inserted(let id):
                 if let entry = store.entry(id: id) { _ = try? store.delete(entry) }
-            case .unassigned(let id, let weekday):
-                if let entry = store.entry(id: id), entry.weekday == nil {
-                    try? store.update(entry, name: entry.name, weekday: weekday)
-                }
-            case .assigned(let id, let weekday):
-                if let entry = store.entry(id: id), entry.weekday == weekday {
-                    try? store.update(entry, name: entry.name, weekday: nil)
+            case .moved(let id, let from, let to):
+                if let entry = store.entry(id: id), entry.weekday == to {
+                    try? store.update(entry, name: entry.name, weekday: from)
                 }
             }
         }
@@ -1899,15 +1949,10 @@ struct MealToast: Equatable {
                   icon: deleted.isEmpty && !restored.isEmpty ? .change : .trash, undo: deleted + restored)
     }
 
-    /// 종이를 떼어 미정으로 옮긴 토스트: 버튼과 같은 쪽지 그림 + 실행취소 (한 번에 되돌려요).
-    init(unassigning changes: [MealUndo]) {
-        self.init(message: MealPlanView.unassignedMessage(count: changes.count), icon: .memo, undo: changes)
-    }
-
-    /// 빈 요일의 `+`로 옮긴 토스트: 그 요일 그림 (메뉴 · 태그와 같은 그림) + 실행취소 (한 번에 되돌려요).
-    init(assigning ids: [UUID], weekday: Int) {
-        self.init(message: MealMoveText.moved(count: ids.count, weekday: weekday), icon: DSIcon.weekday(weekday),
-                  undo: ids.map { .assigned($0, weekday: weekday) })
+    /// 요일을 옮긴 토스트: 그 요일 그림 (메뉴 · 태그와 같은 그림), 미정이면 쪽지 그림 + 실행취소 (한 번에 되돌려요).
+    init(changingDay changes: [MealUndo], to weekday: Int?) {
+        self.init(message: MealMoveText.moved(count: changes.count, weekday: weekday),
+                  icon: weekday.map(DSIcon.weekday) ?? .memo, undo: changes)
     }
 
     /// 카드 고르기 도착 토스트 (사용자 결정 2026-12-13 A안): 삭제 · 완료 토스트와 같은 틀 · 체크 동그라미(`Icon/illust/check_circle`, 재료 추가
