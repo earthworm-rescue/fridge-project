@@ -9,6 +9,7 @@ struct MealUnsetPaper<Row: View>: View {
     let entries: [MealPlanEntry]
     /// 이 종이에 쓰는 줄. 쓰는 동안은 접혀 있었어도 펼쳐져요.
     var editor: MealPaperEditor?
+    var settledID: UUID?
     /// 빈 곳을 눌렀어요 (쓰는 중이면 어디를 눌러도).
     var onTapPaper: () -> Void = {}
     /// 어느 종이에든 쓰는 중이면 있어요 — 머리를 눌러도 접고 펴지 않고 저장하고 닫기만 해요 (PM 결정 2026-12-28).
@@ -107,10 +108,12 @@ struct MealUnsetPaper<Row: View>: View {
         VStack(alignment: .leading, spacing: MealPlannerView.Layout.lineSpacing - MealPlannerView.Layout.rowHeight) {
             ForEach(MealPaperLine.lines(entries, isWriting: editor != nil, editing: editor?.entryID)) { line in
                 switch line {
-                case .row(let entry): row(entry, MealUnsetLayout.nameStyle)
+                case .row(let entry):
+                    row(entry, MealUnsetLayout.nameStyle)
+                        .transition(MealPaperSwap.row(entry.id, isWriting: editor != nil, settledID: settledID))
                 case .editor:
                     if let editor {
-                        MealPaperEditorRow(editor: editor, style: MealUnsetLayout.nameStyle)
+                        MealPaperEditorRow(editor: editor, style: MealUnsetLayout.nameStyle).transition(.identity)
                     }
                 }
             }

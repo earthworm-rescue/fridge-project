@@ -306,6 +306,25 @@ struct MealPaperWritingTests {
         #expect(memory.isUnsetExpanded == !isExpanded && isShown("제육덮밥") == !isExpanded)
     }
 
+    @Test("키보드가 내려가는 동안엔 귀퉁이 종이 · 탭 바가 안 나오고, 다 내려가면 나와요")
+    func toolsWaitForKeyboard() async throws {
+        defer { close() }
+        _ = try store.add(name: "제육덮밥", weekday: 1)
+        let shell = try await open()
+        try await tap(1)
+        try type("김밥")
+        // 기기에 하드웨어 키보드가 이어져 있어도 같은 길을 보게 알림을 직접 보내요.
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        let tapPaper = try #require(memory.tapPaper)
+        tapPaper(1)
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(rows() == ["제육덮밥 1", "김밥 1"])
+        #expect(shell.hidesTabBar && !isShown("리스트 뷰로 바꾸기"))
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+        try await settle()
+        #expect(field == nil && !shell.hidesTabBar && isShown("리스트 뷰로 바꾸기"))
+    }
+
     @Test("쓰다가 탭이 바뀌면 저장하고, 두 번 안 들어가요")
     func leaves() async throws {
         defer { close() }
