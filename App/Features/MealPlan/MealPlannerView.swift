@@ -146,13 +146,22 @@ struct MealPlannerView: View {
                 .onChange(of: unset.isEmpty) { _, isEmpty in if isEmpty { unsetExpanded.wrappedValue = false } }
                 // 쓰는 줄이 늘 키보드 위에 보이게 (리스트와 같은 때: 줄이 바뀔 때 · 글자를 칠 때 · 보이는 높이가 바뀔 때).
                 .onChange(of: editor?.reset.token) { _, _ in reveal(scroller) }
-                .onChange(of: editor?.text.wrappedValue) { _, _ in reveal(scroller, animated: false) }
+                .onChange(of: TypedText(paper: editor.map { $0.weekday ?? 0 }, text: editor?.text.wrappedValue)) { old, new in
+                    // 이름을 눌러 쓰기 시작하거나 다른 종이로 옮겨 가도 글자가 바뀌어요 — 친 게 아니니 위의 부드러운 스크롤을 끊지 않아요.
+                    if old.paper == new.paper { reveal(scroller, animated: false) }
+                }
                 .task(id: arrival?.arrival.token) { await arrival?.run { scroller.scrollTo(MealPaperArrival.scrollID) } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                     viewportHeight = $0
                     reveal(scroller)
                 }
         }
+    }
+
+    private struct TypedText: Equatable {
+        /// 쓰는 종이 (0 = 요일 미정). 안 쓰면 nil.
+        let paper: Int?
+        let text: String?
     }
 
     /// 쓰는 종이가 머리까지 보이게 가장 적게 스크롤해요 (다 안 들어가면 쓰는 줄 먼저, `MealPaperReveal`). 종이가 다시 그려진 다음에 재도록 한 박자 뒤에 해요.
