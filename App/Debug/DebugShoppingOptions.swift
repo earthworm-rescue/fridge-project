@@ -10,6 +10,10 @@ import SwiftData
 ///   `picker` = 오렌지주스 + 앱에 없는 곤드레나물(분류 비움, 칸 고르기 `1756:33998`), `pickerDone` = 곤드레나물을 냉동 간식·얼음으로 고른 뒤(`1756:35001`),
 ///   `tidyMove` = 내 주방 냉장 음료 오렌지주스 · 냉장 유제품 우유가 있고, 장보기에서 냉장 기타 · 냉동 간식·얼음으로 바꿔 그은 두 줄 + 당근(정리 얼럿 2장).
 ///   `tidyMany` = 정리 얼럿 N장(`-tidyCount N`, 기본 20), `tidyLong` = 긴 칸 이름 한 장, `tidyEtc` = 앱에 없는 재료(곤드레나물) 한 장.
+///   `tidySheet` = `정리` 시트 (`1918:47317`): 산 재료 6줄 + 칸 없는 재료 M개(`-tidyMissing M`, 기본 1). `-tidyCount N`이면 칸 있는 재료 N개,
+///   `-tidyLongNames`면 30자 이름을 섞어요.
+/// - `-openTidySheet`: 장보기 탭을 열면 바로 `정리・n`을 눌러요. `-tidySelected <수>` = 위에서부터 고른 채로,
+///   `-tidyStep <번호>` = 칸 없는 재료 중 그 번호(0부터)의 칸 고르기(`1904:47441`)로 열어요.
 /// - `-tidyPage <쪽>`: `-openShoppingTidy`로 띄운 얼럿을 그 쪽(1부터)까지 `원래 칸에 두기`로 넘겨요.
 /// - `-openShoppingPicker <줄 번호>`: 그 줄(보이는 순서, 0부터)의 `칸 고르기` 시트를 띄워요.
 /// - `-resetShoppingTips`: 빈 화면 툴팁 기록 · 정렬 기억 · 가져오기 시트 닫음 기록을 지워요.
@@ -26,8 +30,13 @@ extension DebugLaunchOptions {
     }
 
     static var opensShoppingSheet: Bool { arguments.contains("-openShoppingSheet") }
-    /// `-openShoppingTidy`: 장보기 탭을 열면 바로 `정리`를 눌러요 (정리 얼럿 캡처용, `-shoppingSeed tidyMove`와 같이).
+    /// `-openShoppingTidy`: 장보기 탭을 열면 산 재료를 모두 정리하는 것으로 하고 얼럿을 띄워요 (정리 얼럿 캡처용, `-shoppingSeed tidyMove`와 같이).
     static var opensShoppingTidy: Bool { arguments.contains("-openShoppingTidy") }
+    static var opensTidySheet: Bool { arguments.contains("-openTidySheet") }
+    static var tidySheetInitial: TidySheetState.Initial {
+        .init(selectedCount: value(after: "-tidySelected").flatMap { Int($0) } ?? 0,
+              stepIndex: value(after: "-tidyStep").flatMap { Int($0) })
+    }
     static var tidyPage: Int? { value(after: "-tidyPage").flatMap { Int($0) } }
     static var shoppingPickerRow: Int? { value(after: "-openShoppingPicker").flatMap { Int($0) } }
     static var shoppingEdit: String? { value(after: "-shoppingEdit") }
@@ -92,6 +101,24 @@ extension DebugLaunchOptions {
             let picks: [(SpaceKey, String)] = [(.fridge, "others"), (.freezer, "snacksIce")]
             for (row, pick) in zip(rows, picks) { try? store.setCustomCompartment(row, space: pick.0, compartment: pick.1) }
             for row in rows { try? store.setBought(row, true) }
+        case "tidySheet":
+            let named = ["당근", "토마토", "사과", "바나나", "브로콜리", "굴소스"]
+            let count = value(after: "-tidyCount").flatMap { Int($0) } ?? named.count
+            var ready = count <= named.count ? Array(named.prefix(count))
+                : named + IngredientCatalog.bundled.ingredients.map(\.name).filter { !named.contains($0) }.prefix(count - named.count)
+            let missingCount = value(after: "-tidyMissing").flatMap { Int($0) } ?? 1
+            let samples = ["곤드레나물", "두메부추", "방아잎", "세발나물", "눈개승마", "어수리나물"]
+            var missing = (0..<missingCount).map { $0 < samples.count ? samples[$0] : "나물 \($0 + 1)" }
+            if arguments.contains("-tidyLongNames") {
+                if ready.count > 1 { ready[1] = "할머니가 알려 주신 아주 특별한 김치 양념 재료 모음" }
+                if !missing.isEmpty { missing[0] = "동네 시장에서 산 이름이 아주 긴 봄나물 한 바구니" }
+            }
+            for row in add(ready + missing, at: now) {
+                if ready.contains(row.name), ShoppingStore.compartment(of: row) == nil {
+                    try? store.setCustomCompartment(row, space: .seasoning, compartment: "pastesSauces")
+                }
+                try? store.setBought(row, true)
+            }
         case "tidyEtc":
             // 앱에 없는 재료 정리 얼럿: 곤드레나물이 냉장 음료에 있고, 장보기에서 냉장 기타로 바꿔 그음 (시안 1791:36614와 같은 값).
             let inventory = KitchenInventory(context: context)

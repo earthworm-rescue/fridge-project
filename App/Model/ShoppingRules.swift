@@ -109,7 +109,6 @@ enum ShoppingRules {
         var isNamed: Bool
         var isBought: Bool
         var isStored: Bool
-        var hasCategory: Bool
     }
 
     /// `** QTY : NEED n ITEM, BUY n ITEM.` — NEED = 이름 있는 줄, BUY = 그은 줄(넣은 줄 포함) (결정 미정 22).
@@ -118,9 +117,9 @@ enum ShoppingRules {
         return (named.count, named.filter(\.isBought).count)
     }
 
-    /// `정리・n`의 n = 그었고 · 아직 안 넣었고 · 분류가 있는 줄 수 (3-3).
+    /// `정리・n`의 n = 그었고 · 아직 안 넣은 줄 수. 분류가 없어도 세요 (4-6, 결정 2026-12-27).
     static func tidyCount(_ rows: [CountRow]) -> Int {
-        rows.filter { $0.isNamed && $0.isBought && !$0.isStored && $0.hasCategory }.count
+        rows.filter { $0.isNamed && $0.isBought && !$0.isStored }.count
     }
 
     // MARK: 아스키 그림 (3-2 · 8)

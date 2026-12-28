@@ -43,7 +43,7 @@ public struct Tooltip: View {
             if arrowEdge == .bottom { arrow }
         }
         .compositingGroup()
-        .shadow(color: DSColor.Primitive.black.opacity(0.08), radius: DSSpacing.s1)
+        .dsShadow(DSShadow.float) // Figma 효과 스타일 `Shadow/Float`
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(message)
     }

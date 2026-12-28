@@ -61,6 +61,7 @@ public struct CompartmentPickerState: Equatable, Sendable {
 /// 흰 판(모서리 32 `Radius/8`, 그림자 `Shadow/Float`) 안: `SheetHeader`(손잡이 + 제목 + 닫기 `Button/Icon` Subtle)
 /// · 내용(위 12 · 좌우 20 · 사이 20): 무리 목록(`ListGroupHeader` + 펼친 무리의 `ListOptionRow`) · `ButtonGroup`(Primary) · 아래 24.
 /// 화면에 띄우기(뒤 어둡게 · 아래 20 · 좌우 20)는 `dsFloatingSheet`가 맡아요.
+/// 다른 시트 안에서 내용만 바꿔 칸을 고를 때는 `CompartmentPickerContent`를 써요.
 public struct CompartmentPickerSheet: View {
     /// 무리 (공간).
     public struct Group: Identifiable {
@@ -93,12 +94,8 @@ public struct CompartmentPickerSheet: View {
     public static let currentTagTitle = "현재칸"
 
     let title: String
-    let confirmTitle: String
-    let groups: [Group]
-    let onConfirm: (CompartmentPickerState.Choice) -> Void
     let onCancel: () -> Void
-    @State private var state: CompartmentPickerState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let content: CompartmentPickerContent
 
     /// - Parameters:
     ///   - current: 지금 고른 · 놓인 칸 (`현재칸`). 없으면 처음 모양(모두 접힘 · 버튼 꺼짐).
@@ -107,15 +104,10 @@ public struct CompartmentPickerSheet: View {
                 current: CompartmentPickerState.Choice? = nil, disabled: Set<CompartmentPickerState.Choice> = [],
                 onConfirm: @escaping (CompartmentPickerState.Choice) -> Void, onCancel: @escaping () -> Void) {
         self.title = title
-        self.confirmTitle = confirmTitle
-        self.groups = groups
-        self.onConfirm = onConfirm
         self.onCancel = onCancel
-        _state = State(initialValue: CompartmentPickerState(current: current, disabled: disabled))
+        content = CompartmentPickerContent(confirmTitle: confirmTitle, groups: groups, current: current, disabled: disabled,
+                                           halvesLastRow: false, onConfirm: onConfirm)
     }
-
-    /// 무리 펴기 · 접기 움직임 (임시 0.2초, 손 움직임 줄이기면 없음).
-    static let expandAnimation: Animation = .easeInOut(duration: 0.2)
 
     public var body: some View {
         VStack(spacing: 0) {
@@ -123,42 +115,9 @@ public struct CompartmentPickerSheet: View {
                 IconButton(.close, label: "닫기", action: onCancel)
                     .padding(.trailing, -SheetHeader<EmptyView>.touchOutset) // 그리는 28pt를 Figma 자리(오른쪽 20)에
             }
-            VStack(spacing: DSSpacing.s5) {
-                // 목록이 판에 들어가면 목록 높이 그대로, 안 들어가면 남은 높이만큼 줄고 스크롤돼요.
-                // `ViewThatFits { list; ScrollView { list } }`를 쓰지 않아요: 크기를 재다가 두 번째 목록을 그때 새로 만들어,
-                // iOS 26 기기에선 그게 비동기 렌더 스레드에서 일어나 앱이 꺼졌어요 (2026-12-15). 목록은 한 벌만 만들어요.
-                FitHeightLayout {
-                    ScrollView { list }.scrollBounceBehavior(.basedOnSize)
-                }
-                ButtonGroup(primary: .init(confirmTitle, icon: .arrowCurl) {
-                    if let selection = state.selection { onConfirm(selection) }
-                }, isPrimaryEnabled: state.canConfirm)
-            }
-            .padding(.top, DSSpacing.s3)
-            .padding(.horizontal, DSSpacing.s5)
-            .padding(.bottom, DSSpacing.s6)
+            content
         }
         .dsFloatingSheetPanel(onCancel: onCancel)
-    }
-
-    private var list: some View {
-        VStack(spacing: 0) {
-            ForEach(groups) { group in
-                ListGroupHeader(group.title, isExpanded: state.isExpanded(group.id), action: {
-                    withAnimation(reduceMotion ? nil : Self.expandAnimation) { state.toggle(group: group.id) }
-                }) {
-                    if let icon = group.icon { icon.resizable().scaledToFit() }
-                }
-                if state.isExpanded(group.id) {
-                    VStack(spacing: 0) {
-                        ForEach(Array(group.options.enumerated()), id: \.element.id) { index, option in
-                            optionRow(option, in: group, isLast: index == group.options.count - 1)
-                        }
-                    }
-                    .transition(.opacity)
-                }
-            }
-        }
     }
 
     /// VoiceOver 칸 줄 이름: "냉동 간식, 얼음" · 지금 칸이면 ", 현재칸" · 고를 수 없으면 ", 고를 수 없음".
@@ -174,10 +133,73 @@ public struct CompartmentPickerSheet: View {
     /// iOS 26 기기의 비동기 렌더 스레드에서 만들어져 Swift 6 격리 검사로 앱이 꺼졌어요 (2026-12-15 강제종료).
     static var debugOptionRowBuilds = 0
     #endif
+}
 
-    private func optionRow(_ option: Option, in group: Group, isLast: Bool) -> some View {
+/// `칸 고르기`의 내용 — 제목 아래 부분(위 12 · 좌우 20 · 사이 20 · 아래 24): 무리 목록 + `ButtonGroup`.
+/// `CompartmentPickerSheet`가 쓰고, 이미 떠 있는 시트 안에서 내용만 바꿔 칸을 고를 때 바로 써요 (장보기 정리 시트 `1904:47728`).
+public struct CompartmentPickerContent: View {
+    let confirmTitle: String
+    let groups: [CompartmentPickerSheet.Group]
+    /// 자리가 모자랄 때 마지막 줄이 반쯤 보이게 목록 높이를 맞춰요 (`SheetList` — 바깥 시트에 `.sheetListHeightLimit()`이 있을 때).
+    let halvesLastRow: Bool
+    let onConfirm: (CompartmentPickerState.Choice) -> Void
+    @State private var state: CompartmentPickerState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    public init(confirmTitle: String, groups: [CompartmentPickerSheet.Group],
+                current: CompartmentPickerState.Choice? = nil, disabled: Set<CompartmentPickerState.Choice> = [],
+                halvesLastRow: Bool = true, onConfirm: @escaping (CompartmentPickerState.Choice) -> Void) {
+        self.confirmTitle = confirmTitle
+        self.groups = groups
+        self.halvesLastRow = halvesLastRow
+        self.onConfirm = onConfirm
+        _state = State(initialValue: CompartmentPickerState(current: current, disabled: disabled))
+    }
+
+    /// 무리 펴기 · 접기 움직임 (임시 0.2초, 손 움직임 줄이기면 없음).
+    static let expandAnimation: Animation = .easeInOut(duration: 0.2)
+
+    public var body: some View {
+        VStack(spacing: DSSpacing.s5) {
+            if halvesLastRow {
+                SheetList { rows }
+            } else {
+                // 목록이 판에 들어가면 목록 높이 그대로, 안 들어가면 남은 높이만큼 줄고 스크롤돼요.
+                // `ViewThatFits { list; ScrollView { list } }`를 쓰지 않아요: 크기를 재다가 두 번째 목록을 그때 새로 만들어,
+                // iOS 26 기기에선 그게 비동기 렌더 스레드에서 일어나 앱이 꺼졌어요 (2026-12-15). 목록은 한 벌만 만들어요.
+                FitHeightLayout {
+                    ScrollView { VStack(spacing: 0) { rows } }.scrollBounceBehavior(.basedOnSize)
+                }
+            }
+            ButtonGroup(primary: .init(confirmTitle, icon: .arrowCurl) {
+                if let selection = state.selection { onConfirm(selection) }
+            }, isPrimaryEnabled: state.canConfirm)
+        }
+        .padding(.top, DSSpacing.s3)
+        .padding(.horizontal, DSSpacing.s5)
+        .padding(.bottom, DSSpacing.s6)
+    }
+
+    /// 무리 머리와 펼친 칸들 — 하나하나가 목록의 줄이에요.
+    private var rows: some View {
+        ForEach(groups) { group in
+            ListGroupHeader(group.title, isExpanded: state.isExpanded(group.id), action: {
+                withAnimation(reduceMotion ? nil : Self.expandAnimation) { state.toggle(group: group.id) }
+            }) {
+                if let icon = group.icon { icon.resizable().scaledToFit() }
+            }
+            if state.isExpanded(group.id) {
+                ForEach(Array(group.options.enumerated()), id: \.element.id) { index, option in
+                    optionRow(option, in: group, isLast: index == group.options.count - 1)
+                        .transition(.opacity)
+                }
+            }
+        }
+    }
+
+    private func optionRow(_ option: CompartmentPickerSheet.Option, in group: CompartmentPickerSheet.Group, isLast: Bool) -> some View {
         #if DEBUG
-        Self.debugOptionRowBuilds += 1
+        CompartmentPickerSheet.debugOptionRowBuilds += 1
         #endif
         let choice = CompartmentPickerState.Choice(group: group.id, option: option.id)
         let radio = state.radio(for: choice)
@@ -186,15 +208,15 @@ public struct CompartmentPickerSheet: View {
             state.select(choice)
         } label: {
             ListOptionRow(option.title, branch: isLast ? .last : .middle,
-                          tag: isCurrent ? Self.currentTagTitle : nil, radio: radio)
+                          tag: isCurrent ? CompartmentPickerSheet.currentTagTitle : nil, radio: radio)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         // `.disabled`는 줄 전체(이름 · 태그)를 흐리게 해요. Figma `1116:36922`는 `Radio`만 회색이고 이름 · `현재칸`은 그대로라
         // 누르기만 막아요 (`select`도 고를 수 없는 칸은 거절).
         .allowsHitTesting(radio != .disabled)
-        .accessibilityLabel(Self.optionAccessibilityLabel(group: group.title, option: option.title,
-                                                          isCurrent: isCurrent, isDisabled: radio == .disabled))
+        .accessibilityLabel(CompartmentPickerSheet.optionAccessibilityLabel(group: group.title, option: option.title,
+                                                                            isCurrent: isCurrent, isDisabled: radio == .disabled))
         .accessibilityAddTraits(radio == .on ? .isSelected : [])
         // 고를 수 없는 칸(Figma `Radio` Disabled = current location)은 버튼으로 읽지 않아요 (QA 2026-12-15 B2, 보이는 건 그대로).
         .accessibilityRemoveTraits(radio == .disabled ? .isButton : [])

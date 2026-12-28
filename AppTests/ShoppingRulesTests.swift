@@ -50,15 +50,15 @@ struct ShoppingRulesTests {
     @Test("수량 줄 · 정리 수")
     func counts() {
         let rows: [ShoppingRules.CountRow] = [
-            .init(isNamed: true, isBought: true, isStored: true, hasCategory: true),
-            .init(isNamed: true, isBought: true, isStored: false, hasCategory: true),
-            .init(isNamed: true, isBought: true, isStored: false, hasCategory: false),
-            .init(isNamed: true, isBought: false, isStored: false, hasCategory: true),
-            .init(isNamed: false, isBought: false, isStored: false, hasCategory: false),
+            .init(isNamed: true, isBought: true, isStored: true),
+            .init(isNamed: true, isBought: true, isStored: false),
+            .init(isNamed: true, isBought: true, isStored: false),
+            .init(isNamed: true, isBought: false, isStored: false),
+            .init(isNamed: false, isBought: false, isStored: false),
         ]
         let qty = ShoppingRules.quantity(rows)
         #expect(qty.need == 4 && qty.buy == 3)
-        #expect(ShoppingRules.tidyCount(rows) == 1)
+        #expect(ShoppingRules.tidyCount(rows) == 2)
     }
 
     @Test("아스키 그림: 주마다 다음 그림, 같은 주엔 같은 그림, 5주에 한 바퀴")

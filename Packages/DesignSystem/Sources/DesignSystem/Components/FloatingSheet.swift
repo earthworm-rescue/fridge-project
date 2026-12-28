@@ -5,12 +5,13 @@ import SwiftUI
 /// - 뒤 어둡게: `bg/dim-sheet`(검정 50%) — 기본 시트에 쓰는 `dsSheetDim`과 같은 토큰, 화면 전체(상태 막대 · 탭 바 포함).
 /// - 나타남: 어둡게는 페이드, 판은 아래에서 올라와요. 사라짐은 반대 (임시 값 `FloatingSheetMotion`, 손 움직임 줄이기면 페이드만).
 /// - 닫기: 어두운 곳 누르기 · 판을 아래로 끌기 · VoiceOver 닫기 동작 → `onDismiss` (보통 `item`을 nil로).
+/// - `onDismissed`: 시트가 다 내려가 덮개까지 사라진 뒤. 이어서 다른 창(`dsDialog`)을 띄울 때 써요 — 덮개 둘은 겹쳐 띄울 수 없어요.
 public extension View {
     func dsFloatingSheet<Item: Equatable, Content: View>(
-        item: Binding<Item?>, onDismiss: @escaping () -> Void,
+        item: Binding<Item?>, onDismiss: @escaping () -> Void, onDismissed: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
-        modifier(FloatingSheetPresenter(item: item, onDismiss: onDismiss, sheet: content))
+        modifier(FloatingSheetPresenter(item: item, onDismiss: onDismiss, onDismissed: onDismissed, sheet: content))
     }
 }
 
@@ -47,6 +48,7 @@ public enum FloatingSheetMotion {
 struct FloatingSheetPresenter<Item: Equatable, SheetContent: View>: ViewModifier {
     @Binding var item: Item?
     let onDismiss: () -> Void
+    var onDismissed: (() -> Void)?
     let sheet: (Item) -> SheetContent
 
     /// 덮개에 보이는 것. `fullScreenCover(item:)`로 띄워요 — `isPresented` + 따로 둔 상태로 띄우면 첫 표시 때
@@ -58,7 +60,7 @@ struct FloatingSheetPresenter<Item: Equatable, SheetContent: View>: ViewModifier
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(item: $presentation) { shown in
+            .fullScreenCover(item: $presentation, onDismiss: onDismissed) { shown in
                 FloatingSheetOverlay(visible: visible, onDismiss: onDismiss) { sheet(shown.item) }
                 .environment(\.dynamicTypeSize, dynamicTypeSize)
                 .presentationBackground(.clear)
