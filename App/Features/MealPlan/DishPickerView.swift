@@ -729,7 +729,7 @@ struct DishPickerView: View {
             FairyGuideCard(speech: fairy.speech, onTap: { fairy.cardTapped() })
                 .padding(.horizontal, Layout.fairyInset)
                 .padding(.bottom, Layout.fairyInset)
-                .ignoresSafeArea(.container, edges: .bottom)
+                .pinnedToScreenBottom()
         }
         .onAppear { fairy.start(animated: !reduceMotion) }
         .onDisappear {
