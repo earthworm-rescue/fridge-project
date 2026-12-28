@@ -39,7 +39,7 @@ public enum TabBarStyle: Sendable {
 /// 뒤 배경 `BG`(`814:1014`)는 묶음보다 사방 4pt 큰 알약(radius 296 = 완전한 알약)이고
 /// Figma `Glass Effect` = Liquid Glass (Refraction 100 · Depth 16 · Frost 7 · Splay 6 · Dispersion 0 · Light −45°)
 /// + 채움(흰 50% · `#ddd` color burn · `#f7f7f7` darken) + 그림자 0/8/40 0 검정 12%.
-/// - iOS 26+: 시스템 Liquid Glass (`glassEffect(.regular, in: Capsule())`) + 깊이 음영 그레이디언트.
+/// - iOS 26+: 시스템 Liquid Glass (`glassEffect(.regular, in: Capsule())`) 그대로, 덧칠 없음 (2026-12-28 사용자 결정).
 /// - iOS 17–25: `.ultraThinMaterial` + 같은 깊이 음영 그레이디언트 + 흰 1pt 테두리.
 ///
 /// 움직임 (iOS 시스템 탭 바처럼): 흰 선택 알약 **하나**가 새 탭으로 미끄러져 가요(spring 0.35 / 0.8).
@@ -145,7 +145,7 @@ public struct TabBar<ID: Hashable>: View {
 private struct TabBarBackground: View {
     let style: TabBarStyle
 
-    /// Figma 유리 깊이 음영 (Depth 16): 위 안쪽 `#f3`에서 12pt 동안 `#f8`로 밝아지고, 가운데 `#f8`,
+    /// Figma 유리 깊이 음영 (Depth 16, iOS 17–25 대체 모양에만): 위 안쪽 `#f3`에서 12pt 동안 `#f8`로 밝아지고, 가운데 `#f8`,
     /// 아래 12pt 동안 `#fe`까지 밝아져요 (높이 60 → 12pt = 20%).
     /// `#f3` · `#f8` · `#fe`는 토큰이 아니라 `gray200`(`#eaeaea`)과 `white`의 투명도로 만들어요.
     static var depthShading: LinearGradient {
@@ -170,8 +170,8 @@ private struct TabBarBackground: View {
             Capsule().fill(DSColor.Background.inverse)
         } else if #available(iOS 26.0, *) {
             Capsule()
-                // 유리 위에 깊이 음영을 깔아요 (`tint`는 유리를 하얗게 띄워 알약이 묻혀서 안 씀).
-                .fill(Self.depthShading)
+                // 음영을 덧칠하지 않은 iOS 기본 유리 (2026-12-28 사용자 "음영 뺀 iOS 기본 유리").
+                .fill(.clear)
                 .glassEffect(.regular, in: Capsule())
         } else {
             Capsule()
