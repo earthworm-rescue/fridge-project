@@ -256,8 +256,8 @@ enum MealSwitchHint {
     static func pose(up: Double) -> (y: CGFloat, degrees: Double) { (-lift * up, degrees * up) }
 
     /// 올라가고 내려오는 곡선 (사인 반쪽씩).
-    static let rise = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.39, y: 0.575), endControlPoint: UnitPoint(x: 0.565, y: 1))
-    static let fall = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.47, y: 0), endControlPoint: UnitPoint(x: 0.745, y: 0.715))
+    static let rise = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.329, y: 0.5173), endControlPoint: UnitPoint(x: 0.6397, y: 1))
+    static let fall = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.3603, y: 0), endControlPoint: UnitPoint(x: 0.671, y: 0.4827))
 
     /// 뒤 종이는 앞 종이보다 이만큼 늦게 따라와요 — 두 장이 따로 들썩여요 (사용자 결정 2026-12-28).
     static let backDelay = 0.1
@@ -274,10 +274,13 @@ struct MealSwitchBounce: Equatable {
     func next(isHint: Bool) -> MealSwitchBounce { MealSwitchBounce(id: id + 1, isHint: isHint) }
 }
 
-/// 종이 한 장의 들썩임. 두 장 모두 그림 틀(162×152)의 왼쪽 아래를 축으로 돌아요.
+/// 종이 한 장의 들썩임. 두 장 모두 화면 왼쪽 아래 끝을 축으로 돌아요.
 private struct MealSwitchBounceEffect: ViewModifier {
     let bounce: MealSwitchBounce
     let delay: Double
+
+    /// 그림 틀은 화면 왼쪽 밖 70에서 시작해서, 화면 왼쪽 끝이 틀 안에서는 70 / 162예요.
+    static let anchor = UnitPoint(x: -MealSwitchPaper.artX / MealSwitchPaper.artSize.width, y: 1)
 
     func body(content: Content) -> some View {
         content
@@ -286,20 +289,43 @@ private struct MealSwitchBounceEffect: ViewModifier {
             .keyframeAnimator(initialValue: 0.0, trigger: bounce) { @Sendable content, up in
                 let pose = MealSwitchHint.pose(up: up)
                 content
-                    .rotationEffect(.degrees(pose.degrees), anchor: .bottomLeading)
+                    .rotationEffect(.degrees(pose.degrees), anchor: Self.anchor)
                     .offset(y: pose.y)
             } keyframes: { @Sendable [bounce, delay] now in
-                // 늦게 시작하는 동안엔 지금 모습 그대로 기다려요.
-                LinearKeyframe(now, duration: delay)
-                // 되풀이 문(`for`)은 여기서 타입을 못 정해서 펼쳐 써요.
-                if bounce.isHint {
-                    MealSwitchBounceOnce()
-                    MealSwitchBounceOnce()
-                    MealSwitchBounceOnce()
-                } else {
-                    MealSwitchBounceOnce()
-                }
+                MealSwitchBounceTrack(isHint: bounce.isHint, delay: delay, now: now)
             }
+    }
+}
+
+/// 종이 한 장의 움직임 전체: (늦으면) 지금 모습으로 기다렸다가, 힌트면 3번 · 누를 때는 1번.
+struct MealSwitchBounceTrack: KeyframeTrackContent {
+    let isHint: Bool
+    let delay: Double
+    let now: Double
+
+    var body: some KeyframeTrackContent<Double> {
+        // 0초짜리 키프레임은 시작 값이 숫자가 아니게 돼서 종이가 한 순간 사라져요 — 늦을 때만 넣어요.
+        if delay > 0 {
+            LinearKeyframe(now, duration: delay)
+            MealSwitchBounces(isHint: isHint)
+        } else {
+            MealSwitchBounces(isHint: isHint)
+        }
+    }
+}
+
+private struct MealSwitchBounces: KeyframeTrackContent {
+    let isHint: Bool
+
+    var body: some KeyframeTrackContent<Double> {
+        // 되풀이 문(`for`)은 여기서 타입을 못 정해서 펼쳐 써요.
+        if isHint {
+            MealSwitchBounceOnce()
+            MealSwitchBounceOnce()
+            MealSwitchBounceOnce()
+        } else {
+            MealSwitchBounceOnce()
+        }
     }
 }
 
