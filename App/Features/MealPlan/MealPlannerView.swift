@@ -32,7 +32,7 @@ struct MealPlannerDay: Identifiable {
 
 /// 플래너 화면 — 요일마다 종이 한 장 (Figma `Section 1` 1882:50845: 접힘 1880:40561 · 펼침 1881:44269).
 /// 요일을 안 정한 요리는 맨 위 `요일 미정` 종이에 모여요 (`MealUnsetPaper`).
-/// 요리를 꾹 누르면 요일 메뉴가 뜨고(`MealDishMenu`), 짧게 누르면 꾹 누르라는 안내가 떠요.
+/// 요리를 꾹 누르면 요일 메뉴가 뜨고(`MealDishMenu`), 짧게 누르면 그 자리에서 고쳐요.
 /// 연필 · 지우개는 리스트와 같은 판정을 써요 (이름 자리를 `frames`에 적어 둬요). 빈 요일의 `+`는 요일 미정 요리를 골라 옮기는 시트를 열어요 (미정 요리가 없으면 `+`도 없어요).
 /// 요리가 있는 요일 종이는 접힌 모서리를 끌어 떼요 (`MealPeel.swift`).
 struct MealPlannerView: View {
@@ -205,7 +205,8 @@ struct MealPlannerView: View {
             }
             .background {
                 LongPressCatcher(canPress: { canPress() && dish(at: $0) != nil },
-                                 onPress: { dish(at: $0).map(onPressDish) })
+                                 onPress: { dish(at: $0).map(onPressDish) },
+                                 onLongTouch: { frames.isLongTouch = $0 })
             }
             .modifier(MealScrollMemory(scroller: scroller, start: memory.plannerOffset) { memory.plannerOffset = $0 })
         }
@@ -256,14 +257,16 @@ struct MealPlannerView: View {
         .contentShape(Rectangle().inset(by: -DSSpacing.s2))
         // 이름(+ 여유 8)을 누르면 요리, 그 오른쪽 빈 곳은 종이를 누른 거예요 (리스트와 같은 판정).
         .onTapGesture { location in
-            if tapsName(entry, at: location) { onTapDish(entry) } else { onTapPaper(entry.weekday) }
+            guard tapsName(entry, at: location) else { return onTapPaper(entry.weekday) }
+            // 쓰는 중에 꾹 눌렀다 뗀 건(메뉴가 안 열려요) 고치기가 아니에요.
+            if !frames.isLongTouch { onTapDish(entry) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(entry.isDone ? "\(entry.name), 다 만들었어요" : entry.name)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("두 번 탭하면 요일을 바꿔요")
-        // VoiceOver는 꾹 누르기 대신 두 번 탭 · "요일 바꾸기"로 메뉴를 열어요.
-        .accessibilityAction { onPressDish(entry) }
+        .accessibilityHint(entry.isDone ? MealPlanView.doneLockedMessage : "두 번 탭하면 고쳐 써요")
+        // 두 번 탭은 리스트 뷰처럼 고쳐 쓰기, 꾹 누르기 메뉴는 "요일 바꾸기" 동작으로 열어요.
+        .accessibilityAction { onTapDish(entry) }
         .modifier(MealRowActions(entry: entry, onChangeDay: onPressDish, onToggleDone: onToggleDone, onDelete: onDelete))
         .accessibilityFocused(focus, equals: .dish(id))
     }

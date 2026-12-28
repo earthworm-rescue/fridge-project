@@ -47,6 +47,8 @@ struct MealPlanView: View {
     @State private var toolsGate = MealToolsGate()
     /// 종이에서 방금 다 쓴 줄 — 입력 칸이 이름 줄로 바뀔 때 두 글자가 겹쳐 보이지 않게 바로 바꿔요. 도구가 나오면 nil.
     @State private var settledID: UUID?
+    /// 이름을 눌러 고친 요리가 있는지 — 도구가 다시 나올 때 꾹 누르기를 한 번 알려요.
+    @State private var renamedDish = false
     /// 요일 미정 종이를 이번에 접거나 편 상태 (안 건드렸으면 nil).
     @State private var toggledUnset: Bool?
 
@@ -272,7 +274,11 @@ struct MealPlanView: View {
             try? await Task.sleep(for: MealToolsGate.timeout)
             if !Task.isCancelled { withAnimation(MealToolsGate.fade) { toolsGate.timedOut() } }
         }
-        .onChange(of: showsTools) { _, shows in if shows { settledID = nil } }
+        .onChange(of: showsTools) { _, shows in
+            guard shows else { return }
+            settledID = nil
+            showPressHintOnce()
+        }
         // 토스트 시간 (DS `Toast.displayDuration`: 실행취소 6초 · 글자만 3초 · VoiceOver 실행취소 10초).
         .task(id: toast?.id) {
             guard let current = toast else { return }
@@ -330,7 +336,7 @@ struct MealPlanView: View {
                 page(.planner) {
                     MealPlannerView(days: MealPlannerDay.week(of: now, entries: entries),
                                     unset: MealPlannerDay.unset(entries: entries),
-                                    onTapDish: { _ in editing == nil ? tapPlannerDish() : endEditing() },
+                                    onTapDish: tapPlannerDish,
                                     onPressDish: { openMenu($0, from: .planner) },
                                     canPress: { canOpenMenu }, liftedID: menus?.liftedID, focus: $focus,
                                     onAddToDay: { editing == nil ? openMoveSheet($0) : endEditing() },
@@ -542,18 +548,36 @@ struct MealPlanView: View {
         }
     }
 
-    /// 플래너 요리를 짧게 눌렀어요: 꾹 누르라는 안내 (다 만든 요리도 같아요).
-    private func tapPlannerDish() {
+    /// 포스트잇 뷰에서 요리 이름을 짧게 눌렀어요: 그 자리에서 바로 고쳐요 (사용자 결정 2026-12-28 "바로 고치기").
+    /// 커서는 리스트 뷰처럼 글자 끝이에요. 쓰던 줄이 있으면 저장하고 옮겨 가요 (다른 종이여도 — 키보드는 그대로 떠 있어요).
+    private func tapPlannerDish(_ entry: MealPlanEntry) {
         // 꾹 눌러 메뉴를 연 손가락을 떼는 것은 누르기가 아니에요.
-        guard menus?.isActive != true else { return }
-        let hint = MealToast(message: Self.pressHint, icon: nil)
-        if Self.showsHint(hint, over: toast) { show(hint) }
+        guard editing != nil || canOpenMenu, editing != .entry(entry.id) else { return }
+        guard !entry.isDone else {
+            if editing != nil { endEditing() }
+            showDoneLocked()
+            return
+        }
+        // 조합 중인 글자를 먼저 끝내요 — 옮겨 간 뒤에 끝나면 새 줄에 옛 글자가 들어가요.
+        if let field = MealLineField.Field.focused, field.markedTextRange != nil { field.unmarkText() }
+        showsTooltip = false
+        let open = {
+            if editing != nil { savePaperDraft() }
+            paper = MealPaperSession(weekday: entry.weekday, tapped: entry.id)
+            edit(.entry(entry.id), name: entry.name, weekday: entry.weekday)
+        }
+        // 이름 줄 → 입력 칸은 리스트 뷰처럼 바로 바꿔요 (서서히 바꾸면 같은 글자가 겹쳐 보여요). 쓰던 빈 줄이 없어질 때만 종이가 부드럽게 줄어요.
+        if editing != nil, MealPlanStore.normalizedName(draft).isEmpty { animatePaper(open) } else { open() }
     }
 
-    /// (순수 규칙) 안내 토스트를 띄울지: 같은 안내가 떠 있으면 그대로 두고, 실행취소 토스트는 덮지 않아요.
-    static func showsHint(_ hint: MealToast, over current: MealToast?) -> Bool {
-        guard let current else { return true }
-        return current.undo.isEmpty && current.message != hint.message
+    /// 키보드가 다 내려갔어요: 이름을 처음 고쳤으면 꾹 누르기를 한 번 알려요. 다른 토스트가 떠 있으면 다음에 고칠 때로 미뤄요.
+    private func showPressHintOnce() {
+        guard renamedDish else { return }
+        renamedDish = false
+        let record = MealPressHintRecord()
+        guard toast == nil, !record.isShown else { return }
+        record.markShown()
+        show(MealToast(message: Self.pressHint, icon: nil))
     }
 
     static let pressHint = "꾹 누르면 요일을 바꿀 수 있어요."
@@ -644,7 +668,12 @@ struct MealPlanView: View {
     private var paperEditor: MealPaperEditor? {
         guard let paper, let editing else { return nil }
         let entryID: UUID? = if case .entry(let id) = editing { id } else { nil }
-        return MealPaperEditor(weekday: paper.weekday, entryID: entryID, afterID: paper.after, text: $draft, reset: editorReset,
+        let weekday = paper.weekday
+        // 종이를 옮겨 간 뒤 앞 종이의 칸이 늦게 보낸 글자는 버려요 — 누른 요리 이름을 덮어쓰지 않게.
+        let text = Binding(get: { draft }, set: { new in
+            if let now = self.paper, now.weekday == weekday { draft = new }
+        })
+        return MealPaperEditor(weekday: weekday, entryID: entryID, afterID: paper.after, text: text, reset: editorReset,
                                onReturn: { submitOnPaper(selection: $0) },
                                onBackspaceAtStart: backspaceOnPaper,
                                onFocusChange: focusChanged, onClose: endEditing)
@@ -715,6 +744,7 @@ struct MealPlanView: View {
             if let current { _ = try? store.delete(current) }
             return nil
         }
+        if let current, current.id == paper.tapped, current.name != MealPlanStore.normalizedName(name) { renamedDish = true }
         let saved: MealPlanEntry?
         if current == nil, let after = paper.after.flatMap({ store.entry(id: $0) }) {
             saved = try? store.add(name: name, weekday: paper.weekday, after: after)
@@ -1684,6 +1714,8 @@ struct MealPlanView: View {
 
     /// 실행취소: 지운 줄은 같은 자리 · 같은 값으로 (그은 줄은 같은 선 모양으로) 되돌려요.
     private func undo(_ current: MealToast) {
+        // 되돌릴 요리를 종이에서 고쳐 쓰는 중이면 먼저 저장하고 닫아요 — 나중에 저장하면 되돌린 게 다시 바뀌어요.
+        if paper != nil, case .entry(let id) = editing, current.undo.contains(where: { $0.changedID == id }) { finishPaper() }
         // 실행취소는 줄 데이터만 되돌려요 — 자국은 모두 치워요.
         eraseBoard.removeAll()
         // 담기를 되돌리면 강조도 같이 끝내요.
@@ -1936,6 +1968,14 @@ enum MealUndo: Equatable {
     /// 요일을 옮긴 요리 (메뉴 · 떼어 내기 · 빈 요일의 `+`, nil = 요일 미정) — 실행취소하면 원래 요일로
     /// (그 사이 또 다른 요일로 옮겼으면 그대로 둬요).
     case moved(UUID, from: Int?, to: Int?)
+
+    /// 지금 장에 남아 있는, 바뀐 요리.
+    var changedID: UUID? {
+        switch self {
+        case .deleted: nil
+        case .completed(let id), .inserted(let id), .restored(let id, _, _), .moved(let id, _, _): id
+        }
+    }
 
     /// 토스트 하나의 실행취소: 바꾼 것을 모두 한 번에, 거꾸로 되돌려요 (지우개 한 번 끌기로 지운 여러 줄도 같은 자리 · 같은 값으로).
     @MainActor

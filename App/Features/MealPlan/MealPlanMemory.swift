@@ -111,6 +111,8 @@ final class MealPlannerFrames {
     private let papers = (0...7).map { _ in RowFrameBox() }
     /// 플래너가 보이는 자리 (`.global`).
     var viewport: CGRect = .zero
+    /// 지금(방금) 손가락이 꾹 누른 것인지 — 메뉴를 못 여는 때에도 짧게 누르기와 갈라요 (`LongPressCatcher.onLongTouch`).
+    var isLongTouch = false
 
     func box(for weekday: Int?) -> RowFrameBox { papers[weekday ?? 0] }
 }

@@ -9,6 +9,19 @@ struct MealPaperSession: Equatable {
     let weekday: Int?
     /// 새 줄이 들어갈 자리: 이 요리 바로 아래 (적힌 요리에서 return). nil이면 종이 맨 아래.
     var after: UUID?
+    /// 이름을 눌러 고치기 시작한 요리 (`MealPressHintRecord`).
+    var tapped: UUID?
+}
+
+/// "꾹 누르면 요일을 바꿀 수 있어요." 안내를 벌써 보여 줬는지 — 요리 이름을 눌러 처음 고치고 키보드를 닫았을 때 한 번만 (결정 2026-12-28).
+/// 앞 버전은 짧게 누를 때마다 떠서 저장한 게 없어요 — 업데이트한 뒤에도 한 번은 떠요.
+struct MealPressHintRecord {
+    var defaults: UserDefaults = .standard
+
+    static let key = "mealPlan.pressHintShown"
+
+    var isShown: Bool { defaults.bool(forKey: Self.key) }
+    func markShown() { defaults.set(true, forKey: Self.key) }
 }
 
 /// 종이의 한 줄: 적은 요리, 또는 지금 쓰는 줄. 쓰는 줄은 어느 자리에 있든 같은 ID라서 return · ⌫로 줄이 바뀌어도 키보드가 안 끊겨요.

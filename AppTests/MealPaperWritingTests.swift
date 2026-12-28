@@ -14,6 +14,7 @@ struct MealPaperWritingTests {
     let window: UIWindow
     let menus = LiftedMenuPresenter()
     let introSeen: Bool
+    let hintSeen: Bool
 
     private var store: MealPlanStore { MealPlanStore(context: container.mainContext) }
 
@@ -24,6 +25,8 @@ struct MealPaperWritingTests {
         ToastSpokenTextTests.enableAccessibilityTree()
         introSeen = UserDefaults.standard.bool(forKey: DishPickerIntroRecord.key)
         UserDefaults.standard.set(true, forKey: DishPickerIntroRecord.key)
+        hintSeen = UserDefaults.standard.bool(forKey: MealPressHintRecord.key)
+        UserDefaults.standard.set(true, forKey: MealPressHintRecord.key)
         memory.screen = .planner
     }
 
@@ -31,6 +34,7 @@ struct MealPaperWritingTests {
         window.rootViewController = nil
         window.isHidden = true
         UserDefaults.standard.set(introSeen, forKey: DishPickerIntroRecord.key)
+        UserDefaults.standard.set(hintSeen, forKey: MealPressHintRecord.key)
     }
 
     /// 화면이 사라지는 것(탭 바꿈)까지 볼 수 있는 틀.
@@ -366,6 +370,131 @@ struct MealPaperWritingTests {
         try await settle()
         try await tap(1)
         #expect(rows() == ["카레빵 1", "라면 1", "김밥 1"])
+    }
+
+    @Test("요리 이름을 누르면 그 자리에서 고쳐요: 커서는 글자 끝, 요일 · 순서 그대로 — 요일 종이 · 요일 미정", arguments: [1, nil] as [Int?])
+    func tapsNameToEdit(weekday: Int?) async throws {
+        defer { close() }
+        memory.isUnsetExpanded = true
+        let dish = try store.add(name: "카레", weekday: weekday, dishKey: "카레")
+        _ = try store.add(name: "우동", weekday: weekday)
+        let day = weekday ?? 0, order = dish.order
+        let shell = try await open()
+        let row = try #require(elements(window).first { $0.accessibilityLabel == "카레" })
+        #expect(row.accessibilityHint == "두 번 탭하면 고쳐 써요")
+        #expect((row.accessibilityCustomActions ?? []).contains { $0.name == "요일 바꾸기" })
+        try await press("카레")
+        let field = try #require(field)
+        #expect(field.isFirstResponder && field.logicalText == "카레" && field.characterSelection == 2..<2)
+        #expect(shell.hidesTabBar && menus.menu == nil && !isShown("키보드 내리기")) // `Day Picker` 없음
+        #expect(try field.convert(CGPoint.zero, to: window).y < frame("우동").minY)
+        // 고치지 않고 닫으면 레시피 연결도 그대로예요.
+        try await tap(weekday)
+        #expect(self.field == nil && rows() == ["카레 \(day)", "우동 \(day)"] && dish.dishKey == "카레")
+        try await press("카레")
+        try type("빵")
+        try await tap(weekday)
+        #expect(rows() == ["카레빵 \(day)", "우동 \(day)"] && dish.order == order && dish.dishKey == nil)
+    }
+
+    @Test("이름을 눌러 다 지우고 닫으면 요리가 없어지고, 가운데에서 return을 누르면 나뉘어요")
+    func tappedNameClearedOrSplit() async throws {
+        defer { close() }
+        for name in ["카레", "김밥라면", "우동"] { _ = try store.add(name: name, weekday: 1) }
+        try await open()
+        try await press("김밥라면")
+        let field = try #require(field)
+        field.restoreSelection(utf16Offset: MealLineSentinel.utf16Offset(character: 2, in: field.text ?? ""))
+        try pressReturn()
+        try await settle()
+        #expect(rows() == ["카레 1", "김밥 1", "라면 1", "우동 1"])
+        try await tap(1)
+        try await press("카레")
+        try backspace(2)
+        try await tap(1)
+        #expect(self.field == nil && rows() == ["김밥 1", "라면 1", "우동 1"])
+    }
+
+    @Test("쓰던 중 다른 요리 이름을 누르면 저장하고 옮겨 가요: 같은 종이 · 다른 종이, 한글 조합 중에도 · 도구가 안 번쩍여요", arguments: [1, 3, nil] as [Int?])
+    func tapMovesToOtherDish(weekday: Int?) async throws {
+        defer { close() }
+        memory.isUnsetExpanded = true
+        _ = try store.add(name: "카레", weekday: 1)
+        _ = try store.add(name: "우동", weekday: weekday)
+        let day = weekday ?? 0
+        let shell = try await open()
+        try await tap(1)
+        try #require(field).setMarkedText("잡채", selectedRange: NSRange(location: 2, length: 0))
+        try await settle()
+        let target = try #require(elements(window).first { $0.accessibilityLabel == "우동" })
+        #expect(target.accessibilityActivate())
+        for _ in 0..<25 {
+            try await Task.sleep(for: .milliseconds(20))
+            #expect(shell.hidesTabBar && !isShown("리스트 뷰로 바꾸기"))
+        }
+        try await settle()
+        let field = try #require(field)
+        #expect(field.isFirstResponder && field.logicalText == "우동" && field.characterSelection == 2..<2)
+        #expect(field.accessibilityLabel == "\(MealPaperText.place(weekday)), 요리 이름")
+        #expect(rows().sorted() == ["우동 \(day)", "잡채 1", "카레 1"].sorted())
+        try type("면")
+        try await tap(weekday)
+        #expect(self.field == nil && !shell.hidesTabBar && rows().sorted() == ["우동면 \(day)", "잡채 1", "카레 1"].sorted())
+    }
+
+    @Test("빈 새 줄에서 다른 종이의 이름을 누르면 빈 줄은 안 남아요")
+    func tapFromBlankLine() async throws {
+        defer { close() }
+        _ = try store.add(name: "우동", weekday: 3)
+        try await open()
+        try await tap(1)
+        try await press("우동")
+        #expect(field?.logicalText == "우동" && field?.isFirstResponder == true)
+        #expect(store.entries(inWeekOf: .now).count == 1)
+    }
+
+    @Test("다 만든 요리를 누르면 리스트 뷰와 같은 토스트만, 쓰는 중이면 저장하고 닫은 뒤에 떠요")
+    func tapDoneDish() async throws {
+        defer { close() }
+        let done = try store.add(name: "카레", weekday: 1)
+        try store.setDone(done, true)
+        try await open()
+        func showsLocked() -> Bool { elements(window).contains { ($0.accessibilityLabel ?? "").contains(MealPlanView.doneLockedMessage) } }
+        try await press("카레, 다 만들었어요")
+        #expect(field == nil && showsLocked())
+        try await tap(2)
+        try type("우동")
+        try await press("카레, 다 만들었어요")
+        #expect(field == nil && showsLocked() && rows() == ["카레 1", "우동 2"])
+    }
+
+    @Test("꾹 누르기 안내: 짧게 누를 땐 안 뜨고, 이름을 처음 고치고 닫았을 때 한 번만 떠요")
+    func pressHintOnce() async throws {
+        defer { close() }
+        UserDefaults.standard.removeObject(forKey: MealPressHintRecord.key) // 앞 버전에서 올라온 때와 같아요
+        _ = try store.add(name: "카레", weekday: 1)
+        try await open()
+        func showsHint() -> Bool { elements(window).contains { ($0.accessibilityLabel ?? "").contains(MealPlanView.pressHint) } }
+        try await press("카레")
+        #expect(!showsHint())
+        try await tap(1) // 안 고치고 닫음
+        #expect(!showsHint() && !MealPressHintRecord().isShown)
+        try await tap(1) // 새로 적은 것도 고친 게 아니에요
+        try type("우동")
+        try await tap(1)
+        #expect(!showsHint())
+        try await press("카레")
+        try type("빵")
+        try await settle()
+        #expect(!showsHint())
+        try await tap(1)
+        #expect(showsHint() && MealPressHintRecord().isShown)
+        try await Task.sleep(for: .seconds(4))
+        #expect(!showsHint())
+        try await press("카레빵")
+        try type("집")
+        try await tap(1)
+        #expect(!showsHint() && rows() == ["카레빵집 1", "우동 1"])
     }
 
     @Test("글자 가운데 return: 두 줄로 나뉘고 둘 다 그 요일이에요")
