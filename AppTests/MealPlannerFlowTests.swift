@@ -242,6 +242,7 @@ struct MealPlannerFlowTests {
         try scroll().setContentOffset(CGPoint(x: 0, y: 250), animated: false)
         try await settle()
         try await press("포스트잇 뷰로 바꾸기")
+        try await settle() // 출렁임 0.44초 + 전환 0.3초
         #expect(memory.screen == .planner)
         #expect(abs(try scroll().contentOffset.y) < 1)
         try scroll().setContentOffset(CGPoint(x: 0, y: 420), animated: false)
@@ -250,7 +251,54 @@ struct MealPlannerFlowTests {
         #expect(isShown("리스트 뷰로 바꾸기"))
         #expect(abs(try scroll().contentOffset.y - 420) < 1)
         try await press("리스트 뷰로 바꾸기")
+        try await settle() // 출렁임 0.44초 + 전환 0.3초
         #expect(abs(try scroll().contentOffset.y - 250) < 1)
+    }
+
+    // MARK: 귀퉁이 종이
+
+    /// 귀퉁이 종이만 누르고 기다리지 않아요.
+    private func tapSwitchPaper(_ label: String) throws {
+        #expect(try #require(elements(window).first { $0.accessibilityLabel == label }, "\(label) 없음").accessibilityActivate())
+    }
+
+    @Test("귀퉁이 종이: 출렁이는 동안엔 그대로, 또 눌러도 한 번만 바뀌어요")
+    func switchWaitsForBounce() async throws {
+        defer { close() }
+        try seed()
+        try await open()
+        try tapSwitchPaper("포스트잇 뷰로 바꾸기")
+        try tapSwitchPaper("포스트잇 뷰로 바꾸기")
+        #expect(memory.screen == .list)
+        try await settle()
+        try await settle()
+        #expect(memory.screen == .planner && isShown("리스트 뷰로 바꾸기") && !isShown("포스트잇 뷰로 바꾸기"))
+    }
+
+    @Test("출렁이는 동안 탭을 옮기면 돌아왔을 때 바뀐 화면이에요")
+    func switchWaitLeavesTab() async throws {
+        defer { close() }
+        try seed()
+        try await open()
+        try tapSwitchPaper("포스트잇 뷰로 바꾸기")
+        try await Task.sleep(for: .milliseconds(50))
+        window.rootViewController = UIViewController()
+        try await settle()
+        #expect(memory.screen == .planner)
+        try await open()
+        #expect(isShown("리스트 뷰로 바꾸기"))
+    }
+
+    @Test("출렁이는 동안 카드 고르기를 열면 뒤에서 화면이 안 바뀌어요")
+    func switchWaitDropsForPicker() async throws {
+        defer { close() }
+        try seed()
+        try await open()
+        try tapSwitchPaper("포스트잇 뷰로 바꾸기")
+        try await Task.sleep(for: .milliseconds(50))
+        try await press("요리 카드 고르기")
+        try await settle()
+        #expect(memory.screen == .list)
     }
 
     // MARK: 떼어 내기

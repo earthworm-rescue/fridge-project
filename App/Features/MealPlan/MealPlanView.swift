@@ -84,6 +84,8 @@ struct MealPlanView: View {
     @State private var screen: MealPlanScreen
     /// 전환 중이면 나타나는 화면 (`screen`은 다 덮은 뒤에 바뀌어요). nil이면 전환 중 아님.
     @State private var incoming: MealPlanScreen?
+    /// 귀퉁이 종이를 눌러 출렁임이 끝나기를 기다리는 중 (`MealSwitchPress`). 그동안 식단표는 눌리지 않아요.
+    @State private var switchWait: SwitchWait?
     /// 귀퉁이 종이가 커진 정도 (0 = 귀퉁이 종이, 1 = 다 덮음).
     @State private var switchProgress: CGFloat = 1
     /// 꾹 누르면 뜨는 요일 메뉴 (앱 틀이 그려요). 앱 틀 밖(미리보기)이면 nil.
@@ -243,10 +245,20 @@ struct MealPlanView: View {
         // 다른 탭으로 가면 메뉴도 같이 닫혀요.
         .onDisappear {
             menus?.dismiss(animated: false)
+            // 귀퉁이 종이가 출렁이는 동안 탭을 옮겼으면, 돌아왔을 때 바뀐 화면이 보여요.
+            if let wait = switchWait {
+                memory.screen = wait.from.other
+                switchWait = nil
+            }
             // 종이에 쓰다가 탭 · 주가 바뀌면 쓰던 글자를 저장해요.
             finishPaper()
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+        .task(id: switchWait) {
+            guard let wait = switchWait else { return }
+            try? await Task.sleep(for: wait.duration, tolerance: .zero)
+            if !Task.isCancelled { finishSwitchWait() }
+        }
         // 토스트 시간 (DS `Toast.displayDuration`: 실행취소 6초 · 글자만 3초 · VoiceOver 실행취소 10초).
         .task(id: toast?.id) {
             guard let current = toast else { return }
@@ -271,6 +283,7 @@ struct MealPlanView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active {
                 saveDraftInPlace()
+                finishSwitchWait(animated: false)
                 // 떼는 중에 앱을 떠나면 실행하지 않고 제자리로.
                 peel.cancel()
             }
@@ -326,7 +339,7 @@ struct MealPlanView: View {
             if editing == nil {
                 bottomDecor
                     // 플래너에서도 리스트와 똑같이 긋고 지워요. 화면이 바뀌는 중엔 쉬어요.
-                    .allowsHitTesting(incoming == nil)
+                    .allowsHitTesting(incoming == nil && switchWait == nil)
             }
         }
         // 종이에 쓰는 동안엔 탭 바도 숨겨요 (리스트 뷰는 지금처럼 키보드 뒤에 가려져요).
@@ -345,14 +358,43 @@ struct MealPlanView: View {
     private func page(_ kind: MealPlanScreen, @ViewBuilder content: () -> some View) -> some View {
         ZStack(alignment: .bottomLeading) {
             content()
-            MealSwitchPaper(view: kind, pageWidth: pageWidth, isActive: editing == nil && picker == nil) { switchScreen(from: kind) }
+            MealSwitchPaper(view: kind, pageWidth: pageWidth, isActive: editing == nil && picker == nil) { requestSwitch(from: kind, after: $0) }
         }
         .background(DSColor.Background.default)
         .modifier(MealSwitchReveal(screen: kind, progress: incoming == kind ? switchProgress : 1))
         .ignoresSafeArea(.container, edges: .bottom)
-        .allowsHitTesting(incoming == nil)
+        .allowsHitTesting(incoming == nil && switchWait == nil)
         .accessibilityHidden(incoming != nil && incoming != kind)
         .zIndex(incoming == kind ? 1 : 0)
+    }
+
+    private struct SwitchWait: Equatable {
+        let id = UUID()
+        let from: MealPlanScreen
+        let duration: Duration
+    }
+
+    /// 귀퉁이 종이를 눌렀어요: 출렁임이 끝난 다음에 바꿔요. 기다리는 동안 또 눌러도 한 번만 바뀌어요.
+    private func requestSwitch(from kind: MealPlanScreen, after wait: Duration) {
+        guard switchWait == nil else { return }
+        if wait > .zero {
+            switchWait = SwitchWait(from: kind, duration: wait)
+        } else {
+            switchScreen(from: kind)
+        }
+    }
+
+    /// 기다림이 끝났어요. 그 사이 다른 일(쓰기 · 카드 고르기 · 메뉴 · 떼기 · 연필)이 시작됐으면 안 바꿔요.
+    /// `animated` false: 앱이 뒤로 가서 다 못 기다렸어요 — 누른 건 살리고 움직임 없이 바꿔요.
+    private func finishSwitchWait(animated: Bool = true) {
+        guard let wait = switchWait else { return }
+        switchWait = nil
+        guard !toolHeld, !peel.isActive, editing == nil, picker == nil, moveTarget == nil, menus?.isActive != true else { return }
+        if animated {
+            switchScreen(from: wait.from)
+        } else {
+            screen = wait.from.other
+        }
     }
 
     private func switchScreen(from kind: MealPlanScreen) {
@@ -432,7 +474,7 @@ struct MealPlanView: View {
 
     /// 연필 · 지우개를 들었거나, 떼는 중 · 전환 중 · 쓰는 중(키보드 — 시스템 글자 메뉴 그대로)이면 안 열려요.
     private var canOpenMenu: Bool {
-        !toolHeld && !peel.isActive && incoming == nil && editing == nil && picker == nil && menus?.isActive != true
+        !toolHeld && !peel.isActive && incoming == nil && switchWait == nil && editing == nil && picker == nil && menus?.isActive != true
     }
 
     /// 누른 요리를 띄우고 메뉴를 열어요. 다 만든 요리도 같아요 (그은 채로 옮겨 가요).
