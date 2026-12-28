@@ -61,6 +61,9 @@ struct MealPlannerView: View {
     var settledID: UUID?
     /// 막 옮겨 온 요리들 강조.
     var arrival: MealPaperArrival?
+    /// 강조를 도중에 끝낼 때마다 하나씩 늘어요. 꺼지는 중이던 검은 이름 · 선도 띠와 함께 바로 끝나게 이름을 새로 그려요 —
+    /// 색은 벌써 종이 색으로 바뀌는 중이라, 띠만 없애면 어두운 종이에 검은 글자가 남아 흐려져요 (QA 2026-12-28).
+    var arrivalCuts = 0
     /// 종이의 빈 곳을 눌렀어요 (1–7, nil = 요일 미정). 쓰는 중이면 종이 사이를 눌러도 와요 — 키보드를 닫아요.
     var onTapPaper: (Int?) -> Void = { _ in }
     /// VoiceOver 동작으로 그 종이에 적기.
@@ -287,6 +290,8 @@ struct MealPlannerView: View {
                 MealRow(entry.name, strikeSeed: isStruck ? (entry.strokeSeed ?? 0) : nil, linePitch: Layout.lineSpacing,
                         onNameFrame: { box.frames[id] = $0 }, onLineFrame: { box.setLine($0, for: id) },
                         erasure: erasure, style: style, ink: arrival?.ink(id, on: paper, paperInk: ink) ?? ink)
+                    .id(arrivalCuts)
+                    .transition(.identity)
                     .background(alignment: .topLeading) { arrivalMark(entry, on: paper) }
             }
             .onDisappear { box.remove(id) }

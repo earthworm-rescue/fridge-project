@@ -102,6 +102,8 @@ struct MealPlanView: View {
     @State private var arrival: MealArrival?
     /// 도착 강조가 켜져 있는지 (켜고 끄는 걸 애니메이션해요 — 손 움직임 줄이기면 바로).
     @State private var arrivalLit = false
+    /// 강조를 도중에 끝낸 횟수 (`MealPlannerView.arrivalCuts`).
+    @State private var arrivalCuts = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @Environment(\.scenePhase) private var scenePhase
@@ -346,7 +348,7 @@ struct MealPlanView: View {
                                     peel: peel,
                                     canPeel: !toolHeld && menus?.isActive != true && editing == nil,
                                     onPeel: peeled,
-                                    editor: paperEditor, settledID: settledID, arrival: paperArrival,
+                                    editor: paperEditor, settledID: settledID, arrival: paperArrival, arrivalCuts: arrivalCuts,
                                     onTapPaper: tapPaper,
                                     onWrite: write,
                                     toggledUnset: $toggledUnset,
@@ -1834,6 +1836,7 @@ struct MealPlanView: View {
 
     /// 포스트잇 뷰에서 요리를 옮겼어요 (꾹 누르기 메뉴 · 빈 요일의 시트): 옮겨 간 종이의 이름을 모두 강조해요 (사용자 결정 2026-12-28).
     private func arriveOnPaper(_ changes: [MealUndo], to weekday: Int?) {
+        endPaperArrival()
         arrivalLit = false
         arrival = .onPaper(changes, to: weekday, isUnsetExpanded: memory.isUnsetExpanded)
     }
@@ -1843,6 +1846,7 @@ struct MealPlanView: View {
         guard arrival?.paper != nil else { return }
         arrival = nil
         arrivalLit = false
+        arrivalCuts += 1
     }
 
     private var paperArrival: MealPaperArrival? {

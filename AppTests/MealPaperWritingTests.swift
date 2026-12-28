@@ -787,6 +787,76 @@ struct MealPaperWritingTests {
         #expect(field == nil && store.entries(inWeekOf: .now).count == 99)
     }
 
+    // MARK: 형광펜 띠
+
+    /// 이름 왼쪽 여백의 띠 진하기(0–1)와 이름 자리의 거의 검은 점 수. 어두운 종이에서만 써요.
+    private func bandAndInk(_ row: CGRect) -> (band: Double, ink: Int) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let area = CGRect(x: row.minX - 24, y: row.minY, width: 100, height: 28).integral
+        let image = UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: -area.minX, dy: -area.minY), afterScreenUpdates: false)
+        }
+        let width = Int(area.width), height = Int(area.height)
+        var data = [UInt8](repeating: 0, count: width * height * 4)
+        CGContext(data: &data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
+        func pixel(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(data[(y * width + x) * 4 + $0]) } }
+        // 띠는 이름 왼쪽 4부터: 여백 안쪽 2와 종이 바탕(왼쪽 8)을 견줘요. 토요일 파란 종이에선 빨강이 0 → 약 145로 올라요.
+        let band = Double(pixel(22, height / 2)[0] - pixel(16, height / 2)[0]) / 145
+        var ink = 0
+        let paper = pixel(16, height / 2)
+        guard paper[2] > 200, paper[0] < 60 else { return (0, 0) } // 실행취소로 스크롤돼 다른 종이가 왔어요.
+        for y in 0..<height { for x in 24..<width where pixel(x, y).max()! < 70 { ink += 1 } }
+        return (band, ink)
+    }
+
+    enum BandEnd: CaseIterable { case fades, undone }
+
+    @Test("토요일로 옮긴 두 줄 · 그은 요리: 바쁜 기기에서 띠가 꺼져도, 꺼지는 중에 실행취소해도 검은 이름만 남지 않아요", arguments: BandEnd.allCases)
+    func blackInkEndsWithBand(end: BandEnd) async throws {
+        defer { close() }
+        let name = "매콤달콤 제육볶음이랑 바삭한 감자전 그리고 된장국"
+        try store.setDone(store.add(name: name, weekday: 5), true)
+        try await open()
+        try await runAction("요일 바꾸기")
+        try await press("토요일")
+        let label = "\(name), 다 만들었어요"
+        var seen: [(band: Double, ink: Int)] = []
+        func sample() throws { seen.append(bandAndInk(try frame(label))) }
+        for _ in 0..<200 where (seen.last?.band ?? 0) < 0.9 {
+            try sample()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try #require(seen.last).band >= 0.9 && #require(seen.last).ink > 20)
+        switch end {
+        case .fades:
+            // 화면이 0.12초씩 멈추는 기기.
+            for _ in 0..<16 {
+                Self.block(0.12)
+                try await Task.sleep(for: .milliseconds(10))
+                try sample()
+            }
+        case .undone:
+            for _ in 0..<200 where try #require(seen.last).band > 0.85 {
+                try await Task.sleep(for: .milliseconds(8))
+                try sample()
+            }
+            let undo = try #require(elements(window).last { $0.accessibilityLabel == "실행취소" })
+            let row = try frame(label)
+            _ = undo.accessibilityActivate()
+            for _ in 0..<12 {
+                try await Task.sleep(for: .milliseconds(16))
+                seen.append(bandAndInk(row))
+            }
+        }
+        #expect(!seen.contains { $0.ink > 20 && $0.band < 0.02 }, "\(seen)")
+        #expect(try #require(seen.last).band < 0.02)
+    }
+
+    private static func block(_ seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
     // MARK: 스크롤
 
     private func frame(_ label: String) throws -> CGRect {
