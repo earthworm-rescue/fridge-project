@@ -14,7 +14,7 @@ enum TidySheetText {
     static func stepSuffix(_ page: String) -> String { " 칸 고르기 · \(page)" }
 }
 
-/// 산 재료를 골라 내 주방에 넣는 시트 (Figma `장보기/정리시트_칸고르기남음` `1918:47317`, 칸 고르기 `1904:47441`).
+/// 산 재료를 골라 내 주방에 넣는 시트 (Figma `Floating Sheet` `1929:49555`, 칸 고르기 `1929:50232`).
 /// 띄우기 · 뒤 어둡게 · 닫기는 `dsFloatingSheet`가 맡아요. 명세 `docs/features/shopping.md` 4-6.
 struct ShoppingTidySheet: View {
     /// 지금 장보기의 산 재료들.
@@ -32,7 +32,7 @@ struct ShoppingTidySheet: View {
     @State private var wasTouched = false
     @State private var listFrame: CGRect = .zero
     @State private var firstMissingFrame: CGRect = .zero
-    @State private var buttonsFrame: CGRect = .zero
+    @State private var allButtonFrame: CGRect = .zero
     @AccessibilityFocusState private var focus: UUID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -111,8 +111,8 @@ struct ShoppingTidySheet: View {
                                 },
                                 secondary: .init(TidySheetText.all) { tidyAll(scroller) },
                                 isPrimaryEnabled: !state.selectedIDs.isEmpty,
-                                secondaryBlockedReason: state.canTidyAll ? nil : TidySheetText.pickFirst)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { buttonsFrame = $0 }
+                                secondaryBlockedReason: state.canTidyAll ? nil : TidySheetText.pickFirst,
+                                onSecondaryFrame: { allButtonFrame = $0 })
                         .overlay(alignment: .topLeading) { tooltipView }
                 }
                 .padding(.top, DSSpacing.s3)
@@ -242,9 +242,7 @@ struct ShoppingTidySheet: View {
     /// 화면 어디든 손을 대면 툴팁이 사라져요 (그 동작은 그대로). 꺼진 `모두 정리하기`는 누르면 다시 뜨니 깜빡이지 않게 빼요.
     private func touched(_ point: CGPoint) {
         wasTouched = true
-        let allButton = CGRect(x: buttonsFrame.minX, y: buttonsFrame.minY,
-                               width: ButtonGroup.secondaryWidth, height: buttonsFrame.height)
-        if state.step == nil, !state.canTidyAll, allButton.contains(point) { return }
+        if state.step == nil, !state.canTidyAll, allButtonFrame.contains(point) { return }
         tooltip.hide()
     }
 

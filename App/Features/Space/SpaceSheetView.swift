@@ -444,6 +444,7 @@ struct SpaceSheetView: View {
                         Toast(message: toast.message, icon: toast.icon)
                     }
                 }
+                .padding(.horizontal, DSSpacing.s5 - FloatingSheetMotion.sideInset) // 토스트는 화면 좌우 20 그대로
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 // 내려가는 정보 바보다 위에 둬서, 휴지통 바로 뒤 같은 자리를 눌러도 실행취소가 받아요 (QA B1).
                 .zIndex(1)
@@ -453,7 +454,7 @@ struct SpaceSheetView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, DSSpacing.s5)
+        .padding(.horizontal, FloatingSheetMotion.sideInset) // 정보 바는 떠 있는 시트들과 같은 12 (결정 2026-12-28)
         // 아래 안전 영역(34pt) 대신 직접 띄워요: 토스트만 있으면 Figma "삭제 토스트"처럼 아래에서 40
         // (2026-12-09 사용자 결정 — 삭제 · 실행취소 · 다른 공간 · 이미 추가 · 장보기 토스트 모두 이 한 자리).
         // 정보 바가 있으면 정보 바가 아래에서 20, 토스트는 그 위 8.
@@ -466,7 +467,7 @@ struct SpaceSheetView: View {
     /// 아래 띄움 (토스트 · 정보 바 묶음 아래 끝 ~ 화면 아래 끝). 토스트만 40 (Figma "삭제 토스트"),
     /// 정보 바가 있으면 20 (Figma `Floating Sheet`).
     static let toastBottomInset: CGFloat = Toast.bottomInset(tabBarHeight: nil) // 앱 공통 규칙: 탭 바 없음 → 아래에서 40
-    static let infoBarBottomInset: CGFloat = DSSpacing.s5
+    static let infoBarBottomInset: CGFloat = FloatingSheetMotion.bottomInset
     static func bottomInset(hasToast: Bool, hasInfoBar: Bool) -> CGFloat {
         hasToast && !hasInfoBar ? toastBottomInset : infoBarBottomInset
     }
