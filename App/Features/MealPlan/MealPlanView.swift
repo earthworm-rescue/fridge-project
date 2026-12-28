@@ -558,8 +558,7 @@ struct MealPlanView: View {
             showDoneLocked()
             return
         }
-        // 조합 중인 글자를 먼저 끝내요 — 옮겨 간 뒤에 끝나면 새 줄에 옛 글자가 들어가요.
-        if let field = MealLineField.Field.focused, field.markedTextRange != nil { field.unmarkText() }
+        finishComposing()
         showsTooltip = false
         let open = {
             if editing != nil { savePaperDraft() }
@@ -695,14 +694,20 @@ struct MealPlanView: View {
             return
         }
         guard paper.weekday != weekday else { return }
-        toolsGate.movesPaper(true)
-        endEditing()
-        Task { @MainActor in
-            // 앞 입력 칸이 포커스를 다 놓은 다음에 열어요 — 바로 열면 `focusChanged`가 새로 쓰는 줄까지 닫아요.
-            try? await Task.sleep(for: .milliseconds(100))
-            if canOpenMenu { startWriting(on: weekday) }
-            withAnimation(MealToolsGate.fade) { toolsGate.movesPaper(false) }
+        finishComposing()
+        // 닫았다 다시 열지 않고 바로 옮겨 가요 — 키보드가 내려갔다 툭 올라오지 않게.
+        animatePaper { savePaperDraftInPlace() }
+        guard !MealPlanStore.isFull(store.entries(weekKey: weekKey)) else {
+            endEditing()
+            show(MealToast(message: Self.pageFullMessage, icon: nil))
+            return
         }
+        startWriting(on: weekday)
+    }
+
+    /// 조합 중인 글자를 먼저 끝내요 — 옮겨 간 뒤에 끝나면 새 줄에 옛 글자가 들어가요.
+    private func finishComposing() {
+        if let field = MealLineField.Field.focused, field.markedTextRange != nil { field.unmarkText() }
     }
 
     private func startWriting(on weekday: Int?) {

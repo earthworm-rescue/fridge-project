@@ -208,6 +208,49 @@ struct MealPaperWritingTests {
         #expect(field == nil && rows() == ["제육덮밥 1", "된장국 1", "카레 3"])
     }
 
+    /// 키보드가 내려가려 했는지.
+    private final class KeyboardLog: NSObject {
+        private(set) var hides = 0
+        override init() {
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(hid), name: UIResponder.keyboardWillHideNotification, object: nil)
+        }
+        @objc private func hid() { hides += 1 }
+    }
+
+    @Test("다른 종이로 옮겨 갈 때 키보드가 안 내려가요: 이름 누르기 · VoiceOver '수요일에 요리 적기'", arguments: [true, false])
+    func keyboardStaysWhileMoving(tapsName: Bool) async throws {
+        defer { close() }
+        _ = try store.add(name: "탕수육", weekday: 3)
+        try await open()
+        try await tap(1)
+        try type("김밥")
+        try await settle()
+        let log = KeyboardLog()
+        if tapsName { try await press("탕수육") } else { try await runAction("수요일에 요리 적기") }
+        #expect(log.hides == 0)
+        #expect(field?.isFirstResponder == true && field?.accessibilityLabel == "수요일, 요리 이름")
+        #expect(rows().contains("김밥 1"))
+    }
+
+    @Test("닫자마자 다시 써도 입력 칸이 포커스를 잡고 그대로 있어요")
+    func reopensWhileClosing() async throws {
+        defer { close() }
+        _ = try store.add(name: "제육덮밥", weekday: 1)
+        try await open()
+        try await tap(1)
+        let close = try #require(memory.tapPaper)
+        close(1)
+        try await Task.sleep(for: .milliseconds(150))
+        let again = try #require(memory.tapPaper)
+        again(1)
+        try await Task.sleep(for: .milliseconds(1200))
+        #expect(field?.isFirstResponder == true)
+        try type("김밥")
+        try await tap(1)
+        #expect(rows() == ["제육덮밥 1", "김밥 1"])
+    }
+
     /// ⌫ 한 번 (화면 키보드가 길게 누를 때도 이걸 되풀이해요).
     private func backspace(_ count: Int = 1) throws { for _ in 0..<count { try #require(field).deleteBackward() } }
 

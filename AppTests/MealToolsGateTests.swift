@@ -43,16 +43,9 @@ struct MealToolsGateTests {
         #expect(MealToolsGate.timeout <= .seconds(1))
     }
 
-    @Test("다른 종이로 옮겨 가는 사이엔 안 나와요 · 곧바로 다시 써도 앞 기다림이 안 남아요")
-    func movesBetweenPapers() {
+    @Test("곧바로 다시 써도 앞 기다림이 안 남아요")
+    func writesAgain() {
         var gate = MealToolsGate()
-        gate.movesPaper(true)
-        gate.stoppedWriting(onPaper: true)
-        #expect(!gate.showsTools(isWriting: false) && gate.hidesTabBar(isWritingOnPaper: false))
-        // 옮겨 가지 못했으면(꽉 참) 다시 보여요.
-        gate.movesPaper(false)
-        #expect(gate.showsTools(isWriting: false))
-
         gate.keyboardShows()
         gate.stoppedWriting(onPaper: true)
         let first = gate.wait
