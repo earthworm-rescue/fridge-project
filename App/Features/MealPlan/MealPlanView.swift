@@ -183,7 +183,7 @@ struct MealPlanView: View {
                          sort: [SortDescriptor(\.order), SortDescriptor(\.createdAt)])
     }
 
-    private var store: MealPlanStore { MealPlanStore(context: context) }
+    private var store: MealPlanStore { MealPlanStore(context: context, page: now) }
     private var weekKey: String { MealWeek.key(for: now) }
     /// 요리 99개(빈 줄은 안 셈) 또는 빈 줄까지 198줄 — 새 줄을 더 못 써요.
     private var isFull: Bool { MealPlanStore.isFull(entries) }
@@ -1427,7 +1427,7 @@ struct MealPlanView: View {
     static func returnOnNewLine(name: String, weekday: Int?, in store: MealPlanStore,
                                 at date: Date = .now) -> NewLineReturn? {
         guard let saved = try? store.add(name: name, weekday: weekday, at: date) else { return nil }
-        return MealPlanStore.isFull(store.entries(inWeekOf: date)) ? .stay(saved) : .nextLine
+        return MealPlanStore.isFull(store.entries(weekKey: saved.weekKey)) ? .stay(saved) : .nextLine
     }
 
     /// 빈 칸 · 맨 앞에서 ⌫ (한글 조합 중이 아닐 때) — 메모장 규칙 (`MealLineEditing`, 2026-12-11 사용자 결정).
@@ -1925,7 +1925,7 @@ struct MealPlanView: View {
         }
         closePicker()
         // `entries`(Query)는 다음 그리기에서야 늘어나서, 꽉 찼는지는 저장소에서 바로 봐요.
-        let full = MealPlanStore.isFull(store.entries(inWeekOf: .now))
+        let full = MealPlanStore.isFull(store.entries(weekKey: weekKey))
         let outcome = Self.typeInsteadOutcome(fullAfterMove: full, skipped: result.skipped.count)
         var extra: String?
         if case .toast(let message) = outcome { extra = message }

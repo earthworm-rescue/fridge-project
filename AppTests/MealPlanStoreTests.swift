@@ -6,6 +6,29 @@ import Testing
 @MainActor
 @Suite("Meal plan data")
 struct MealPlanStoreTests {
+    @Test("일요일 자정을 넘겨도 보던 주에 넣어요: 새 줄 · 이어 쓰기 · 담기. 이미 있던 요리는 안 옮기고, 완료 · 실행취소도 그 주예요")
+    func pageWeekAfterMidnight() throws {
+        let calendar = MealWeek.calendar()
+        let monday = MealWeek.start(of: Date(timeIntervalSince1970: 1_798_000_000), calendar: calendar)
+        let page = monday.addingTimeInterval(-60), after = monday.addingTimeInterval(60)
+        let container = Persistence.memoryContainer()
+        let store = MealPlanStore(context: container.mainContext, page: page)
+        let old = try store.add(name: "김밥", weekday: 7, at: page)
+        let draft = try #require(try store.saveDraft(nil, name: "우", weekday: 7, at: after))
+        _ = try store.saveDraft(draft, name: "우동", weekday: 7, at: after)
+        _ = try store.add(name: "잡채", weekday: nil, after: old, at: after)
+        #expect(MealPlanView.returnOnNewLine(name: "나물", weekday: nil, in: store, at: after) == .nextLine)
+        #expect(try store.moveDishes(Array(DishCatalog.bundled.dishes.prefix(1)), at: after).inserted == 1)
+        let rows = store.entries(inWeekOf: page)
+        #expect(rows.prefix(4).map(\.name) == ["김밥", "잡채", "우동", "나물"] && rows.count == 5)
+        #expect(Set(rows.map(\.weekStart)) == [MealWeek.start(of: page, calendar: calendar)])
+        #expect(draft.createdAt == after) // 시각은 진짜 시각
+        try store.setDone(old, true, at: after)
+        #expect(store.counter(inWeekOf: page) == .init(done: 1, total: 5))
+        try store.restore(store.delete(old), at: after)
+        #expect(store.entries(inWeekOf: page).count == 5 && store.entries(inWeekOf: after).isEmpty)
+    }
+
     let container: ModelContainer
     let context: ModelContext
     let store: MealPlanStore

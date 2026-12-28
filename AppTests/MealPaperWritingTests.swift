@@ -59,8 +59,9 @@ struct MealPaperWritingTests {
     }
 
     @discardableResult
-    private func open() async throws -> Shell {
+    private func open(now: Date = .now) async throws -> Shell {
         let shell = Shell()
+        shell.now = now
         window.rootViewController = UIHostingController(rootView: Host(shell: shell, memory: memory)
             .hostedToastLayer(tabBarTop: nil, tabBarHidden: false)
             .mealPeelLayer()
@@ -715,6 +716,27 @@ struct MealPaperWritingTests {
         try await leave()
         #expect(rows() == ["우동 \(day)", "잡채 \(day)"])
         #expect(store.entries(inWeekOf: thisWeek.addingTimeInterval(7 * 86_400)).isEmpty)
+    }
+
+    @Test("일요일 자정을 넘겨 적어도 보던 주에 남고 화면에 보여요: return · 닫기 · 앱이 뒤로 감 — 리스트 뷰 · 포스트잇 뷰", arguments: [MealPlanScreen.list, .planner])
+    func writesPastMidnight(screen: MealPlanScreen) async throws {
+        defer { close() }
+        memory.screen = screen
+        // 화면은 지난주 장인데 지금 시각은 이번 주 = 자정을 넘긴 채 켜 둔 앱.
+        let page = Date.now.addingTimeInterval(-7 * 86_400)
+        _ = try store.add(name: "김밥", weekday: 7, at: page)
+        try await open(now: page)
+        if screen == .planner { try await tap(7) } else { try await press("새 요리 적기") }
+        try type("우동")
+        try pressReturn()
+        try type("잡채")
+        try goBackground()
+        #expect(rows().isEmpty)
+        try type("밥")
+        try #require(field).resignFirstResponder()
+        try await settle()
+        #expect(store.entries(inWeekOf: page).map(\.name) == ["김밥", "우동", "잡채밥"] && rows().isEmpty)
+        #expect(isShown("우동") && isShown("잡채밥"))
     }
 
     @Test("앱이 뒤로 가면 그 자리에서 저장하고, 이어 써도 한 줄이에요")
