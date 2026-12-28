@@ -52,8 +52,8 @@ struct MealLiftedRow: View {
     nonisolated static let padding = CGSize(width: DSSpacing.s3, height: DSSpacing.s2)
 
     private var paper: MealDayStyle? { screen == .planner ? weekday.map(MealDayStyle.weekday) : nil }
-    /// 요일 미정 종이의 글자는 요일 종이보다 작아요.
-    private var style: DSTextStyle { screen == .planner && weekday == nil ? MealUnsetLayout.nameStyle : DSFont.bodyLarge }
+    /// 종이마다 같은 크기 (요일 미정도 18, 사용자 결정 2026-12-28).
+    private var style: DSTextStyle { DSFont.bodyLarge }
 
     var body: some View {
         let width = MealNameLines.lines(name, style: style, dynamicTypeSize: dynamicTypeSize)

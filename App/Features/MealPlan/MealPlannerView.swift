@@ -57,6 +57,8 @@ struct MealPlannerView: View {
     var onPeel: (MealPeelChoice, _ weekday: Int) -> Void = { _, _ in }
     /// 지금 쓰는 줄 (키보드가 떠 있을 때만, `MealPaperWriting.swift`).
     var editor: MealPaperEditor?
+    /// 방금 다 쓴 줄 (`MealPaperSwap`).
+    var settledID: UUID?
     /// 종이의 빈 곳을 눌렀어요 (1–7, nil = 요일 미정). 쓰는 중이면 종이 사이를 눌러도 와요 — 키보드를 닫아요.
     var onTapPaper: (Int?) -> Void = { _ in }
     /// VoiceOver 동작으로 그 종이에 적기.
@@ -171,13 +173,13 @@ struct MealPlannerView: View {
         ScrollView {
             VStack(spacing: Layout.spacing) {
                 if !unset.isEmpty || editor(on: nil) != nil {
-                    MealUnsetPaper(entries: unset, editor: editor(on: nil),
+                    MealUnsetPaper(entries: unset, editor: editor(on: nil), settledID: settledID,
                                    onTapPaper: { onTapPaper(nil) }, onCloseWriting: editor?.onClose, onWrite: { onWrite(nil) },
                                    viewport: viewportHeight, isExpanded: unsetExpanded,
                                    focus: focus) { row($0, style: $1) }
                 }
                 ForEach(days) { day in
-                    MealDayPaper(day: day, editor: editor(on: day.weekday), viewport: viewportHeight, focus: focus,
+                    MealDayPaper(day: day, editor: editor(on: day.weekday), settledID: settledID, viewport: viewportHeight, focus: focus,
                                  onAdd: unset.isEmpty ? nil : { onAddToDay(day.weekday) },
                                  onTapPaper: { onTapPaper(day.weekday) }, onWrite: { onWrite(day.weekday) },
                                  onPeel: { onPeel($0, day.weekday) }) { entry in
@@ -316,6 +318,7 @@ struct MealDayPaper<Row: View>: View {
     var showsFold = true
     /// 이 종이에 쓰는 줄.
     var editor: MealPaperEditor?
+    var settledID: UUID?
     /// 키보드 위로 보이는 높이 (쓰는 종이를 스크롤로 보여 줄 때).
     var viewport: CGFloat = 0
     var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding?
@@ -446,10 +449,11 @@ struct MealDayPaper<Row: View>: View {
         VStack(alignment: .leading, spacing: DSSpacing.s4) {
             ForEach(MealPaperLine.lines(day.entries, isWriting: isWriting, editing: editor?.entryID)) { line in
                 switch line {
-                case .row(let entry): row(entry)
+                case .row(let entry):
+                    row(entry).transition(MealPaperSwap.row(entry.id, isWriting: isWriting, settledID: settledID))
                 case .editor:
                     if let editor {
-                        MealPaperEditorRow(editor: editor, ink: style.ink)
+                        MealPaperEditorRow(editor: editor, ink: style.ink).transition(.identity)
                     }
                 }
             }

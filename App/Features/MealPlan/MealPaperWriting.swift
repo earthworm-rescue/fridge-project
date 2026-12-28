@@ -79,6 +79,16 @@ struct MealPaperEditorRow: View {
     }
 }
 
+/// 입력 칸 ↔ 이름 줄이 바뀌는 모습. 같은 글자라 서서히 바꾸면 겹쳐 보여요 (긴 이름은 한 줄 ↔ 두 줄, 사용자 폰 2026-12-28) — 바로 바꿔요.
+/// 종이 높이는 그대로 움직여요. 쓰는 것과 상관없는 줄(삭제 · 옮기기 · 실행취소)은 전처럼 서서히.
+enum MealPaperSwap {
+    static func isInstant(_ id: UUID, isWriting: Bool, settledID: UUID?) -> Bool { isWriting || id == settledID }
+
+    static func row(_ id: UUID, isWriting: Bool, settledID: UUID?) -> AnyTransition {
+        isInstant(id, isWriting: isWriting, settledID: settledID) ? .identity : .opacity
+    }
+}
+
 /// 쓰는 종이에서 스크롤로 보여 줄 만큼. 다 보이면 스크롤하지 않아요 (`MealPlannerView.reveal`).
 struct MealPaperReveal: ViewModifier {
     static let id = "paper-reveal"

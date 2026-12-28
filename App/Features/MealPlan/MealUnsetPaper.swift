@@ -9,6 +9,7 @@ struct MealUnsetPaper<Row: View>: View {
     let entries: [MealPlanEntry]
     /// 이 종이에 쓰는 줄. 쓰는 동안은 접혀 있었어도 펼쳐져요.
     var editor: MealPaperEditor?
+    var settledID: UUID?
     /// 빈 곳을 눌렀어요 (쓰는 중이면 어디를 눌러도).
     var onTapPaper: () -> Void = {}
     /// 어느 종이에든 쓰는 중이면 있어요 — 머리를 눌러도 접고 펴지 않고 저장하고 닫기만 해요 (PM 결정 2026-12-28).
@@ -107,10 +108,12 @@ struct MealUnsetPaper<Row: View>: View {
         VStack(alignment: .leading, spacing: MealPlannerView.Layout.lineSpacing - MealPlannerView.Layout.rowHeight) {
             ForEach(MealPaperLine.lines(entries, isWriting: editor != nil, editing: editor?.entryID)) { line in
                 switch line {
-                case .row(let entry): row(entry, MealUnsetLayout.nameStyle)
+                case .row(let entry):
+                    row(entry, MealUnsetLayout.nameStyle)
+                        .transition(MealPaperSwap.row(entry.id, isWriting: editor != nil, settledID: settledID))
                 case .editor:
                     if let editor {
-                        MealPaperEditorRow(editor: editor, style: MealUnsetLayout.nameStyle)
+                        MealPaperEditorRow(editor: editor, style: MealUnsetLayout.nameStyle).transition(.identity)
                     }
                 }
             }
@@ -162,8 +165,8 @@ enum MealUnsetLayout {
         return Array(stride(from: MealPlannerView.Layout.headerHeight + pitch - DSBorderWidth.s1 / 2, to: height - pitch / 2, by: pitch))
     }
 
-    /// 이름 글꼴 16/20 (Figma 1881:44269 펼친 종이 — 요일 종이의 18/28보다 작아요).
-    static let nameStyle = DSFont.body
-    /// 첫 줄 위 끝 (글자 가운데 y 71).
-    static let rowY: CGFloat = 57
+    /// 이름 글꼴 18/28 — 요일 종이와 같아요 (사용자 결정 2026-12-28, 시안은 16/20). 머리(요일 미정 · 개수)는 16 그대로.
+    static let nameStyle = DSFont.bodyLarge
+    /// 첫 줄 위 끝: 머리 아래(50)와 첫 점선 자리(94)의 가운데 72에 글자 가운데가 오게.
+    static let rowY: CGFloat = 58
 }

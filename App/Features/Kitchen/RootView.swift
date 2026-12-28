@@ -69,6 +69,8 @@ struct RootView: View {
                     // 4번 다가가기 동안 사라져요 (Figma 4번엔 없음).
                     .opacity(scene.chromeOpacity)
                     .opacity(tab == .mealPlan && tabBarHidden ? 0 : 1)
+                    // 다시 나올 땐 식단표의 연필 · 지우개 · 귀퉁이 종이와 함께 스르르 (숨을 땐 바로).
+                    .animation(tab == .mealPlan && tabBarHidden ? nil : MealToolsGate.fade, value: tab == .mealPlan && tabBarHidden)
                     .accessibilityHidden(liftedMenus.isActive || (tab == .mealPlan && tabBarHidden))
                     // 첫 방문 3 · 4번(냉장고를 누르고 시트를 기다림)엔 탭이 바뀌지 않아요. 탭 바 자리를 누르면 두 번째 누르기로 쳐서
                     // 바로 냉장 시트를 열어요 (명세 10-3). 4번엔 장면이 탭 바까지 덮어 같은 일을 해요.
