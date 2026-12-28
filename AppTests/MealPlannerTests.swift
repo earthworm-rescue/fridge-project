@@ -86,12 +86,11 @@ struct MealPlannerTests {
         #expect(MealDayDoodles.message(paperHeight: 226).minY == 183)
     }
 
-    @Test("요일 미정 줄 간격: 세 줄까지 시안 40, 네 줄부터 점선과 같은 44")
-    func unsetPitch() {
-        #expect(MealUnsetLayout.linePitch(lineCounts: [1, 1, 1]) == 40)
-        #expect(MealUnsetLayout.linePitch(lineCounts: [2, 1]) == 40)
-        #expect(MealUnsetLayout.linePitch(lineCounts: [1, 1, 1, 1]) == 44)
-        #expect(MealUnsetLayout.linePitch(lineCounts: [2, 1, 1]) == 44)
+    @Test("요일 미정 점선: 이름과 같은 44마다, 종이 아래 끝에는 없어요")
+    func unsetRules() {
+        #expect(MealUnsetLayout.ruleYs(height: 96).isEmpty)
+        #expect(MealUnsetLayout.ruleYs(height: 182) == [93.5, 137.5])
+        #expect(MealUnsetLayout.ruleYs(height: 226) == [93.5, 137.5, 181.5])
     }
 
     // MARK: 요일 묶기

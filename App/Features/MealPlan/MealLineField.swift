@@ -39,6 +39,9 @@ struct MealLineField: UIViewRepresentable {
     var placeholder: String
     /// 안내 글자 스타일 (기본 `Round/Body Large` — 키보드가 올라온 빈 장 첫 줄도 18/28, 사용자 결정 2026-12-14).
     var placeholderStyle: DSTextStyle = DSFont.bodyLarge
+    /// 쓰는 글자 스타일 · 색 (커서도 같은 색). 포스트잇은 종이마다 달라요.
+    var textStyle: DSTextStyle = DSFont.bodyLarge
+    var ink: Color = DSColor.Text.primary
     var maxLength: Int = MealPlanStore.maxNameLength
     /// VoiceOver 칸 이름 (식단표 "요리 이름", 장보기 "재료 이름").
     var fieldLabel: String = "요리 이름"
@@ -66,8 +69,8 @@ struct MealLineField: UIViewRepresentable {
         field.smartInsertDeleteType = .no
         field.returnKeyType = .default
         field.enablesReturnKeyAutomatically = false
-        field.textColor = UIColor(DSColor.Text.primary)
-        field.tintColor = UIColor(DSColor.Text.primary)
+        field.textColor = UIColor(ink)
+        field.tintColor = UIColor(ink)
         field.accessibilityLabel = fieldLabel
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -84,7 +87,7 @@ struct MealLineField: UIViewRepresentable {
     func updateUIView(_ field: Field, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
-        let font = Self.scaledFont(DSFont.bodyLarge, traits: field.traitCollection)
+        let font = Self.scaledFont(textStyle, traits: field.traitCollection)
         if field.font != font { field.font = font }
         let placeholderFont = Self.scaledFont(placeholderStyle, traits: field.traitCollection)
         if field.placeholderLabel.attributedText?.string != placeholder || field.placeholderFont != placeholderFont {
@@ -103,9 +106,9 @@ struct MealLineField: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView field: Field, context: Context) -> CGSize? {
         let shown = field.logicalText
         let isPlaceholder = shown.isEmpty
-        let font = (isPlaceholder ? field.placeholderFont : field.font) ?? .systemFont(ofSize: DSFont.bodyLarge.size)
+        let font = (isPlaceholder ? field.placeholderFont : field.font) ?? .systemFont(ofSize: textStyle.size)
         let width = ceil((isPlaceholder ? placeholder : shown).size(withAttributes: [.font: font]).width) + Self.caretSlack
-        let style = isPlaceholder ? placeholderStyle : DSFont.bodyLarge
+        let style = isPlaceholder ? placeholderStyle : textStyle
         let height = max(style.lineHeight, ceil(font.lineHeight))
         return CGSize(width: min(width, proposal.width ?? width), height: height)
     }

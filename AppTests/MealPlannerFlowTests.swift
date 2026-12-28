@@ -181,12 +181,11 @@ struct MealPlannerFlowTests {
         #expect(isShown("요일 미정, 4개"))
     }
 
-    @Test("플래너에서 위쪽 + → 직접 써서 추가할래요: 리스트로 가고, 안 쓰고 나가면 빈 줄이 안 남아요")
-    func typeInsteadFromPlanner() async throws {
+    @Test("리스트에서 위쪽 + → 직접 써서 추가할래요: 리스트에 그대로, 안 쓰고 나가면 빈 줄이 안 남아요")
+    func typeInsteadFromList() async throws {
         defer { close() }
         try seed()
         let count = store.entries(inWeekOf: .now).count
-        memory.screen = .planner
         try await open()
         try await press("요리 카드 고르기")
         try await press("직접 써서 추가할래요")
@@ -364,7 +363,7 @@ struct MealPlannerFlowTests {
         try await runAction("토요일 요리 모두 삭제", on: saturday)
         #expect(store.entries(inWeekOf: .now).map(\.name) == ["카레"])
         let monday = try #require(labels.first { $0.hasPrefix("월요일 ") })
-        #expect(elements(window).filter { $0.accessibilityLabel == monday }.allSatisfy { ($0.accessibilityCustomActions ?? []).isEmpty })
+        #expect(elements(window).filter { $0.accessibilityLabel == monday }.allSatisfy { ($0.accessibilityCustomActions ?? []).allSatisfy { $0.name == "월요일에 요리 적기" } })
     }
 
     // MARK: 지우개

@@ -43,6 +43,15 @@ struct MealDayStyle {
     /// Figma 가는 선 0.5.
     static let hairline: CGFloat = 0.5
 
+    /// 빈 요일을 펼쳐 첫 줄을 쓰는 동안. 화요일은 시안(1929:52967)대로 한 단계 옅은 머리 줄 + 점선이고 여백선이 없어요.
+    /// 다른 요일은 요리가 있을 때와 같은 무늬예요 (결정 2026-12-28).
+    static func writingFirst(_ weekday: Int) -> MealDayStyle {
+        let style = MealDayStyle.weekday(weekday)
+        guard weekday == 2, let line = style.emptyCircle else { return style }
+        return MealDayStyle(paper: style.paper, fold: style.fold, circle: style.circle, emptyCircle: style.emptyCircle,
+                            pattern: .ruled, patternColor: line, headerLine: line, margin: nil)
+    }
+
     static func weekday(_ weekday: Int) -> MealDayStyle {
         typealias P = DSColor.Primitive
         return switch weekday {
@@ -79,6 +88,8 @@ struct MealDaySheet: View {
     let weekday: Int
     /// 빈 요일: 얇은 종이 — 접힌 모서리 · 무늬가 없어요.
     var isEmpty = false
+    /// 빈 요일에 첫 줄을 쓰는 중: 접힌 모서리 없이 무늬만 있어요.
+    var isWriting = false
     var doodles = MealDayDoodles()
     /// 접힌 모서리 없이 네모난 종이 — 떼는 동안 `MealPeelPaper`가 접힌 모양을 직접 그려요.
     var showsFold = true
@@ -88,6 +99,9 @@ struct MealDaySheet: View {
     var body: some View {
         if isEmpty {
             RoundedRectangle(cornerRadius: DSRadius.s3, style: .circular).fill(style.paper)
+                .overlay { if isWriting { MealDayPattern(style: .writingFirst(weekday)) } }
+                .clipShape(RoundedRectangle(cornerRadius: DSRadius.s3, style: .circular))
+                .accessibilityHidden(true)
         } else {
             paper
                 .overlay { MealDayPattern(style: style) }

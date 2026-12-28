@@ -1,0 +1,97 @@
+import SwiftUI
+import DesignSystem
+
+/// 포스트잇 뷰에서 바로 적기 (결정 2026-12-28) — 지금 어느 종이에 쓰는지.
+/// 글자 · 커서 · return · ⌫ 처리는 리스트 뷰와 같은 입력 칸(`MealLineField`)과 규칙(`MealLineEditing`)을 써요.
+struct MealPaperSession: Equatable {
+    /// 쓰는 종이: 1(월)–7(일), nil = 요일 미정.
+    let weekday: Int?
+    /// 이번에 키보드를 연 뒤 저장한 줄 — ⌫로 되돌아갈 수 있는 건 이 줄들뿐이에요 (전부터 있던 요리는 리스트 뷰에서 고쳐요).
+    private(set) var written: Set<UUID> = []
+
+    init(weekday: Int?) { self.weekday = weekday }
+
+    mutating func wrote(_ id: UUID) { written.insert(id) }
+
+    /// 맨 앞 ⌫로 올라갈 윗줄 — 바로 윗줄이 이번에 적은 줄일 때만.
+    /// - Parameters:
+    ///   - paper: 이 종이의 줄들 (적은 순서).
+    ///   - current: 지금 고쳐 쓰는 줄. 새 줄이면 nil (맨 아래).
+    func previous(in paper: [MealPlanEntry], current: UUID?) -> MealPlanEntry? {
+        let index = paper.firstIndex { $0.id == current } ?? paper.endIndex
+        guard let above = paper[..<index].last, written.contains(above.id) else { return nil }
+        return above
+    }
+}
+
+/// 종이의 한 줄: 적은 요리, 또는 지금 쓰는 줄. 쓰는 줄은 어느 자리에 있든 같은 ID라서 return · ⌫로 줄이 바뀌어도 키보드가 안 끊겨요.
+enum MealPaperLine: Identifiable {
+    case row(MealPlanEntry)
+    case editor
+
+    var id: String {
+        switch self {
+        case .row(let entry): entry.id.uuidString
+        case .editor: "paper-editor"
+        }
+    }
+
+    /// `editing`: 고쳐 쓰는 줄 (새 줄이면 nil — 맨 아래). 그 줄이 다른 기기에서 지워졌거나 옮겨 갔어도 쓰는 줄은 남아요.
+    static func lines(_ entries: [MealPlanEntry], isWriting: Bool, editing: UUID?) -> [MealPaperLine] {
+        guard isWriting else { return entries.map(MealPaperLine.row) }
+        var lines = entries.map { $0.id == editing ? MealPaperLine.editor : .row($0) }
+        if !entries.contains(where: { $0.id == editing }) { lines.append(.editor) }
+        return lines
+    }
+}
+
+/// 종이가 그릴 쓰는 줄 (화면 `MealPlanView`가 만들어요).
+struct MealPaperEditor {
+    /// 쓰는 종이: 1(월)–7(일), nil = 요일 미정.
+    let weekday: Int?
+    /// 고쳐 쓰는 줄. 새 줄이면 nil.
+    let entryID: UUID?
+    let text: Binding<String>
+    let reset: MealEditorReset
+    let onReturn: (Range<Int>) -> MealEditorReset?
+    let onBackspaceAtStart: () -> MealEditorReset?
+    let onFocusChange: (Bool) -> Void
+    let onClose: () -> Void
+
+    /// 쓰는 글자가 요리로 셀 만한지 (빈 칸만 있으면 아님).
+    @MainActor var hasName: Bool { !MealPlanStore.normalizedName(text.wrappedValue).isEmpty }
+}
+
+/// 종이 위 쓰는 줄 (이름 줄과 같은 자리 · 높이 28). 태그 · 안내 글자는 없어요.
+struct MealPaperEditorRow: View {
+    let editor: MealPaperEditor
+    var style: DSTextStyle = DSFont.bodyLarge
+    var ink: Color = DSColor.Text.primary
+    /// 스크롤로 보여 줄 때 줄 위로 같이 보일 만큼.
+    var revealAbove: CGFloat = DSSpacing.s2
+
+    static let revealID = "paper-editor-reveal"
+
+    var body: some View {
+        MealLineField(text: editor.text, reset: editor.reset, placeholder: "", textStyle: style, ink: ink,
+                      fieldLabel: "\(MealPaperText.place(editor.weekday)), 요리 이름",
+                      onReturn: editor.onReturn, onBackspaceAtStart: editor.onBackspaceAtStart,
+                      onFocusChange: editor.onFocusChange)
+            // 이름 줄(`MealRow`)처럼 글자 크기와 상관없이 28 칸 가운데.
+            .frame(maxWidth: .infinity, minHeight: MealPlannerView.Layout.rowHeight,
+                   maxHeight: MealPlannerView.Layout.rowHeight, alignment: .leading)
+            .background {
+                Color.clear
+                    .id(Self.revealID)
+                    .padding(.top, -revealAbove)
+                    .padding(.bottom, -DSSpacing.s2)
+            }
+            .accessibilityAction(.escape) { editor.onClose() }
+    }
+}
+
+enum MealPaperText {
+    static func place(_ weekday: Int?) -> String { weekday.map { MealDayText.weekdays[$0 - 1] } ?? MealUnsetLayout.title }
+    /// VoiceOver 동작 이름 (빈 곳 누르기 대신).
+    static func writeAction(_ weekday: Int?) -> String { "\(place(weekday))에 요리 적기" }
+}

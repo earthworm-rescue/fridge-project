@@ -7,38 +7,57 @@ import DesignSystem
 /// 처음엔 접힘 (접고 편 상태는 플래너가 들고 있어요).
 struct MealUnsetPaper<Row: View>: View {
     let entries: [MealPlanEntry]
+    /// 이 종이에 쓰는 줄. 쓰는 동안은 접혀 있었어도 펼쳐져요.
+    var editor: MealPaperEditor?
+    /// 빈 곳을 눌렀어요 (쓰는 중이면 어디를 눌러도).
+    var onTapPaper: () -> Void = {}
+    /// VoiceOver 동작 "요일 미정에 요리 적기".
+    var onWrite: () -> Void = {}
     @Binding var isExpanded: Bool
     /// 메뉴에서 옮긴 요리가 접힌 이 종이로 들어오면 VoiceOver 초점이 머리로 와요.
     var focus: AccessibilityFocusState<MealPlannerFocus?>.Binding
-    /// 이름 줄 (줄 간격 · 글꼴은 이 종이가 정해요 · `inset`: 누르는 곳을 위아래로 더 넓히는 만큼).
-    @ViewBuilder let row: (_ entry: MealPlanEntry, _ pitch: CGFloat, _ style: DSTextStyle, _ inset: CGFloat) -> Row
+    /// 이름 줄 (글꼴은 이 종이가 정해요).
+    @ViewBuilder let row: (_ entry: MealPlanEntry, _ style: DSTextStyle) -> Row
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// 쓰는 줄 말고 적힌 요리들.
+    private var saved: [MealPlanEntry] { entries.filter { $0.id != editor?.entryID } }
+    private var isOpen: Bool { isExpanded || editor != nil }
+    private var count: Int { saved.count + (editor?.hasName == true ? 1 : 0) }
+
     private var lineCounts: [Int] {
-        entries.map { MealNameLines.lines($0.name, style: MealUnsetLayout.nameStyle, dynamicTypeSize: dynamicTypeSize).count }
+        saved.map { MealNameLines.lines($0.name, style: MealUnsetLayout.nameStyle, dynamicTypeSize: dynamicTypeSize).count }
+            + (editor == nil ? [] : [1])
     }
 
-    private var height: CGFloat { MealUnsetLayout.height(isExpanded: isExpanded, lineCounts: lineCounts) }
+    private var height: CGFloat {
+        editor != nil && saved.isEmpty
+            ? MealPlannerView.Layout.writingFirstHeight
+            : MealUnsetLayout.height(isExpanded: isOpen, lineCounts: lineCounts)
+    }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: DSRadius.s3, style: .circular) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
-            if isExpanded { list }
+            if isOpen { list }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .frame(height: height, alignment: .top)
         .background { paper }
         .clipShape(shape)
+        .contentShape(shape)
+        .onTapGesture(perform: onTapPaper)
         .accessibilityElement(children: .contain)
     }
 
     /// 머리 50: `?` 동그라미 30 (x 24, y 12) · 8 · 요일 미정 · 8 · 개수 · 꺾쇠 24 (x 314, y 13). 전체가 누르는 곳이에요.
     private var header: some View {
         Button {
+            guard editor == nil else { return onTapPaper() }
             withAnimation(MealSwitchMotion.animation(reduceMotion: reduceMotion)) { isExpanded.toggle() }
         } label: {
             HStack(spacing: DSSpacing.s2) {
@@ -49,10 +68,10 @@ struct MealUnsetPaper<Row: View>: View {
                     .overlay { Circle().strokeBorder(DSColor.Primitive.gray300, lineWidth: DSBorderWidth.s1) }
                 Text(MealUnsetLayout.title)
                     .foregroundStyle(DSColor.Text.primary)
-                Text(MealUnsetLayout.countText(entries.count))
+                Text(MealUnsetLayout.countText(count))
                     .foregroundStyle(DSColor.Text.placeholder)
                 Spacer(minLength: 0)
-                (isExpanded ? DSIcon.caretUp : DSIcon.caretDown).view(side: DSSize.s6)
+                (isOpen ? DSIcon.caretUp : DSIcon.caretDown).view(side: DSSize.s6)
                     .foregroundStyle(DSColor.Icon.primary)
                     .padding(.trailing, DSSpacing.s4)
                     // Figma y 13 (동그라미 가운데보다 2 위).
@@ -65,17 +84,25 @@ struct MealUnsetPaper<Row: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(MealUnsetLayout.title), \(MealUnsetLayout.countText(entries.count))")
-        .accessibilityValue(isExpanded ? "펼쳐짐" : "접힘")
+        .accessibilityLabel("\(MealUnsetLayout.title), \(MealUnsetLayout.countText(count))")
+        .accessibilityValue(isOpen ? "펼쳐짐" : "접힘")
+        .accessibilityAction(named: MealPaperText.writeAction(nil), onWrite)
         .accessibilityFocused(focus, equals: .unsetHeader)
     }
 
-    /// 요리 줄 (x 36). 줄 사이 빈 곳도 반씩 누르는 곳이에요 (줄마다 40 · 44).
+    /// 요리 줄 (x 36). 줄 간격은 점선과 같은 44예요.
     private var list: some View {
-        let pitch = MealUnsetLayout.linePitch(lineCounts: lineCounts)
-        let gap = pitch - MealPlannerView.Layout.rowHeight
-        return VStack(alignment: .leading, spacing: gap) {
-            ForEach(entries) { row($0, pitch, MealUnsetLayout.nameStyle, gap / 2) }
+        VStack(alignment: .leading, spacing: MealPlannerView.Layout.lineSpacing - MealPlannerView.Layout.rowHeight) {
+            ForEach(MealPaperLine.lines(entries, isWriting: editor != nil, editing: editor?.entryID)) { line in
+                switch line {
+                case .row(let entry): row(entry, MealUnsetLayout.nameStyle)
+                case .editor:
+                    if let editor {
+                        MealPaperEditorRow(editor: editor, style: MealUnsetLayout.nameStyle,
+                                           revealAbove: saved.isEmpty ? MealUnsetLayout.rowY : DSSpacing.s2)
+                    }
+                }
+            }
         }
         .padding(.top, MealUnsetLayout.rowY - MealPlannerView.Layout.headerHeight)
         .padding(.leading, MealPlannerView.Layout.rowX)
@@ -86,27 +113,24 @@ struct MealUnsetPaper<Row: View>: View {
         shape.fill(DSColor.Background.default)
             .overlay {
                 // 시안 두 장의 테두리 색이 달라요: 접힘 `border/default`(gray/200), 펼침 gray/300.
-                shape.strokeBorder(isExpanded ? DSColor.Primitive.gray300 : DSColor.Border.default,
+                shape.strokeBorder(isOpen ? DSColor.Primitive.gray300 : DSColor.Border.default,
                                    style: StrokeStyle(lineWidth: DSBorderWidth.s1, dash: [DSSpacing.s1, DSSpacing.s1]))
             }
             .overlay {
-                if isExpanded { Canvas { context, size in Self.drawLines(in: &context, size: size) } }
+                if isOpen { Canvas { context, size in Self.drawLines(in: &context, size: size) } }
             }
             .accessibilityHidden(true)
     }
 
-    /// 머리 아래엔 줄이 없고, 요리 줄마다 아래에 1pt 점선 (선 가운데 y 93.5부터 44마다, 4 · 4).
+    /// 머리 아래엔 줄이 없고, 요리 줄 사이에 1pt 점선 (4 · 4, 자리는 `MealUnsetLayout.ruleYs`).
     private static func drawLines(in context: inout GraphicsContext, size: CGSize) {
         let dash = MealDayDash.length(width: size.width, unit: DSSpacing.s1)
-        let pitch = MealPlannerView.Layout.lineSpacing
-        var y = MealPlannerView.Layout.headerHeight - DSBorderWidth.s1 / 2 + pitch
-        while y < size.height {
+        for y in MealUnsetLayout.ruleYs(height: size.height) {
             var path = Path()
             path.move(to: CGPoint(x: 0, y: y))
             path.addLine(to: CGPoint(x: size.width, y: y))
             context.stroke(path, with: .color(DSColor.Primitive.gray200),
                            style: StrokeStyle(lineWidth: DSBorderWidth.s1, dash: [dash, dash], dashPhase: dash / 2))
-            y += pitch
         }
     }
 }
@@ -116,19 +140,19 @@ enum MealUnsetLayout {
     static let title = "요일 미정"
     static func countText(_ count: Int) -> String { "\(count)개" }
 
-    /// 접힘 50 · 펼침은 요일 종이와 같은 규칙 (적어도 182, 4개부터 44씩, 줄바꿈된 줄마다 44).
+    /// 접힘 50 · 펼침은 요일 종이와 같아요: 세 줄까지 182, 그다음부터 한 줄에 44씩 (줄바꿈된 이름은 늘어난 줄도, 결정 2026-12-28).
     static func height(isExpanded: Bool, lineCounts: [Int]) -> CGFloat {
         isExpanded ? MealPlannerView.dayHeight(lineCounts: lineCounts) : MealPlannerView.Layout.headerHeight
+    }
+
+    /// 점선 자리 (선 가운데 y): 첫 줄 아래 93.5부터 44마다. 종이 아래 끝에 붙는 줄은 테두리와 겹쳐서 안 그려요.
+    static func ruleYs(height: CGFloat) -> [CGFloat] {
+        let pitch = MealPlannerView.Layout.lineSpacing
+        return Array(stride(from: MealPlannerView.Layout.headerHeight + pitch - DSBorderWidth.s1 / 2, to: height - pitch / 2, by: pitch))
     }
 
     /// 이름 글꼴 16/20 (Figma 1881:44269 펼친 종이 — 요일 종이의 18/28보다 작아요).
     static let nameStyle = DSFont.body
     /// 첫 줄 위 끝 (글자 가운데 y 71).
     static let rowY: CGFloat = 57
-
-    /// 이름 줄 간격. 시안은 40(글자 줄 24 + 16)이지만 점선은 44마다예요.
-    /// (임시) 세 줄까지는 시안 그대로 40, 네 줄부터는 이름이 점선에 걸려서 점선과 같은 44.
-    static func linePitch(lineCounts: [Int]) -> CGFloat {
-        lineCounts.reduce(0) { $0 + max($1, 1) } <= 3 ? 40 : MealPlannerView.Layout.lineSpacing
-    }
 }
