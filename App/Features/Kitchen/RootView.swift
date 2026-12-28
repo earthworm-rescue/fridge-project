@@ -29,27 +29,30 @@ struct RootView: View {
         TimelineView(.animation(paused: guide.doorSceneStart == nil || launchDoorElapsed != nil)) { timeline in
             let scene = FirstVisitDoorTimeline.frame(at: doorSceneElapsed(at: timeline.date), reduceMotion: reduceMotion)
             ZStack(alignment: .bottom) {
-                switch tab {
-                case .kitchen:
-                    KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech,
-                                    firstVisit: firstVisitOverlay(sparkleOpacity: scene.chromeOpacity),
-                                    isNight: isNight, tabBarMinY: tabBarMinY,
-                                    onCardTap: { guide.cardTapped() },
-                                    pushIn: scene.pushIn, chromeOpacity: scene.chromeOpacity,
-                                    nightBlend: scene.nightBlend(isNight: isNight), onSelect: open)
-                    #if DEBUG
-                    .environment(\.debugReplayFirstVisit, {
-                        openSpace = nil
-                        let ids = ((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).map(\.id)
-                        guide.debugReplayFirstVisit(hiding: ids, animated: !reduceMotion)
-                    })
-                    #endif
-                case .mealPlan:
-                    MealPlanTab()
-                        .onPreferenceChange(AppTabBarHiddenKey.self) { tabBarHidden = $0 }
-                case .shopping:
-                    ShoppingTab()
+                Group {
+                    switch tab {
+                    case .kitchen:
+                        KitchenMainView(showHitAreas: showsHitAreas, speech: guide.speech,
+                                        firstVisit: firstVisitOverlay(sparkleOpacity: scene.chromeOpacity),
+                                        isNight: isNight, tabBarMinY: tabBarMinY,
+                                        onCardTap: { guide.cardTapped() },
+                                        pushIn: scene.pushIn, chromeOpacity: scene.chromeOpacity,
+                                        nightBlend: scene.nightBlend(isNight: isNight), onSelect: open)
+                        #if DEBUG
+                        .environment(\.debugReplayFirstVisit, {
+                            openSpace = nil
+                            let ids = ((try? context.fetch(FetchDescriptor<OwnedItem>())) ?? []).map(\.id)
+                            guide.debugReplayFirstVisit(hiding: ids, animated: !reduceMotion)
+                        })
+                        #endif
+                    case .mealPlan:
+                        MealPlanTab()
+                            .onPreferenceChange(AppTabBarHiddenKey.self) { tabBarHidden = $0 }
+                    case .shopping:
+                        ShoppingTab()
+                    }
                 }
+                .tabSlide(index: AppTab.allCases.firstIndex(of: tab) ?? 0)
 
                 // 키보드가 올라와도 탭 바는 화면 아래에 그대로 둬요 (키보드 뒤에 가려져요) — 식단표 입력 때 요일 고르기 띠를
                 // 가리지 않게 (2026-12-11 사용자 실기기 결정). 화면 내용은 키보드를 피하고, 탭 바 층만 키보드를 무시해요.
@@ -103,7 +106,8 @@ struct RootView: View {
             // 첫 방문 밤 다가가기에선 밝아지는 가운데(0.3초)에 낮 글자색으로 (2026-12-09 사용자 결정).
             .preferredColorScheme(scene.darkStatusBar(isNight: isNight) && openSpace == nil ? .dark : nil)
         }
-        .background(KitchenMainView.background(isNight: isNight))
+        // 새 탭이 밀려 들어오는 동안 드러나는 가장자리가 그 화면의 바탕색이게 해요 (`TabSlide`).
+        .background(tab == .kitchen ? KitchenMainView.background(isNight: isNight) : DSColor.Background.default)
         .sheet(item: $openSpace) { space in
             SpaceSheetView(initialSpace: space, guide: guide.sheet, initialSelectionKey: launchSelectionKey,
                            showUsedUpDialog: launchShowsUsedUpDialog,
