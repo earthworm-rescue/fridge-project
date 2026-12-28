@@ -7,16 +7,19 @@ import SwiftUI
 /// - Figma `Show extra action` + `Actions`(교체) → `actions` `@ViewBuilder` 하나로 받아요
 ///   (휴지통 `IconButton`, `IconPair` 등을 순서대로 넣어요).
 /// - Figma `Show title row` → `showsTitleRow`.
+/// - `titleSuffix`: 제목 뒤에 늘 다 보이는 글자. 자리가 모자라면 앞의 `title`만 "…"로 줄어요 (장보기 정리 시트의 칸 고르기 "곤드레나물 칸 고르기 · 1/2").
 public struct SheetHeader<Actions: View>: View {
     let title: String
+    let titleSuffix: String?
     let showsTitleRow: Bool
     let backLabel: String
     let onBack: (() -> Void)?
     let actions: Actions
 
-    public init(_ title: String, showsTitleRow: Bool = true, backLabel: String = "뒤로",
+    public init(_ title: String, titleSuffix: String? = nil, showsTitleRow: Bool = true, backLabel: String = "뒤로",
                 onBack: (() -> Void)? = nil, @ViewBuilder actions: () -> Actions) {
         self.title = title
+        self.titleSuffix = titleSuffix
         self.showsTitleRow = showsTitleRow
         self.backLabel = backLabel
         self.onBack = onBack
@@ -32,7 +35,7 @@ public struct SheetHeader<Actions: View>: View {
                         IconButton(.back, label: backLabel, action: onBack)
                             .padding(.horizontal, -Self.touchOutset) // 그리는 28pt 기준으로 줄 맞추기
                     }
-                    Text(title)
+                    titleText
                         .dsFont(DSFont.title)
                         .foregroundStyle(DSColor.Text.primary)
                         .lineLimit(1)
@@ -45,6 +48,20 @@ public struct SheetHeader<Actions: View>: View {
             }
         }
         .background(DSColor.Background.default)
+    }
+
+    @ViewBuilder
+    private var titleText: some View {
+        if let titleSuffix {
+            HStack(spacing: 0) {
+                Text(title)
+                Text(titleSuffix).fixedSize().layoutPriority(1)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title + titleSuffix)
+        } else {
+            Text(title)
+        }
     }
 
     /// `IconButton`은 터치 영역이 44pt라 그리는 원(28pt)보다 양옆 8pt씩 넓어요.

@@ -59,6 +59,11 @@ struct ShoppingView: View {
     @State private var showsSheet = false
     /// `칸 고르기` 시트를 띄운 줄 (앱에 없는 재료의 빈 분류 칸 · 결정 2026-12-14 · 12-15).
     @State private var pickerTarget: PickerTarget?
+    /// `정리` 시트 (결정 2026-12-28). 떠 있으면 그 시트의 id.
+    @State private var tidySheet: UUID?
+    /// 시트에서 정리하기로 고른 줄. 물어볼 줄이 있으면 시트가 다 내려간 뒤 얼럿을 띄워요.
+    @State private var tidyIDs: [UUID] = []
+    @State private var asksAfterTidySheet = false
     /// 정리 얼럿 캐러셀 (결정 2026-12-19). 다 고르기 전엔 아무것도 저장하지 않아요.
     @State private var tidyDialog: TidyDialogState?
     @State private var arrival: MealArrival?
@@ -181,6 +186,14 @@ struct ShoppingView: View {
                                    onCancel: { pickerTarget = nil })
                 .appTextSizeLimit()
         }
+        .dsFloatingSheet(item: $tidySheet, onDismiss: { tidySheet = nil }, onDismissed: askAfterTidySheet) { id in
+            ShoppingTidySheet(rows: tidyRows, isOpen: tidySheet != nil, groups: pickerGroups,
+                              initial: tidySheetInitial,
+                              onAssign: assignTidyCompartment, onTidy: tidy(ids:),
+                              onCancel: { tidySheet = nil })
+                .id(id)
+                .appTextSizeLimit()
+        }
         // 어두운 곳 누르기 · VoiceOver 닫기로 중간에 닫을 수 있어요 (결정 2026-12-22, 12-19 "바깥 눌러 닫기 없음"을 바꿈) — `dismissTidy`.
         .dsDialog(item: $tidyDialog, onDismiss: dismissTidy) { state in tidyDialogView(state) }
         .onAppear {
@@ -226,7 +239,7 @@ struct ShoppingView: View {
     /// (Figma `Button/Text` `Style=Inverse` `1696:32863`).
     private var tidyButton: some View {
         let count = tidyCount
-        return Button(action: tidy) {
+        return Button(action: openTidySheet) {
             HStack(spacing: DSSpacing.s1) {
                 Image(count > 0 ? "tab_shopping_on" : "icon_cart_mono")
                     .resizable()
@@ -243,6 +256,7 @@ struct ShoppingView: View {
         .contentShape(Rectangle().inset(by: -Self.tidyHitOutset))
         .disabled(count == 0)
         .accessibilityLabel(count > 0 ? "산 재료 \(CountText.visible(CountText.count(count))) 내 주방에 넣기" : "정리, 넣을 재료 없음")
+        .accessibilityHint(count > 0 ? "넣을 재료를 골라요" : "")
     }
 
     // MARK: 영수증
@@ -377,6 +391,14 @@ struct ShoppingView: View {
         pickerTarget = PickerTarget(id: id, current: Self.pickerCurrent(item))
     }
 
+    /// 산 줄의 분류 칸 — 못 고쳐요 (결정 2026-12-27). 이름을 눌렀을 때와 같은 안내.
+    private func lockedCategoryTapped() {
+        advanceTooltip()
+        if closeSwipe() { return }
+        if editing != nil { endEditing() }
+        show(ShoppingToast(message: Self.boughtLockedMessage, icon: .ds(.pencil)))
+    }
+
     /// 줄의 지금 칸 (`현재칸`): 고른 칸, 앱 재료면 고른 칸이 없을 때 기본 칸(자동 배정, 결정 2026-12-15). 수기 재료를 처음 열면 nil.
     static func pickerCurrent(_ item: ShoppingItem) -> CompartmentPickerState.Choice? {
         ShoppingStore.compartment(of: item).map { .init(group: $0.space.rawValue, option: $0.compartment) }
@@ -426,7 +448,7 @@ struct ShoppingView: View {
                            categoryPlaceholder: canPick ? Self.categoryPlaceholder : nil,
                            isChecked: item.isBought,
                            onCheckTap: checkTap.map { _ in { checkTapped(id) } },
-                           onCategoryTap: canPick ? { openPicker(id) } : nil) {
+                           onCategoryTap: canPick ? { openPicker(id) } : ShoppingStore.canTidy(item) ? { lockedCategoryTapped() } : nil) {
             // 줄 밀기는 재료 칸만 (Figma `1680:30813` 삭제 · `1680:31759` 샀음): 오른쪽 → 샀음, 왼쪽 → 삭제.
             SwipeActionsRow(
                 openEdge: openSwipe?.id == id ? openSwipe?.edge : nil,
@@ -854,19 +876,63 @@ struct ShoppingView: View {
         }
     }
 
-    private func tidy() {
+    /// `정리・n` — 바로 넣지 않고 시트에서 골라요 (4-6, 결정 2026-12-27 · 28).
+    private func openTidySheet() {
         advanceTooltip()
         openSwipe = nil
         if editing != nil { endEditing() }
-        if let dialog = TidyDialogState(questions: store.tidyQuestions()) {
-            tidyDialog = dialog
-            return
+        guard tidySheet == nil, tidyDialog == nil, !asksAfterTidySheet else { return }
+        tidySheet = UUID()
+    }
+
+    /// 시트의 줄 — 산 재료(아직 안 넣은 것), 장보기 목록에 보이는 순서.
+    private var tidyRows: [TidySheetState.Row] {
+        displayItems.filter(ShoppingStore.canTidy).map { item in
+            TidySheetState.Row(id: item.id, name: item.name, category: categoryName(item),
+                               needsCompartment: ShoppingStore.compartment(of: item) == nil)
         }
-        finishTidy(answers: [:])
+    }
+
+    private var tidySheetInitial: TidySheetState.Initial {
+        #if DEBUG
+        DebugLaunchOptions.tidySheetInitial
+        #else
+        .init()
+        #endif
+    }
+
+    /// 시트에서 고른 칸을 바로 저장해요 — 시트를 닫아도, 정리를 되돌려도 남아요. 저장했으면 분류 글자.
+    private func assignTidyCompartment(_ id: UUID, _ choice: CompartmentPickerState.Choice) -> String? {
+        guard tidySheet != nil, let space = SpaceKey(rawValue: choice.group),
+              (try? store.assignTidyCompartment(id, space: space, compartment: choice.option)) == true else { return nil }
+        return spaceName(space)
+    }
+
+    /// 시트의 `n개 정리하기` · `모두 정리하기`. 두 번 눌러도 한 번만.
+    private func tidy(ids: [UUID]) {
+        guard tidySheet != nil, !ids.isEmpty else { return }
+        tidyIDs = ids
+        if store.tidyQuestions(ids: ids).isEmpty {
+            finishTidy(answers: [:])
+        } else {
+            asksAfterTidySheet = true
+        }
+        tidySheet = nil
+    }
+
+    /// 시트가 다 내려간 뒤 "이 재료는 어디에 옮길까요?". 그사이 물을 게 없어졌으면 바로 정리해요.
+    private func askAfterTidySheet() {
+        guard asksAfterTidySheet else { return }
+        asksAfterTidySheet = false
+        if let dialog = TidyDialogState(questions: store.tidyQuestions(ids: tidyIDs)) {
+            tidyDialog = dialog
+        } else {
+            finishTidy(answers: [:])
+        }
     }
 
     private func finishTidy(answers: [UUID: ShoppingStore.TidyChoice], skipUnanswered: Bool = false) {
-        guard let result = try? store.tidy(answers: answers, skipUnanswered: skipUnanswered), result.count > 0 else { return }
+        guard let result = try? store.tidy(ids: tidyIDs, answers: answers, skipUnanswered: skipUnanswered), result.count > 0 else { return }
         show(ShoppingToast(message: Self.tidyMessage(count: result.count), icon: .ds(.checkCircle),
                            undo: [.tidied(result)]))
     }
@@ -1342,9 +1408,11 @@ struct ShoppingView: View {
     private func applyDebugState() {
         if DebugLaunchOptions.opensShoppingSheet { showsSheet = true }
         if DebugLaunchOptions.opensShoppingTidy {
-            tidy()
+            tidyIDs = items.filter(ShoppingStore.canTidy).map(\.id)
+            tidyDialog = TidyDialogState(questions: store.tidyQuestions(ids: tidyIDs))
             for _ in 1..<max(DebugLaunchOptions.tidyPage ?? 1, 1) { chooseTidy(.keep) }
         }
+        if DebugLaunchOptions.opensTidySheet { openTidySheet() }
         if let index = DebugLaunchOptions.shoppingPickerRow, displayItems.indices.contains(index) {
             openPicker(displayItems[index].id)
         }
@@ -1364,7 +1432,7 @@ struct ShoppingView: View {
     #endif
 }
 
-/// VoiceOver 분류 동작 ("분류 고르기" / "냉장, 분류 바꾸기") — 앱에 없는 재료의 안 넣은 줄만.
+/// VoiceOver 분류 동작 ("분류 고르기" / "냉장, 분류 바꾸기") — 이름 있는 · 안 산 줄만.
 private struct PickerAction: ViewModifier {
     let name: String?
     let open: () -> Void
