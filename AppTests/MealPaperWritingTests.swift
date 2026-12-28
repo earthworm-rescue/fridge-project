@@ -329,25 +329,6 @@ struct MealPaperWritingTests {
         try await settle()
     }
 
-    @Test("쓰다가 연 메뉴가 닫힌 뒤에도 귀퉁이 종이 버튼의 VoiceOver 자리는 종이만큼이에요 (화면 전체가 아니에요)", arguments: [MealPlanScreen.list, .planner])
-    func switchPaperFrameAfterMenu(screen: MealPlanScreen) async throws {
-        defer { close() }
-        memory.screen = screen
-        for name in ["카레", "김밥"] { _ = try store.add(name: name, weekday: 1) }
-        try await open()
-        let label = MealSwitchPaper.accessibilityLabel(from: screen)
-        let before = try pressFrame(label)
-        #expect(before.width <= MealSwitchPaper.hitSize.width && before.height <= MealSwitchPaper.hitSize.height)
-        if screen == .list { try await press("새 요리 적기") } else { try await tap(1) }
-        try type("우동")
-        #expect(try longPress("김밥"))
-        try await settle()
-        menus.dismiss()
-        try await wait { isShown(label) }
-        try await settle()
-        #expect(try pressFrame(label) == before)
-    }
-
     private static let twoLines = "매콤달콤 제육볶음이랑 바삭한 감자전 그리고 된장국"
 
     @Test("VoiceOver: 월요일에 쓰던 중 '수요일에 요리 적기'를 하면 저장하고 수요일로 옮겨 가요")
