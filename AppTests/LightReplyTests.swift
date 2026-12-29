@@ -81,6 +81,52 @@ struct LightReplyTests {
         #expect(!guide.isNight)
     }
 
+    @Test("전등 안내는 밤이면 '켤 수 있어요', 낮이면 '끌 수 있어요'. 다른 멘트와 순서는 그대로예요 (2026-12-29)")
+    func lampLineFollowsNight() throws {
+        for isNight in [false, true] {
+            let (guide, store) = try makeGuide("LightReplyTests.lamp.\(isNight)", sleeper: ManualSleeper())
+            if isNight { guide.toggleLight(animated: false) }
+            var said: [String] = []
+            for _ in FairyLines.rotation {
+                guide.enter(.returnFromOtherTab, animated: false)
+                said.append(guide.speech.message)
+            }
+            var expected = FairyLines.rotation
+            #expect(expected[3] == "전등을 누르면 불을 끌 수 있어요")
+            if isNight { expected[3] = "전등을 누르면 불을 켤 수 있어요" }
+            #expect(said == expected)
+            #expect(store.isNight == isNight)
+        }
+    }
+
+    @Test("전등 안내 중에 조명을 누르면 바로 대답하고, 돌아올 때는 바뀐 낮 · 밤에 맞는 전등 안내예요")
+    func lampLineReturnsForNewLight() async throws {
+        let sleeper = ManualSleeper()
+        let (guide, store) = try makeGuide("LightReplyTests.lampReturn", sleeper: sleeper)
+        store.rotation = FairyRotation(order: Array(0..<7), position: 3, last: 2)
+        guide.enter(.appLaunch, animated: false)
+        #expect(guide.speech.message == FairyLines.lampByDay)
+
+        for (reply, line) in [(FairyLines.lightsOff, FairyLines.lampAtNight), (FairyLines.lightsOn, FairyLines.lampByDay)] {
+            guide.toggleLight(animated: false)
+            #expect(guide.speech.message == reply)
+            await waitFor(sleeper, [3])
+            await sleeper.fire(3)
+            await settle { guide.speech.message == line }
+            #expect(guide.speech.message == line)
+            await waitFor(sleeper, [KitchenGuide.rotationInterval])
+        }
+
+        // 껐다가 3초 안에 다시 켜면 낮 문구로 돌아와요.
+        guide.toggleLight(animated: false)
+        guide.toggleLight(animated: false)
+        for _ in 0..<20 { await Task.yield() }
+        await waitFor(sleeper, [3])
+        await sleeper.fire(3)
+        await settle { guide.speech.message == FairyLines.lampByDay }
+        #expect(guide.speech.message == FairyLines.lampByDay)
+    }
+
     @Test("동작 줄이기: 글자는 한 번에 바뀌고, 3초 뒤 돌아가는 것은 같아요")
     func reduceMotion() async throws {
         let sleeper = ManualSleeper()

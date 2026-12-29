@@ -23,11 +23,21 @@ enum FairyLines {
         "냉장고 문을 톡 누르면 열려요",
         "옆으로 밀면 부엌이 더 있어요",
         "장바구니를 누르면 장보기로 가요",
-        "전등을 누르면 불을 끌 수 있어요",
+        lampByDay,
         "양념 선반에는 뭐가 있을까요?",
         "냉동실에 잊은 재료는 없나요?",
         "칸에서 +를 누르면 재료를 넣어요",
     ]
+
+    /// 4번 전등 안내. 밤에는 이미 불이 꺼져 있어서 "켤 수 있어요"예요 (2026-12-29 기획 결정).
+    static let lampByDay = "전등을 누르면 불을 끌 수 있어요"
+    static let lampAtNight = "전등을 누르면 불을 켤 수 있어요"
+
+    /// 낮 · 밤에 맞춘 멘트. 전등 안내만 달라지고 나머지는 그대로예요.
+    static func matching(_ line: String, isNight: Bool) -> String {
+        guard line == lampByDay || line == lampAtNight else { return line }
+        return isNight ? lampAtNight : lampByDay
+    }
 
     /// 조명을 꺼 밤이 될 때 · 다시 켜 낮이 될 때.
     static let lightsOff = "쉿, 불 껐어요"

@@ -244,7 +244,7 @@ final class KitchenGuide {
         var rotation = store.rotation
         let line = rotation.next()
         store.rotation = rotation
-        speech.say(FairyLines.rotation[line], animated: animated, hop: false)
+        speech.say(FairyLines.matching(FairyLines.rotation[line], isNight: isNight), animated: animated, hop: false)
     }
 
     /// 지금 5초를 셀 수 있는지: 부엌 메인에 있고(시트 · 다른 탭 아님), 1~4번 · 조명 대답 중이 아니에요.
@@ -430,7 +430,8 @@ final class KitchenGuide {
             guard let self, !Task.isCancelled, self.lineBeforeLightReply == previous else { return }
             self.lightReplyTask = nil
             self.lineBeforeLightReply = nil
-            self.speech.say(previous, animated: self.lightReplyAnimated, hop: false)
+            // 전등 안내였으면 바뀐 낮 · 밤에 맞는 문구로 돌아가요.
+            self.speech.say(FairyLines.matching(previous, isNight: self.isNight), animated: self.lightReplyAnimated, hop: false)
         }
     }
 

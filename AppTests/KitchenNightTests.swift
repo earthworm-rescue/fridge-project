@@ -58,7 +58,7 @@ struct KitchenNightTests {
         guide.enter(.returnFromOtherTab, animated: false)
         #expect(guide.isNight)
         #expect(guide.lineBeforeLightReply == nil)
-        #expect(FairyLines.rotation.contains(guide.speech.message))
+        #expect(FairyLines.rotation.contains(FairyLines.matching(guide.speech.message, isNight: false)))
     }
 
     @Test("막 만든 부엌 그림은 움직임 없이 바로 밤 · 낮, 보이던 그림이 바뀔 때만 천천히")
@@ -121,7 +121,7 @@ struct KitchenNightTests {
         #expect(night.isNight, "첫 화면부터 밤")
         night.enter(.appLaunch, animated: false)
         #expect(night.isNight)
-        #expect(FairyLines.rotation.contains(night.speech.message), "조명 대답이 아니라 평소 멘트")
+        #expect(FairyLines.rotation.contains(FairyLines.matching(night.speech.message, isNight: false)), "조명 대답이 아니라 평소 멘트")
         #expect(night.lineBeforeLightReply == nil)
 
         night.toggleLight(animated: false)
@@ -146,7 +146,7 @@ struct KitchenNightTests {
                 #expect(guide.speech.message == FairyLines.firstVisit)
             } else {
                 #expect(guide.overlay == nil)
-                #expect(FairyLines.rotation.contains(guide.speech.message))
+                #expect(FairyLines.rotation.contains(FairyLines.matching(guide.speech.message, isNight: false)))
                 guide.toggleLight(animated: false)
                 #expect(!guide.isNight, "조명도 그대로 눌려요")
             }
