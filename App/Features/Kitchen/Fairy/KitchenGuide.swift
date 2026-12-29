@@ -36,7 +36,8 @@ final class KitchenGuide {
     /// 부엌 메인 1~4번 안내. 그 단계가 아니면 `nil`.
     private(set) var firstVisit: FirstVisitFlow?
 
-    /// 조명을 꺼 부엌이 밤인지 (기능 명세 10-4). 그때만이에요 — 새로 들어오면 낮.
+    /// 조명을 꺼 부엌이 밤인지 (기능 명세 10-4). 조명을 다시 누를 때까지 그대로예요 — 다른 탭 · 홈에
+    /// 다녀와도, 앱을 껐다 켜도 (2026-12-29 사용자 결정). 고른 낮 · 밤은 기기에 저장해요 (`FairyGuideStore.isNight`).
     private(set) var isNight = false
 
     /// 시트를 열어야 할 때 불러요 (`RootView`가 공간 시트를 열어요).
@@ -102,6 +103,8 @@ final class KitchenGuide {
         self.isVoiceOverRunning = isVoiceOverRunning
         self.rotationTimer = FairyRotationTimer(sleep: sleep)
         self.progress = store.firstVisitProgress
+        // 첫 화면부터 지난번에 고른 낮 · 밤이게 여기서 읽어요 (나중에 바꾸면 낮이 잠깐 보여요).
+        self.isNight = store.isNight
         speech.onFinished = { [weak self] in self?.typingFinished() }
         self.sheet.onItemsAdded = { [weak self] in self?.finishFirstVisit() }
     }
@@ -114,7 +117,7 @@ final class KitchenGuide {
         #endif
         let guide = KitchenGuide(store: store, isVoiceOverRunning: { UIAccessibility.isVoiceOverRunning })
         #if DEBUG
-        // 첫 화면부터 밤이게 (멘트는 `RootView.applyLaunchOptions`가 해요).
+        // 첫 화면부터 밤이게 (멘트는 `RootView.applyLaunchOptions`가 해요). 저장은 안 해요.
         if DebugLaunchOptions.startsNight { guide.isNight = true }
         #endif
         return guide
@@ -156,9 +159,6 @@ final class KitchenGuide {
         }
         isAway = false
         isSheetOpen = false
-        // 같은 실행 중 홈에서 다시 열면 밤 그대로예요 — 앱 전환기 사진(밤)과 같은 모습으로 시작해 낮으로 번쩍이지 않아요
-        // (2026-12-11 사용자 결정). 앱을 새로 켜거나 다른 탭에서 오면 낮.
-        if entry != .returnFromBackground { isNight = false }
         rotationDueOnSheetClose = false
         cancelLightReply()
         cancelRotationTimer()
@@ -186,11 +186,9 @@ final class KitchenGuide {
     /// 밤에 누르면 밤 그대로 시작해요 (2026-12-08 사용자) — 카드는 밤 카드, 화살표 · 반짝임은 낮과 같은 brown/600,
     /// 4번 문 클로즈업만 낮 그림.
     func debugReplayFirstVisit(hiding existingItemIDs: some Sequence<UUID>, animated: Bool) {
-        let wasNight = isNight
         debugReplayFilter.begin(hiding: existingItemIDs)
         progress = .start
         enter(.appLaunch, animated: animated)
-        isNight = wasNight
     }
     #endif
 
@@ -234,13 +232,6 @@ final class KitchenGuide {
         cancelRotationTimer()
         cancelFirstVisitTimers()
         endDoorScene()
-    }
-
-    /// 다른 탭으로 갔어요. 돌아오면 낮이라(명세 10-4) 떠날 때 바로 낮으로 둬요 — 돌아온 다음에 바꾸면
-    /// 첫 화면에 밤 그림이 낮 바탕 위로 잠깐 보이며 바뀌어요 (QA 2026-12-28).
-    func leaveForOtherTab() {
-        isNight = false
-        leave()
     }
 
     /// 안내 카드를 눌렀어요 (남은 글자는 `FairySpeech.skip`이 보여 줘요). 5초를 처음부터 다시 세요.
@@ -400,6 +391,19 @@ final class KitchenGuide {
     /// (1~4번엔 조명이 눌리지 않아요 — `tap`이 먼저 막아요.)
     func toggleLight(animated: Bool) {
         isNight.toggle()
+        store.isNight = isNight
+        replyToLight(animated: animated)
+    }
+
+    #if DEBUG
+    /// `-startNight`: 조명을 끈 것처럼 밤으로 두고 대답해요. 기기에 저장하지 않아 다음 실행은 원래 고른 낮 · 밤이에요.
+    func debugStartNight(animated: Bool) {
+        isNight = true
+        replyToLight(animated: animated)
+    }
+    #endif
+
+    private func replyToLight(animated: Bool) {
         guard firstVisit == nil else { return }
         lightReplyTask?.cancel()
         lightReplyTask = nil

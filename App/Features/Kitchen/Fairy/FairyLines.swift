@@ -111,12 +111,13 @@ enum FirstVisitProgress: String, Sendable {
     case done
 }
 
-/// 요정 멘트 · 첫 방문 기록 저장소 (UserDefaults).
+/// 요정 멘트 · 첫 방문 · 부엌 낮/밤 기록 저장소 (UserDefaults).
 struct FairyGuideStore {
     static let rotationKey = "kitchen.fairyRotation"
     /// 예전(D안) 참/거짓 기록. 참이었으면 끝난 것으로 읽어요.
     static let firstVisitCompleteKey = "kitchen.firstVisitComplete"
     static let firstVisitProgressKey = "kitchen.firstVisitProgress"
+    static let nightKey = "kitchen.isNight"
 
     let defaults: UserDefaults
 
@@ -154,10 +155,17 @@ struct FairyGuideStore {
         nonmutating set { firstVisitProgress = newValue ? .done : .start }
     }
 
-    /// 첫 방문 · 멘트 순서를 처음으로 돌려요 (디버그 `-resetKitchenGuide`).
+    /// 조명으로 고른 낮 · 밤 (명세 10-4). 저장값이 없으면 (처음 설치) 낮.
+    var isNight: Bool {
+        get { defaults.bool(forKey: Self.nightKey) }
+        nonmutating set { defaults.set(newValue, forKey: Self.nightKey) }
+    }
+
+    /// 첫 방문 · 멘트 순서 · 낮/밤을 처음으로 돌려요 (디버그 `-resetKitchenGuide`).
     func reset() {
         defaults.removeObject(forKey: Self.rotationKey)
         defaults.removeObject(forKey: Self.firstVisitCompleteKey)
         defaults.removeObject(forKey: Self.firstVisitProgressKey)
+        defaults.removeObject(forKey: Self.nightKey)
     }
 }

@@ -28,7 +28,7 @@ import SwiftData
 ///   (5번 카드만인 모습은 `-forceFirstVisit -openSpace fridge`, 3초 뒤 6번으로 넘어가요.)
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
 /// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
-/// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요").
+/// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요"). 고른 낮 · 밤으로 저장하지 않아요.
 /// - `-mealSeed <list|lastWeek|full|fullDone|blanks|long|planner|plannerEmptyTue|plannerMix|plannerEmpty|unsetWrap|unsetLong|wrap>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
 ///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 99줄(`maxDishesPerWeek`), `fullDone` = 99줄 중 앞 88줄은 그은 줄(카운터 두 자리 수 확인용), `blanks` = 요리 90개 + 사이사이 빈 줄 7개(99개 상한 확인용), `long` = 30자 이름 한 줄,
 ///   `planner` = 플래너 시안(Figma `1864:38057`)과 같은 한 주 (화요일은 빈 날, 목요일 첫 요리는 그은 줄 — 시안엔 없지만 선 확인용, 요일 미정 3개는 `1870:38571`),
