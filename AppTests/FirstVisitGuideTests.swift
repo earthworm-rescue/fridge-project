@@ -894,9 +894,11 @@ struct FirstVisitGuideTests {
         // 3번 → 4번도 밤 그대로 (4번 문 클로즈업은 낮 그림 — 장면이 낮 바탕으로 그려요).
         _ = guide.tap(.space(.fridge), instant: false)
         #expect(guide.isNight)
-        // 낮에 누르면 낮 그대로, 새로 들어오면 (다른 탭 다녀옴) 평소처럼 낮.
+        // 다른 탭에 다녀와도 밤 그대로 (2026-12-29). 낮에 누르면 낮 그대로.
         guide.leave()
         guide.enter(.returnFromOtherTab, animated: false)
+        #expect(guide.isNight)
+        guide.toggleLight(animated: false)
         #expect(!guide.isNight)
         guide.debugReplayFirstVisit(hiding: [UUID](), animated: false)
         #expect(!guide.isNight)

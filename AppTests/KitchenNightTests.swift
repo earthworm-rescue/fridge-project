@@ -29,48 +29,36 @@ struct KitchenNightTests {
         #expect(guide.speech.message == FairyLines.lightsOn)
     }
 
-    @Test("새로 들어오면 낮이에요. 시트를 닫는 것은 새로 들어온 게 아니라 밤이 그대로예요")
-    func newVisitResetsNight() throws {
-        let guide = try makeGuide("KitchenNightTests.reset")
+    @Test("밤은 조명을 다시 누를 때까지 — 시트를 닫아도, 다른 탭 · 홈에 다녀와도 그대로예요 (2026-12-29)")
+    func nightStaysUntilToggled() throws {
+        let guide = try makeGuide("KitchenNightTests.stays")
         guide.enter(.appLaunch, animated: false)
         guide.toggleLight(animated: false)
         guide.enter(.sheetClosed, animated: false)
         #expect(guide.isNight)
-        guide.enter(.returnFromOtherTab, animated: false)
-        #expect(!guide.isNight)
-        guide.toggleLight(animated: false)
-        guide.enter(.returnFromBackground, animated: false)
-        #expect(guide.isNight)
-    }
-
-    @Test("같은 실행 중 홈에서 다시 열면 밤 그대로, 새로 켜거나 다른 탭에서 오면 낮 (2026-12-11)")
-    func returnFromBackgroundKeepsNight() throws {
-        let guide = try makeGuide("KitchenNightTests.resume")
-        guide.enter(.appLaunch, animated: false)
-        guide.toggleLight(animated: false)
-        guide.leave()
-        guide.enter(.returnFromBackground, animated: false)
-        #expect(guide.isNight)
-        guide.enter(.appLaunch, animated: false)
-        #expect(!guide.isNight)
+        for entry in [KitchenEntry.returnFromOtherTab, .returnFromBackground, .returnFromOtherTab] {
+            guide.leave()
+            #expect(guide.isNight, "돌아온 첫 화면 (`enter` 전)부터 밤")
+            guide.enter(entry, animated: false)
+            #expect(guide.isNight)
+        }
         guide.toggleLight(animated: false)
         guide.leave()
         guide.enter(.returnFromOtherTab, animated: false)
-        #expect(!guide.isNight)
+        #expect(!guide.isNight, "다시 켜면 낮 그대로")
     }
 
-    @Test("밤에 다른 탭으로 가면 떠날 때 이미 낮 — 돌아온 첫 화면부터 낮이에요. 홈으로 나갈 땐 밤 그대로")
-    func leavingTabTurnsDayBeforeReturn() throws {
-        let guide = try makeGuide("KitchenNightTests.leaveTab")
+    @Test("조명 대답 중에 다른 탭에 다녀오면 밤 그대로, 멘트는 평소 돌려 쓰기로")
+    func leavingDuringReplyReturnsToRotation() throws {
+        let guide = try makeGuide("KitchenNightTests.leaveReply")
         guide.enter(.appLaunch, animated: false)
         guide.toggleLight(animated: false)
-        guide.leave() // 백그라운드
-        #expect(guide.isNight)
-        guide.enter(.returnFromBackground, animated: false)
-        guide.leaveForOtherTab()
-        #expect(!guide.isNight) // `enter` 전 = 돌아온 첫 화면
+        #expect(guide.speech.message == FairyLines.lightsOff)
+        guide.leave()
         guide.enter(.returnFromOtherTab, animated: false)
-        #expect(!guide.isNight)
+        #expect(guide.isNight)
+        #expect(guide.lineBeforeLightReply == nil)
+        #expect(FairyLines.rotation.contains(guide.speech.message))
     }
 
     @Test("막 만든 부엌 그림은 움직임 없이 바로 밤 · 낮, 보이던 그림이 바뀔 때만 천천히")
@@ -116,12 +104,68 @@ struct KitchenNightTests {
         #expect(guide.speech.message != reply)
     }
 
-    @Test("앱을 다시 켜면 낮이에요")
-    func relaunchIsDay() throws {
-        let guide = try makeGuide("KitchenNightTests.relaunch")
+    /// 같은 기기에서 앱을 완전히 껐다 켠 것 — 저장소만 같은 새 안내.
+    private func relaunch(_ name: String) throws -> KitchenGuide {
+        KitchenGuide(store: FairyGuideStore(defaults: try #require(UserDefaults(suiteName: name))))
+    }
+
+    @Test("처음 설치하면 낮, 껐다 켜도 고른 낮 · 밤 그대로 — 들어오기(`enter`) 전 첫 화면부터예요")
+    func relaunchKeepsChoice() throws {
+        let name = "KitchenNightTests.relaunch"
+        let guide = try makeGuide(name)
+        #expect(!guide.isNight, "처음 설치는 낮")
+        guide.enter(.appLaunch, animated: false)
         guide.toggleLight(animated: false)
-        let relaunched = try makeGuide("KitchenNightTests.relaunch")
-        #expect(!relaunched.isNight)
+
+        let night = try relaunch(name)
+        #expect(night.isNight, "첫 화면부터 밤")
+        night.enter(.appLaunch, animated: false)
+        #expect(night.isNight)
+        #expect(FairyLines.rotation.contains(night.speech.message), "조명 대답이 아니라 평소 멘트")
+        #expect(night.lineBeforeLightReply == nil)
+
+        night.toggleLight(animated: false)
+        #expect(!(try relaunch(name)).isNight, "낮으로 되돌린 것도 저장")
+    }
+
+    @Test("첫 방문이 안 끝났어도 (5번부터 · 1번부터) 저장된 밤으로 켜져요")
+    func relaunchAtNightDuringFirstVisit() throws {
+        for progress in [FirstVisitProgress.fromSheet, .start] {
+            let name = "KitchenNightTests.relaunchFirst.\(progress.rawValue)"
+            _ = try makeGuide(name, firstVisitDone: false)
+            let store = FairyGuideStore(defaults: try #require(UserDefaults(suiteName: name)))
+            store.firstVisitProgress = progress
+            store.isNight = true
+            let guide = try relaunch(name)
+            guide.enter(.appLaunch, animated: false)
+            #expect(guide.isNight)
+            #expect(guide.isFirstVisit)
+            #expect(store.firstVisitProgress == progress)
+            if progress == .start {
+                #expect(guide.overlay == FirstVisitOverlayState(showsArrow: true, showsSparkle: false))
+                #expect(guide.speech.message == FairyLines.firstVisit)
+            } else {
+                #expect(guide.overlay == nil)
+                #expect(FairyLines.rotation.contains(guide.speech.message))
+                guide.toggleLight(animated: false)
+                #expect(!guide.isNight, "조명도 그대로 눌려요")
+            }
+        }
+    }
+
+    @Test("(Debug) `-startNight`는 저장하지 않고, `-resetKitchenGuide`는 처음 설치처럼 낮으로 돌려요")
+    func debugOptionsAndStore() throws {
+        let name = "KitchenNightTests.debug"
+        let guide = try makeGuide(name)
+        guide.enter(.appLaunch, animated: false)
+        guide.debugStartNight(animated: false)
+        #expect(guide.isNight)
+        #expect(guide.speech.message == FairyLines.lightsOff)
+        #expect(!(try relaunch(name)).isNight)
+        let store = FairyGuideStore(defaults: try #require(UserDefaults(suiteName: name)))
+        store.isNight = true
+        store.reset()
+        #expect(!store.isNight)
     }
 
     @Test("첫 방문 중에는 밤이 되어도 멘트는 그대로예요 (임시)")
