@@ -8,7 +8,7 @@ enum KitchenNoiseTimeline {
         case a, b
     }
 
-    /// 한 장이 보이는 시간. (임시 — 0.1 · 0.4 · 1.6초 비교 녹화를 보고 사용자가 정해요)
+    /// 한 장이 보이는 시간 (사용자가 0.1 · 0.4 · 1.6초 비교 영상을 보고 고름: "0.4초", 2026-12-30).
     static let defaultHold: TimeInterval = 0.4
 
     /// 지금 쓰는 시간. Debug `-kitchenNoiseHold <초>`로 바꿔 볼 수 있어요.
