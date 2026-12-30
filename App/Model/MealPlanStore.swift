@@ -326,7 +326,8 @@ struct MealPlanStore {
         return list.count
     }
 
-    /// 지난주의 안 그은 줄을 이번 주 장 맨 아래로 복사해요 (순서 · 이름 · 요일 · 카탈로그 키 유지, 안 그은 상태).
+    /// 지난주의 안 그은 줄을 이번 주 장 맨 아래로 복사해요 (순서 · 이름 · 카탈로그 키 유지, 안 그은 상태).
+    /// 요일은 가져오지 않고 모두 요일 미정이에요 (사용자 결정 2026-12-30).
     /// 이번 주 장에 요리 없이 빈 줄만 있으면 빈 줄은 먼저 지워요(`clearBlankPage`).
     /// 이미 가져온 줄은 건너뛰어서 두 번 눌러도 겹치지 않아요. 요리 `maxDishesPerWeek`개(빈 줄까지 `maxLinesPerWeek`줄)를 넘는 줄은 넣지 않아요.
     /// 지난주 장은 그대로 둬요. 넣은 줄을 돌려줘요.
@@ -346,7 +347,7 @@ struct MealPlanStore {
         for source in pending.prefix(room) {
             let entry = MealPlanEntry(
                 weekKey: weekKey, weekStart: weekStart, name: source.name, dishKey: source.dishKey,
-                weekday: source.weekday, order: order, importedFromID: source.id, createdAt: now)
+                weekday: nil, order: order, importedFromID: source.id, createdAt: now)
             context.insert(entry)
             inserted.append(entry)
             order += 1

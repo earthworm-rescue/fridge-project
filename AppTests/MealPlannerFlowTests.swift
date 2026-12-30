@@ -737,6 +737,31 @@ struct MealPlannerFlowTests {
         #expect(row.minY > 100 && row.maxY < window.bounds.height - MealPlannerView.Layout.bottom + 1)
     }
 
+    @Test("지난주 요리 가져오기: 리스트 뷰는 요일 태그 없이, 포스트잇 뷰로 가면 요일 미정 종이가 펼쳐진 채 맨 위부터 (2026-12-30)")
+    func importsUnset() async throws {
+        defer { close() }
+        MealImportCardRecord().removeAll()
+        defer { MealImportCardRecord().removeAll() }
+        let lastWeek = MealWeek.previousStart(of: .now).addingTimeInterval(3600)
+        let names = (0..<5).map { "지난 요리\($0)" }
+        for (index, name) in names.enumerated() {
+            _ = try store.add(name: name, weekday: index + 1, at: lastWeek.addingTimeInterval(Double(index)))
+        }
+        try await open()
+        memory.plannerOffset = 200 // 포스트잇 뷰를 아래로 내려 뒀던 채
+        try await press("가져오기")
+        #expect(dishes(on: nil) == names)
+        #expect(!isShown("가져오기"))
+        // 이름만 읽혀요 — 요일 태그가 없어요.
+        for name in names { #expect(isShown(name)) }
+
+        window.rootViewController = nil
+        memory.screen = .planner
+        try await open()
+        #expect(memory.isUnsetExpanded && memory.plannerOffset < 1)
+        for name in names { #expect(isShown(name)) }
+    }
+
     @Test("강조할 요리: 옮긴 요리 모두, 그 종이에서만. 접힌 요일 미정으로 가면 없어요")
     func paperArrivalRules() {
         let a = UUID(), b = UUID()

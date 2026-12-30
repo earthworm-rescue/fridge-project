@@ -1980,7 +1980,12 @@ struct MealPlanView: View {
     private func importLastWeek() {
         MealImportCardRecord().finish(weekKey: weekKey)
         importFinished = true
-        _ = try? store.importLastWeek(now: now)
+        guard let imported = try? store.importLastWeek(now: now), !imported.isEmpty else { return }
+        // 가져온 요리는 모두 요일 미정이라, 포스트잇 뷰를 열면 그 종이가 펼쳐진 채 맨 위부터 보여요 (사용자 결정 2026-12-30).
+        // 카드는 리스트 뷰에만 있어서 포스트잇 뷰가 보이는 중에 가져올 일은 없어요.
+        toggledUnset = true
+        memory.isUnsetExpanded = true
+        memory.plannerOffset = 0
     }
 
     private func dismissImport() {
