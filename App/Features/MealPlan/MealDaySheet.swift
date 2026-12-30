@@ -7,15 +7,15 @@ import DesignSystem
 /// 요일 하나의 색과 무늬.
 struct MealDayStyle {
     enum Pattern: Equatable {
-        /// 머리 줄 1pt + 44마다 0.5pt 점선 (월 · 목 · 일).
+        /// 머리 줄 1pt + 44마다 0.5pt 점선 (월 · 목 · 금).
         case ruled
         /// 머리 줄만 (화) — 낙서가 있어요.
         case plain
         /// 12 간격 모눈 0.5pt (수).
         case grid
-        /// 오선 · 마디 줄 · 높은음자리표 (금).
+        /// 오선 · 마디 줄 · 높은음자리표 (토).
         case staff
-        /// 11 간격 점 (토).
+        /// 11 간격 점 (일).
         case dots
     }
 
@@ -29,14 +29,14 @@ struct MealDayStyle {
     let pattern: Pattern
     /// 무늬 선 · 점.
     let patternColor: Color
-    /// 머리 줄 (y 51, 1pt). 금요일은 없어요.
+    /// 머리 줄 (y 51, 1pt). 토요일은 없어요.
     let headerLine: Color?
-    /// 여백선 (x 24). 금요일은 없어요.
+    /// 여백선 (x 24). 토요일은 없어요.
     let margin: Color?
     var marginWidth: CGFloat = Self.hairline
-    /// 요일 · 날짜 · 요리 이름 · 그은 줄. 토 · 일은 흰색.
+    /// 요일 · 날짜 · 요리 이름 · 그은 줄. 어두운 종이(목 갈색 · 일 파랑)는 흰색.
     var ink: Color = DSColor.Text.primary
-    /// 빈 요일 글 · `+`. (임시) 토 · 일은 시안이 없어서 글자처럼 흰색.
+    /// 빈 요일 글 · `+`. (임시) 어두운 종이(목 · 일)는 시안이 없어서 글자처럼 흰색.
     var emptyText: Color = DSColor.Text.placeholder
     var emptyIcon: Color = DSColor.Icon.primary
 
@@ -65,19 +65,19 @@ struct MealDayStyle {
             MealDayStyle(paper: P.cyan100, fold: P.cyan200, circle: P.cyan300, pattern: .grid,
                          patternColor: P.cyan300, headerLine: P.cyan300, margin: P.cyan300, marginWidth: DSBorderWidth.s1)
         case 4:
+            MealDayStyle(paper: P.amber800, fold: P.amber700, circle: P.rose400, pattern: .ruled,
+                         patternColor: P.rose400, headerLine: P.rose400, margin: P.rose400, ink: DSColor.Text.inverse,
+                         emptyText: DSColor.Text.inverse, emptyIcon: DSColor.Icon.inverse)
+        case 5:
             MealDayStyle(paper: P.rose200, fold: P.rose100, circle: P.red500, pattern: .ruled,
                          patternColor: P.red500, headerLine: P.red500, margin: P.red500)
-        case 5:
+        case 6:
             MealDayStyle(paper: P.green100, fold: P.green200, circle: P.green500, pattern: .staff,
                          patternColor: P.green400, headerLine: nil, margin: nil)
-        case 6:
+        default:
             MealDayStyle(paper: P.blue600, fold: P.blue500, circle: P.yellow500, pattern: .dots,
                          patternColor: P.blue400, headerLine: P.yellow500, margin: P.yellow500,
                          marginWidth: DSBorderWidth.s1, ink: DSColor.Text.inverse,
-                         emptyText: DSColor.Text.inverse, emptyIcon: DSColor.Icon.inverse)
-        default:
-            MealDayStyle(paper: P.amber800, fold: P.amber700, circle: P.rose400, pattern: .ruled,
-                         patternColor: P.rose400, headerLine: P.rose400, margin: P.rose400, ink: DSColor.Text.inverse,
                          emptyText: DSColor.Text.inverse, emptyIcon: DSColor.Icon.inverse)
         }
     }
@@ -266,13 +266,13 @@ private struct MealDayPattern: View {
     }
 }
 
-/// 토요일 점: 지름 1, 11 간격 (Figma `Dotted`).
+/// 일요일 점: 지름 1, 11 간격 (Figma `Dotted`).
 private enum MealDayDots {
     static let first = CGPoint(x: 13.5, y: 54.5)
     static let gap: CGFloat = 11
 }
 
-/// 금요일 오선 (Figma `Frame 85`–`87`): 32 높이 묶음 안에 6 간격 다섯 줄, 48마다 마디 줄, 왼쪽에 높은음자리표.
+/// 토요일 오선 (Figma `Frame 85`–`87`): 32 높이 묶음 안에 6 간격 다섯 줄, 48마다 마디 줄, 왼쪽에 높은음자리표.
 enum MealDayStaff {
     static let clefX: CGFloat = 6
     static let lineInset: CGFloat = 4
@@ -280,7 +280,7 @@ enum MealDayStaff {
     static let barGap: CGFloat = 48
 
     /// 묶음 위 끝들. 시안 세 묶음은 46 간격(55 · 101 · 147)이에요.
-    /// (임시) 네 번째부터는 요리 줄과 같은 44 간격 — 46을 이어 가면 줄이 늘수록 글자와 어긋나요.
+    /// 네 번째부터는 시안도 앱도 요리 줄과 같은 44 간격(191 · 235) — 46을 이어 가면 줄이 늘수록 글자와 어긋나요.
     static func tops(height: CGFloat) -> [CGFloat] {
         let slots = Int(((height - MealPlannerView.Layout.headerHeight) / MealPlannerView.Layout.lineSpacing).rounded(.down))
         return (0..<max(slots, 0)).map { index in

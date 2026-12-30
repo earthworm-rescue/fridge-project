@@ -117,7 +117,7 @@ struct MealPaperArrival {
     /// 스크롤 → 켜기 → 끄기. 스크롤만 화면이 해요.
     let run: @MainActor (_ scroll: () -> Void) async -> Void
 
-    /// 이름 · 그은 선의 색: 띠가 켜진 동안만 다른 요일 종이처럼 검은색 — 토 · 일의 흰 글자는 연한 띠 위에서 안 읽혀요 (사용자 결정 2026-12-28).
+    /// 이름 · 그은 선의 색: 띠가 켜진 동안만 다른 요일 종이처럼 검은색 — 목 · 일의 흰 글자는 연한 띠 위에서 안 읽혀요 (사용자 결정 2026-12-28).
     /// 띠와 같은 값(`isLit`)에서 나와서 같이 켜지고 같이 꺼져요.
     func ink(_ id: UUID, on paper: Int?, paperInk: Color) -> Color {
         isLit && arrival.marks(id, on: .init(weekday: paper)) ? DSColor.Text.primary : paperInk

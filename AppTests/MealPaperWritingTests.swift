@@ -958,7 +958,7 @@ struct MealPaperWritingTests {
         CGContext(data: &data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: width, height: height))
         func pixel(_ x: Int, _ y: Int) -> [Int] { (0..<3).map { Int(data[(y * width + x) * 4 + $0]) } }
-        // 글자 · 그은 선이 안 닿는 위쪽 줄(y 3)에서 띠 안과 종이 바탕의 빨강을 견줘요. 토요일 파란 종이에선 0 → 약 145로 올라요.
+        // 글자 · 그은 선이 안 닿는 위쪽 줄(y 3)에서 띠 안과 종이 바탕의 빨강을 견줘요. 일요일 파란 종이에선 0 → 약 145로 올라요.
         func red(_ xs: ClosedRange<Int>) -> Double { Double(xs.map { pixel($0, 3)[0] }.reduce(0, +)) / Double(xs.count) }
         let paper = pixel(16, 3)
         guard paper[2] > 200, paper[0] < 90 else { return (0, 0) } // 실행취소로 스크롤돼 다른 종이가 왔어요.
@@ -970,14 +970,14 @@ struct MealPaperWritingTests {
 
     enum BandEnd: CaseIterable { case fades, undone }
 
-    @Test("토요일로 옮긴 두 줄 · 그은 요리: 바쁜 기기에서 띠가 꺼져도, 꺼지는 중에 실행취소해도 검은 이름만 남지 않아요", arguments: BandEnd.allCases)
+    @Test("일요일로 옮긴 두 줄 · 그은 요리: 바쁜 기기에서 띠가 꺼져도, 꺼지는 중에 실행취소해도 검은 이름만 남지 않아요", arguments: BandEnd.allCases)
     func blackInkEndsWithBand(end: BandEnd) async throws {
         defer { close() }
         let name = "매콤달콤 제육볶음이랑 바삭한 감자전 그리고 된장국"
         try store.setDone(store.add(name: name, weekday: 5), true)
         try await open()
         try await runAction("요일 바꾸기")
-        try await press("토요일")
+        try await press("일요일")
         let label = "\(name), 다 만들었어요"
         var seen: [(band: Double, ink: Int)] = []
         func sample() throws { seen.append(bandAndInk(try frame(label))) }
