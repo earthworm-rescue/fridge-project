@@ -37,7 +37,8 @@ struct RootView: View {
                                         isNight: isNight, tabBarMinY: tabBarMinY,
                                         onCardTap: { guide.cardTapped() },
                                         pushIn: scene.pushIn, chromeOpacity: scene.chromeOpacity,
-                                        nightBlend: scene.nightBlend(isNight: isNight), onSelect: open)
+                                        nightBlend: scene.nightBlend(isNight: isNight),
+                                        noise: noise, onSelect: open)
                         #if DEBUG
                         .environment(\.debugReplayFirstVisit, {
                             openSpace = nil
@@ -210,6 +211,17 @@ struct RootView: View {
 
     /// 밤은 부엌 탭에서만이에요. 식단표 · 장보기와 그 탭 바는 늘 밝고, 돌아오면 다시 밤이에요 (명세 10-4).
     private var isNight: Bool { guide.isNight && tab == .kitchen }
+
+    /// 부엌 위 노이즈의 모습 (`KitchenNoiseState`). 다른 탭에서는 부엌 화면이 없어 노이즈도 없어요.
+    private var noise: KitchenNoiseState {
+        var state = KitchenNoiseState(isNight: isNight, reduceMotion: reduceMotion,
+                                      inDoorScene: guide.doorSceneStart != nil,
+                                      isCovered: openSpace != nil, isInBackground: scenePhase == .background)
+        #if DEBUG
+        state.frozenAt = DebugLaunchOptions.kitchenNoiseFreeze
+        #endif
+        return state
+    }
 
     /// 재료가 하나라도 있는지 (어느 공간이든).
     private var hasAnyItem: Bool {
