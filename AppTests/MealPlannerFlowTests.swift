@@ -754,24 +754,24 @@ struct MealPlannerFlowTests {
         #expect(MealArrival(ids: [a], scrolls: true).marks(a, on: nil))
     }
 
-    @Test("토 · 일 종이: 띠가 켜진 요리만 이름 · 그은 선이 검은색, 띠가 꺼지거나 다시 옮기면 흰색")
+    @Test("어두운 종이(목 · 일): 띠가 켜진 요리만 이름 · 그은 선이 검은색, 띠가 꺼지거나 다시 옮기면 흰색")
     func litInk() throws {
         let a = UUID(), b = UUID(), other = UUID()
-        func ink(_ id: UUID, on paper: Int?, movedTo: Int = 6, isLit: Bool) throws -> Color {
+        func ink(_ id: UUID, on paper: Int?, movedTo: Int = 4, isLit: Bool) throws -> Color {
             let arrival = try #require(MealArrival.onPaper([.moved(a, from: 1, to: movedTo), .moved(b, from: 1, to: movedTo)], to: movedTo, isUnsetExpanded: false))
             return MealPaperArrival(arrival: arrival, isLit: isLit) { _ in }
                 .ink(id, on: paper, paperInk: paper.map { MealDayStyle.weekday($0).ink } ?? DSColor.Text.primary)
         }
         let white = DSColor.Text.inverse, black = MealDayStyle.weekday(1).ink
-        #expect(MealDayStyle.weekday(6).ink == white && MealDayStyle.weekday(7).ink == white)
+        #expect(MealDayStyle.weekday(4).ink == white && MealDayStyle.weekday(7).ink == white)
         // 여러 요리를 함께 옮겨도 모두.
-        #expect(try ink(a, on: 6, isLit: true) == black && ink(b, on: 6, isLit: true) == black)
+        #expect(try ink(a, on: 4, isLit: true) == black && ink(b, on: 4, isLit: true) == black)
         #expect(try ink(a, on: 7, movedTo: 7, isLit: true) == black)
         // 같은 종이의 다른 요리 · 띠가 꺼진 뒤.
-        #expect(try ink(other, on: 6, isLit: true) == white)
-        #expect(try ink(a, on: 6, isLit: false) == white)
-        // 켜진 채로 일요일로 또 옮김: 사라지는 토요일 줄은 흰색.
-        #expect(try ink(a, on: 6, movedTo: 7, isLit: true) == white)
+        #expect(try ink(other, on: 4, isLit: true) == white)
+        #expect(try ink(a, on: 4, isLit: false) == white)
+        // 켜진 채로 일요일로 또 옮김: 사라지는 목요일 줄은 흰색.
+        #expect(try ink(a, on: 4, movedTo: 7, isLit: true) == white)
         // 다른 종이는 켜지나 꺼지나 같아요.
         #expect(try ink(a, on: 3, movedTo: 3, isLit: true) == ink(a, on: 3, movedTo: 3, isLit: false))
     }

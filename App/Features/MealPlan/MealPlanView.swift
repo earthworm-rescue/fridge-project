@@ -1851,7 +1851,7 @@ struct MealPlanView: View {
         withAnimation(timing.animation(on: true, reduceMotion: reduceMotion)) { arrivalLit = true }
         try? await Task.sleep(for: .seconds(timing.visibleDuration(reduceMotion: reduceMotion)))
         guard !Task.isCancelled, arrival?.token == current.token else { return }
-        // 띠는 다 흐려진 다음에 치워요. 시간으로 재면 바쁜 기기에서 띠만 먼저 없어지고 토 · 일 종이에 검은 이름이 잠깐 남아요.
+        // 띠는 다 흐려진 다음에 치워요. 시간으로 재면 바쁜 기기에서 띠만 먼저 없어지고 목 · 일 종이에 검은 이름이 잠깐 남아요.
         withAnimation(timing.animation(on: false, reduceMotion: reduceMotion)) { arrivalLit = false } completion: {
             if arrival?.token == current.token { arrival = nil }
         }

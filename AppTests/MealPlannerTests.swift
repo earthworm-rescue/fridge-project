@@ -44,20 +44,28 @@ struct MealPlannerTests {
 
     // MARK: 종이 무늬 · 낙서 (Figma `Section 1` 1882:50845)
 
-    @Test("요일마다 색이 달라요 · 토 · 일만 흰 글자 · 머리 줄과 여백선은 금요일만 없어요")
+    @Test("요일마다 색이 달라요 · 어두운 종이(목 · 일)만 흰 글자 · 머리 줄과 여백선은 토요일 오선지만 없어요")
     func dayStyles() {
         let styles = (1...7).map(MealDayStyle.weekday)
         #expect(Set(styles.map(\.paper)).count == 7)
         #expect(Set(styles.map(\.fold)).count == 7)
-        #expect(styles.map { $0.ink == DSColor.Text.inverse } == [false, false, false, false, false, true, true])
-        #expect(styles.map(\.pattern) == [.ruled, .plain, .grid, .ruled, .staff, .dots, .ruled])
-        #expect(styles.map { $0.headerLine == nil } == [false, false, false, false, true, false, false])
-        #expect(styles.map { $0.margin == nil } == [false, false, false, false, true, false, false])
+        // 종이 순서 (결정 2026-12-30): 베이지 줄 · 노랑 · 하늘 모눈 · 갈색 줄 · 분홍 줄 · 연두 오선지 · 파랑 점.
+        typealias P = DSColor.Primitive
+        #expect(styles.map(\.paper) == [P.amber100, P.yellow200, P.cyan100, P.amber800, P.rose200, P.green100, P.blue600])
+        #expect(styles.map(\.fold) == [P.amber200, P.yellow300, P.cyan200, P.amber700, P.rose100, P.green200, P.blue500])
+        #expect(styles.map(\.circle) == [P.red400, P.yellow500, P.cyan300, P.rose400, P.red500, P.green500, P.yellow500])
+        let dark = [false, false, false, true, false, false, true]
+        #expect(styles.map { $0.ink == DSColor.Text.inverse } == dark)
+        #expect(styles.map { $0.emptyText == DSColor.Text.inverse } == dark)
+        #expect(styles.map { $0.emptyIcon == DSColor.Icon.inverse } == dark)
+        #expect(styles.map(\.pattern) == [.ruled, .plain, .grid, .ruled, .ruled, .staff, .dots])
+        #expect(styles.map { $0.headerLine == nil } == [false, false, false, false, false, true, false])
+        #expect(styles.map { $0.margin == nil } == [false, false, false, false, false, true, false])
         // 시안의 빈 화요일만 동그라미가 한 단계 옅어요.
         #expect(styles.compactMap(\.emptyCircle) == [DSColor.Primitive.yellow400])
     }
 
-    @Test("금요일 오선: 시안 세 묶음 그대로, 네 번째부터 요리 줄처럼 44씩 · 종이가 꽉 차면 남는 묶음 없음")
+    @Test("토요일 오선: 시안 세 묶음 그대로, 네 번째부터 요리 줄처럼 44씩 · 종이가 꽉 차면 남는 묶음 없음")
     func staffGrows() {
         #expect(MealDayStaff.tops(height: 182) == [55, 101, 147])
         #expect(MealDayStaff.tops(height: 270) == [55, 101, 147, 191, 235])
