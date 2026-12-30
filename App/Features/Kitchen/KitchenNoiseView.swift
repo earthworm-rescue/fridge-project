@@ -89,8 +89,8 @@ final class KitchenNoisePlayer {
             guard let self, self.state?.playback == .hidden else { return }
             self.play(.hidden)
         }
-        a.setShown(isShown, animated: fades, completion: isShown ? nil : stopWhenGone)
-        b.setShown(isShown, animated: fades, completion: nil)
+        a.setFade(new.opacity, animated: fades, completion: isShown ? nil : stopWhenGone)
+        b.setFade(new.opacity, animated: fades, completion: nil)
         if isShown, hasImages { play(new.playback) }
     }
 
@@ -124,7 +124,7 @@ final class KitchenNoisePlayer {
     }
 }
 
-/// 노이즈 한 장. 되풀이는 그림 층의 투명도, 낮 ↔ 밤 옅어지기는 그 바깥 `fadeView`가 맡아 서로 안 섞여요.
+/// 노이즈 한 장. 되풀이는 그림 층의 투명도, 옅어지기(낮 ↔ 밤 · 첫 방문 다가가기)는 그 바깥 `fadeView`가 맡아 서로 안 섞여요.
 final class KitchenNoiseUIView: UIView {
     static let loopKey = "kitchenNoiseLoop"
 
@@ -177,8 +177,8 @@ final class KitchenNoiseUIView: UIView {
         }
     }
 
-    func setShown(_ shown: Bool, animated: Bool, completion: (() -> Void)?) {
-        let alpha: CGFloat = shown ? 1 : 0
+    func setFade(_ opacity: Double, animated: Bool, completion: (() -> Void)?) {
+        let alpha = CGFloat(opacity)
         guard animated else {
             if fadeView.alpha != alpha {
                 fadeView.layer.removeAllAnimations()

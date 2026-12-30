@@ -38,7 +38,7 @@ struct RootView: View {
                                         onCardTap: { guide.cardTapped() },
                                         pushIn: scene.pushIn, chromeOpacity: scene.chromeOpacity,
                                         nightBlend: scene.nightBlend(isNight: isNight),
-                                        noise: noise, onSelect: open)
+                                        noise: noise(chromeOpacity: scene.chromeOpacity), onSelect: open)
                         #if DEBUG
                         .environment(\.debugReplayFirstVisit, {
                             openSpace = nil
@@ -213,9 +213,10 @@ struct RootView: View {
     private var isNight: Bool { guide.isNight && tab == .kitchen }
 
     /// 부엌 위 노이즈의 모습 (`KitchenNoiseState`). 다른 탭에서는 부엌 화면이 없어 노이즈도 없어요.
-    private var noise: KitchenNoiseState {
+    /// 첫 방문 다가가기에서는 안내 카드 · 탭 바와 같은 `chromeOpacity`로 같이 옅어져요 (2026-12-30 기획 결정).
+    private func noise(chromeOpacity: Double) -> KitchenNoiseState {
         var state = KitchenNoiseState(isNight: isNight, reduceMotion: reduceMotion,
-                                      inDoorScene: guide.doorSceneStart != nil,
+                                      chromeOpacity: chromeOpacity,
                                       isCovered: openSpace != nil, isInBackground: scenePhase == .background)
         #if DEBUG
         state.frozenAt = DebugLaunchOptions.kitchenNoiseFreeze

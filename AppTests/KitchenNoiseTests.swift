@@ -58,11 +58,12 @@ struct KitchenNoiseTests {
 
     // MARK: 언제 어떤 모습인지
 
-    @Test("낮엔 움직이고 밤 · 첫 방문 문 장면엔 없어요")
+    @Test("낮엔 움직이고 밤 · 카드가 다 사라진 첫 방문 장면엔 없어요")
     func dayOnly() {
         #expect(KitchenNoiseState().playback == .looping)
         #expect(KitchenNoiseState(isNight: true).playback == .hidden)
-        #expect(KitchenNoiseState(inDoorScene: true).playback == .hidden)
+        #expect(KitchenNoiseState(chromeOpacity: 0).playback == .hidden)
+        #expect(KitchenNoiseState(chromeOpacity: 0.5).playback == .looping)
         #expect(KitchenNoiseState(isNight: true, reduceMotion: true, frozenAt: 1.1).playback == .hidden)
     }
 
@@ -97,8 +98,7 @@ struct KitchenNoiseTests {
         #expect(KitchenNoiseState.fades(from: night, to: day))
         #expect(!KitchenNoiseState.fades(from: nil, to: day))
         #expect(!KitchenNoiseState.fades(from: day, to: KitchenNoiseState(isCovered: true)))
-        #expect(!KitchenNoiseState.fades(from: day, to: KitchenNoiseState(inDoorScene: true)))
-        #expect(!KitchenNoiseState.fades(from: night, to: KitchenNoiseState(inDoorScene: true)))
+        #expect(!KitchenNoiseState.fades(from: day, to: KitchenNoiseState(chromeOpacity: 0.5)))
         #expect(!KitchenNoiseState.fades(from: KitchenNoiseState(reduceMotion: true),
                                          to: KitchenNoiseState(isNight: true, reduceMotion: true)))
     }
@@ -144,19 +144,52 @@ struct KitchenNoiseTests {
         #expect(isClose(player.phase, 2.0))
     }
 
-    @Test("첫 방문 문 장면이 시작하면 바로 사라지고 멈춰요")
-    func hidesInDoorScene() throws {
+    @Test("첫 방문 다가가기에서 안내 카드와 똑같이 옅어지고, 클로즈업 전에 다 사라져요")
+    func fadesWithCardInDoorScene() throws {
+        let clock = Clock()
+        let player = try makePlayer(clock)
+        player.apply(KitchenNoiseState())
+        clock.time += 2.1
+        for time in [0, 0.05, 0.15, 0.25, 0.3, 0.45, 0.6, 1.5] {
+            let scene = FirstVisitDoorTimeline.frame(at: time)
+            player.apply(KitchenNoiseState(chromeOpacity: scene.chromeOpacity))
+            for view in [player.a, player.b] {
+                #expect(isClose(Double(view.fadeView.alpha), scene.chromeOpacity))
+            }
+            // 옅어지는 동안엔 하던 대로 움직이고, 다 사라지면 멈춰요.
+            #expect(isLooping(player) == [scene.chromeOpacity > 0, scene.chromeOpacity > 0])
+            if scene.showsCloseup { #expect(player.a.fadeView.alpha == 0) }
+        }
+    }
+
+    @Test("첫 방문 장면이 시트 뒤에서 끝나면 툭 나타나지 않고, 시트를 닫을 때 처음(투명)부터 시작해요")
+    func returnsWithoutPopping() throws {
         let clock = Clock()
         let player = try makePlayer(clock)
         player.apply(KitchenNoiseState())
         clock.time += 2.5
-        player.apply(KitchenNoiseState(inDoorScene: true))
-        #expect(isLooping(player) == [false, false])
-        #expect(player.a.fadeView.alpha == 0 && player.b.fadeView.alpha == 0)
-        // 장면이 끝나면 (시트 뒤) 처음부터 — 시트를 닫을 때까지 멈춰 있어요.
+        player.apply(KitchenNoiseState(chromeOpacity: 0, isCovered: true))
         player.apply(KitchenNoiseState(isCovered: true))
         #expect(player.phase == 0 && isLooping(player) == [false, false])
-        #expect(player.a.fadeView.alpha == 1 && player.a.texture.opacity == 0)
+        #expect(player.a.fadeView.alpha == 1)
+        #expect(player.a.texture.opacity == 0 && player.b.texture.opacity == 0)
+        player.apply(KitchenNoiseState())
+        #expect(player.phase == 0 && isLooping(player) == [true, true])
+    }
+
+    @Test("동작 줄이기는 다가가기가 없어 안내 카드처럼 그대로 있어요")
+    func reduceMotionKeepsNoiseInFirstVisit() {
+        let scene = FirstVisitDoorTimeline.frame(at: 0.3, reduceMotion: true)
+        let state = KitchenNoiseState(reduceMotion: true, chromeOpacity: scene.chromeOpacity)
+        #expect(state.opacity == 1 && state.playback == .still(.reducedMotion))
+    }
+
+    @Test("밤 첫 방문에는 다가가는 내내 노이즈가 없어요")
+    func nightFirstVisit() {
+        for time in [0, 0.1, 0.3, 0.6, 1.5] {
+            let scene = FirstVisitDoorTimeline.frame(at: time)
+            #expect(KitchenNoiseState(isNight: true, chromeOpacity: scene.chromeOpacity).opacity == 0)
+        }
     }
 
     @Test("동작 줄이기로 바뀌면 멈춘 모습, 밤이면 바로 없어져요")

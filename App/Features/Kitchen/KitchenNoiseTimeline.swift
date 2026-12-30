@@ -73,8 +73,8 @@ enum KitchenNoiseTimeline {
 struct KitchenNoiseState: Equatable {
     var isNight = false
     var reduceMotion = false
-    /// 첫 방문 4번 장면(다가가기 · 클로즈업) 중.
-    var inDoorScene = false
+    /// 안내 카드 · 탭 바의 불투명도 (`FirstVisitDoorTimeline.Frame.chromeOpacity`). 첫 방문 다가가기에서 노이즈도 똑같이 옅어져요.
+    var chromeOpacity: Double = 1
     /// 시트가 부엌을 덮었어요.
     var isCovered = false
     var isInBackground = false
@@ -90,15 +90,19 @@ struct KitchenNoiseState: Equatable {
     }
 
     var playback: Playback {
-        if isNight || inDoorScene { return .hidden }
+        if isNight || chromeOpacity <= 0 { return .hidden }
         if let frozenAt { return .still(KitchenNoiseTimeline.levels(at: frozenAt)) }
         if reduceMotion { return .still(.reducedMotion) }
         return isCovered || isInBackground ? .paused : .looping
     }
 
-    /// 낮 ↔ 밤이 바뀔 때만 부엌과 같이 옅어져요. 처음 나올 때 · 첫 방문 장면 · 동작 줄이기에서는 바로 바뀌어요.
+    /// 되풀이하는 투명도에 곱하는 값.
+    var opacity: Double { playback == .hidden ? 0 : chromeOpacity }
+
+    /// 낮 ↔ 밤이 바뀔 때만 스스로 옅어져요. 첫 방문 다가가기에서는 `chromeOpacity`를 프레임마다 그대로 따라가고,
+    /// 처음 나올 때 · 동작 줄이기에서는 바로 바뀌어요.
     static func fades(from old: KitchenNoiseState?, to new: KitchenNoiseState) -> Bool {
         guard let old, old.isNight != new.isNight else { return false }
-        return !new.reduceMotion && !old.inDoorScene && !new.inDoorScene && !new.isInBackground
+        return !new.reduceMotion && !new.isInBackground
     }
 }
