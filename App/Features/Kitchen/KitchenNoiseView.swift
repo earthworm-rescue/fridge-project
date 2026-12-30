@@ -4,7 +4,7 @@ import DesignSystem
 
 /// 내 주방 위에 얹는 노이즈 (결정 2026-12-30). 부엌 그림 · 안내 카드 위, 위쪽 버튼 · 탭 바 아래예요.
 ///
-/// - 미리 만든 그림 두 장(`tools/gen_kitchen_noise.py`)의 투명도만 바꿔요 (`KitchenNoiseTimeline`).
+/// - 미리 만든 그림 두 장(`tools/gen_kitchen_noise.py`)을 번갈아 갈아 끼워요 (`KitchenNoiseTimeline`).
 /// - 그림은 불투명해요 (흰색 = 그대로, 어두운 만큼 아래를 어둡게). `.plusDarker`로 겹치면 Figma의 Linear burn과 같아요.
 /// - 화면에 붙어 있어요. 부엌을 옆으로 밀어도, 탭 전환(`TabSlide`)으로 화면이 밀려 들어와도 안 움직여요.
 struct KitchenNoiseOverlay: View {
@@ -20,19 +20,20 @@ struct KitchenNoiseOverlay: View {
     var body: some View {
         GeometryReader { geo in
             let screen = Screen(size: geo.size, scale: displayScale)
-            // 두 장이 따로따로 아래 화면과 섞여야 해서 묶지 않아요 (compositingGroup · 바깥 opacity 금지).
-            ZStack(alignment: .topLeading) {
-                KitchenNoiseLayer(view: player.a).blendMode(.plusDarker)
-                KitchenNoiseLayer(view: player.b).blendMode(.plusDarker)
-            }
-            // 화면이 옆으로 밀려 있는 만큼 되돌려 늘 화면 왼쪽 끝에 붙어요.
-            .visualEffect { content, proxy in content.offset(x: -proxy.frame(in: .global).minX) }
-            .task(id: screen) {
-                guard screen.size.width > 0, screen.size.height > 0 else { return }
-                let images = await KitchenNoiseImages.load(size: screen.size, scale: screen.scale)
-                guard !Task.isCancelled, let images else { return }
-                player.show(images)
-            }
+            KitchenNoiseLayer(view: player.view)
+                .blendMode(.plusDarker)
+                // 화면이 옆으로 밀려 있는 만큼 되돌려 늘 화면 왼쪽 끝에 붙어요.
+                .visualEffect { content, proxy in content.offset(x: -proxy.frame(in: .global).minX) }
+                // 이미 풀어 둔 그림이 있으면 (다른 탭에서 돌아옴) 첫 프레임부터 보여요.
+                .onChange(of: screen, initial: true) { _, screen in
+                    if let images = KitchenNoiseImages.cached(size: screen.size, scale: screen.scale) { player.show(images) }
+                }
+                .task(id: screen) {
+                    guard screen.size.width > 0, screen.size.height > 0 else { return }
+                    let images = await KitchenNoiseImages.load(size: screen.size, scale: screen.scale)
+                    guard !Task.isCancelled, let images else { return }
+                    player.show(images)
+                }
         }
         .onChange(of: state, initial: true) { _, new in player.apply(new) }
         .allowsHitTesting(false)
@@ -46,14 +47,13 @@ private struct KitchenNoiseLayer: UIViewRepresentable {
     func updateUIView(_ uiView: KitchenNoiseUIView, context: Context) {}
 }
 
-/// 노이즈 두 장을 같은 시계로 움직여요.
+/// 노이즈를 언제 움직이고 멈출지.
 @MainActor
 final class KitchenNoisePlayer {
-    let a = KitchenNoiseUIView(keys: KitchenNoiseTimeline.a)
-    let b = KitchenNoiseUIView(keys: KitchenNoiseTimeline.b)
+    let view = KitchenNoiseUIView()
 
     private var state: KitchenNoiseState?
-    private var hasImages = false
+    private var images: KitchenNoiseImages?
     /// 멈춘 순간 (되풀이 안의 시각). 움직이는 동안엔 `loopStart`로 셈해요.
     private var pausedPhase: TimeInterval = 0
     private var loopStart: CFTimeInterval?
@@ -61,40 +61,39 @@ final class KitchenNoisePlayer {
 
     init(now: @escaping () -> CFTimeInterval = CACurrentMediaTime) {
         self.now = now
-        for view in [a, b] {
-            view.onEnterWindow = { [weak self] in self?.installLoop() }
-        }
+        view.onEnterWindow = { [weak self] in self?.installLoop() }
     }
+
+    private var hold: TimeInterval { state?.hold ?? KitchenNoiseTimeline.defaultHold }
 
     var phase: TimeInterval {
-        loopStart.map { KitchenNoiseTimeline.phase(now() - $0) } ?? pausedPhase
+        loopStart.map { KitchenNoiseTimeline.phase(now() - $0, hold: hold) } ?? pausedPhase
     }
 
-    /// 그림이 준비됐어요 — 이때부터 움직여요.
-    func show(_ images: KitchenNoiseImages) {
-        a.setImage(images.a)
-        b.setImage(images.b)
-        guard !hasImages else { return }
-        hasImages = true
+    /// 그림이 준비됐어요 — 이때부터 보이고 움직여요.
+    func show(_ new: KitchenNoiseImages) {
+        guard new.a !== images?.a || new.b !== images?.b else { return }
+        pausedPhase = phase
+        loopStart = nil
+        images = new
         if let state { play(state.playback) }
     }
 
     func apply(_ new: KitchenNoiseState) {
         guard new != state else { return }
-        let fades = hasImages && KitchenNoiseState.fades(from: state, to: new)
+        let fades = images != nil && KitchenNoiseState.fades(from: state, to: new)
         state = new
         let isShown = new.playback != .hidden
         // 옅어지는 동안엔 하던 대로 움직이고, 다 사라진 뒤 멈춰요.
-        let stopWhenGone: () -> Void = { [weak self] in
+        view.setFade(new.opacity, animated: fades) { [weak self] in
             guard let self, self.state?.playback == .hidden else { return }
             self.play(.hidden)
         }
-        a.setFade(new.opacity, animated: fades, completion: isShown ? nil : stopWhenGone)
-        b.setFade(new.opacity, animated: fades, completion: nil)
-        if isShown, hasImages { play(new.playback) }
+        if isShown { play(new.playback) }
     }
 
     private func play(_ playback: KitchenNoiseState.Playback) {
+        guard images != nil else { return }
         switch playback {
         case .looping:
             guard loopStart == nil else { return }
@@ -102,39 +101,36 @@ final class KitchenNoisePlayer {
             installLoop()
         case .paused:
             let phase = phase
-            hold(at: phase, levels: KitchenNoiseTimeline.levels(at: phase))
-        case .still(let levels):
-            hold(at: 0, levels: levels)
+            stop(at: phase, picture: KitchenNoiseTimeline.picture(at: phase, hold: hold))
+        case .still(let picture):
+            stop(at: 0, picture: picture)
         case .hidden:
-            hold(at: 0, levels: .none)
+            stop(at: 0, picture: .a)
         }
     }
 
-    private func hold(at phase: TimeInterval, levels: KitchenNoiseTimeline.Levels) {
+    private func stop(at phase: TimeInterval, picture: KitchenNoiseTimeline.Picture) {
         pausedPhase = phase
         loopStart = nil
-        a.hold(levels.a)
-        b.hold(levels.b)
+        if let images { view.hold(images[picture]) }
     }
 
     private func installLoop() {
-        guard let loopStart else { return }
-        a.loop(from: loopStart)
-        b.loop(from: loopStart)
+        guard let loopStart, let images else { return }
+        view.loop(KitchenNoiseTimeline.Picture.allCases.map { images[$0] }, from: loopStart, hold: hold)
     }
 }
 
-/// 노이즈 한 장. 되풀이는 그림 층의 투명도, 옅어지기(낮 ↔ 밤 · 첫 방문 다가가기)는 그 바깥 `fadeView`가 맡아 서로 안 섞여요.
+/// 노이즈 층 하나. A · B는 이 층의 그림(`contents`)만 바로 갈아 끼우고, 옅어지기(낮 ↔ 밤 · 첫 방문 다가가기)는
+/// 그 바깥 `fadeView`가 맡아 서로 안 섞여요.
 final class KitchenNoiseUIView: UIView {
     static let loopKey = "kitchenNoiseLoop"
 
     let texture = CALayer()
     let fadeView = UIView()
     var onEnterWindow: (() -> Void)?
-    private let keys: [KitchenNoiseTimeline.Key]
 
-    init(keys: [KitchenNoiseTimeline.Key]) {
-        self.keys = keys
+    init() {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         accessibilityElementsHidden = true
@@ -142,7 +138,6 @@ final class KitchenNoiseUIView: UIView {
         texture.magnificationFilter = .nearest
         texture.minificationFilter = .nearest
         texture.isOpaque = true
-        texture.opacity = 0
         fadeView.alpha = 0
         fadeView.layer.addSublayer(texture)
         addSubview(fadeView)
@@ -156,43 +151,48 @@ final class KitchenNoiseUIView: UIView {
         if window != nil { onEnterWindow?() }
     }
 
-    func setImage(_ image: UIImage) {
+    /// `start`부터 그림들을 `hold`초씩 번갈아 보여요.
+    func loop(_ images: [UIImage], from start: CFTimeInterval, hold: TimeInterval) {
+        guard let first = images.first else { return }
         withoutImplicitAnimation {
-            texture.contents = image.cgImage
-            texture.contentsScale = image.scale
-            texture.frame = CGRect(origin: .zero, size: image.size)
+            setPicture(first)
+            let animation = KitchenNoiseTimeline.animation(contents: images.compactMap(\.cgImage), hold: hold)
+            animation.beginTime = texture.convertTime(start, from: nil)
+            texture.add(animation, forKey: Self.loopKey)
         }
     }
 
-    func loop(from start: CFTimeInterval) {
-        let animation = KitchenNoiseTimeline.animation(keys)
-        animation.beginTime = texture.convertTime(start, from: nil)
-        texture.add(animation, forKey: Self.loopKey)
-    }
-
-    func hold(_ opacity: Double) {
+    /// 한 장으로 멈춰요.
+    func hold(_ image: UIImage) {
         withoutImplicitAnimation {
+            setPicture(image)
             texture.removeAnimation(forKey: Self.loopKey)
-            texture.opacity = Float(opacity)
         }
     }
 
-    func setFade(_ opacity: Double, animated: Bool, completion: (() -> Void)?) {
+    private func setPicture(_ image: UIImage) {
+        texture.contents = image.cgImage
+        texture.contentsScale = image.scale
+        texture.frame = CGRect(origin: .zero, size: image.size)
+    }
+
+    func setFade(_ opacity: Double, animated: Bool, completion: @escaping () -> Void) {
         let alpha = CGFloat(opacity)
         guard animated else {
             if fadeView.alpha != alpha {
                 fadeView.layer.removeAllAnimations()
                 fadeView.alpha = alpha
             }
-            completion?()
+            completion()
             return
         }
         UIView.animate(withDuration: KitchenMotionUIView.nightFade, delay: 0,
                        options: [.curveEaseInOut, .beginFromCurrentState]) {
             self.fadeView.alpha = alpha
-        } completion: { _ in completion?() }
+        } completion: { _ in completion() }
     }
 
+    /// 그림을 갈아 끼울 때 Core Animation이 스스로 겹쳐 바꾸지 않게 해요.
     private func withoutImplicitAnimation(_ change: () -> Void) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -208,6 +208,13 @@ struct KitchenNoiseImages: Sendable {
 
     static let assetNames = (a: "kitchen_noise_a", b: "kitchen_noise_b")
 
+    subscript(picture: KitchenNoiseTimeline.Picture) -> UIImage {
+        switch picture {
+        case .a: a
+        case .b: b
+        }
+    }
+
     /// 탭을 오갈 때 다시 풀지 않게 둬요. 메모리가 모자라면 시스템이 비워요.
     @MainActor private static let cache = NSCache<NSString, Box>()
 
@@ -216,17 +223,23 @@ struct KitchenNoiseImages: Sendable {
         init(_ images: KitchenNoiseImages) { self.images = images }
     }
 
+    private static func key(_ size: CGSize, _ scale: CGFloat) -> NSString { "\(size.width)x\(size.height)@\(scale)" as NSString }
+
+    @MainActor
+    static func cached(size: CGSize, scale: CGFloat) -> KitchenNoiseImages? {
+        cache.object(forKey: key(size, scale))?.images
+    }
+
     /// 뒤 스레드에서 풀어요 (첫 프레임을 막지 않게).
     @MainActor
     static func load(size: CGSize, scale: CGFloat) async -> KitchenNoiseImages? {
-        let key = "\(size.width)x\(size.height)@\(scale)" as NSString
-        if let cached = cache.object(forKey: key) { return cached.images }
+        if let cached = cached(size: size, scale: scale) { return cached }
         let images = await Task.detached(priority: .userInitiated) { () -> KitchenNoiseImages? in
             guard let a = render(assetNames.a, size: size, scale: scale),
                   let b = render(assetNames.b, size: size, scale: scale) else { return nil }
             return KitchenNoiseImages(a: a, b: b)
         }.value
-        if let images { cache.setObject(Box(images), forKey: key) }
+        if let images { cache.setObject(Box(images), forKey: key(size, scale)) }
         return images
     }
 

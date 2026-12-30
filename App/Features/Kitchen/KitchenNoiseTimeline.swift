@@ -1,68 +1,50 @@
-import SwiftUI
 import QuartzCore
+import Foundation
 
-/// 내 주방 노이즈 두 장(A 아래, B 위)의 투명도가 바뀌는 시간표 — Figma `주방/메인` `599:20030`의 `795:79178` · `1968:51250`.
-/// 3.2초를 되풀이하고 투명도만 바뀌어요. 1.0초 · 2.0초에 갑자기 바뀌는 것도 Figma 그대로예요 (폰에서 보고 다듬을지 정해요).
+/// 내 주방 노이즈 두 장(A = Figma `795:79178`, B = `1968:51250`)을 번갈아 보이는 규칙 (결정 2026-12-30).
+/// A만 → B만 → A만 …을 같은 길이로 되풀이해요. 늘 딱 한 장만 보이고, 서서히 바뀌지 않고 바로 바뀌어요.
 enum KitchenNoiseTimeline {
-    struct Key: Equatable {
-        let time: TimeInterval
-        let opacity: Double
+    enum Picture: CaseIterable {
+        case a, b
     }
 
-    /// 두 장의 투명도.
-    struct Levels: Equatable {
-        var a: Double
-        var b: Double
+    /// 한 장이 보이는 시간. (임시 — 0.1 · 0.4 · 1.6초 비교 녹화를 보고 사용자가 정해요)
+    static let defaultHold: TimeInterval = 0.4
 
-        static let none = Levels(a: 0, b: 0)
-        /// 동작 줄이기: 이 모습으로 멈춰 있어요.
-        static let reducedMotion = Levels(a: 1, b: 0)
+    /// 지금 쓰는 시간. Debug `-kitchenNoiseHold <초>`로 바꿔 볼 수 있어요.
+    static var hold: TimeInterval {
+        #if DEBUG
+        DebugLaunchOptions.kitchenNoiseHold ?? defaultHold
+        #else
+        defaultHold
+        #endif
     }
 
-    static let duration: TimeInterval = 3.2
+    /// 한 바퀴 (A 한 번 + B 한 번).
+    static func cycle(hold: TimeInterval) -> TimeInterval { hold * Double(Picture.allCases.count) }
 
-    static let a: [Key] = [
-        Key(time: 0, opacity: 0), Key(time: 0.998, opacity: 0), Key(time: 1.001, opacity: 1),
-        Key(time: 1.157, opacity: 1), Key(time: 1.902, opacity: 0.018), Key(time: 1.994, opacity: 0),
-        Key(time: 2.0, opacity: 1), Key(time: 3.2, opacity: 1),
-    ]
-    static let b: [Key] = [
-        Key(time: 0, opacity: 0), Key(time: 0.063, opacity: 1), Key(time: 0.360, opacity: 0.018),
-        Key(time: 0.397, opacity: 0), Key(time: 3.2, opacity: 0),
-    ]
-
-    /// 모든 구간의 빠르기: cubic-bezier(0.5, 0, 0.5, 1).
-    private static let easeStart = CGPoint(x: 0.5, y: 0)
-    private static let easeEnd = CGPoint(x: 0.5, y: 1)
-
-    /// 되풀이 안의 시각 (0 이상 3.2 미만).
-    static func phase(_ time: TimeInterval) -> TimeInterval {
-        let rest = time.truncatingRemainder(dividingBy: duration)
-        return rest < 0 ? rest + duration : rest
+    /// 되풀이 안의 시각 (0 이상 한 바퀴 미만).
+    static func phase(_ time: TimeInterval, hold: TimeInterval) -> TimeInterval {
+        let cycle = cycle(hold: hold), rest = time.truncatingRemainder(dividingBy: cycle)
+        return rest < 0 ? rest + cycle : rest
     }
 
-    static func levels(at time: TimeInterval) -> Levels {
-        Levels(a: opacity(a, at: time), b: opacity(b, at: time))
+    /// 그 시각에 보이는 한 장. 바뀌는 순간부터 새 그림이에요.
+    static func picture(at time: TimeInterval, hold: TimeInterval) -> Picture {
+        // 1.2 / 0.4가 2.999…로 나오는 것 같은 소수 오차를 넘겨요.
+        let step = Int((time / hold + 1e-6).rounded(.down)), count = Picture.allCases.count
+        return Picture.allCases[((step % count) + count) % count]
     }
 
-    private static func opacity(_ keys: [Key], at time: TimeInterval) -> Double {
-        let phase = phase(time)
-        guard let next = keys.firstIndex(where: { $0.time > phase }), next > 0 else { return keys.last?.opacity ?? 0 }
-        let from = keys[next - 1], to = keys[next]
-        let progress = UnitCurve.bezier(startControlPoint: UnitPoint(x: easeStart.x, y: easeStart.y),
-                                        endControlPoint: UnitPoint(x: easeEnd.x, y: easeEnd.y))
-            .value(at: (phase - from.time) / (to.time - from.time))
-        return from.opacity + (to.opacity - from.opacity) * progress
-    }
-
-    /// 같은 시간표의 Core Animation. 되풀이는 시스템(렌더 서버)이 돌려서 앱은 프레임마다 아무 일도 안 해요.
-    static func animation(_ keys: [Key]) -> CAKeyframeAnimation {
-        let animation = CAKeyframeAnimation(keyPath: "opacity")
-        animation.values = keys.map(\.opacity)
-        animation.keyTimes = keys.map { NSNumber(value: $0.time / duration) }
-        let ease = CAMediaTimingFunction(controlPoints: Float(easeStart.x), Float(easeStart.y), Float(easeEnd.x), Float(easeEnd.y))
-        animation.timingFunctions = Array(repeating: ease, count: keys.count - 1)
-        animation.duration = duration
+    /// 한 층의 그림(`contents`)을 갈아 끼우는 Core Animation. 층이 하나뿐이라 둘 다 보이거나 둘 다 없는 순간이 있을 수 없어요.
+    /// `.discrete`라 사이를 섞지 않아요. 되풀이는 시스템(렌더 서버)이 돌려서 앱은 프레임마다 아무 일도 안 해요.
+    static func animation(contents: [CGImage], hold: TimeInterval) -> CAKeyframeAnimation {
+        let animation = CAKeyframeAnimation(keyPath: "contents")
+        animation.calculationMode = .discrete
+        animation.values = contents
+        // `.discrete`는 시각이 그림보다 하나 많아요 (마지막 1은 끝).
+        animation.keyTimes = (0...contents.count).map { NSNumber(value: Double($0) / Double(contents.count)) }
+        animation.duration = hold * Double(contents.count)
         animation.repeatCount = .infinity
         animation.isRemovedOnCompletion = false
         return animation
@@ -78,6 +60,8 @@ struct KitchenNoiseState: Equatable {
     /// 시트가 부엌을 덮었어요.
     var isCovered = false
     var isInBackground = false
+    /// 한 장이 보이는 시간.
+    var hold: TimeInterval = KitchenNoiseTimeline.defaultHold
     /// Debug `-kitchenNoiseFreeze <초>`.
     var frozenAt: TimeInterval?
 
@@ -86,17 +70,17 @@ struct KitchenNoiseState: Equatable {
         case looping
         /// 하던 순간에 멈춰 있어요. 다시 보이면 이어서 움직여요.
         case paused
-        case still(KitchenNoiseTimeline.Levels)
+        case still(KitchenNoiseTimeline.Picture)
     }
 
     var playback: Playback {
         if isNight || chromeOpacity <= 0 { return .hidden }
-        if let frozenAt { return .still(KitchenNoiseTimeline.levels(at: frozenAt)) }
-        if reduceMotion { return .still(.reducedMotion) }
+        if let frozenAt { return .still(KitchenNoiseTimeline.picture(at: frozenAt, hold: hold)) }
+        if reduceMotion { return .still(.a) }
         return isCovered || isInBackground ? .paused : .looping
     }
 
-    /// 되풀이하는 투명도에 곱하는 값.
+    /// 노이즈 층의 불투명도. 보이는 동안엔 1이고, 첫 방문 다가가기에서만 카드와 같이 줄어요.
     var opacity: Double { playback == .hidden ? 0 : chromeOpacity }
 
     /// 낮 ↔ 밤이 바뀔 때만 스스로 옅어져요. 첫 방문 다가가기에서는 `chromeOpacity`를 프레임마다 그대로 따라가고,

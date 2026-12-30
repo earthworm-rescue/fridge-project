@@ -217,7 +217,8 @@ struct RootView: View {
     private func noise(chromeOpacity: Double) -> KitchenNoiseState {
         var state = KitchenNoiseState(isNight: isNight, reduceMotion: reduceMotion,
                                       chromeOpacity: chromeOpacity,
-                                      isCovered: openSpace != nil, isInBackground: scenePhase == .background)
+                                      isCovered: openSpace != nil, isInBackground: scenePhase == .background,
+                                      hold: KitchenNoiseTimeline.hold)
         #if DEBUG
         state.frozenAt = DebugLaunchOptions.kitchenNoiseFreeze
         #endif
