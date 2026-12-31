@@ -23,7 +23,7 @@ struct KitchenMainView: View {
     /// 밤 그림 정도 (0 낮 ~ 1 밤)를 바깥 시계가 정해요 — 첫 방문 밤 다가가기에서 밤 → 낮으로 밝아질 때.
     /// `nil`이면 `isNight`대로.
     var nightBlend: Double?
-    /// 부엌 그림 · 안내 카드 위에 얹는 노이즈 (`KitchenNoiseOverlay`). `nil`이면 없어요.
+    /// 부엌 그림 위, 안내 카드 아래에 얹는 노이즈 (`KitchenNoiseOverlay`). `nil`이면 없어요.
     var noise: KitchenNoiseState?
     /// 갈 곳. `nil`이면 누르는 영역 밖을 눌렀어요 (첫 방문 1~4번에만 알려요).
     let onSelect: (KitchenDestination?) -> Void
@@ -99,6 +99,12 @@ struct KitchenMainView: View {
                              anchor: UnitPoint(x: pushGeometry.anchor.x / max(geo.size.width, 1),
                                                y: pushGeometry.anchor.y / max(screenHeight, 1)))
 
+                // 노이즈는 부엌 그림 위, 안내 카드(와 그림자) 아래예요 (사용자 결정 2026-12-31).
+                if let noise {
+                    KitchenNoiseOverlay(state: noise)
+                        .frame(width: geo.size.width, height: screenHeight)
+                }
+
                 // 카드 아래 끝을 탭 바 위 20에 붙여요. 세 줄 이상(큰 글자)이면 위로 커져요.
                 FairyGuideCard(speech: speech, mode: isNight ? .night : .day, onTap: onCardTap)
                     .padding(.horizontal, DSSpacing.s5)
@@ -106,9 +112,6 @@ struct KitchenMainView: View {
                     .opacity(chromeOpacity)
             }
             .frame(width: geo.size.width, height: screenHeight, alignment: .topLeading)
-        }
-        .overlay {
-            if let noise { KitchenNoiseOverlay(state: noise) }
         }
         .ignoresSafeArea()
         #if DEBUG

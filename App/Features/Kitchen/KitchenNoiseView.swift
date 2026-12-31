@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import DesignSystem
 
-/// 내 주방 위에 얹는 노이즈 (결정 2026-12-30). 부엌 그림 · 안내 카드 위, 위쪽 버튼 · 탭 바 아래예요.
+/// 내 주방 위에 얹는 노이즈 (결정 2026-12-30 · 31). 부엌 그림 위, 안내 카드 · 위쪽 버튼 · 탭 바 아래예요. 낮 · 밤이 같아요.
 ///
 /// - 미리 만든 그림 두 장(`tools/gen_kitchen_noise.py`)을 번갈아 갈아 끼워요 (`KitchenNoiseTimeline`).
 /// - 그림은 불투명해요 (흰색 = 그대로, 어두운 만큼 아래를 어둡게). `.plusDarker`로 겹치면 Figma의 Linear burn과 같아요.
@@ -81,15 +81,9 @@ final class KitchenNoisePlayer {
 
     func apply(_ new: KitchenNoiseState) {
         guard new != state else { return }
-        let fades = images != nil && KitchenNoiseState.fades(from: state, to: new)
         state = new
-        let isShown = new.playback != .hidden
-        // 옅어지는 동안엔 하던 대로 움직이고, 다 사라진 뒤 멈춰요.
-        view.setFade(new.opacity, animated: fades) { [weak self] in
-            guard let self, self.state?.playback == .hidden else { return }
-            self.play(.hidden)
-        }
-        if isShown { play(new.playback) }
+        view.fadeView.alpha = new.opacity
+        play(new.playback)
     }
 
     private func play(_ playback: KitchenNoiseState.Playback) {
@@ -121,7 +115,7 @@ final class KitchenNoisePlayer {
     }
 }
 
-/// 노이즈 층 하나. A · B는 이 층의 그림(`contents`)만 바로 갈아 끼우고, 옅어지기(낮 ↔ 밤 · 첫 방문 다가가기)는
+/// 노이즈 층 하나. A · B는 이 층의 그림(`contents`)만 바로 갈아 끼우고, 옅어지기(첫 방문 다가가기)는
 /// 그 바깥 `fadeView`가 맡아 서로 안 섞여요.
 final class KitchenNoiseUIView: UIView {
     static let loopKey = "kitchenNoiseLoop"
@@ -174,22 +168,6 @@ final class KitchenNoiseUIView: UIView {
         texture.contents = image.cgImage
         texture.contentsScale = image.scale
         texture.frame = CGRect(origin: .zero, size: image.size)
-    }
-
-    func setFade(_ opacity: Double, animated: Bool, completion: @escaping () -> Void) {
-        let alpha = CGFloat(opacity)
-        guard animated else {
-            if fadeView.alpha != alpha {
-                fadeView.layer.removeAllAnimations()
-                fadeView.alpha = alpha
-            }
-            completion()
-            return
-        }
-        UIView.animate(withDuration: KitchenMotionUIView.nightFade, delay: 0,
-                       options: [.curveEaseInOut, .beginFromCurrentState]) {
-            self.fadeView.alpha = alpha
-        } completion: { _ in completion() }
     }
 
     /// 그림을 갈아 끼울 때 Core Animation이 스스로 겹쳐 바꾸지 않게 해요.
