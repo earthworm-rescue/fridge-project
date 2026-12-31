@@ -1034,6 +1034,8 @@ struct MealPlanView: View {
             allowsLeading: MealPlanStore.counts(entry),
             trailingShift: Layout.swipeDeleteShift,
             leadingOverflow: Layout.swipeLeadingOverflow,
+            // 오른쪽으로 밀린 긴 이름은 화면 오른쪽 끝까지 나가요 (2026-12-31 기획 결정).
+            trailingOverflow: Layout.listTrailing,
             // 버튼은 흐려지지 않고 여백 가림막(`NotebookMarginCover`) 아래에서 미끄러져 나와요.
             fadesActions: false
         ) {

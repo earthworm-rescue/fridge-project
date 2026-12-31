@@ -5,7 +5,7 @@ import SwiftUI
 /// Figma 식단표 줄 밀기(`1647:40597` 삭제 · `1648:41484` 완료) 모양:
 ///
 /// - 오른쪽으로 밀면 왼쪽(`leading`) 버튼이 줄 왼쪽 끝에 나오고, 내용은 버튼 폭 + `gap`(8)만큼 오른쪽으로 밀려요.
-///   밀려 나간 내용의 오른쪽 끝은 줄 오른쪽 끝에서 잘려요.
+///   밀려 나간 내용의 오른쪽 끝은 줄 오른쪽 끝에서 `trailingOverflow`만큼 나간 자리에서 잘려요 (화면 끝까지 밀려 나가게).
 /// - 왼쪽으로 밀면 오른쪽(`trailing`) 버튼이 줄 오른쪽 끝에 나오고, 내용은 `trailingShift`만큼(기본 버튼 폭 + 8) 왼쪽으로 밀려요.
 ///   내용 오른쪽은 버튼 앞 `gap`에서 잘리고, 왼쪽은 줄 왼쪽 끝에서 `leadingOverflow`만큼 나간 자리에서 잘려요 (공책 여백선 가림).
 /// - 버튼은 밀리는 만큼 바깥에서 미끄러져 들어와요. `fadesActions`(기본 켬)면 들어오며 흐려졌다 진해지고, 끄면 처음부터 진해요 —
@@ -31,6 +31,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
     let gap: CGFloat
     let trailingShift: CGFloat?
     let leadingOverflow: CGFloat
+    let trailingOverflow: CGFloat
     let fadesActions: Bool
     let content: Content
     let leading: Leading
@@ -59,6 +60,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
     ///   - gap: 버튼 ~ 내용 간격 (Figma `Spacing/2` 8).
     ///   - trailingShift: 오른쪽 버튼이 열렸을 때 내용이 왼쪽으로 밀리는 거리. `nil`이면 버튼 폭 + `gap`.
     ///   - leadingOverflow: 내용이 왼쪽으로 밀릴 때 줄 왼쪽 끝 밖으로 보이는 폭 (그 너머는 잘려요).
+    ///   - trailingOverflow: 내용이 오른쪽으로 밀릴 때 줄 오른쪽 끝 밖으로 보이는 폭 (그 너머는 잘려요).
     ///   - fadesActions: 버튼이 들어오며 흐려졌다 진해지는지. 끄면 늘 진해요 (가림막 아래에서 미끄러져 나올 때).
     public init(openEdge: SwipeActionsEdge?,
                 onOpenChange: @escaping (SwipeActionsEdge?) -> Void,
@@ -69,6 +71,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
                 gap: CGFloat = DSSpacing.s2,
                 trailingShift: CGFloat? = nil,
                 leadingOverflow: CGFloat = 0,
+                trailingOverflow: CGFloat = 0,
                 fadesActions: Bool = true,
                 @ViewBuilder content: () -> Content,
                 @ViewBuilder leading: () -> Leading,
@@ -82,6 +85,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
         self.gap = gap
         self.trailingShift = trailingShift
         self.leadingOverflow = leadingOverflow
+        self.trailingOverflow = trailingOverflow
         self.fadesActions = fadesActions
         self.content = content()
         self.leading = leading()
@@ -118,7 +122,7 @@ public struct SwipeActionsRow<Content: View, Leading: View, Trailing: View>: Vie
         let width = rowWidth
         // 내용이 보이는 가로 범위 (줄 좌표). 닫혀 있으면 넉넉히 — 긋기 선 기울기 등이 잘리지 않게.
         let visibleMin = shown < 0 ? -leadingOverflow : -width
-        let visibleMax = shown > 0 ? width
+        let visibleMax = shown > 0 ? width + trailingOverflow
             : shown < 0 ? width - (trailingWidth + gap) * trailingProgress
             : width * 2
         content
