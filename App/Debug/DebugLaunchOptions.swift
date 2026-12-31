@@ -28,6 +28,8 @@ import SwiftData
 ///   (5번 카드만인 모습은 `-forceFirstVisit -openSpace fridge`, 3초 뒤 6번으로 넘어가요.)
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
 /// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
+/// - `-kitchenNoiseHold <초>`: 부엌 노이즈 두 장이 번갈아 보이는 시간을 바꿔요 (기본 0.4).
+/// - `-kitchenNoiseFreeze <초>`: 부엌 노이즈를 그 시각에 멈춰요 (기본 0.4초씩이면 0 = A, 0.4 = B). 밤엔 없어요.
 /// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요"). 고른 낮 · 밤으로 저장하지 않아요.
 /// - `-mealSeed <list|lastWeek|full|fullDone|blanks|long|planner|plannerEmptyTue|plannerMix|plannerEmpty|unsetWrap|unsetLong|wrap>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
 ///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 99줄(`maxDishesPerWeek`), `fullDone` = 99줄 중 앞 88줄은 그은 줄(카운터 두 자리 수 확인용), `blanks` = 요리 90개 + 사이사이 빈 줄 7개(99개 상한 확인용), `long` = 30자 이름 한 줄,
@@ -71,6 +73,14 @@ enum DebugLaunchOptions {
     static var openSpace: SpaceKey? { value(after: "-openSpace").flatMap(SpaceKey.init(rawValue:)) }
     static var selectItemKey: String? { value(after: "-selectItem") }
     static var openCompartment: String? { value(after: "-openCompartment") }
+    static var kitchenNoiseFreeze: TimeInterval? { kitchenNoiseFreeze(from: value(after: "-kitchenNoiseFreeze")) }
+    static var kitchenNoiseHold: TimeInterval? { kitchenNoiseHold(from: value(after: "-kitchenNoiseHold")) }
+    static func kitchenNoiseHold(from text: String?) -> TimeInterval? {
+        text.flatMap(TimeInterval.init).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+    }
+    static func kitchenNoiseFreeze(from text: String?) -> TimeInterval? {
+        text.flatMap(TimeInterval.init).flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+    }
     static var startsNight: Bool { arguments.contains("-startNight") }
     static var opensAddIngredient: Bool { arguments.contains("-openAddIngredient") }
     static var browseSpace: SpaceKey? { value(after: "-browseSpace").flatMap(SpaceKey.init(rawValue:)) }
