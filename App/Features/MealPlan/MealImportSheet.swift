@@ -19,14 +19,14 @@ struct MealImportAsk: Equatable {
 
 /// 지난주 요리 가져오기의 글자 (Figma 1990:59264).
 enum MealImportText {
-    static let card = "지난주에 못만든\n요리가 있어요!"
+    static let card = "지난주에 못 만든\n요리가 있어요!"
     static let open = "요리보기"
     static let openHint = "이번 주로 가져올 요리를 골라요"
     static let title = "지난주에 못 만든 요리"
     static let all = "모두 가져오기"
     static func button(count: Int) -> String { count == 0 ? "가져오기" : "\(count)개 가져오기" }
     static func imported(count: Int) -> String { "요리 \(CountText.count(count, "개를")) 가져왔어요" }
-    static let ask = "앞으로도 월요일마다\n지난주에 못만든 요리를 여쭤볼까요?"
+    static let ask = "앞으로도 월요일마다\n지난주에 못 만든 요리를 여쭤볼까요?"
     static let askYes = "좋아!"
     static let askNo = "이제 안물어봐도 돼"
 }

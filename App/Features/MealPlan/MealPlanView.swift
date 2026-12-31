@@ -232,7 +232,9 @@ struct MealPlanView: View {
                 .appTextSizeLimit()
         }
         .dsDialog(item: $importAsk, onDismiss: { answerImportAsk() }) { _ in
-            Dialog(message: MealImportText.ask, primaryTitle: MealImportText.askYes, primaryIcon: .arrowCurl,
+            // 요정은 떠 있기만 하고 입은 다문 채 움직이지 않아요 (말하는 요정이 아니에요).
+            Dialog(image: { FairyView(mouth: .closed, hopCount: 0) },
+                   message: MealImportText.ask, primaryTitle: MealImportText.askYes, primaryIcon: .arrowCurl,
                    secondaryTitle: MealImportText.askNo,
                    onPrimary: { answerImportAsk() }, onSecondary: { answerImportAsk(turnsCardOff: true) })
         }
@@ -1297,7 +1299,8 @@ struct MealPlanView: View {
 
     /// 지난주 요리 가져오기 카드 (Figma `1985:56222` 리스트 뷰 · `2005:48223` 포스트잇 뷰: 요정 · 문구 · 요리보기 · × 한 줄).
     private var importCard: some View {
-        GuideCard(actionPlacement: .trailing, closeLabel: "닫기", onClose: dismissImport) {
+        GuideCard(actionPlacement: .trailing, closeLabel: "닫기", onClose: dismissImport,
+                  leadingSpacing: DSSpacing.s3, shadow: DSShadow.float) {
             FairyView(mouth: .closed, hopCount: 0)
         } message: {
             Text(MealImportText.card)

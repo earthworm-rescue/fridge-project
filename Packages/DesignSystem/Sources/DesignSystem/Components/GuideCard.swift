@@ -38,6 +38,9 @@ public enum GuideCardMode: Sendable, CaseIterable {
 ///   `onClose`가 있으면 보여요. 그리는 원은 28이지만 터치는 44 — 넓힌 만큼 바깥으로 내어 Figma 자리에 원이 오게 해요.
 ///
 /// 2026-12-12: 그림 ~ 문구 간격 8 (`DSSpacing.s2`) — 사용자 결정 "모두 8로 통일" (예전 12). Figma 컴포넌트 설명 · 부엌 시안은 아직 12 — 사용자 확인 중.
+///
+/// 2026-12-31: 카드마다 `leadingSpacing`(그림 ~ 문구)과 `shadow`를 바꿀 수 있어요. 안 주면 위 모양 그대로예요.
+/// 식단표 가져오기 카드만 12 + `Shadow/Float`를 써요 (Figma `1985:56222` · `2005:48223`).
 public struct GuideCard<Leading: View, Message: View, Action: View>: View {
     /// 버튼 자리.
     public enum ActionPlacement: Sendable { case below, trailing }
@@ -52,11 +55,16 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
     let actionPlacement: ActionPlacement
     let closeLabel: String
     let onClose: (() -> Void)?
+    let gap: CGFloat
+    /// nil이면 모드의 기본 그림자.
+    let shadow: DSShadowStyle?
 
-    /// 그림 ~ 문구 간격.
+    /// 그림 ~ 문구 간격 기본값.
     public static var leadingSpacing: CGFloat { DSSpacing.s2 }
 
     /// - Parameters:
+    ///   - leadingSpacing: 그림 ~ 문구 간격 (기본 8).
+    ///   - shadow: 그림자 토큰. nil이면 모드의 기본 그림자.
     ///   - action: 문구 아래 버튼 (`Show button`).
     ///   - closeLabel: 닫기 버튼 VoiceOver 이름.
     ///   - onClose: 있으면 오른쪽에 닫기 ×를 보여요 (`Show close`).
@@ -64,6 +72,8 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
                 actionPlacement: ActionPlacement = .below,
                 closeLabel: String = "닫기",
                 onClose: (() -> Void)? = nil,
+                leadingSpacing: CGFloat = Self.leadingSpacing,
+                shadow: DSShadowStyle? = nil,
                 @ViewBuilder leading: () -> Leading,
                 @ViewBuilder message: () -> Message,
                 @ViewBuilder action: () -> Action) {
@@ -74,10 +84,12 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
         self.actionPlacement = actionPlacement
         self.closeLabel = closeLabel
         self.onClose = onClose
+        self.gap = leadingSpacing
+        self.shadow = shadow
     }
 
     public var body: some View {
-        HStack(alignment: .center, spacing: Self.leadingSpacing) {
+        HStack(alignment: .center, spacing: gap) {
             leading
             HStack(alignment: .center, spacing: DSSpacing.s3) { content }
         }
@@ -111,6 +123,17 @@ public struct GuideCard<Leading: View, Message: View, Action: View>: View {
 
     @ViewBuilder
     private var cardBackground: some View {
+        if let shadow {
+            RoundedRectangle(cornerRadius: DSRadius.s8)
+                .fill(mode.background)
+                .dsShadow(shadow)
+        } else {
+            defaultBackground
+        }
+    }
+
+    @ViewBuilder
+    private var defaultBackground: some View {
         switch mode {
         case .day:
             RoundedRectangle(cornerRadius: DSRadius.s8)
