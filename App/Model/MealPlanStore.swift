@@ -331,15 +331,16 @@ struct MealPlanStore {
     /// 이번 주 장에 요리 없이 빈 줄만 있으면 빈 줄은 먼저 지워요(`clearBlankPage`).
     /// 이미 가져온 줄은 건너뛰어서 두 번 눌러도 겹치지 않아요. 요리 `maxDishesPerWeek`개(빈 줄까지 `maxLinesPerWeek`줄)를 넘는 줄은 넣지 않아요.
     /// 지난주 장은 그대로 둬요. 넣은 줄을 돌려줘요.
+    /// `ids`: 시트에서 고른 지난주 줄들 (nil = 모두). 고르는 사이 지워지거나 다 만든 줄은 빠져요.
     @discardableResult
-    func importLastWeek(now: Date = .now) throws -> [MealPlanEntry] {
-        let pending = pendingLastWeekEntries(now: now)
+    func importLastWeek(ids: Set<UUID>? = nil, now: Date = .now) throws -> [MealPlanEntry] {
+        let pending = pendingLastWeekEntries(now: now).filter { ids?.contains($0.id) ?? true }
         guard !pending.isEmpty else { return [] }
         // 빈 장에 남은 빈 줄은 먼저 지워요 — 가져온 요리 위에 빈 줄이 남지 않게 (사용자 결정 2026-12-14).
         try clearBlankPage(inWeekOf: now)
         let current = entries(inWeekOf: now)
         let room = max(0, min(Self.maxDishesPerWeek - Self.dishCount(current), Self.maxLinesPerWeek - current.count))
-        guard !pending.isEmpty, room > 0 else { return [] }
+        guard room > 0 else { return [] }
         let weekKey = MealWeek.key(for: now, calendar: calendar)
         let weekStart = MealWeek.start(of: now, calendar: calendar)
         var order = (current.map(\.order).max() ?? -1) + 1

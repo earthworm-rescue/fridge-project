@@ -70,6 +70,10 @@ struct MealPlannerView: View {
     var onWrite: (Int?) -> Void = { _ in }
     /// 요일 미정 종이를 이번에 접거나 편 상태. 아직 안 건드렸으면(nil) 기억한 대로 (`MealPlanMemory` — 처음엔 접힘).
     var toggledUnset: Binding<Bool?> = .constant(nil)
+    /// 지난주 요리를 가져올 때마다 하나씩 늘어요 — 맨 위(`요일 미정` 종이)로 올라가요.
+    var importCount = 0
+    /// 마지막 종이 아래로 적어도 비워 둘 자리 (가져오기 카드가 종이를 가리지 않게).
+    var minBottom: CGFloat = 0
     /// 이름 자리 · 보이는 영역 (`.global`). 스크롤마다 바뀌어서 관찰하지 않는 상자에 둬요.
     let frames: MealPlannerFrames
     let eraseBoard: MealEraseBoard
@@ -140,6 +144,7 @@ struct MealPlannerView: View {
     }
 
     @State private var viewportHeight: CGFloat = 0
+    private static let topID = "meal-planner-top"
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -152,6 +157,10 @@ struct MealPlannerView: View {
                 .onChange(of: TypedText(paper: editor.map { $0.weekday ?? 0 }, text: editor?.text.wrappedValue)) { old, new in
                     // 이름을 눌러 쓰기 시작하거나 다른 종이로 옮겨 가도 글자가 바뀌어요 — 친 게 아니니 위의 부드러운 스크롤을 끊지 않아요.
                     if old.paper == new.paper { reveal(scroller, animated: false) }
+                }
+                .onChange(of: importCount) { _, _ in
+                    // 새 종이가 그려진 다음에. 시트 뒤라 움직임 없이 바로 옮겨요.
+                    DispatchQueue.main.async { scroller.scrollTo(Self.topID, anchor: .top) }
                 }
                 .task(id: arrival?.arrival.token) { await arrival?.run { scroller.scrollTo(MealPaperArrival.scrollID) } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
@@ -213,7 +222,8 @@ struct MealPlannerView: View {
             }
             .padding(.horizontal, Layout.side)
             .padding(.top, Layout.spacing)
-            .padding(.bottom, Self.bottomPadding(days: days, showsAdd: !unset.isEmpty))
+            .padding(.bottom, max(minBottom, Self.bottomPadding(days: days, showsAdd: !unset.isEmpty)))
+            .overlay(alignment: .top) { Color.clear.frame(height: 1).id(Self.topID).allowsHitTesting(false).accessibilityHidden(true) }
             // 쓰는 중엔 종이 사이 빈 곳을 눌러도 키보드를 닫아요.
             .background {
                 if let editor {
@@ -342,6 +352,8 @@ enum MealPlannerFocus: Hashable {
     case unsetHeader
     /// 빈 요일의 `+` (1–7).
     case add(Int)
+    /// 가져오기 카드의 `요리보기`.
+    case importCard
 }
 
 /// 연필 · 지우개 대신 쓰는 VoiceOver 동작 (리스트 줄과 같은 이름).

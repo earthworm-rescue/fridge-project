@@ -120,9 +120,8 @@ struct LiftedMenuTests {
         #expect(events == [true, false])
     }
 
-    @Test("가져오기 카드는 귀퉁이 종이 위 8 (Figma 1888:43435: 카드 아래 끝 714 · 화면 874)")
+    @Test("가져오기 카드는 화면 아래 끝에서 100 (Figma 1985:56222: 카드 아래 끝 774 · 화면 874)")
     func importCard() {
-        #expect(MealPlanView.Layout.importCardBottom == 160)
-        #expect(MealPlanView.Layout.importCardBottom - MealSwitchPaper.artSize.height == 8)
+        #expect(MealPlanView.Layout.importCardBottom == 100)
     }
 }

@@ -115,11 +115,40 @@ struct MealEmptyWeekTests {
         defaults.removePersistentDomain(forName: "MealImportCardRecordTests3")
     }
 
-    @Test("카드 문구: 숫자와 개는 한 덩어리 · 이음표를 빼면 원래 문구 그대로", arguments: [1, 3, 12, 99])
-    func importCardMessage(count: Int) {
-        let message = MealPlanView.importCardMessage(count: count)
-        #expect(message.contains(String(count) + CountText.joiner + "개 있어요."))
-        #expect(CountText.visible(message) == "지난주에 못 만든 요리가 \(count)개 있어요.")
+    @Test("시트 버튼 · 토스트 글자")
+    func importTexts() {
+        #expect([0, 1, 12].map(MealImportText.button) == ["가져오기", "1개 가져오기", "12개 가져오기"])
+        #expect(CountText.visible(MealImportText.imported(count: 3)) == "요리 3개를 가져왔어요")
+        let ids = [UUID(), UUID()]
+        let toast = MealToast(importing: ids)
+        #expect(toast.icon == .pencil && toast.undo == ids.map { .imported($0) })
+    }
+
+    @Test("실행취소하면 그 주만 다시 열려요 — 다른 주 · 전 × 기록은 그대로")
+    func reopensWeek() {
+        let defaults = freshDefaults("MealImportCardRecordTests5")
+        let record = MealImportCardRecord(defaults: defaults)
+        record.finish(weekKey: "2026-W50")
+        record.finish(weekKey: "2026-W51")
+        record.reopen(weekKey: "2026-W50")
+        #expect(!record.isFinished(weekKey: "2026-W50") && record.isFinished(weekKey: "2026-W51"))
+        defaults.set(true, forKey: MealImportCardRecord.legacyDismissedPrefix + "2026-W49")
+        record.reopen(weekKey: "2026-W49")
+        #expect(record.isFinished(weekKey: "2026-W49"))
+        defaults.removePersistentDomain(forName: "MealImportCardRecordTests5")
+    }
+
+    @Test("다이얼로그는 한 번만 — 전부터 쓰던 사람(카드 기록 있음)도 새 버전에서 한 번")
+    func asksOnce() {
+        let defaults = freshDefaults("MealImportAskRecordTests")
+        MealImportCardRecord(defaults: defaults).finish(weekKey: "2026-W49")
+        let record = MealImportAskRecord(defaults: defaults)
+        #expect(record.consume() && !record.consume() && !record.isCardOff)
+        record.turnCardOff()
+        #expect(MealImportAskRecord(defaults: defaults).isCardOff)
+        record.removeAll()
+        #expect(!record.isCardOff && record.consume())
+        defaults.removePersistentDomain(forName: "MealImportAskRecordTests")
     }
 
     @Test("카드 보이기: 안 끝났고 · 빈 장 · 가져올 요리 있음")
