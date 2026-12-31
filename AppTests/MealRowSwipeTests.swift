@@ -113,7 +113,7 @@ struct MealRowNameWrapTests {
         let rows = DebugLaunchOptions.sampleWrapRows
         #expect(rows.allSatisfy { $0.name.count <= MealPlanStore.maxNameLength })
         let lineCounts = rows.map { MealNameLines.lines($0.name).count }
-        #expect(lineCounts == [1, 2, 1, 2, 2, 1, 1])
+        #expect(lineCounts == [1, 2, 1, 2, 2, 1, 1, 2])
     }
     #endif
 }
