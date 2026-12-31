@@ -54,7 +54,7 @@ struct MealPlanView: View {
 
     @State private var showsTooltip = false
     @AppStorage(MealPlanTooltipRecord.key) private var tooltipShown = false
-    /// 이 주의 가져오기 카드가 끝났는지 (× · 가져오기 · 요리 저장, `MealImportCardRecord`). 끝나기 전엔 탭을 열 때마다
+    /// 이 주의 가져오기 카드가 끝났는지 (× · 가져오기 · 요리 저장, `MealImportCardRecord`) · 카드를 껐는지 (`MealImportAskRecord`). 끝나기 전엔 탭을 열 때마다
     /// · 다 지우고 닫은 뒤에도 빈 장이면 카드가 보여요 (사용자 결정 2026-12-14 "모두 추천대로").
     @State private var importFinished = true
     @State private var importCardHeight: CGFloat = GuideCard<EmptyView, EmptyView, EmptyView>.minHeight
@@ -82,6 +82,14 @@ struct MealPlanView: View {
     @State private var picker: DishPickerDeck?
     /// 플래너 빈 요일의 `+` 시트 (`MealMoveSheet`). nil이면 닫힘.
     @State private var moveTarget: MealMoveTarget?
+    /// 지난주에 못 만든 요리 시트 (`MealImportSheet`). nil이면 닫힘.
+    @State private var importTarget: MealImportTarget?
+    /// "앞으로도 …여쭤볼까요?" 다이얼로그 (앱에서 한 번). nil이면 닫힘.
+    @State private var importAsk: MealImportAsk?
+    /// 가져온 뒤 시트(와 다이얼로그)가 닫히면 띄울 토스트.
+    @State private var importedToast: MealToast?
+    /// 가져온 횟수 (`MealPlannerView.importCount`).
+    @State private var importCount = 0
     /// 플래너 종이마다의 이름 자리 (연필 · 지우개 판정용).
     @State private var plannerFrames = MealPlannerFrames()
     /// 플래너에서 떼는 중인 요일 종이.
@@ -161,11 +169,11 @@ struct MealPlanView: View {
         }
         /// 체크 버튼(44 자리) ~ 요일 띠 위 끝 12, 화면 오른쪽 끝 ~ 버튼 12 (Figma `1583:25311`: x 346 · y 455, 띠 y 511).
         static let doneButtonGap: CGFloat = DSSpacing.s3
-        /// 화면 아래 끝에서 연필 · 지우개 · 가져오기 카드 아래 끝까지 (Figma 93 · 193 · 160).
+        /// 화면 아래 끝에서 연필 · 지우개 · 가져오기 카드 아래 끝까지 (Figma 93 · 193 · 100).
         static let pencilBottom: CGFloat = 93
         static let eraserBottom: CGFloat = 193
-        /// 카드는 귀퉁이 종이를 가리지 않게 종이 위 8 (Figma 1888:43435).
-        @MainActor static var importCardBottom: CGFloat { MealSwitchPaper.artSize.height + DSSpacing.s2 }
+        /// 두 뷰가 같은 자리 (Figma 1985:56222 · 2005:48223).
+        static let importCardBottom: CGFloat = 100
         /// Figma 툴팁 위 끝은 `+` 아래 끝에서 4, 오른쪽 끝은 화면 오른쪽에서 12.
         static let tooltipTop: CGFloat = DSSpacing.s2 + DSSize.s10 + DSSpacing.s1 // 위 바 안쪽 8 + `+` 40 + 4
         static let tooltipTrailing: CGFloat = DSSpacing.s3
@@ -219,9 +227,20 @@ struct MealPlanView: View {
             MealMoveSheet(target: target, onMove: { move($0, to: target.weekday) }, onCancel: { closeMoveSheet() })
                 .appTextSizeLimit()
         }
+        .dsFloatingSheet(item: $importTarget, onDismiss: closeImportSheet, onDismissed: finishImport) { target in
+            MealImportSheet(target: target, onImport: importDishes, onCancel: closeImportSheet)
+                .appTextSizeLimit()
+        }
+        .dsDialog(item: $importAsk, onDismiss: { answerImportAsk() }) { _ in
+            // 요정은 떠 있기만 하고 입은 다문 채 움직이지 않아요 (말하는 요정이 아니에요).
+            Dialog(image: { FairyView(mouth: .closed, hopCount: 0) },
+                   message: MealImportText.ask, primaryTitle: MealImportText.askYes, primaryIcon: .arrowCurl,
+                   secondaryTitle: MealImportText.askNo,
+                   onPrimary: { answerImportAsk() }, onSecondary: { answerImportAsk(turnsCardOff: true) })
+        }
         .onAppear {
             // 탭을 열 때마다 다시 봐요 — 장에 요리가 있으면 그 주 카드는 끝 (사용자 결정 2026-12-14).
-            importFinished = MealImportCardRecord().note(page: entries, weekKey: weekKey)
+            noteImportCard()
             // 설치 후 처음 들어오면 공책 대신 요리 추천부터 (한 번만, 사용자 결정 2026-12-12).
             if DishPickerIntroRecord().consume() {
                 openPicker(animated: false)
@@ -238,6 +257,8 @@ struct MealPlanView: View {
             }
             if let freeze = DebugLaunchOptions.mealPeelFreeze { freezePeel(freeze.weekday, tip: freeze.tip) }
             if let sheet = DebugLaunchOptions.mealMoveSheet { openMoveSheetForDebug(sheet.weekday, selecting: sheet.selected) }
+            if let picks = DebugLaunchOptions.mealImportSheet { openImportSheetForDebug(selecting: picks) }
+            if DebugLaunchOptions.opensMealImportAsk { importAsk = MealImportAsk() }
             if DebugLaunchOptions.opensDishPicker { openPicker(animated: false) }
             if let open = DebugLaunchOptions.mealSwipeOpen, entries.indices.contains(open.index) {
                 openSwipe = OpenSwipe(id: entries[open.index].id, edge: open.leading ? .leading : .trailing)
@@ -305,7 +326,7 @@ struct MealPlanView: View {
         // 요리가 한 줄이라도 장에 저장되면 그 주 가져오기 카드는 끝 — 다 지워도 다시 안 떠요 (사용자 결정 2026-12-14).
         // 쓰는 중인 글자는 저장 전이라 안 세요 — 쳤다가 다 지우고 닫으면 카드가 다시 보여요.
         .onChange(of: MealPlanStore.isBlankPage(entries)) { _, blank in
-            if !blank { importFinished = MealImportCardRecord().note(page: entries, weekKey: weekKey) }
+            if !blank { noteImportCard() }
         }
         // 앱이 뒤로 가면(비활성 · 백그라운드) 쓰던 줄을 그 자리에서 저장해요 — 키보드는 그대로 (사용자 결정 2026-12-11).
         .onChange(of: scenePhase) { _, phase in
@@ -356,7 +377,8 @@ struct MealPlanView: View {
                                     editor: paperEditor, settledID: settledID, arrival: paperArrival, arrivalCuts: arrivalCuts,
                                     onTapPaper: tapPaper,
                                     onWrite: write,
-                                    toggledUnset: $toggledUnset,
+                                    toggledUnset: $toggledUnset, importCount: importCount,
+                                    minBottom: showsImportCard ? Layout.importCardBottom + importCardHeight + DSSpacing.s2 : 0,
                                     frames: plannerFrames, eraseBoard: eraseBoard, memory: memory)
                 }
             }
@@ -383,9 +405,6 @@ struct MealPlanView: View {
     private var showsTools: Bool { toolsGate.showsTools(isWriting: editing != nil) }
 
     private func shows(_ page: MealPlanScreen) -> Bool { screen == page || incoming == page }
-
-    /// 리스트만 보이고 전환 중이 아닌지 — 가져오기 카드는 이때만 보여요.
-    private var showsListOnly: Bool { screen == .list && incoming == nil }
 
     private func page(_ kind: MealPlanScreen, @ViewBuilder content: () -> some View) -> some View {
         ZStack(alignment: .bottomLeading) {
@@ -423,7 +442,7 @@ struct MealPlanView: View {
     private func finishSwitchWait(animated: Bool = true) {
         guard let wait = switchWait else { return }
         switchWait = nil
-        guard !toolHeld, !peel.isActive, editing == nil, picker == nil, moveTarget == nil, menus?.isActive != true else { return }
+        guard !toolHeld, !peel.isActive, editing == nil, picker == nil, moveTarget == nil, importTarget == nil, importAsk == nil, menus?.isActive != true else { return }
         if animated {
             switchScreen(from: wait.from)
         } else {
@@ -1206,8 +1225,7 @@ struct MealPlanView: View {
     }
 
     private var showsImportCard: Bool {
-        showsListOnly
-            && Self.showsImportCard(finished: importFinished, page: entries, canImport: store.canImportLastWeek(now: now))
+        Self.showsImportCard(finished: importFinished, page: entries, canImport: store.canImportLastWeek(now: now))
     }
 
     /// 가져오기 카드를 보일지: 그 주 카드가 안 끝났고(× · 가져오기 · 요리 저장 전) · 빈 장이고 · 가져올 요리가 있을 때.
@@ -1220,7 +1238,7 @@ struct MealPlanView: View {
         let cardShown = showsImportCard
         return MealStationeryLayer(
             pencilBottom: Layout.pencilBottom,
-            // 카드가 떠 있으면 지우개는 그 뒤에 가려요 (Figma 1888:43435 — 빈 장이라 지울 것도 없어요).
+            // 카드가 떠 있으면 연필 · 지우개는 그 뒤로 가려요 (Figma 1985:56222).
             eraserBottom: Layout.eraserBottom,
             onToolStart: {
                 showsTooltip = false
@@ -1279,24 +1297,18 @@ struct MealPlanView: View {
         Toast.announce(new.message)
     }
 
-    /// 가져오기 카드 문구. 좁은 화면 · 큰 글자에서도 "3개"가 두 줄로 안 갈라져요.
-    static func importCardMessage(count: Int) -> String {
-        "지난주에 못 만든 요리가 \(CountText.count(count)) 있어요."
-    }
-
-    /// 지난주 요리 가져오기 카드 (Figma `1573:22976` 카드 `1574:24265`: 요정 · 문구 · 가져오기 · × 한 줄).
+    /// 지난주 요리 가져오기 카드 (Figma `1985:56222` 리스트 뷰 · `2005:48223` 포스트잇 뷰: 요정 · 문구 · 요리보기 · × 한 줄).
     private var importCard: some View {
-        let count = store.pendingLastWeekEntries(now: now).count
-        return GuideCard(actionPlacement: .trailing, closeLabel: "닫기", onClose: dismissImport) {
+        GuideCard(actionPlacement: .trailing, closeLabel: "닫기", onClose: dismissImport,
+                  leadingSpacing: DSSpacing.s3, shadow: DSShadow.float) {
             FairyView(mouth: .closed, hopCount: 0)
         } message: {
-            Text(Self.importCardMessage(count: count))
-                // 이음표 없이 읽어요.
-                .accessibilityLabel(CountText.visible(Self.importCardMessage(count: count)))
+            Text(MealImportText.card)
         } action: {
-            Button("가져오기", action: importLastWeek)
+            Button(MealImportText.open, action: openImportSheet)
                 .buttonStyle(TextButtonStyle(.tinted, size: .small))
-                .accessibilityHint("못 만든 요리를 이번 주로 옮겨요")
+                .accessibilityHint(MealImportText.openHint)
+                .accessibilityFocused($focus, equals: .importCard)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { importCardHeight = $0 }
     }
@@ -1785,6 +1797,9 @@ struct MealPlanView: View {
         if paper != nil, case .entry(let id) = editing, current.undo.contains(where: { $0.changedID == id }) { finishPaper() }
         // 실행취소는 줄 데이터만 되돌려요 — 자국은 모두 치워요.
         eraseBoard.removeAll()
+        let undoesImport = current.undo.contains { if case .imported = $0 { true } else { false } }
+        // 가져온 요리를 고쳐 쓰는 중이었으면 저장하고 닫아요 (리스트 뷰도).
+        if undoesImport, case .entry(let id) = editing, current.undo.contains(where: { $0.changedID == id }) { endEditing() }
         // 담기를 되돌리면 강조도 같이 끝내요.
         if current.undo.contains(where: { if case .inserted = $0 { true } else { false } }) {
             arrival = nil
@@ -1794,6 +1809,7 @@ struct MealPlanView: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             MealUndo.undoAll(current.undo, in: store)
             toast = nil
+            if undoesImport { reopenImportCard() }
         }
     }
 
@@ -1986,21 +2002,112 @@ struct MealPlanView: View {
         if screen == .planner { startWriting(on: nil) } else { startNew(allowsTooltip: dishes.isEmpty) }
     }
 
-    private func importLastWeek() {
+    // MARK: 지난주 요리 가져오기 (Figma 1990:59264, 결정 2026-12-30)
+
+    /// 장에 요리가 있으면 그 주 카드는 끝으로 기록하고, 카드를 보일지 다시 봐요.
+    private func noteImportCard() {
+        let finished = MealImportCardRecord().note(page: entries, weekKey: weekKey)
+        importFinished = finished || MealImportAskRecord().isCardOff
+    }
+
+    private func openImportSheet() {
+        guard canOpenMenu, importTarget == nil, importAsk == nil else { return }
+        let target = MealImportTarget(entries: store.pendingLastWeekEntries(now: now))
+        guard !target.dishes.isEmpty else { return }
+        showsTooltip = false
+        importTarget = target
+    }
+
+    /// 시트의 × · 바깥 누르기 — 아무것도 기록하지 않고 카드로 돌아가요.
+    private func closeImportSheet() {
+        importTarget = nil
+        moveFocus(to: .importCard)
+    }
+
+    /// 시트의 `n개 가져오기` · `모두 가져오기`. 두 번 눌러도 한 번만 가져와요.
+    private func importDishes(_ ids: [UUID]) {
+        guard importTarget != nil, !ids.isEmpty else { return }
+        importTarget = nil
+        guard let imported = try? store.importLastWeek(ids: Set(ids), now: now), !imported.isEmpty else { return }
         MealImportCardRecord().finish(weekKey: weekKey)
         importFinished = true
-        guard let imported = try? store.importLastWeek(now: now), !imported.isEmpty else { return }
-        // 가져온 요리는 모두 요일 미정이라, 포스트잇 뷰를 열면 그 종이가 펼쳐진 채 맨 위부터 보여요 (사용자 결정 2026-12-30).
-        // 카드는 리스트 뷰에만 있어서 포스트잇 뷰가 보이는 중에 가져올 일은 없어요.
+        // 가져온 요리는 모두 요일 미정이라, 포스트잇 뷰에서는 그 종이가 펼쳐진 채 맨 위부터 보여요 (사용자 결정 2026-12-30).
         toggledUnset = true
         memory.isUnsetExpanded = true
         memory.plannerOffset = 0
+        importCount += 1
+        importedToast = MealToast(importing: imported.map(\.id))
+    }
+
+    /// 시트가 다 내려간 뒤: 처음이면 다이얼로그 먼저, 아니면 바로 토스트.
+    private func finishImport() {
+        guard importedToast != nil else { return }
+        if !askAboutImport() { showImportedToast() }
+    }
+
+    /// 앱에서 한 번만 물어요. 물었으면 true.
+    private func askAboutImport() -> Bool {
+        guard MealImportAskRecord().consume() else { return false }
+        importAsk = MealImportAsk()
+        return true
+    }
+
+    /// 바깥 누르기 · `좋아!`는 아무것도 안 바꿔요. `이제 안물어봐도 돼`면 카드가 더는 안 나와요.
+    private func answerImportAsk(turnsCardOff: Bool = false) {
+        guard importAsk != nil else { return }
+        importAsk = nil
+        if turnsCardOff {
+            MealImportAskRecord().turnCardOff()
+            importFinished = true
+        }
+        showImportedToast()
+    }
+
+    private func showImportedToast() {
+        guard let imported = importedToast else { return }
+        importedToast = nil
+        show(imported)
+        if let first = imported.undo.first?.changedID { moveFocus(to: .dish(first)) }
+    }
+
+    /// 덮던 화면이 다 닫힌 다음에야 이 화면이 초점을 받아요.
+    private func moveFocus(to target: MealPlannerFocus) {
+        guard voiceOverEnabled else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(FloatingSheetMotion.duration + 0.2))
+            focus = target
+        }
+    }
+
+    /// 가져오기를 되돌렸어요: 장이 다시 비었으면 카드도 돌아와요. 그사이 적은 요리가 있거나 카드를 껐으면 안 나와요.
+    private func reopenImportCard() {
+        guard MealPlanStore.isBlankPage(store.entries(weekKey: weekKey)) else { return }
+        MealImportCardRecord().reopen(weekKey: weekKey)
+        importFinished = MealImportAskRecord().isCardOff
     }
 
     private func dismissImport() {
+        guard importTarget == nil, importAsk == nil else { return }
         MealImportCardRecord().finish(weekKey: weekKey)
         importFinished = true
+        _ = askAboutImport()
     }
+
+    #if DEBUG
+    /// 확인용: 시트를 열고 그 줄들(0부터)을 골라 둬요.
+    private func openImportSheetForDebug(selecting picks: [Int]) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            var target = MealImportTarget(entries: store.pendingLastWeekEntries(now: now))
+            guard !target.dishes.isEmpty else { return }
+            target.selected = Set(picks.filter(target.dishes.indices.contains).map { target.dishes[$0].id })
+            importTarget = target
+            guard DebugLaunchOptions.runsMealImport else { return }
+            try? await Task.sleep(for: .seconds(1))
+            importDishes(target.dishes.map(\.id).filter(target.selected.contains))
+        }
+    }
+    #endif
 }
 
 /// 줄 하나를 지우개 자국 칸과 이어요: 칸을 이 뷰에서 읽어, 자국이 바뀌면 이 줄만 다시 그려요.
@@ -2074,6 +2181,8 @@ enum MealUndo: Equatable {
     case restored(UUID, doneAt: Date?, strokeSeed: Int?)
     /// 카드 고르기에서 옮겨 넣은 줄 — 실행취소하면 빼요 (다른 줄의 `order`는 안 바꿨으니 전과 똑같아요, 사용자 결정 2026-12-13 A안).
     case inserted(UUID)
+    /// 지난주에서 가져온 줄 — 실행취소하면 그사이 고쳤어도 빼고, 가져오기 카드가 돌아와요 (결정 2026-12-31).
+    case imported(UUID)
     /// 요일을 옮긴 요리 (메뉴 · 떼어 내기 · 빈 요일의 `+`, nil = 요일 미정) — 실행취소하면 원래 요일로
     /// (그 사이 또 다른 요일로 옮겼으면 그대로 둬요).
     case moved(UUID, from: Int?, to: Int?)
@@ -2082,7 +2191,7 @@ enum MealUndo: Equatable {
     var changedID: UUID? {
         switch self {
         case .deleted: nil
-        case .completed(let id), .inserted(let id), .restored(let id, _, _), .moved(let id, _, _): id
+        case .completed(let id), .inserted(let id), .imported(let id), .restored(let id, _, _), .moved(let id, _, _): id
         }
     }
 
@@ -2099,7 +2208,7 @@ enum MealUndo: Equatable {
                 if let entry = store.entry(id: id), !entry.isDone {
                     try? store.restoreDone(entry, doneAt: doneAt, strokeSeed: strokeSeed)
                 }
-            case .inserted(let id):
+            case .inserted(let id), .imported(let id):
                 if let entry = store.entry(id: id) { _ = try? store.delete(entry) }
             case .moved(let id, let from, let to):
                 if let entry = store.entry(id: id), entry.weekday == to {
@@ -2162,6 +2271,11 @@ struct MealToast: Equatable {
     init(changingDay changes: [MealUndo], to weekday: Int?) {
         self.init(message: MealMoveText.moved(count: changes.count, weekday: weekday),
                   icon: weekday.map(DSIcon.weekday) ?? .memo, undo: changes)
+    }
+
+    /// 지난주 요리를 가져온 토스트 (Figma 2005:47756): 연필 그림 + 실행취소 (한 번에 되돌려요).
+    init(importing ids: [UUID]) {
+        self.init(message: MealImportText.imported(count: ids.count), icon: .pencil, undo: ids.map { .imported($0) })
     }
 
     /// 카드 고르기 도착 토스트 (사용자 결정 2026-12-13 A안): 삭제 · 완료 토스트와 같은 틀 · 체크 동그라미(`Icon/illust/check_circle`, 재료 추가

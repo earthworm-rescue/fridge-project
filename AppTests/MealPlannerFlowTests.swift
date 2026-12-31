@@ -737,21 +737,100 @@ struct MealPlannerFlowTests {
         #expect(row.minY > 100 && row.maxY < window.bounds.height - MealPlannerView.Layout.bottom + 1)
     }
 
-    @Test("지난주 요리 가져오기: 리스트 뷰는 요일 태그 없이, 포스트잇 뷰로 가면 요일 미정 종이가 펼쳐진 채 맨 위부터 (2026-12-30)")
-    func importsUnset() async throws {
-        defer { close() }
+    // MARK: 지난주 요리 가져오기 (Figma 1990:59264)
+
+    /// 지난주 월~금에 하나씩. 다이얼로그는 이미 물은 것으로 (`asked`).
+    private func seedLastWeek(asked: Bool = true) throws -> [String] {
         MealImportCardRecord().removeAll()
-        defer { MealImportCardRecord().removeAll() }
+        MealImportAskRecord().removeAll()
+        if asked { _ = MealImportAskRecord().consume() }
         let lastWeek = MealWeek.previousStart(of: .now).addingTimeInterval(3600)
         let names = (0..<5).map { "지난 요리\($0)" }
         for (index, name) in names.enumerated() {
             _ = try store.add(name: name, weekday: index + 1, at: lastWeek.addingTimeInterval(Double(index)))
         }
+        return names
+    }
+
+    private func closeImport() {
+        close()
+        MealImportCardRecord().removeAll()
+        MealImportAskRecord().removeAll()
+    }
+
+    private var isWeekFinished: Bool { MealImportCardRecord().isFinished(weekKey: MealWeek.key(for: .now)) }
+    private var lastWeekRows: [Int?] { store.entries(inWeekOf: MealWeek.previousStart(of: .now)).map(\.weekday) }
+    /// `+`가 보이는 빈 요일들 (같은 요소가 두 번 잡혀도 한 번으로).
+    private var addDays: Set<String> { Set(elements(window).compactMap(\.accessibilityLabel).filter { $0.hasSuffix("로 요리 옮기기") }) }
+    private static let ask = MealImportText.ask
+
+    @Test("리스트 뷰: 모두 꺼진 채 시작, 고른 요리만 지난주 순서대로 · 요일 없이, 실행취소하면 카드까지 돌아와요")
+    func importsPicked() async throws {
+        defer { closeImport() }
+        let names = try seedLastWeek()
+        try await open()
+        try await activate("요리보기")
+        #expect(isShown("지난주에 못 만든 요리"))
+        #expect(try button("가져오기").accessibilityTraits.contains(.notEnabled))
+        #expect(try names.allSatisfy { try button($0).accessibilityValue == "선택 안 됨" })
+        try await activate(names[3])
+        try await activate(names[1])
+        #expect(try button(names[1]).accessibilityValue == "선택됨")
+        try await activate("2개 가져오기")
+        #expect(dishes(on: nil) == [names[1], names[3]] && rows().count == 2)
+        #expect(lastWeekRows == [1, 2, 3, 4, 5])
+        #expect(isWeekFinished && !isShown("요리보기") && !isShown("지난주에 못 만든 요리"))
+        #expect(isShown("요리 2개를 가져왔어요") && !isShown(Self.ask))
+        // 그사이 고친 요리도 같이 빠져요.
+        let first = try #require(store.entries(inWeekOf: .now).first)
+        try store.update(first, name: "고친 이름", weekday: 2)
+        try await activate("실행취소")
+        #expect(rows().isEmpty && !isWeekFinished && isShown("요리보기"))
+        // 다시 열면 모두 그대로 있고, 고른 것도 처음부터.
+        try await activate("요리보기")
+        #expect(try names.allSatisfy { try button($0).accessibilityValue == "선택 안 됨" })
+    }
+
+    @Test("포스트잇 뷰: 카드가 보이고, 가져오면 요일 미정 종이가 바로 펼쳐지고 빈 요일마다 +가 나와요")
+    func importsOnPlanner() async throws {
+        defer { closeImport() }
+        let names = try seedLastWeek()
+        memory.screen = .planner
+        window.frame.size.height = 480 // 스크롤이 생기는 작은 화면
+        try await open()
+        #expect(isShown("요리보기") && addDays.isEmpty)
+        let scroll = try #require(plannerScroll())
+        scroll.setContentOffset(CGPoint(x: 0, y: 60), animated: false)
+        try await settle()
+        #expect(memory.plannerOffset > 30)
+        try await activate("요리보기")
+        try await activate("모두 가져오기")
+        #expect(dishes(on: nil) == names)
+        #expect(memory.screen == .planner && memory.isUnsetExpanded && memory.plannerOffset < 1)
+        for name in names { #expect(isShown(name)) }
+        #expect(isShown("요리 5개를 가져왔어요"))
+        // 화면 밖 종이까지 다 보이는 높이로 세요.
+        window.frame.size.height = 1200
+        try await settle()
+        #expect(addDays == Set((1...7).map(MealMoveText.addLabel)))
+        try await activate("실행취소")
+        #expect(rows().isEmpty && isShown("요리보기") && addDays.isEmpty)
+    }
+
+    private func plannerScroll() -> UIScrollView? {
+        func scrolls(_ view: UIView) -> [UIScrollView] { ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrolls) }
+        return scrolls(window).filter { $0.contentSize.height > $0.bounds.height }.max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    @Test("리스트 뷰에서 가져온 뒤 포스트잇 뷰로 가면 요일 미정 종이가 펼쳐진 채 맨 위부터 (2026-12-30)")
+    func importsUnset() async throws {
+        defer { closeImport() }
+        let names = try seedLastWeek()
         try await open()
         memory.plannerOffset = 200 // 포스트잇 뷰를 아래로 내려 뒀던 채
-        try await press("가져오기")
+        try await activate("요리보기")
+        try await activate("모두 가져오기")
         #expect(dishes(on: nil) == names)
-        #expect(!isShown("가져오기"))
         // 이름만 읽혀요 — 요일 태그가 없어요.
         for name in names { #expect(isShown(name)) }
 
@@ -760,6 +839,82 @@ struct MealPlannerFlowTests {
         try await open()
         #expect(memory.isUnsetExpanded && memory.plannerOffset < 1)
         for name in names { #expect(isShown(name)) }
+    }
+
+    @Test("시트를 닫으면 카드로 돌아가고, 아무것도 기록하지 않고 묻지도 않아요")
+    func closesImportSheet() async throws {
+        defer { closeImport() }
+        let names = try seedLastWeek(asked: false)
+        try await open()
+        try await activate("요리보기")
+        try await activate(names[0])
+        let close = try #require(elements(window).last { $0.accessibilityLabel == "닫기" && $0.accessibilityTraits.contains(.button) })
+        #expect(close.accessibilityActivate())
+        try await settle()
+        #expect(!isShown("지난주에 못 만든 요리") && isShown("요리보기") && !isShown(Self.ask))
+        #expect(rows().isEmpty && !isWeekFinished && MealImportAskRecord().consume())
+    }
+
+    @Test("처음 가져오면 시트 → 다이얼로그 → 토스트. 좋아!면 카드는 계속 나오고 다시 안 물어요")
+    func asksAfterFirstImport() async throws {
+        defer { closeImport() }
+        _ = try seedLastWeek(asked: false)
+        try await open()
+        try await activate("요리보기")
+        try await activate("모두 가져오기")
+        try await settle()
+        #expect(isShown(Self.ask) && !isShown("요리 5개를 가져왔어요"))
+        #expect(rows().count == 5)
+        try await activate("좋아!")
+        #expect(!isShown(Self.ask) && isShown("요리 5개를 가져왔어요") && !MealImportAskRecord().isCardOff)
+        try await activate("실행취소")
+        #expect(isShown("요리보기"))
+        try await activate("요리보기")
+        try await activate("모두 가져오기")
+        try await settle()
+        #expect(!isShown(Self.ask) && isShown("요리 5개를 가져왔어요"))
+    }
+
+    @Test("카드 ×: 그 주는 끝 + 처음이면 다이얼로그. 이제 안물어봐도 돼면 카드가 더는 안 나와요")
+    func turnsCardOff() async throws {
+        defer { closeImport() }
+        _ = try seedLastWeek(asked: false)
+        try await open()
+        try await activate("닫기")
+        #expect(isWeekFinished && isShown(Self.ask) && !isShown("요리보기"))
+        try await activate("이제 안물어봐도 돼")
+        #expect(!isShown(Self.ask) && MealImportAskRecord().isCardOff)
+        // 다음 주처럼 그 주 기록이 없어도 안 나와요.
+        MealImportCardRecord().removeAll()
+        window.rootViewController = nil
+        try await open()
+        #expect(!isShown("요리보기"))
+    }
+
+    @Test("이제 안물어봐도 돼 뒤의 실행취소: 요리만 빠지고 카드는 안 나와요")
+    func undoAfterTurningCardOff() async throws {
+        defer { closeImport() }
+        _ = try seedLastWeek(asked: false)
+        try await open()
+        try await activate("요리보기")
+        try await activate("모두 가져오기")
+        try await settle()
+        try await activate("이제 안물어봐도 돼")
+        #expect(rows().count == 5)
+        try await activate("실행취소")
+        #expect(rows().isEmpty && !isShown("요리보기"))
+    }
+
+    @Test("그사이 적은 요리가 있으면 실행취소 뒤에도 남고, 카드는 안 나와요")
+    func undoKeepsOwnDish() async throws {
+        defer { closeImport() }
+        _ = try seedLastWeek()
+        try await open()
+        try await activate("요리보기")
+        try await activate("모두 가져오기")
+        _ = try store.add(name: "내 요리")
+        try await activate("실행취소")
+        #expect(store.entries(inWeekOf: .now).map(\.name) == ["내 요리"] && isWeekFinished && !isShown("요리보기"))
     }
 
     @Test("강조할 요리: 옮긴 요리 모두, 그 종이에서만. 접힌 요일 미정으로 가면 없어요")

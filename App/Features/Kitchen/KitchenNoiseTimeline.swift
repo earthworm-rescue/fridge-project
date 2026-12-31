@@ -51,9 +51,8 @@ enum KitchenNoiseTimeline {
     }
 }
 
-/// 노이즈가 지금 어떤 모습이어야 하는지 (순수 규칙). `RootView`가 만들어 넘겨요.
+/// 노이즈가 지금 어떤 모습이어야 하는지 (순수 규칙). 낮 · 밤이 같아서, 조명을 켜고 꺼도 노이즈는 그대로 있어요. `RootView`가 만들어 넘겨요.
 struct KitchenNoiseState: Equatable {
-    var isNight = false
     var reduceMotion = false
     /// 안내 카드 · 탭 바의 불투명도 (`FirstVisitDoorTimeline.Frame.chromeOpacity`). 첫 방문 다가가기에서 노이즈도 똑같이 옅어져요.
     var chromeOpacity: Double = 1
@@ -74,7 +73,7 @@ struct KitchenNoiseState: Equatable {
     }
 
     var playback: Playback {
-        if isNight || chromeOpacity <= 0 { return .hidden }
+        if chromeOpacity <= 0 { return .hidden }
         if let frozenAt { return .still(KitchenNoiseTimeline.picture(at: frozenAt, hold: hold)) }
         if reduceMotion { return .still(.a) }
         return isCovered || isInBackground ? .paused : .looping
@@ -82,11 +81,4 @@ struct KitchenNoiseState: Equatable {
 
     /// 노이즈 층의 불투명도. 보이는 동안엔 1이고, 첫 방문 다가가기에서만 카드와 같이 줄어요.
     var opacity: Double { playback == .hidden ? 0 : chromeOpacity }
-
-    /// 낮 ↔ 밤이 바뀔 때만 스스로 옅어져요. 첫 방문 다가가기에서는 `chromeOpacity`를 프레임마다 그대로 따라가고,
-    /// 처음 나올 때 · 동작 줄이기에서는 바로 바뀌어요.
-    static func fades(from old: KitchenNoiseState?, to new: KitchenNoiseState) -> Bool {
-        guard let old, old.isNight != new.isNight else { return false }
-        return !new.reduceMotion && !new.isInBackground
-    }
 }

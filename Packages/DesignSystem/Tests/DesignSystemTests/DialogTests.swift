@@ -53,4 +53,29 @@ struct DialogTests {
         host.view.layoutIfNeeded()
         #expect(abs(contentWidth - 272) < 0.5, "폭 \(contentWidth)")
     }
+
+    @Test("그림 자리 켬 (Figma `Image` Slot 2028:39678): 80×76 그림 + 아래 간격 16 → 두 줄 문구 창 224가 316 (Figma 가져오기 묻기 창 1990:58305)")
+    func imageSlot() {
+        let dialog = Dialog(image: { Color.clear.frame(width: 80, height: 76) },
+                            message: "앞으로도 월요일마다\n지난주에 못 만든 요리를 여쭤볼까요?",
+                            primaryTitle: "좋아!", primaryIcon: .arrowCurl,
+                            secondaryTitle: "이제 안물어봐도 돼", onPrimary: {})
+        let size = UIHostingController(rootView: dialog).sizeThatFits(in: CGSize(width: 402, height: 874))
+        #expect(abs(size.width - 320) < 0.5)
+        #expect(abs(size.height - 316) < 0.5, "높이 \(size.height)")
+    }
+}
+
+@Suite("Guide Card 간격 · 그림자")
+@MainActor
+struct GuideCardOptionTests {
+    @Test("안 주면 예전 모양 (8 · 모드 기본 그림자), 준 카드만 바뀌어요 (가져오기 카드 12 · `Shadow/Float`, Figma 1985:56222)")
+    func perCardOptions() {
+        let plain = GuideCard("문구") { Color.clear }
+        #expect(plain.gap == 8 && plain.shadow == nil)
+        let night = GuideCard("문구", mode: .night) { Color.clear }
+        #expect(night.gap == 8 && night.shadow == nil)
+        let custom = GuideCard(leadingSpacing: DSSpacing.s3, shadow: DSShadow.float) { Color.clear } message: { Text("문구") } action: { EmptyView() }
+        #expect(custom.gap == 12 && custom.shadow != nil)
+    }
 }

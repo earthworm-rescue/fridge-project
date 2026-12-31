@@ -24,6 +24,11 @@ struct MealImportCardRecord {
         defaults.set(true, forKey: Self.keyPrefix + weekKey)
     }
 
+    /// 가져오기를 실행취소했어요 — 그 주를 끝나기 전으로 돌려요 (전 × 기록은 그대로).
+    func reopen(weekKey: String) {
+        defaults.removeObject(forKey: Self.keyPrefix + weekKey)
+    }
+
     /// 장을 볼 때 부르기: 요리가 한 줄이라도 있으면 끝으로 기록해요. 끝났는지를 돌려줘요.
     @MainActor @discardableResult
     func note(page: [MealPlanEntry], weekKey: String) -> Bool {
@@ -36,6 +41,33 @@ struct MealImportCardRecord {
         for key in defaults.dictionaryRepresentation().keys where Self.allPrefixes.contains(where: key.hasPrefix) {
             defaults.removeObject(forKey: key)
         }
+    }
+}
+
+/// "앞으로도 월요일마다 …여쭤볼까요?" 다이얼로그를 이미 물었는지 · `이제 안물어봐도 돼`를 골랐는지 (결정 2026-12-30).
+/// 앱에서 딱 한 번, 어느 주든 처음으로 가져오거나 카드를 ×로 닫은 바로 뒤에 물어요. 뜨는 순간 기록해서 답하지 않고 닫아도 다시 안 물어요.
+/// (임시) 기기 `UserDefaults`.
+struct MealImportAskRecord {
+    var defaults: UserDefaults = .standard
+
+    static let askedKey = "mealPlan.importAsked"
+    static let cardOffKey = "mealPlan.importCardOff"
+
+    /// 카드가 더는 안 나와요.
+    var isCardOff: Bool { defaults.bool(forKey: Self.cardOffKey) }
+
+    func turnCardOff() { defaults.set(true, forKey: Self.cardOffKey) }
+
+    /// 물을 차례면 기록하고 true, 아니면 false (두 번째부터는 늘 false).
+    func consume() -> Bool {
+        guard !defaults.bool(forKey: Self.askedKey) else { return false }
+        defaults.set(true, forKey: Self.askedKey)
+        return true
+    }
+
+    func removeAll() {
+        defaults.removeObject(forKey: Self.askedKey)
+        defaults.removeObject(forKey: Self.cardOffKey)
     }
 }
 

@@ -212,10 +212,10 @@ struct RootView: View {
     /// 밤은 부엌 탭에서만이에요. 식단표 · 장보기와 그 탭 바는 늘 밝고, 돌아오면 다시 밤이에요 (명세 10-4).
     private var isNight: Bool { guide.isNight && tab == .kitchen }
 
-    /// 부엌 위 노이즈의 모습 (`KitchenNoiseState`). 다른 탭에서는 부엌 화면이 없어 노이즈도 없어요.
+    /// 부엌 위 노이즈의 모습 (`KitchenNoiseState`). 낮 · 밤이 같아요. 다른 탭에서는 부엌 화면이 없어 노이즈도 없어요.
     /// 첫 방문 다가가기에서는 안내 카드 · 탭 바와 같은 `chromeOpacity`로 같이 옅어져요 (2026-12-30 기획 결정).
     private func noise(chromeOpacity: Double) -> KitchenNoiseState {
-        var state = KitchenNoiseState(isNight: isNight, reduceMotion: reduceMotion,
+        var state = KitchenNoiseState(reduceMotion: reduceMotion,
                                       chromeOpacity: chromeOpacity,
                                       isCovered: openSpace != nil, isInBackground: scenePhase == .background,
                                       hold: KitchenNoiseTimeline.hold)

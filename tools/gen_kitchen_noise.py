@@ -10,7 +10,8 @@
 하는 일:
 Figma의 Linear burn은 `아래 - a * (1 - 색)`이에요. 앱은 `.plusDarker`로 같은 셈을 하려고, 투명한 그림을
 `255 - a * (255 - 색) / 255` (반올림)인 불투명한 그림으로 바꿔요 — 흰색이면 그대로, 어두운 만큼 아래를 어둡게 해요.
-색이 256개 이하면 팔레트 PNG로 저장해요 (픽셀 값은 같고 파일만 작아요). sRGB.
+파일을 줄이려고 어두운 정도를 3 간격(0 · 3 · 6 …)으로 묶어요 — 색 차이는 최대 1/255라 눈에 안 띄어요 (사용자 결정 2026-12-31).
+색이 256개 이하면 팔레트 PNG로 저장해요 (픽셀 값은 같아요). sRGB.
 외부 라이브러리 없이 표준 라이브러리만 써요.
 """
 import json
@@ -19,6 +20,8 @@ import struct
 import sys
 import zlib
 
+# 어두운 정도를 묶는 간격. 3이면 가장 가까운 3의 배수라 차이가 1을 넘지 않아요.
+STEP = 3
 ASSETS = pathlib.Path(__file__).resolve().parent.parent / "App/Assets.xcassets/Kitchen"
 
 
@@ -64,7 +67,8 @@ def read_rgba(path):
 def darkening(pixel):
     """투명한 색 → `.plusDarker`에 넣을 불투명한 색."""
     alpha = pixel[3]
-    return bytes(255 - (2 * alpha * (255 - c) + 255) // 510 for c in pixel[:3])
+    dark = ((2 * alpha * (255 - c) + 255) // 510 for c in pixel[:3])
+    return bytes(255 - (d + 1) // STEP * STEP for d in dark)
 
 
 def write_png(path, width, height, colors):

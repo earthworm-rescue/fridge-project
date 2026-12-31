@@ -328,6 +328,20 @@ struct MealPlanStoreTests {
         #expect(try store.importLastWeek(now: now).map(\.name) == ["부대찌개"])
     }
 
+    @Test("고른 요리만 지난주 순서대로 — 나머지는 지난주 장에 그대로, 고르는 사이 다 만들거나 지운 줄은 빠져요")
+    func importPicked() throws {
+        let rows = try (0..<5).map { try store.add(name: "지난\($0)", weekday: $0 + 1, at: lastWeek.addingTimeInterval(Double($0))) }
+        let ids = Set([rows[4], rows[0], rows[2], rows[3]].map(\.id))
+        try store.setDone(rows[2], true, at: lastWeek)
+        try store.delete(rows[3])
+        #expect(try store.importLastWeek(ids: [], now: now).isEmpty)
+        #expect(try store.importLastWeek(ids: ids, now: now).map(\.name) == ["지난0", "지난4"])
+        #expect(try store.importLastWeek(ids: ids, now: now).isEmpty) // 두 번 눌러도 한 번
+        #expect(store.entries(inWeekOf: now).allSatisfy { $0.weekday == nil })
+        #expect(store.entries(inWeekOf: lastWeek).map(\.name) == ["지난0", "지난1", "지난2", "지난4"])
+        #expect(store.pendingLastWeekEntries(now: now).map(\.name) == ["지난1"])
+    }
+
     @Test("가져오기 카드는 이번 주 장이 비어 있을 때만 (사용자 결정 2026-12-11)")
     func importCardOnlyOnEmptyPage() throws {
         _ = try store.add(name: "카레", at: lastWeek)

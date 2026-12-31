@@ -6,8 +6,13 @@ import SwiftUI
 /// 보조 버튼은 Figma `Show secondary`처럼 `secondaryTitle`을 주면 보여요.
 /// 내용 자리는 Figma `Content` Slot(`1857:37403`) + `Show content`(기본 꺼짐): `content`를 주면 제목과 버튼 사이에
 /// 폭을 채워(272) 넣고, 위아래 간격은 창 간격 16 그대로예요. 안 주면 예전 창과 같아요.
+/// 그림 자리는 Figma `Image` Slot(`2028:39678`) + `Show image`(기본 꺼짐): `image`를 주면 제목 위에 폭을 채워(272) 가운데로 넣고,
+/// 높이는 그림을 따르고 아래 간격은 창 간격 16 그대로예요 (가져오기 묻기 창 `1990:58305`는 요정 80×76). 안 주면 예전 창과 같아요.
+/// 꾸밈 그림이라 VoiceOver는 읽지 않아요.
 /// 뒤 어둡게(`Dim`)와 바깥 누르면 닫기는 `DialogOverlay`가 맡아요.
-public struct Dialog<Content: View>: View {
+public struct Dialog<ImageSlot: View, Content: View>: View {
+    /// Figma `Image` Slot — nil이면 `Show image` 꺼짐.
+    let image: ImageSlot?
     let message: String
     let primaryTitle: String
     let primaryIcon: DSIcon?
@@ -17,21 +22,27 @@ public struct Dialog<Content: View>: View {
     /// Figma `Content` Slot — nil이면 `Show content` 꺼짐.
     let content: Content?
 
-    /// 내용 자리(`Show content` 켬)가 있는 창.
-    public init(message: String, primaryTitle: String, primaryIcon: DSIcon? = nil,
-                secondaryTitle: String? = nil, onPrimary: @escaping () -> Void,
-                onSecondary: @escaping () -> Void = {}, @ViewBuilder content: () -> Content) {
+    /// 아래 `init`들이 함께 써요.
+    init(image: ImageSlot?, message: String, primaryTitle: String, primaryIcon: DSIcon?,
+         secondaryTitle: String?, onPrimary: @escaping () -> Void, onSecondary: @escaping () -> Void,
+         content: Content?) {
+        self.image = image
         self.message = message
         self.primaryTitle = primaryTitle
         self.primaryIcon = primaryIcon
         self.secondaryTitle = secondaryTitle
         self.onPrimary = onPrimary
         self.onSecondary = onSecondary
-        self.content = content()
+        self.content = content
     }
 
     public var body: some View {
         VStack(spacing: DSSpacing.s4) {
+            if let image {
+                image
+                    .frame(maxWidth: .infinity)
+                    .accessibilityHidden(true)
+            }
             Text(message)
                 .dsFont(DSFont.headline)
                 .foregroundStyle(DSColor.Text.primary)
@@ -80,21 +91,36 @@ enum DialogMetrics {
     static let cardShape = RoundedRectangle(cornerRadius: DSRadius.s8)
 }
 
-public extension Dialog where Content == EmptyView {
+public extension Dialog where ImageSlot == EmptyView, Content == EmptyView {
     /// Figma 고정 폭 320 (`Dialog.width`).
     static var width: CGFloat { DialogMetrics.width }
 
-    /// 내용 자리 없는 창 (`Show content` 꺼짐, Figma 기본).
+    /// 그림 · 내용 자리 없는 창 (`Show content` 꺼짐, Figma 기본).
     init(message: String, primaryTitle: String, primaryIcon: DSIcon? = nil,
          secondaryTitle: String? = nil, onPrimary: @escaping () -> Void,
          onSecondary: @escaping () -> Void = {}) {
-        self.message = message
-        self.primaryTitle = primaryTitle
-        self.primaryIcon = primaryIcon
-        self.secondaryTitle = secondaryTitle
-        self.onPrimary = onPrimary
-        self.onSecondary = onSecondary
-        self.content = nil
+        self.init(image: nil, message: message, primaryTitle: primaryTitle, primaryIcon: primaryIcon,
+                  secondaryTitle: secondaryTitle, onPrimary: onPrimary, onSecondary: onSecondary, content: nil)
+    }
+}
+
+public extension Dialog where ImageSlot == EmptyView {
+    /// 내용 자리(`Show content` 켬)가 있는 창.
+    init(message: String, primaryTitle: String, primaryIcon: DSIcon? = nil,
+         secondaryTitle: String? = nil, onPrimary: @escaping () -> Void,
+         onSecondary: @escaping () -> Void = {}, @ViewBuilder content: () -> Content) {
+        self.init(image: nil, message: message, primaryTitle: primaryTitle, primaryIcon: primaryIcon,
+                  secondaryTitle: secondaryTitle, onPrimary: onPrimary, onSecondary: onSecondary, content: content())
+    }
+}
+
+public extension Dialog where Content == EmptyView {
+    /// 제목 위 그림 자리(`Show image` 켬)가 있는 창.
+    init(@ViewBuilder image: () -> ImageSlot, message: String, primaryTitle: String,
+         primaryIcon: DSIcon? = nil, secondaryTitle: String? = nil, onPrimary: @escaping () -> Void,
+         onSecondary: @escaping () -> Void = {}) {
+        self.init(image: image(), message: message, primaryTitle: primaryTitle, primaryIcon: primaryIcon,
+                  secondaryTitle: secondaryTitle, onPrimary: onPrimary, onSecondary: onSecondary, content: nil)
     }
 }
 
@@ -213,6 +239,14 @@ struct DialogPresenter<Item: Equatable, DialogContent: View>: ViewModifier {
                onPrimary: {}) {
             RoundedRectangle(cornerRadius: DSRadius.s3).fill(DSColor.Background.subtle).frame(height: 100)
         }
+    }
+}
+
+#Preview("Dialog — 그림 자리 (Show image)") {
+    DialogOverlay(onDismiss: {}) {
+        Dialog(image: {
+            RoundedRectangle(cornerRadius: DSRadius.s3).fill(DSColor.Background.subtle).frame(width: 80, height: 76)
+        }, message: "Title\nTitle", primaryTitle: "Label", primaryIcon: .arrowCurl, secondaryTitle: "Label", onPrimary: {})
     }
 }
 

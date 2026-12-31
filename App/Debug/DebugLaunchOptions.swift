@@ -29,15 +29,15 @@ import SwiftData
 /// - `-kitchenScrollEnd`: 부엌 그림을 오른쪽 끝(전등 · 오븐 쪽)까지 민 채로 켜요.
 /// - `-freezeSway <초>`: 전등 갓 · 흔들리는 불빛 · 바닥 불빛을 그 경과 시간(2.0초 반복)에 멈춰요 (예: 0.32 = 갓 6°, 0.59 = −8°).
 /// - `-kitchenNoiseHold <초>`: 부엌 노이즈 두 장이 번갈아 보이는 시간을 바꿔요 (기본 0.4).
-/// - `-kitchenNoiseFreeze <초>`: 부엌 노이즈를 그 시각에 멈춰요 (기본 0.4초씩이면 0 = A, 0.4 = B). 밤엔 없어요.
+/// - `-kitchenNoiseFreeze <초>`: 부엌 노이즈를 그 시각에 멈춰요 (기본 0.4초씩이면 0 = A, 0.4 = B).
 /// - `-startNight`: 켜자마자 조명을 꺼 밤 장면으로 시작해요 (요정이 "쉿, 불 껐어요"). 고른 낮 · 밤으로 저장하지 않아요.
-/// - `-mealSeed <list|lastWeek|full|fullDone|blanks|long|planner|plannerEmptyTue|plannerMix|plannerEmpty|unsetWrap|unsetLong|wrap>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
-///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `full` = 99줄(`maxDishesPerWeek`), `fullDone` = 99줄 중 앞 88줄은 그은 줄(카운터 두 자리 수 확인용), `blanks` = 요리 90개 + 사이사이 빈 줄 7개(99개 상한 확인용), `long` = 30자 이름 한 줄,
+/// - `-mealSeed <list|lastWeek|lastWeekSix|lastWeekLong|full|fullDone|blanks|long|planner|plannerEmptyTue|plannerMix|plannerEmpty|unsetWrap|unsetLong|wrap>`: 식단표 이번 주 장을 지우고 샘플을 넣어요. `list` = Figma 목록 화면 13줄(첫 줄 월요일),
+///   `lastWeek` = 이번 주는 비우고 지난주에 안 그은 줄 3개(가져오기 카드), `lastWeekSix` = 시안과 같은 6개, `lastWeekLong` = 30개, `full` = 99줄(`maxDishesPerWeek`), `fullDone` = 99줄 중 앞 88줄은 그은 줄(카운터 두 자리 수 확인용), `blanks` = 요리 90개 + 사이사이 빈 줄 7개(99개 상한 확인용), `long` = 30자 이름 한 줄,
 ///   `planner` = 플래너 시안(Figma `1864:38057`)과 같은 한 주 (화요일은 빈 날, 목요일 첫 요리는 그은 줄 — 시안엔 없지만 선 확인용, 요일 미정 3개는 `1870:38571`),
 ///   `unsetWrap` = 요일 미정 종이 확인 (긴 이름 · 그은 긴 이름 · 보통 이름 2개, 요일은 모두 빔),
 ///   `unsetLong` = 화면보다 긴 요일 미정 종이 (30개, 5개마다 두 줄 이름 — 요일 고르기가 가리는 줄 확인용),
 ///   `wrap` = 이름 줄바꿈 확인 (한 줄 + 월요일 · 두 줄 + 토요일 · 두 줄 그은 줄 · 태그 없는 두 줄 · 한 줄들 · 꽉 찬 한 줄 + 수요일).
-/// - `-resetMealTips`: 식단표 첫 툴팁 · 가져오기 카드 기록(× · 가져오기 · 요리 저장) · 귀퉁이 종이를 누른 기록(들썩임)을 지워요.
+/// - `-resetMealTips`: 식단표 첫 툴팁 · 가져오기 카드 기록(× · 가져오기 · 요리 저장) · 다이얼로그 기록 · 귀퉁이 종이를 누른 기록(들썩임)을 지워요.
 /// - `-mealScreen <list|planner>`: 식단표를 그 화면으로 열어요 (`-openTab mealPlan`과 같이).
 /// - `-mealUnsetExpanded`: 플래너의 요일 미정 종이를 펼친 채로 열어요.
 /// - `-mealPlannerEnd`: 플래너를 맨 아래까지 내린 채로 열어요.
@@ -47,7 +47,11 @@ import SwiftData
 /// - `-mealDayDone <요일 1–7>`: 식단표를 열 때 그 요일 요리를 모두 완료해 둬요 (떼면 가운데가 `되돌리기`).
 /// - `-mealMenuOpen <줄 번호>`: 식단표를 열면 그 요리(적은 순서, 0부터)의 꾹 누르기 메뉴를 열어요 (다 만든 요리면 `되돌리기`, 아니면 `완료`가 보여요). 플래너는 `-mealScreen planner`와 같이,
 ///   요일 미정 요리는 `-mealUnsetExpanded`, 아래쪽 요일은 `-mealPlannerEnd`도 같이.
-/// - 가져오기 카드 보기: `-openTab mealPlan -mealSeed lastWeek -mealScreen list`.
+/// - 가져오기 카드 보기: `-openTab mealPlan -mealSeed lastWeek -mealScreen list` (포스트잇 뷰는 `planner`).
+/// - `-mealImportSheet [줄 번호,…]`: 지난주 요리 가져오기 시트를 열고 그 줄들(0부터)을 골라 둬요 (예: `-mealSeed lastWeekSix -mealImportSheet 0,1,4`).
+/// - `-mealImportRun`: 그 시트에서 고른 요리를 1초 뒤에 가져와요 — 시트 → (처음이면) 다이얼로그 → 토스트가 이어져요.
+///   다이얼로그 없이 보려면 `-mealPlan.importAsked YES`도 같이.
+/// - `-mealImportAsk`: "앞으로도 월요일마다 …여쭤볼까요?" 다이얼로그를 띄워요 (기록과 상관없이).
 /// - `-mealMoveSheet <요일 1–7>[:<개수>]`: 플래너에서 그 요일 `+`의 옮기기 시트를 열고, 앞에서부터 그만큼 골라 둬요
 ///   (예: `-mealSeed plannerEmptyTue -mealScreen planner -mealMoveSheet 2:2`, 긴 목록은 `-mealSeed unsetLong`).
 /// - `-openDishPicker`: 식단표 탭을 열면 바로 요리 카드 고르기 화면을 띄워요 (`-openTab mealPlan`과 같이).
@@ -105,6 +109,13 @@ enum DebugLaunchOptions {
         guard let weekday = parts.first, (1...7).contains(weekday) else { return nil }
         return (weekday, parts.dropFirst().first ?? 0)
     }
+    /// 고를 줄 번호들 (0부터). 인자가 없으면 nil.
+    static var mealImportSheet: [Int]? {
+        guard arguments.contains("-mealImportSheet") else { return nil }
+        return (value(after: "-mealImportSheet") ?? "").split(separator: ",").compactMap { Int($0) }
+    }
+    static var runsMealImport: Bool { arguments.contains("-mealImportRun") }
+    static var opensMealImportAsk: Bool { arguments.contains("-mealImportAsk") }
     static var mealScreen: MealPlanScreen? { value(after: "-mealScreen").flatMap(MealPlanScreen.init(rawValue:)) }
     static var mealMenuOpen: Int? { value(after: "-mealMenuOpen").flatMap(Int.init) }
     static var mealUnsetExpanded: Bool { arguments.contains("-mealUnsetExpanded") }
@@ -211,11 +222,13 @@ enum DebugLaunchOptions {
             defaults.removeObject(forKey: DishPickerIntroRecord.key)
             defaults.removeObject(forKey: MealSwitchHintRecord.key)
             MealImportCardRecord(defaults: defaults).removeAll()
+            MealImportAskRecord(defaults: defaults).removeAll()
         }
         guard let seed = value(after: "-mealSeed") else { return }
         // 시드로 장을 새로 만들면 가져오기 카드 기록(× · 가져오기 · 요리 저장)도 처음으로 돌려요 (QA 재현용).
         // 시드가 이번 주에 요리를 넣으면 공책이 열릴 때 다시 "요리 저장"으로 기록돼요.
         MealImportCardRecord().removeAll()
+        MealImportAskRecord().removeAll()
         let store = MealPlanStore(context: context)
         let now = Date.now
         let lastWeek = MealWeek.previousStart(of: now).addingTimeInterval(3600)
@@ -226,8 +239,13 @@ enum DebugLaunchOptions {
             for (index, name) in sampleMealNames.enumerated() {
                 _ = try? store.add(name: name, weekday: index == 0 ? 1 : nil, at: now.addingTimeInterval(Double(index)))
             }
-        case "lastWeek":
-            for (index, name) in ["카레", "김치찌개", "미역국"].enumerated() {
+        case "lastWeek", "lastWeekSix", "lastWeekLong":
+            let names = switch seed {
+            case "lastWeekSix": ["제육볶음", "어묵탕", "편백찜", "오므라이스", "두바이 쫀득쿠키", "갈비찜"]
+            case "lastWeekLong": sampleUnsetLongRows.map(\.name)
+            default: ["카레", "김치찌개", "미역국"]
+            }
+            for (index, name) in names.enumerated() {
                 _ = try? store.add(name: name, weekday: index == 0 ? 3 : nil, at: lastWeek.addingTimeInterval(Double(index)))
             }
         case "full":
