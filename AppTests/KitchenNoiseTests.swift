@@ -49,13 +49,12 @@ struct KitchenNoiseTests {
 
     // MARK: 언제 어떤 모습인지
 
-    @Test("낮엔 움직이고 밤 · 카드가 다 사라진 첫 방문 장면엔 없어요")
-    func dayOnly() {
+    @Test("움직이고, 카드가 다 사라진 첫 방문 장면엔 없어요")
+    func hiddenWithCard() {
         #expect(KitchenNoiseState().playback == .looping)
-        #expect(KitchenNoiseState(isNight: true).playback == .hidden)
         #expect(KitchenNoiseState(chromeOpacity: 0).playback == .hidden)
         #expect(KitchenNoiseState(chromeOpacity: 0.5).playback == .looping)
-        #expect(KitchenNoiseState(isNight: true, reduceMotion: true, frozenAt: 1.1).playback == .hidden)
+        #expect(KitchenNoiseState(reduceMotion: true, chromeOpacity: 0, frozenAt: 1.1).playback == .hidden)
     }
 
     @Test("동작 줄이기는 A에 멈춰 있어요")
@@ -82,18 +81,6 @@ struct KitchenNoiseTests {
             #expect(DebugLaunchOptions.kitchenNoiseFreeze(from: text) == nil)
         }
         #endif
-    }
-
-    @Test("낮 ↔ 밤이 바뀔 때만 옅어져요")
-    func fades() {
-        let day = KitchenNoiseState(), night = KitchenNoiseState(isNight: true)
-        #expect(KitchenNoiseState.fades(from: day, to: night))
-        #expect(KitchenNoiseState.fades(from: night, to: day))
-        #expect(!KitchenNoiseState.fades(from: nil, to: day))
-        #expect(!KitchenNoiseState.fades(from: day, to: KitchenNoiseState(isCovered: true)))
-        #expect(!KitchenNoiseState.fades(from: day, to: KitchenNoiseState(chromeOpacity: 0.5)))
-        #expect(!KitchenNoiseState.fades(from: KitchenNoiseState(reduceMotion: true),
-                                         to: KitchenNoiseState(isNight: true, reduceMotion: true)))
     }
 
     // MARK: 재생
@@ -189,15 +176,7 @@ struct KitchenNoiseTests {
         #expect(state.opacity == 1 && state.playback == .still(.a))
     }
 
-    @Test("밤 첫 방문에는 다가가는 내내 노이즈가 없어요")
-    func nightFirstVisit() {
-        for time in [0, 0.1, 0.3, 0.6, 1.5] {
-            let scene = FirstVisitDoorTimeline.frame(at: time)
-            #expect(KitchenNoiseState(isNight: true, chromeOpacity: scene.chromeOpacity).opacity == 0)
-        }
-    }
-
-    @Test("동작 줄이기로 바뀌면 A로 멈추고, 밤이면 바로 없어져요")
+    @Test("동작 줄이기로 바뀌면 A로 멈춰요")
     func reduceMotionPlayer() throws {
         let clock = Clock(), images = try smallImages()
         let player = KitchenNoisePlayer(now: { clock.time })
@@ -206,8 +185,6 @@ struct KitchenNoiseTests {
         clock.time += 0.5
         player.apply(KitchenNoiseState(reduceMotion: true))
         #expect(!isLooping(player) && shows(images.a, player))
-        player.apply(KitchenNoiseState(isNight: true, reduceMotion: true))
-        #expect(player.view.fadeView.alpha == 0)
     }
 
     @Test("그림이 준비되면 A부터 시작해요")
