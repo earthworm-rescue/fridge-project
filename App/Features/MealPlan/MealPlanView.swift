@@ -2267,12 +2267,15 @@ struct MealArrivalMark: View {
 /// 왼쪽으로 밀린 글자 · 오른쪽으로 밀 때 나오는 완료 버튼이 이 아래로 지나가요. 누르기는 아래 줄로 그대로 가요.
 private struct NotebookMarginCover: View {
     var body: some View {
-        NotebookPaper(.notebook)
-            .background(DSColor.Background.default)
-            // 여백 선(1pt, x 24 가운데)까지 덮어요.
-            .frame(width: NotebookPaper.Notebook.marginX + DSBorderWidth.s1 / 2)
-            .clipped()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        // 점선이 뒤 공책과 딱 맞게 공책 전체 폭을 알려 줘요.
+        GeometryReader { proxy in
+            NotebookPaper(.notebook, pageWidth: proxy.size.width)
+                .background(DSColor.Background.default)
+                // 여백 선(1pt, x 24 가운데)까지 덮어요.
+                .frame(width: NotebookPaper.Notebook.marginX + DSBorderWidth.s1 / 2)
+                .clipped()
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
