@@ -25,6 +25,7 @@ public struct MealRow<TagContent: View>: View {
     let onNameFrame: ((CGRect) -> Void)?
     let onLineFrame: ((MealRowLineFrame) -> Void)?
     let linePitch: CGFloat?
+    let nameWidth: CGFloat
     let erasure: MealRowErasure?
     let style: DSTextStyle
     let ink: Color
@@ -36,16 +37,18 @@ public struct MealRow<TagContent: View>: View {
     ///   - onNameFrame: 이름 글자(여러 줄이면 모든 줄을 감싼 네모)가 화면(`.global`)에서 차지하는 자리 (연필 · 지우개 판정용).
     ///   - onLineFrame: 글자 줄마다 화면(`.global`)에서 차지하는 자리 (줄마다 따로 판정할 때).
     ///   - linePitch: 줄 위 끝 사이 간격. `nil`이면 줄 높이(28). 공책 화면은 공책 줄 간격 44.
+    ///   - nameWidth: 이름이 줄바꿈되는 폭. 기본 280은 태그 하나 자리를 남긴 값이에요 (리스트 뷰의 태그 없는 요리는 행 끝까지).
     ///   - erasure: 지우개가 지나간 자리 — 이름 글자 · 긋기 선을 그 길만큼 지워 보여요 (태그는 그대로).
     ///   - style: 이름 글꼴. 줄 칸 높이는 글꼴과 상관없이 28이고, 글자는 그 가운데에 와요 (요일 미정 종이는 16/20).
     ///   - ink: 이름 글자 · 긋기 선 색 (어두운 요일 종이는 흰색).
     public init(_ name: String, strikeSeed: Int? = nil, linePitch: CGFloat? = nil,
-                onNameFrame: ((CGRect) -> Void)? = nil, onLineFrame: ((MealRowLineFrame) -> Void)? = nil,
+                nameWidth: CGFloat = MealNameLines.maxWidth, onNameFrame: ((CGRect) -> Void)? = nil, onLineFrame: ((MealRowLineFrame) -> Void)? = nil,
                 erasure: MealRowErasure? = nil, style: DSTextStyle = DSFont.bodyLarge, ink: Color = DSColor.Text.primary,
                 @ViewBuilder tag: () -> TagContent) {
         self.name = name
         self.strikeSeed = strikeSeed
         self.linePitch = linePitch
+        self.nameWidth = nameWidth
         self.onNameFrame = onNameFrame
         self.onLineFrame = onLineFrame
         self.erasure = erasure
@@ -55,7 +58,7 @@ public struct MealRow<TagContent: View>: View {
     }
 
     public var body: some View {
-        let lines = MealNameLines.lines(name, style: style, dynamicTypeSize: dynamicTypeSize)
+        let lines = MealNameLines.lines(name, style: style, dynamicTypeSize: dynamicTypeSize, width: nameWidth)
         // 줄 칸은 글자 크기와 상관없이 Figma 줄 높이 28 그대로 (전처럼 — 공책 줄 간격 44를 지키려고, QA 2026-12-22 xLarge 밀림).
         // 큰 글자는 28 칸 가운데에서 위아래로 조금 넘쳐 그려져요.
         let lineHeight = Self.height
@@ -220,10 +223,11 @@ struct MealRowLayout: Layout {
 
 public extension MealRow where TagContent == EmptyView {
     /// 태그 없는 줄 (`Show tag` 끔).
-    init(_ name: String, strikeSeed: Int? = nil, linePitch: CGFloat? = nil, onNameFrame: ((CGRect) -> Void)? = nil,
+    init(_ name: String, strikeSeed: Int? = nil, linePitch: CGFloat? = nil,
+         nameWidth: CGFloat = MealNameLines.maxWidth, onNameFrame: ((CGRect) -> Void)? = nil,
          onLineFrame: ((MealRowLineFrame) -> Void)? = nil, erasure: MealRowErasure? = nil,
          style: DSTextStyle = DSFont.bodyLarge, ink: Color = DSColor.Text.primary) {
-        self.init(name, strikeSeed: strikeSeed, linePitch: linePitch, onNameFrame: onNameFrame, onLineFrame: onLineFrame,
+        self.init(name, strikeSeed: strikeSeed, linePitch: linePitch, nameWidth: nameWidth, onNameFrame: onNameFrame, onLineFrame: onLineFrame,
                   erasure: erasure, style: style, ink: ink) { EmptyView() }
     }
 }

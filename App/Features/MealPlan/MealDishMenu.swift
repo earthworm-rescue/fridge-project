@@ -47,6 +47,8 @@ struct MealLiftedRow: View {
     var strikeSeed: Int?
     let weekday: Int?
     let screen: MealPlanScreen
+    /// 이름이 줄바꿈되는 폭 — 떠오르기 전 줄과 같아야 줄이 안 바뀌어요.
+    var nameWidth = MealNameLines.maxWidth
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     nonisolated static let padding = CGSize(width: DSSpacing.s3, height: DSSpacing.s2)
@@ -56,9 +58,10 @@ struct MealLiftedRow: View {
     private var style: DSTextStyle { DSFont.bodyLarge }
 
     var body: some View {
-        let width = MealNameLines.lines(name, style: style, dynamicTypeSize: dynamicTypeSize)
+        let width = MealNameLines.lines(name, style: style, dynamicTypeSize: dynamicTypeSize, width: nameWidth)
             .map { MealNameLines.width($0, style: style, dynamicTypeSize: dynamicTypeSize) }.max() ?? 0
-        MealRow(name, strikeSeed: strikeSeed, linePitch: MealPlannerView.Layout.lineSpacing, style: style, ink: paper?.ink ?? DSColor.Text.primary)
+        MealRow(name, strikeSeed: strikeSeed, linePitch: MealPlannerView.Layout.lineSpacing, nameWidth: nameWidth,
+                style: style, ink: paper?.ink ?? DSColor.Text.primary)
             .frame(width: width.rounded(.up))
             .padding(.horizontal, Self.padding.width)
             .padding(.vertical, Self.padding.height)

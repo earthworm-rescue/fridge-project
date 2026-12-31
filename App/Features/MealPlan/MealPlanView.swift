@@ -539,7 +539,8 @@ struct MealPlanView: View {
             title: "\(entry.name) 메뉴",
             items: MealDishMenu.items(for: entry.weekday, isDone: entry.isDone) { perform($0, on: id) },
             preview: AnyView(MealLiftedRow(name: entry.name, strikeSeed: entry.isDone ? (entry.strokeSeed ?? 0) : nil,
-                                           weekday: entry.weekday, screen: kind)),
+                                           weekday: entry.weekday, screen: kind,
+                                           nameWidth: kind == .list ? nameWidth(entry) : MealNameLines.maxWidth)),
             onClose: { _ in returnFocus(to: id) },
             sourceOrigin: { box.frames[id].map { MealDishMenu.liftedOrigin(name: $0, on: kind) } }))
     }
@@ -982,15 +983,23 @@ struct MealPlanView: View {
     private func blankHeight(viewport: CGFloat) -> CGFloat {
         let lines = CGFloat(entries.count + 1)
         let used = Layout.listTop + lines * NotebookPaper.Notebook.lineSpacing
-            + Self.wrappedExtraHeight(entries.map(\.name), tagDrops: entries.filter { rowFrames.tagDropped($0.id) }.count)
+            + Self.wrappedExtraHeight(entries.map { ($0.name, nameWidth($0)) },
+                                      tagDrops: entries.filter { rowFrames.tagDropped($0.id) }.count)
         return max(Layout.listBottom, viewport - used)
     }
 
     /// 이름이 두 줄 넘게 바뀐 줄들이 더 차지하는 높이 (기본 글자 크기, 늘어난 줄마다 공책 줄 간격 44).
     /// 태그가 마지막 줄 뒤에 안 들어가 내려간 줄(`tagDrops`)도 한 줄 더.
-    static func wrappedExtraHeight(_ names: [String], tagDrops: Int = 0) -> CGFloat {
-        let extra = names.reduce(0) { $0 + MealNameLines.lines($1).count - 1 } + tagDrops
+    static func wrappedExtraHeight(_ rows: [(name: String, width: CGFloat)], tagDrops: Int = 0) -> CGFloat {
+        let extra = rows.reduce(0) { $0 + MealNameLines.lines($1.name, width: $1.width).count - 1 } + tagDrops
         return CGFloat(extra) * NotebookPaper.Notebook.lineSpacing
+    }
+
+    private func nameWidth(_ entry: MealPlanEntry) -> CGFloat { Self.nameWidth(hasTag: entry.weekday != nil, pageWidth: pageWidth) }
+
+    /// 이름이 줄바꿈되는 폭: 요일 태그가 있으면 280 (태그 자리), 없으면 행 오른쪽 끝까지 (사용자 결정 2026-12-31).
+    static func nameWidth(hasTag: Bool, pageWidth: CGFloat) -> CGFloat {
+        hasTag ? MealNameLines.maxWidth : max(MealNameLines.maxWidth, pageWidth - Layout.listLeading - Layout.listTrailing)
     }
 
     private func row(_ entry: MealPlanEntry) -> some View {
@@ -1012,7 +1021,7 @@ struct MealPlanView: View {
             MealErasableRow(slot: eraseBoard.slot(id), isDone: entry.isDone) { erasure, isStruck in
                 // 둘째 줄부터도 다음 공책 줄(44)에 써요 (사용자 결정 2026-12-22 "추천대로").
                 MealRow(entry.name, strikeSeed: isStruck ? (entry.strokeSeed ?? 0) : nil,
-                        linePitch: NotebookPaper.Notebook.lineSpacing,
+                        linePitch: NotebookPaper.Notebook.lineSpacing, nameWidth: nameWidth(entry),
                         onNameFrame: { frames.frames[id] = $0 }, onLineFrame: { frames.setLine($0, for: id) },
                         erasure: erasure) {
                     if let weekday = entry.weekday {
@@ -1895,7 +1904,7 @@ struct MealPlanView: View {
     @ViewBuilder
     private func arrivalMark(_ entry: MealPlanEntry) -> some View {
         if let arrival, arrival.marks(entry.id, on: nil) {
-            MealArrivalMark(name: entry.name, wraps: true)
+            MealArrivalMark(name: entry.name, wraps: true, width: nameWidth(entry))
                 .opacity(arrivalLit ? 1 : 0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
@@ -2221,13 +2230,15 @@ enum MealArrivalHighlight {
 struct MealArrivalMark: View {
     let name: String
     var wraps = false
+    /// 이름이 줄바꿈되는 폭 (`wraps`일 때, 그 줄의 `MealRow`와 같게).
+    var width = MealNameLines.maxWidth
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         if wraps {
             // 줄 사이는 `MealRow`와 같이 공책 줄 간격 44 − 줄 높이.
             VStack(alignment: .leading, spacing: NotebookPaper.Notebook.lineSpacing - MealRow<EmptyView>.height) {
-                ForEach(Array(MealNameLines.lines(name, dynamicTypeSize: dynamicTypeSize).enumerated()), id: \.offset) {
+                ForEach(Array(MealNameLines.lines(name, dynamicTypeSize: dynamicTypeSize, width: width).enumerated()), id: \.offset) {
                     band($0.element)
                 }
             }
