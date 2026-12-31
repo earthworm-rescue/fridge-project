@@ -288,7 +288,7 @@ struct MealPlanStoreTests {
         #expect(one.undo == single.undo)
     }
 
-    @Test("지난주 요리 가져오기: 안 그은 줄만, 순서 · 요일 유지, 지난 장은 그대로")
+    @Test("지난주 요리 가져오기: 안 그은 줄만 순서대로, 요일은 모두 미정, 지난 장은 그대로 (2026-12-30)")
     func importLastWeek() throws {
         _ = try store.add(name: "카레", weekday: 1, at: lastWeek)
         let done = try store.add(name: "다 만든 것", at: lastWeek)
@@ -300,7 +300,12 @@ struct MealPlanStoreTests {
         #expect(inserted.count == 2)
         let list = store.entries(inWeekOf: now)
         #expect(list.map(\.name) == ["카레", "김치찌개"])
-        #expect(list.map(\.weekday) == [1, 5])
+        #expect(list.allSatisfy { $0.weekday == nil })
+        #expect(store.entries(inWeekOf: lastWeek).map(\.weekday) == [1, nil, 5])
+        // 이미 가져와 요일을 정한 요리는 다시 가져와도 그대로예요.
+        list[0].weekday = 3
+        try store.importLastWeek(now: now)
+        #expect(store.entries(inWeekOf: now).map(\.weekday) == [3, nil])
         #expect(list.map(\.dishKey) == [nil, "kimchi_jjigae"])
         #expect(list.allSatisfy { !$0.isDone && $0.weekKey == "2026-W50" })
         #expect(store.entries(inWeekOf: lastWeek).count == 3)
