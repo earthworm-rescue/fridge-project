@@ -4,10 +4,12 @@ import SwiftUI
 ///
 /// | Style | Figma | 크기 | 무늬 |
 /// |---|---|---|---|
-/// | `.notebook` | `1573:22320` | 402×758 (앱: 받은 크기 전체) | 가로 줄 44 간격 · 첫 줄 y 9 (첫 줄만 2pt, 나머지 1pt) · 왼쪽 여백 선 x 24 (1pt, 첫 줄부터 아래 끝 1pt 전까지) · `cyan/200` |
+/// | `.notebook` | `1573:22320` | 402×758 (앱: 받은 크기 전체) | 가로 줄 44 간격 · 첫 줄 y 9 (첫 줄만 2pt 이어진 줄, 나머지 1pt 점선 2 · 3) · 왼쪽 여백 선 x 24 (1pt, 첫 줄부터 아래 끝 1pt 전까지) · `cyan/200` |
 /// | `.ruled` | `1573:22330` | 200×140 | 가로 줄 20 간격 (y 0부터) · `red/500` 0.5pt |
 /// | `.grid` | `1573:22369` | 200×142 | 모눈 10 · `cyan/300` 0.5pt (가로 줄 y 1부터 15개, 세로 줄 x 10~190) |
 /// | `.binder` | `1573:22428` | 248×264 | 바탕 `bg/subtle` · 모서리 12 · 가로 줄 y 24부터 18 간격 13개 `cyan/300` 1pt · 왼쪽 링 구멍 6개 (y 18부터 42 간격) |
+///
+/// `.notebook`의 점선은 식단표 리스트 뷰 화면(`1888:43435` · `1990:59264`) 값이에요 — Figma 컴포넌트는 아직 이어진 줄이에요 (2026-12-31).
 ///
 /// 배경은 투명이에요(Binder 빼고). 위에 놓는 화면이 흰 바탕을 깔아요.
 /// `.notebook`은 받은 높이만큼 줄을 계속 그려요 (목록과 같이 스크롤할 때 길게 써요). 나머지는 `.frame` 없이 쓰면 Figma 크기예요.
@@ -19,11 +21,24 @@ public struct NotebookPaper: View {
         public static let lineSpacing: CGFloat = DSSize.s11
         public static let firstLineY: CGFloat = 9
         public static let marginX: CGFloat = DSSpacing.s6
+
+        /// 가로 점선 (Figma 점 2 · 사이 3). Figma처럼 양 끝이 반 점이 되게 폭에 맞춰 조금 늘리거나 줄여요 (402pt → 2.01 · 3.015).
+        static func dash(width: CGFloat) -> [CGFloat] {
+            let on: CGFloat = 2, off: CGFloat = 3, pair = on + off
+            let scale = width / max((width / pair).rounded(), 1) / pair
+            return [on * scale, off * scale]
+        }
     }
 
     let style: Style
+    /// `.notebook` 점선을 맞출 공책 폭 (nil = 받은 폭).
+    let pageWidth: CGFloat?
 
-    public init(_ style: Style = .notebook) { self.style = style }
+    /// `pageWidth`: 공책의 왼쪽 일부만 겹쳐 그릴 때 전체 폭을 줘요 — 점선이 뒤 공책과 딱 맞게.
+    public init(_ style: Style = .notebook, pageWidth: CGFloat? = nil) {
+        self.style = style
+        self.pageWidth = pageWidth
+    }
 
     /// Figma 컴포넌트 크기. `.notebook`은 화면 폭 402 기준 시안 크기예요.
     public static func naturalSize(_ style: Style) -> CGSize {
@@ -38,7 +53,7 @@ public struct NotebookPaper: View {
     public var body: some View {
         switch style {
         case .notebook:
-            Canvas { context, size in Self.drawNotebook(in: &context, size: size) }
+            Canvas { context, size in Self.drawNotebook(in: &context, size: size, pageWidth: pageWidth) }
                 .accessibilityHidden(true)
         case .ruled:
             canvas(.ruled) { context, size in
@@ -87,12 +102,14 @@ public struct NotebookPaper: View {
             .accessibilityHidden(true)
     }
 
-    static func drawNotebook(in context: inout GraphicsContext, size: CGSize) {
+    static func drawNotebook(in context: inout GraphicsContext, size: CGSize, pageWidth: CGFloat? = nil) {
         let color = GraphicsContext.Shading.color(DSColor.Primitive.cyan200)
+        let dash = Notebook.dash(width: pageWidth ?? size.width)
+        let dotted = StrokeStyle(lineWidth: DSBorderWidth.s1, dash: dash, dashPhase: dash[0] / 2)
         var y = Notebook.firstLineY
         var first = true
         while y <= size.height + 0.01 {
-            context.stroke(hLine(y, width: size.width), with: color, style: stroke(first ? DSBorderWidth.s2 : DSBorderWidth.s1))
+            context.stroke(hLine(y, width: size.width), with: color, style: first ? stroke(DSBorderWidth.s2) : dotted)
             first = false
             y += Notebook.lineSpacing
         }
